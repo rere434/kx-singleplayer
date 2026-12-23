@@ -1,0 +1,223 @@
+extends RefCounted
+## Original 5670 mall catalog, local earned-only currency, no account or payments.
+const Role=preload("res://game/role_creation.gd")
+const Rest=preload("res://game/local_rest.gd")
+const Reader=preload("res://world/source_reader.gd")
+const DB=preload("res://runtime/content_db.gd")
+const State=preload("res://game/addition_state.gd")
+const Socket=preload("res://game/socket_smith.gd")
+const Quality=preload("res://game/quality_smith.gd")
+const Add=preload("res://game/addition_smith.gd")
+const Potion=preload("res://game/double_experience_potion.gd")
+const KEY="local_spirit_shop"
+const BASE="res://rules/local_spirit_shop.json"
+const LOCAL="user://local_spirit_shop.local.json"
+const MAX=1000000000
+const FILES=["version.dat","ini/EmoneyShop.dat","ini/sdb_tsv/ItemType.tsv"]
+const CAT_FIELDS=["uID","szName","strDesc","uEmoneyPrice","uAmountLimit","ucPackNumLimit","unMonopoly","usRequiredLevel","ucRequiredSex","ucRequiredProfession","unReqStatus"]
+var root=""
+var reader=Reader.new()
+var policy={}
+var categories={}
+var goods={}
+var entries={}
+var source_files=[]
+var socket=Socket.new()
+var quality
+var addition
+var potion=Potion.new()
+var why=""
+var serial=0
+var bound={}
+var pending={}
+static var cached_earn
+static func n(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
+static func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
+static func config()->Dictionary:
+	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
+	if not p is Dictionary or p.get("schema")!="kx.local-spirit-shop/1":return {}
+	var d=DirAccess.open("user://")
+	if d==null or d.is_link(LOCAL.get_file()) or d.dir_exists(LOCAL.get_file()):return {}
+	if FileAccess.file_exists(LOCAL):
+		var f=FileAccess.open(LOCAL,FileAccess.READ)
+		if f==null or f.get_length()>4096:return {}
+		var patch=JSON.parse_string(f.get_as_text())
+		if not patch is Dictionary:return {}
+		for k in patch:
+			if not p.has(k) or k=="schema":return {}
+			p[k]=patch[k]
+	if not p.enabled is bool:return {}
+	for limits in [["field_min_level",1,130],["chance_pct",0,100],["award",1,100000],["daily_cap",1,1000000],["unstacked_local_cap",1,999]]:
+		if not n(p.get(limits[0]),limits[1],limits[2]):return {}
+		p[limits[0]]=int(p[limits[0]])
+	if p.award>p.daily_cap:return {}
+	return p
+static func digit(s:String,lo:int,hi:int)->bool:return s.is_valid_int() and str(int(s))==s and n(int(s),lo,hi)
+func fail(msg:String)->bool:
+	why=msg;categories={};goods={};entries={};source_files=[];return false
+func prepare(path:String,consumers:bool=true,book=null)->bool:
+	root=path;reader.open(path);policy=config();categories={};goods={};entries={};source_files=[];cancel()
+	if policy.is_empty() or not policy.enabled:return fail("本机灵石商城规则关闭或格式错误。")
+	if not path.is_absolute_path():return fail("缺本机原资源。")
+	for j in FILES.size():
+		var f=reader.locate(FILES[j]);var fd=FileAccess.open(f,FileAccess.READ) if f!="" else null
+		if fd==null or fd.get_length()<1 or fd.get_length()>[64,2097152,64*1024*1024][j]:return fail("缺原表 "+FILES[j])
+		source_files.append({"path":f,"size":fd.get_length(),"mtime":FileAccess.get_modified_time(f),"sha":FileAccess.get_sha256(f)})
+	if FileAccess.get_file_as_string(source_files[0].path).strip_edges()!="5670":return fail("仅已核5670商城数据。")
+	var raw=FileAccess.get_file_as_bytes(source_files[1].path)
+	if raw.has(0):return fail("商城分类表存在非法字节。")
+	var codec=DB.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	var section="";var sections={};var seen={}
+	for rawline in codec._decode(raw,codec._utf8_probe(raw)).split("\n",false):
+		var ln=rawline.strip_edges()
+		if ln=="" or ln.begins_with(";"):continue
+		if ln in ["[Sort]","[Item]","[CoatGiftBag]","[EmoneyAwardForbid]"]:
+			if sections.has(ln):return fail("商城重复区段。")
+			sections[ln]=true;section=ln;continue
+		var a=ln.replace("\t"," ").split(" ",false)
+		if section=="[Sort]":
+			if a.size()!=3 or not digit(a[0],100,999999) or not a[1].begins_with("Shop_") or categories.has(a[0]):return fail("商城分类行无效。")
+			categories[a[0]]={"control":a[1],"name":a[2].trim_prefix("\"").trim_suffix("\"")}
+		elif section=="[Item]":
+			if a.size()<5 or not digit(a[0],1,999999999) or not categories.has(a[1]) or not digit(a[2],0,255) or not digit(a[3],0,MAX):return fail("商城商品行无效："+str(a.slice(0,5)))
+			var key=a[1]+"/"+a[0]
+			if seen.has(key):return fail("商城商品同类重复。")
+			seen[key]=true
+			if not goods.has(a[0]):goods[a[0]]={"id":a[0],"list":[]}
+			goods[a[0]].list.append({"cat":a[1],"flags":int(a[2]),"old":int(a[3])})
+			if not entries.has(a[1]):entries[a[1]]=[]
+			entries[a[1]].append(a[0])
+		elif section=="[CoatGiftBag]":continue # separate package contents, no original action invoked
+		elif section=="[EmoneyAwardForbid]":
+			if a.size()!=1 or not digit(a[0],1,999999999):return fail("原灵石赠禁购行不符。")
+			if goods.has(a[0]):goods[a[0]].gift_forbidden=true
+		else:return fail("商城未知区段。")
+	if not sections.has("[Sort]") or not sections.has("[Item]") or goods.is_empty() or goods.size()>10000:return fail("商城目录不完整。")
+	var f=FileAccess.open(source_files[2].path,FileAccess.READ);var hd=f.get_line().trim_prefix("\uFEFF").split("\t",true);var ix={}
+	for k in CAT_FIELDS:
+		if hd.count(k)!=1:return fail("缺原商城物品列 "+k)
+		ix[k]=hd.find(k)
+	var found={}
+	while f.get_position()<f.get_length():
+		var ln=f.get_line()
+		if ln.length()>32000:return fail("物品表行超限。")
+		var id=ln.get_slice("\t",ix.uID)
+		if not goods.has(id):continue
+		var a=ln.split("\t",true)
+		if a.size()!=hd.size() or found.has(id):return fail("重复或残缺商城物品。")
+		var r={}
+		for k in ix:r[k]=a[ix[k]]
+		found[id]=true
+		for k in CAT_FIELDS.slice(3):
+			if not digit(r[k],0,MAX):return fail("商城原物品数值错误。")
+		goods[id].merge(r,true)
+		goods[id].price=int(r.uEmoneyPrice)
+		goods[id].stack=int(r.ucPackNumLimit)
+		goods[id].route=""
+		goods[id].reason="对应原用途尚未接入本机；仅陈列，不扣灵石。"
+	if found.size()!=goods.size():return fail("商城有货位缺物品表行；未开放交易。")
+	if not consumers:
+		why="已核原商城目录。";return true
+	socket.setup(root)
+	quality=book.quality_source if book!=null else null
+	addition=book.addition_source if book!=null else null
+	potion.prepare(root,Potion.LARGE_ID)
+	for id in goods:
+		var r=goods[id]
+		if r.price<1 or int(r.uAmountLimit)!=1 or int(r.usRequiredLevel)!=0 or int(r.ucRequiredSex)!=0 or int(r.ucRequiredProfession)!=0 or int(r.unReqStatus)!=0:continue
+		if id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
+		elif id==State.PACK and addition!=null and addition.current(true) and addition.materials.has(id) and not Add.config().is_empty() and Add.config().get("enabled",false):r.route="addition"
+		elif id=="8003013" and quality!=null and quality.current(true) and not quality.edges.is_empty() and Quality.read_policy().get("enabled",false):r.route="quality"
+		elif socket.facts.current() and socket.policy.get("enabled",false) and socket.facts.material_current(id) and not socket.facts.materials.get(id,{}).is_empty():r.route="socket"
+		if r.route!="":r.reason=""
+	why="原商城目录已核；可用原商品仅开放已有真实消费者者。"
+	return true
+func fresh(deep:bool=false)->bool:
+	if policy.is_empty() or policy!=config() or source_files.size()!=FILES.size():return false
+	for old in source_files:
+		var fd=FileAccess.open(old.path,FileAccess.READ)
+		if fd==null or fd.get_length()!=old.size or FileAccess.get_modified_time(old.path)!=old.mtime or (deep and FileAccess.get_sha256(old.path)!=old.sha):return false
+	return true
+static func ledger(p:Dictionary)->Dictionary:
+	var o=Rest.owner(p)
+	if o=="":return {}
+	if not p.has(KEY):return {"schema":1,"owner":o,"balance":0,"earned":0,"spent":0,"day":0,"daily":0,"last":0,"last_win":"","count":0,"purchase":{}}
+	var a=p[KEY]
+	if not a is Dictionary or a.size()!=11 or a.get("schema")!=1 or a.get("owner")!=o or not a.get("last_win") is String or a.last_win.length()>128 or not a.get("purchase") is Dictionary:return {}
+	for k in ["balance","earned","spent","daily","count"]:
+		if not n(a.get(k),0,MAX):return {}
+	if not n(a.get("last"),0,Rest.MAX_TIME) or not n(a.get("day"),0,50000) or a.balance!=a.earned-a.spent or a.daily>a.earned:return {}
+	if a.count==0:
+		if not a.purchase.is_empty():return {}
+	else:
+		var r=a.purchase
+		if r.size()!=5 or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
+	return a.duplicate(true)
+static func stage_win(before:Dictionary,candidate:Dictionary,snap:Dictionary,root_:String,ordinary:bool,now_:int=-1)->int:
+	if not ordinary or snap.get("result")!="win" or before.get("level",0)<1:return 0
+	var id=str(snap.get("battle_id",""));var p=config()
+	if id=="" or id.length()>128 or p.is_empty() or not p.enabled or before.level<p.field_min_level or not before.get("claimed") is Array or not candidate.get("claimed") is Array or id in before.claimed or not id in candidate.claimed or candidate.get("wins",0)!=before.get("wins",0)+1:return 0
+	if cached_earn==null or cached_earn.root!=root_ or not cached_earn.fresh():
+		cached_earn=load("res://game/local_spirit_shop.gd").new()
+		if not cached_earn.prepare(root_,false):return 0
+	var d=ledger(before)
+	var t=Rest.now() if now_==-1 else now_
+	if d.is_empty() or not n(t,1,Rest.MAX_TIME-1) or t<d.last or d.last_win==id:return 0
+	var day=int(t/86400);var issued=int(d.daily) if d.day==day else 0
+	# Fixed per actual battle receipt: retrying failed disk writes cannot reroll results.
+	var roll=(id.sha256_text().left(7).hex_to_int()%100)
+	if roll>=p.chance_pct:return 0
+	var qty=mini(p.award,mini(p.daily_cap-issued,MAX-int(d.earned)))
+	if qty<1:return 0
+	d.balance+=qty;d.earned+=qty;d.day=day;d.daily=issued+qty;d.last=t;d.last_win=id
+	candidate[KEY]=d;return qty
+func cancel()->void:bound={};pending={}
+func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
+	var r=goods.get(id,{})
+	if r.get("route","")=="" or not p.get("inventory") is Dictionary:return no("尚无本机实际用途。")
+	var qty=p.inventory.get(id,0);var cap=r.stack if r.stack>0 else policy.unstacked_local_cap
+	if not n(qty,0,cap-1):return no("本机库存已满或无法核验。")
+	var c=p.duplicate(true)
+	var a=State.inspect(c)
+	match r.route:
+		"socket":
+			if not State.valid_socket_material(c,a) or not socket.facts.current(deep) or not socket.facts.material_current(id,deep) or socket.policy!=Socket.settings() or not socket.policy.enabled:return no("实物材料链不一致或已禁用。")
+			var sup=State.socket_supply(a).duplicate(true);State.supply_set(sup,id,int(qty)+1);a[State.SUPPLY]=sup;c[State.KEY]=a
+		"addition":
+			if addition==null or not addition.current(deep) or not Add.config().get("enabled",false) or not State.valid_material(c,a):return no("原追加材料链不一致。")
+			a.packs+=1;c[State.KEY]=a
+		"quality":
+			if quality==null or not quality.current(deep) or not Quality.read_policy().get("enabled",false):return no("原品质材料链不成立。")
+		"potion":
+			if not potion.fresh():return no("原大瓶双倍经验药水未核。")
+		_:return no("不支持的本机材料渠道。")
+	c.inventory[id]=int(qty)+1
+	if r.route=="socket" and not State.valid_socket_material(c,State.inspect(c)):return no("候选开孔材料收据异常。")
+	if r.route=="addition" and not State.valid_material(c,State.inspect(c)):return no("候选追加材料收据异常。")
+	return {"ok":true,"profile":c}
+func quote(p:Dictionary,id:String)->Dictionary:
+	cancel()
+	if not fresh():return no("原目录或本机规则已变化。")
+	var a=ledger(p);var r=goods.get(id,{})
+	if a.is_empty() or Rest.now()<a.last:return no("人物、灵石收据或本机时钟不符。")
+	if r.get("route","")=="" or a.balance<r.price or a.count>=MAX:return no("尚未开放、余额不足或购买账本已满。")
+	var c=inventory_candidate(p,id)
+	if not c.ok:return c
+	serial+=1;bound=p;pending={"serial":serial,"snap":p.duplicate(true),"id":id,"price":r.price}
+	return {"ok":true,"token":serial,"id":id,"price":r.price,"name":r.szName}
+func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
+	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or p!=pending.snap or not writer.is_valid():
+		cancel();return no("购买确认已失效。")
+	var q=pending.duplicate(true);cancel()
+	if not fresh(true):return no("原目录或规则已变；不扣灵石。")
+	var a=ledger(p);var t=Rest.now()
+	if a.is_empty() or t<a.last or a.balance<q.price or a.count>=MAX or goods.get(q.id,{}).get("price")!=q.price:return no("原确认、时钟或余额已变化。")
+	var r=inventory_candidate(p,q.id,true)
+	if not r.ok:return r
+	a.balance-=q.price;a.spent+=q.price;a.count+=1;a.last=t
+	a.purchase={"id":q.id,"price":q.price,"serial":a.count,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()}
+	var c=r.profile;c[KEY]=a
+	var saved=writer.call(c.duplicate(true))
+	if not saved is Dictionary or not saved.get("ok",false):return no("保存失败；灵石、实物和材料账本未变。")
+	p.clear();p.merge(c,true)
+	return {"ok":true,"message":"已用本机灵石%d购入%s×1。"%[q.price,goods[q.id].szName]}

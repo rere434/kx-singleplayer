@@ -1,5 +1,5 @@
 extends "res://game/battle_medicine.gd"
-## Source 11101–11305. Three independent battle-only pet statuses, not the wall-clock
+## Source 11101–11406. Four independent battle-only pet statuses, not the wall-clock
 ## pre-battle draught ledger. Payment survives exit/restart, the buff does not.
 const Care=preload("res://game/pet_care.gd")
 const ROLE=preload("res://game/role_creation.gd")
@@ -8,10 +8,14 @@ const SLEEP_LOCAL="user://sleep_draughts.local.json"
 const UNIT="sleep_draught"
 const CONTROL_CONFIG="res://rules/control_resist_draughts.json"
 const CONTROL_LOCAL="user://control_resist_draughts.local.json"
+const POISON_CONFIG="res://rules/poison_draughts.json"
+const POISON_LOCAL="user://poison_draughts.local.json"
+const POISON="poison"
 const STONE="stone"
 const CONFUSION="confusion"
 const SLEEP="sleep"
-const GROUPS=[SLEEP,STONE,CONFUSION]
+const GROUPS=[SLEEP,STONE,CONFUSION,POISON]
+const POISON_FACTS={"1100065":["金液丹",3],"1100066":["百消丹",6],"1100067":["新雪丹",9],"1100068":["祥云丹",12],"1100069":["如意丹",15],"1100070":["梅花点舌丹",20]}
 const STONE_FACTS={
 	"1100055":["南阳之丹",3],"1100056":["七返火丹",5],"1100057":["轮回金丹",7],"1100058":["玉华神丹",8],"1100059":["天命真丹",9]
 }
@@ -26,15 +30,16 @@ const SLEEP_FACTS={
 	"1100063":["聚灵丹",8],
 	"1100064":["龙魂如意丹",9]
 }
-static func ids()->Array:return SLEEP_FACTS.keys()+STONE_FACTS.keys()+CONFUSION_FACTS.keys()
+static func ids()->Array:return SLEEP_FACTS.keys()+STONE_FACTS.keys()+CONFUSION_FACTS.keys()+POISON_FACTS.keys()
 static func family(id:String)->String:
 	if SLEEP_FACTS.has(id):return SLEEP
 	if STONE_FACTS.has(id):return STONE
 	if CONFUSION_FACTS.has(id):return CONFUSION
+	if POISON_FACTS.has(id):return POISON
 	return ""
 static func fact(id:String)->Array:
-	return SLEEP_FACTS.get(id,STONE_FACTS.get(id,CONFUSION_FACTS.get(id,[])))
-static func title(group:String)->String:return {SLEEP:"抗眠",STONE:"抗石化",CONFUSION:"抗混乱"}.get(group,"抗性")
+	return SLEEP_FACTS.get(id,STONE_FACTS.get(id,CONFUSION_FACTS.get(id,POISON_FACTS.get(id,[]))))
+static func title(group:String)->String:return {SLEEP:"抗眠",STONE:"抗石化",CONFUSION:"抗混乱",POISON:"抗毒"}.get(group,"抗性")
 static func unit_key(group:String)->String:return UNIT if group==SLEEP else group+"_draught"
 static func control_rules()->Dictionary:
 	var d=JSON.parse_string(FileAccess.get_file_as_string(CONTROL_CONFIG))
@@ -56,6 +61,7 @@ static func control_rules()->Dictionary:
 	return d
 static func for_group(group:String,sleep_path:String=SLEEP_LOCAL)->Dictionary:
 	if group==SLEEP:return rules(sleep_path)
+	if group==POISON:return _single_rules(POISON_CONFIG,POISON_LOCAL,"kx.poison-draughts/1")
 	if group not in [STONE,CONFUSION]:return {}
 	var cfg=control_rules()
 	if cfg.is_empty():return {}
@@ -63,8 +69,10 @@ static func for_group(group:String,sleep_path:String=SLEEP_LOCAL)->Dictionary:
 static func enabled(group:String,sleep_path:String=SLEEP_LOCAL)->bool:
 	var r=for_group(group,sleep_path);return not r.is_empty() and r.enabled
 static func rules(override_path:String=SLEEP_LOCAL)->Dictionary:
-	var d=JSON.parse_string(FileAccess.get_file_as_string(SLEEP_CONFIG))
-	if not d is Dictionary or d.get("schema")!="kx.sleep-draughts/1":return {}
+	return _single_rules(SLEEP_CONFIG,override_path,"kx.sleep-draughts/1")
+static func _single_rules(path_:String,override_path:String,schema:String)->Dictionary:
+	var d=JSON.parse_string(FileAccess.get_file_as_string(path_))
+	if not d is Dictionary or d.get("schema")!=schema:return {}
 	if override_path!="" and FileAccess.file_exists(override_path):
 		var f=FileAccess.open(override_path,FileAccess.READ)
 		if not f or f.get_length()>8192:return {}
@@ -75,7 +83,7 @@ static func rules(override_path:String=SLEEP_LOCAL)->Dictionary:
 			d[k]=patch[k]
 	if not d.get("enabled") is bool or not ROLE._exact_int(d.get("full_rounds"),1,10) or not ROLE._exact_int(d.get("resist_pct_per_point"),1,10):return {}
 	return d
-static func tail(id:String)->String:return "战斗内使用可增加%d点对%s的抗性，持续10回合。"%[int(fact(id)[1]),{SLEEP:"睡眠",STONE:"石化",CONFUSION:"混乱"}[family(id)]]
+static func tail(id:String)->String:return "战斗内使用可增加%d点对%s的抗性，持续10回合。"%[int(fact(id)[1]),{SLEEP:"睡眠",STONE:"石化",CONFUSION:"混乱",POISON:"毒素"}[family(id)]]
 func load_source(base:String,override_path:String=SLEEP_LOCAL)->bool:
 	items={};unavailable={};source_sha="";asset_root=base;path="";why="";config=rules(override_path)
 	var all_ids=ids()
@@ -147,7 +155,10 @@ static func record(u:Dictionary,round_:int,group:String=SLEEP)->Dictionary:
 	var id=m.get("item")
 	if not id is String or family(id)!=group or m.get("roster")!=u.get("source_pet_id") or not m.get("uid") is String or m.uid.is_empty() or m.uid.length()>160:return {}
 	if not ROLE._exact_int(m.get("points"),1,100) or int(m.points)!=int(fact(id)[1]) or not ROLE._exact_int(m.get("pct"),1,100) or not ROLE._exact_int(m.get("started"),1,10000) or not ROLE._exact_int(m.get("expires"),2,10011):return {}
-	if int(m.pct)%int(m.points)!=0 or int(m.pct)>int(m.points)*10 or int(m.expires)<=round_ or int(m.started)>round_ or int(m.expires)-int(m.started) not in range(2,12):return {}
+	if str(u.get("assist_uid",""))!="" and m.uid!=u.assist_uid:return {}
+	var pts=int(m.points);var pct=int(m.pct)
+	var valid_pct=(pct==100 and pts*10>=100) or (pct%pts==0 and pct<=pts*10)
+	if not valid_pct or int(m.expires)<=round_ or int(m.started)>round_ or int(m.expires)-int(m.started) not in range(2,12):return {}
 	return m
 static func bonus_pct(u:Dictionary,round_:int,group:String=SLEEP)->int:return int(record(u,round_,group).get("pct",0))
 static func expire(u:Dictionary,round_:int)->void:
@@ -178,6 +189,18 @@ static func resists_school(sim,e:Array,attacker:Dictionary,target:Dictionary,spe
 	if core_pct>0:e[-1].core_resist_pct=core_pct
 	if extra>0:
 		e[-1][group+"_draught_pct"]=extra;e[-1][group+"_resist_pct"]=total
+	return true
+# Only source-backed actual poison admission may call this, after successful
+# initial HP loss and before creating/refreshing a true poison state.
+# Group injury (300072), ongoing ticks and ordinary direct hits never use it.
+static func resists_poison(sim,e:Array,attacker:Dictionary,target:Dictionary,spell:String)->bool:
+	if spell not in ["300042","300043"]:return false
+	var extra=bonus_pct(target,sim.round_no,POISON)
+	if extra<=0:return false
+	var roll=sim.rng.randf()
+	if extra<100 and roll>=extra*.01:return false
+	sim._ev(e,"resist",attacker.id,target.id,spell,0)
+	e[-1].reason="抗毒丹抵抗新毒状态";e[-1].poison_draught_pct=extra;e[-1].poison_resist_pct=extra
 	return true
 func preview(p:Dictionary,sim,id:String,target:String,token:String,root:String,ordinary:bool)->Dictionary:
 	if not available_item(id,root,ordinary) or not _valid(p):return err("幻兽抗性丹原表、配置或实际背包未核。")

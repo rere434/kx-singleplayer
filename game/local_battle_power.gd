@@ -1,0 +1,57 @@
+extends RefCounted
+## Explicitly an offline score, not a recovered server equation.
+const Role=preload("res://game/role_creation.gd")
+const Gear=preload("res://game/accessory_catalog.gd")
+const Add=preload("res://game/addition_state.gd")
+const Iron=preload("res://game/iron_weapon.gd")
+const Policy=preload("res://game/school_counter_passives.gd")
+const Aid=preload("res://game/school_assistance.gd")
+const KEY="local_battle_power"
+static func natural(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
+static func part(id:String,level,quality,rank,source_power,settings:Dictionary)->Dictionary:
+	if not natural(level,0,9999) or not natural(quality,0,4) or not natural(rank,0,3) or not natural(source_power,0,1000000):return {}
+	return {"id":id,"level":int(level),"quality":int(quality),"addition":int(rank),"raw_power":int(source_power),"points":floori(float(level)/float(settings.gear_level_divisor))+int(quality)*int(settings.quality_points)+int(rank)*int(settings.addition_points)+int(source_power)}
+static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictionary:
+	if settings.is_empty() or not settings.enabled or Role.get_role(p).is_empty() or not natural(p.get("level"),1,9999) or not p.get("inventory") is Dictionary or Add.inspect(p).is_empty():return {}
+	var eq=[];var seen={}
+	var leveled=int(p.level)*int(settings.level_points)
+	for slot in Gear.SLOTS:
+		var id=Gear.worn(p,slot)
+		if id=="" or not Gear.owned(p,id) or seen.has(id):continue
+		var r=book.catalog.items.get(id,{})
+		if not r.has("unAddBat") or not str(r.get("usRequiredLevel","")).is_valid_int() or not str(r.unAddBat).is_valid_int() or int(r.usRequiredLevel)>int(p.level) or not Add.usable(p,id,r):continue
+		var a=part(id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),int(Add.record(p,id).get("rank",0)),int(r.unAddBat),settings)
+		if not a.is_empty():seen[id]=true;eq.append(a)
+	for slot in book.armor.LABEL:
+		var id=book.armor.worn(p,slot)
+		if id=="" or seen.has(id):continue
+		var r=book.armor.rows.get(id,{})
+		# Existing original ordinary armor admission fixes unAddBat=0.
+		var a=part(id,r.get("usRequiredLevel",-1),0,0,0,settings)
+		if not a.is_empty():seen[id]=true;eq.append(a)
+	var weapon=Iron.mode(p,book.iron_weapon_facts)
+	if weapon not in ["","demo","invalid"] and not seen.has(weapon):
+		# Both current weapon source admissions explicitly require every
+		# unhandled raw field (including source unAddBat) to be zero.
+		var a=part(weapon,book.iron_weapon_facts.get("level",-1),0,0,0,settings)
+		if not a.is_empty():eq.append(a)
+	var pets=[];var active_ids={};var pts=0
+	for uid in ["pet1","pet2"]:
+		var u=units.get(uid,{})
+		var pk=str(u.get("source_pet_id",""));var uuid=str(u.get("assist_uid",""))
+		if pk=="" or active_ids.has(pk) or not p.get("pets") is Dictionary:continue
+		var a=p.pets.get(pk,{})
+		if not a is Dictionary:continue
+		var stars=Aid.record_stars(a,u)
+		if stars<0 or stars>10000 or uuid!=Aid.record_uid(a):continue
+		active_ids[pk]=true;var n=stars*int(settings.pet_star_points);pts+=n;pets.append({"name":str(a.get("name","")),"key":pk,"uid":uuid,"stars":stars,"points":n})
+	var equip=0
+	for a in eq:equip+=int(a.points)
+	var gems=int(Gear.socket_effects(p,book.catalog.items).get("power",0))
+	return {"schema":"kx.local-battle-power/1","total":leveled+equip+pts+gems,"level":leveled,"equipment":equip,"pets":pts,"gems":gems,"parts":eq,"pet_parts":pets}
+static func text(power:Dictionary)->String:
+	if power.is_empty():return "本机战斗力未核；原服公式未知。"
+	var rows=[]
+	for a in power.parts:rows.append("%s · 等级%d / 品质%d / 追加%d / 原表战力%d = %d"%[a.id,a.level,a.quality,a.addition,a.raw_power,a.points])
+	for a in power.pet_parts:rows.append("%s · 当前出征个体本机%d星 = %d"%[a.name,a.stars,a.points])
+	return "本机战斗力 %d（非原服公式）\n人物等级 %d + 实际佩戴 %d + 已核出征幻兽 %d + 原战斗力宝石 %d\n开战锁定本次出征与实际佩戴，不随死亡/召回临时变；未核体、装备不计。\n%s"%[power.total,power.level,power.equipment,power.pets,power.gems,"\n".join(rows)]

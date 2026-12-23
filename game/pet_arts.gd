@@ -140,7 +140,9 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array,ski
 		var picks=[v.id];for uid in legal:
 			if uid!=v.id and picks.size()<int(skill.get("targets",2)):picks.append(uid)
 		for uid in picks:
-			var victim:Dictionary=sim.units[uid];victim.hg_turns=2
+			var victim:Dictionary=sim.units[uid]
+			if preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,victim,id):continue
+			victim.hg_turns=2
 			var pct=int(skill.get("percent",10))
 			if pct!=10:victim.hg_pct=pct
 			else:victim.erase("hg_pct")
@@ -152,6 +154,8 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array,ski
 	var mob=bool(v.get("original_monster_target",false))
 	var chance=40 if mob else 20
 	if sim.rng.randi_range(1,100)<=chance:
+		if preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):
+			e[-1].chance_pct=chance;return
 		v.pet_stun=2;sim._ev(e,"stun",u.id,v.id,id,2)
 	else:sim._ev(e,"resist",u.id,v.id,id)
 	e[-1].chance_pct=chance

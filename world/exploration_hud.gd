@@ -86,7 +86,7 @@ func _mapped_texture(src:String)->Texture2D:
 	return w._s.texture(w._s.locate(src))
 func _skin_load()->void:
 	var ani:Dictionary=w._s._ani("ani/control.ani") if not w._root.is_empty() else {}
-	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_SkillTreeBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
+	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_SetupBtn","Shop_CleverRockBtn","Main_SkillTreeBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
 		var t=_mapped_texture(str(ani.get(a.to_lower(),"")))
 		if t!=null:skin[a]=t
 	if not skin.is_empty():style_choice="已读 Control.Ani → 本机 DDS/TGA"
@@ -123,13 +123,15 @@ func setup(app,world)->void:
 		rows.append(["任务","打开任务手册 [Alt+Q]","Main_TaskBtn","笺",func():quest_journal_requested.emit();w.quest_journal_requested.emit()])
 	rows.append(["保存进度","写入本地游戏存档","","存",host.save])
 	rows.append(["资源台","返回本地资源台","","返",host.home])
+	rows.append(["系统设置","本机实际音乐、音效及画面选项","Main_SetupBtn","设",host.open_player_settings])
+	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():rows.append(["灵石商店","本机战斗所得灵石兑换，不联网、不充值","Shop_CleverRockBtn","灵",host.spirit_page])
 	for row in rows:
 		var b=_button(str(row[0]),row[4]);b.name="Action"+str(bottom.size());b.tooltip_text=row[1];b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size",12);b.add_theme_color_override("font_color",Color.TRANSPARENT);b.add_theme_color_override("font_hover_color",Color.TRANSPARENT);b.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)
 		shelf.add_child(b)
 		var glyph=TextureRect.new() if skin.has(row[2]) else _label(16,GOLD);b.add_child(glyph);glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		if glyph is TextureRect:
-			var tex:Texture2D=skin[row[2]];var atlas=AtlasTexture.new();atlas.atlas=tex;atlas.region=Rect2(1,5,49,56)
+			var tex:Texture2D=skin[row[2]];var atlas=AtlasTexture.new();atlas.atlas=tex;atlas.region=Rect2(tex.get_image().get_used_rect()) if row[2]=="Shop_CleverRockBtn" else Rect2(1,5,49,56)
 			glyph.texture=atlas;glyph.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;glyph.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		else:
 			glyph.text=str(row[3]);glyph.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;glyph.vertical_alignment=VERTICAL_ALIGNMENT_CENTER

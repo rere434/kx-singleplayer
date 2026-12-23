@@ -87,6 +87,7 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		var v=sim.units[uid]
 		var next={"turns":int(sk.turns),"percent":int(sk.percent),"scope":sk.scope,"scale":float(sk.scale),"hit_scope":sk.hit_scope,"rounding":sk.rounding}
 		next.merge(Support.actor_proof(u,int(sk.get("rank",1))))
+		if id in Accuracy.NEGATIVE and (Accuracy.state(v,id).is_empty() or sk.refresh) and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):continue
 		var r=Accuracy.set_status(v,id,next,sk.refresh)
 		if not r.get("ok",false):continue
 		var actual=r.state

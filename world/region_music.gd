@@ -32,7 +32,7 @@ func setup(world,source:String)->void:
 			if k not in ["enabled","gain_db"]:reason="未知本机地图音乐参数，未播放。";return
 		enabled=v.get("enabled",true);gain=float(v.get("gain_db",-20))
 	if not enabled:reason="地图原曲已按本机配置关闭。";return
-	player=AudioStreamPlayer.new();add_child(player);player.volume_db=gain;player.finished.connect(_ended)
+	player=AudioStreamPlayer.new();player.bus=preload("res://runtime/player_preferences.gd").bus_name("KXMusic");add_child(player);player.volume_db=gain;player.finished.connect(_ended)
 	var tab=_ini("ini/GameMap.dat");var cues=_ini("ini/MusicRegion.ini",true)
 	if tab.is_empty() or cues.is_empty():reason="原地图或区域音乐表缺失/重名。";return
 	for id in tab:

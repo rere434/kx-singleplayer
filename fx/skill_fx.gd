@@ -75,24 +75,30 @@ func _missing(id: String, field: String, key: String, reason: String) -> void:
 	missing_counts[s] = int(missing_counts.get(s,0)) + 1
 	asset_missing.emit(id,field,key,reason)
 
-func _push_layer(id: String, ref: Dictionary, pos: Vector2) -> bool:
-	var key := str(ref.name)
-	var g: Dictionary = groups.get(key,{})
+# Decode only exact, safe prepared source atlas; a manifest entry alone
+# cannot hold the presentation gate open if the actual file is missing/bad.
+func _material_texture(key:String):
+	if _textures.has(key):return _textures[key]
+	var g:Dictionary=groups.get(key,{})
+	var rel=str(g.get("src",""))
+	if rel.contains("..") or not rel.begins_with("atlases/") or rel.count("/")!=1 or not FileAccess.file_exists(cache_root.path_join(rel)):return null
+	var img=Image.load_from_file(cache_root.path_join(rel))
+	if not img or img.is_empty():return null
+	if _textures.size()>=16:_textures.erase(_textures.keys()[0])
+	_textures[key]=ImageTexture.create_from_image(img)
+	return _textures[key]
+
+func _push_layer(id:String,ref:Dictionary,pos:Vector2)->bool:
+	var key:=str(ref.name)
+	var g:Dictionary=groups.get(key,{})
 	if not g.has("src"):
-		_missing(id, str(ref.field), key, g.get("status","not prepared"))
+		_missing(id,str(ref.field),key,g.get("status","not prepared"))
 		return false
-	if not _textures.has(key):
-		var rel := str(g.src)
-		if rel.contains("..") or not rel.begins_with("atlases/") or rel.count("/") != 1:
-			return false
-		var img := Image.load_from_file(cache_root.path_join(rel))
-		if not img or img.is_empty():
-			_missing(id, str(ref.field), key, "atlas unreadable")
-			return false
-		if _textures.size() >= 16:
-			_textures.erase(_textures.keys()[0])
-		_textures[key] = ImageTexture.create_from_image(img)
-	active.append({"meta":g,"texture":_textures[key],"pos":pos,"time":0.0,"screen":ref.anchor=="screen","source_group":key,"anchor_kind":ref.anchor,"skill_id":id})
+	var tex=_material_texture(key)
+	if tex==null:
+		_missing(id,str(ref.field),key,"atlas unreadable")
+		return false
+	active.append({"meta":g,"texture":tex,"pos":pos,"time":0.0,"screen":ref.anchor=="screen","source_group":key,"anchor_kind":ref.anchor,"skill_id":id})
 	issued_fx += 1
 	queue_redraw()
 	return true
@@ -173,6 +179,44 @@ func retire_seat(id:String,body:Vector2,feet:Vector2)->void:
 	_queue=retained
 	active=active.filter(func(s):return not (s.anchor_kind in ["target","caster","ground"] and (s.pos.is_equal_approx(body) or s.pos.is_equal_approx(feet))))
 	queue_redraw()
+
+# A next accepted action invalidates only turn-owned layers; authoritative
+# ongoing states survive until the separately verified snapshot expires.
+func retire_turn_fx()->void:
+	active=active.filter(func(q):return q.has("status_key"))
+	_queue.clear()
+	audio.retire_action_voices()
+	queue_redraw()
+
+func presentation_timings()->Dictionary:
+	var duration=0.;var has_media=false;var ready=[]
+	for q in active:
+		if q.has("status_key"):continue
+		has_media=true
+		duration=maxf(duration,clampf(float(q.meta.get("duration",0.))-float(q.time),0.,20.))
+	var heard=audio.presentation_span()
+	if heard>0.:has_media=true;duration=maxf(duration,clampf(heard,0.,20.))
+	# Empty contact hit steps are known no-ops (e.g. after true defeat).
+	# They never extend a native gate or generate a late effect.
+	_queue=_queue.filter(func(q):return not (q.ph=="hit" and q.get("impact",{}).has("contacts") and q.impact.contacts.is_empty()))
+	for q in _queue:
+		var t=maxf(0.,float(q.time))
+		duration=maxf(duration,t)
+		var r=describe(q.id,int(q.level));var avail=false
+		for ref in r.get("groups",[]):
+			if ref.phase!=q.ph:continue
+			if _material_texture(str(ref.name))!=null:
+				avail=true
+				duration=maxf(duration,t+clampf(float(groups[ref.name].get("duration",0.)),0.,20.))
+		var sound=str(r.get("sounds",{}).get(q.ph,""))
+		if not sound.is_empty():
+			var n=audio.source_length(sound)
+			if n>=0.:avail=true;duration=maxf(duration,t+clampf(n,0.,20.))
+		if avail:has_media=true;ready.append({"id":str(q.id),"phase":q.ph,"at":t})
+	return {"span":duration,"has_media":has_media,"ready":ready}
+
+func scale_pending_presentation(factor:float)->void:
+	for q in _queue:q.time=float(q.time)*factor
 
 func clear_fx() -> void:
 	active.clear()

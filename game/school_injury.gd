@@ -87,6 +87,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	if v.hp<=0 or defeated:clear(v);return
 	if actual<=0:return
 	var prev=Support.state(v,TIGER);var added=prev.is_empty() or sk.refresh
+	if added and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):return
 	if added:
 		if not v.has(Support.SKEY):v[Support.SKEY]={}
 		v[Support.SKEY][TIGER]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":mini(int(sk.cap),percent_loss(actual,int(sk.secondary_pct),sk.rounding)),"initial_damage":actual,"source_id":str(u.id),"source_body":str(u.get("source_appearance",""))}

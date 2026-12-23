@@ -16,3 +16,5 @@
 默认价可直接改 `rules/grocery_shop_policy.json`；不改仓库的本机方案可用 `py -3 tools/tune_rules.py preview --section grocery --set local_price_percent=2` 先看覆盖内容。
 
 **M21补充：** 已有 [普通商店本机回收](ordinary-resale.md)；这不是官服原回收价，也不从原商店购买价直接冒充售价。旧的无确认直接 sell 接口仍拒绝。
+
+M47扩展：原货位Item7/8的永恒之符与解封之符已接真实的购买、原物品用途和独立装备绑定/审核状态（见 [装备绑定](equipment-binding.md)）；以上早期“后10格只陈列”是M10时的历史范围，不再用于这两份真实道具。

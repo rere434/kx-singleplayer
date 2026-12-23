@@ -53,6 +53,23 @@ func _music_finished() -> void:
 		_bgm.play()
 		_record(_bgm)
 
+# Action voices are scene-owned and independently retire; persistent BGM
+# and cached source streams are not affected by a faster next command.
+func retire_action_voices()->void:
+	for v in _voices:_release(v)
+	_voices.clear()
+
+func presentation_span()->float:
+	var secs=0.
+	for v in _voices:
+		if is_instance_valid(v) and v.playing and v.stream!=null:
+			secs=maxf(secs,maxf(0.,v.stream.get_length()-v.get_playback_position()))
+	return secs
+
+func source_length(ref:String)->float:
+	var stream=_stream(ref)
+	return maxf(0.,stream.get_length()) if stream!=null else -1.
+
 func shutdown() -> void:
 	# Must be synchronous and idempotent; never stop a shared bus or sleep in the
 	# frame loop. New arena instances own their separate players.
@@ -117,6 +134,7 @@ func play(ref: String, gain_db: float = -9.0) -> bool:
 		var oldest: AudioStreamPlayer = _voices.pop_front()
 		_release(oldest)
 	var v := AudioStreamPlayer.new()
+	v.bus=preload("res://runtime/player_preferences.gd").bus_name("KXSound")
 	add_child(v)
 	_voices.append(v)
 	v.stream = stream
@@ -139,6 +157,7 @@ func music(ref: String) -> bool:
 		return false
 	if not is_instance_valid(_bgm):
 		_bgm = AudioStreamPlayer.new()
+		_bgm.bus=preload("res://runtime/player_preferences.gd").bus_name("KXMusic")
 		add_child(_bgm)
 		_bgm.finished.connect(_music_finished)
 	elif _bgm.stream == stream and _bgm.playing:

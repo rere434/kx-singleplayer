@@ -124,6 +124,7 @@ func tell(t:String)->void:
 func forget_children(n:Node)->void:
 	for q in n.get_children(): n.remove_child(q);q.queue_free()
 func _ready()->void:
+	preload("res://runtime/player_preferences.gd").initialize()
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_min_size(Vector2i(890,570))
 	var fonts=SystemFont.new();fonts.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans CN","sans-serif"])
 	var local_theme=Theme.new();local_theme.default_font=fonts;theme=local_theme
@@ -132,6 +133,7 @@ func _ready()->void:
 	column=vbox(m,11);var top=HBoxContainer.new();column.add_child(top);top.add_theme_constant_override("separation",16)
 	var mark=label("開",34,GOLD);mark.custom_minimum_size.x=48;top.add_child(mark)
 	var name=label("开心   /   单机行记",26,WHITE);name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(name)
+	var player_setup=btn("系统设置",open_player_settings);player_setup.name="OpenPlayerSettings";top.add_child(player_setup)
 	header_tag=label("LOCAL  •  OFFLINE",13,JADE);header_tag.autowrap_mode=TextServer.AUTOWRAP_OFF;header_tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;header_tag.custom_minimum_size.x=156;top.add_child(header_tag)
 	var line=HSeparator.new();column.add_child(line);body=HBoxContainer.new();body.add_theme_constant_override("separation",12);body.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(body)
 	foot=label("本地优先　/　不登录，不联网，不改原资源",15,JADE);column.add_child(foot)
@@ -290,9 +292,28 @@ func capture_world()->void:
 		if not data.is_empty():world_record=data
 func shell(s:String):
 	capture_world()
-	if s!="battle":auto_t.stop();automated=false
+	# Retire the old arena's pending presentation even when the next scene is
+	# another battle (e.g. explicit next state in the nine-battle practice).
+	auto_t.stop()
+	if is_instance_valid(stage) and stage.has_method("invalidate_presentation"):stage.invalidate_presentation()
+	if s!="battle":automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
 	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"本门法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","disaster_practice":"九战预演","roster_discovery":"本机物种","map_browser":"本机原图游览","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+func open_player_settings()->void:
+	if is_instance_valid(get_node_or_null("PlayerSettingsDialog")):return
+	if screen=="battle" and is_instance_valid(stage):
+		automated=false;auto_t.stop();auto_round_ceiling=0
+		stage.get_node("BattleHUD").sync(sim.snapshot(),sim.actions(),automated)
+	var panel=preload("res://app/player_settings_page.gd").new()
+	add_child(panel);panel.setup(source)
+	panel.applied.connect(func(prefs:Dictionary):
+		if screen=="battle" and is_instance_valid(stage):stage.refresh_player_preferences(prefs)
+		_resume_after_player_settings.call_deferred()
+	)
+	panel.canceled.connect(func():panel.queue_free();_resume_after_player_settings.call_deferred())
+	panel.popup_centered()
+func _resume_after_player_settings()->void:
+	if screen=="battle" and is_instance_valid(stage):refresh_battle()
 func home()->void:
 	shell("home")
 	if training:
@@ -796,7 +817,7 @@ func _refresh_disaster_practice(hud)->void:
 	var next=hud.ftr.get_node_or_null("DisasterNextWave")
 	if next==null:
 		next=btn("下一战",_next_disaster_wave);next.name="DisasterNextWave";hud.ftr.add_child(next)
-	next.visible=phase=="await_next";next.disabled=not next.visible
+	next.visible=phase=="await_next";next.disabled=not next.visible or battle_presentation_blocked()
 	next.text="确认进入第%d战"%(int(plan.index)+2)
 	hud.leave_btn.text="结束预演" if phase!="complete" else "返回资源台"
 	hud.leave_btn.tooltip_text="结束本机预演；不改正式档、不计原渡劫机会、无奖励。"
@@ -809,7 +830,7 @@ func _refresh_disaster_practice(hud)->void:
 	hud.summary.tooltip_text="只记录本场战局；正式修真/渡劫、待飞升、经验、装备、银两、胜利次数均未更改。"
 	hud.layout()
 func _next_disaster_wave()->void:
-	if screen!="battle" or not sparring_backup.has("disaster_plan"):return
+	if screen!="battle" or battle_presentation_blocked() or not sparring_backup.has("disaster_plan"):return
 	var plan=sparring_backup.disaster_plan
 	if source!=sparring_backup.root or SLOT!=sparring_backup.slot or sparring_backup.slot_sha!=_wild_slot_sha() or not _wild_slot_current():
 		plan.state="aborted";_refresh_disaster_practice(stage.get_node("BattleHUD"));tell("正式档或资源在预演期间改变；已停止，未覆盖任何文件。");return
@@ -1100,6 +1121,12 @@ func battle_layout()->void:
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	hud.bind_presentation(stage)
+	var current_stage=stage
+	stage.presentation_opened.connect(func(_epoch):
+		if screen!="battle" or stage!=current_stage:return
+		var wave=stage.get_node("BattleHUD").ftr.get_node_or_null("DisasterNextWave")
+		if is_instance_valid(wave):wave.disabled=not wave.visible)
 	auto_round_ceiling=0
 	var role=preload("res://game/role_creation.gd").get_role(profile)
 	var owner=JSON.stringify([source,SLOT,role.get("name",""),role.get("avatar",""),role.get("school_id",0)])
@@ -1143,19 +1170,39 @@ func battle_layout()->void:
 	refresh_battle()
 	if sparring_backup.has("disaster_plan"):
 		var e=sim.take_opening_events()
-		if not e.is_empty():stage.play_events(e)
+		if not e.is_empty():_present_opening(e)
 	elif not sim.opening_summary.is_empty():
 		var note=str(sim.opening_summary.message)
 		# This is an actual resolved passive report and real HP deltas, not
 		# an invented original shooting animation or fake active spell.
 		var e=sim.take_opening_events()
-		if not e.is_empty():stage.play_events(e)
+		if not e.is_empty():_present_opening(e)
 		if sim.result=="":
 			hud.summary.text=(hud.summary.text+" · " if sim.local_boss_armor_pct>0 else "")+note
 			hud.summary.tooltip_text="原开场被动；当前命中数为可配置本机近似，未核原演出。"
 
+func _player_settings_modal()->bool:
+	var panel_=get_node_or_null("PlayerSettingsDialog")
+	return is_instance_valid(panel_) and bool(panel_.visible)
+
+func battle_presentation_blocked()->bool:
+	return screen=="battle" and is_instance_valid(stage) and (stage.presentation_blocked() or _player_settings_modal())
+
+func _schedule_battle_auto()->void:
+	auto_t.stop()
+	if screen!="battle" or sim==null or not is_instance_valid(stage) or sim.result!="" or _player_settings_modal():return
+	if not automated and not str(sim.actor).begins_with("enemy"):return
+	# If a timer fires in the same frame as the last source cue, the next
+	# advance rechecks this exact stage gate; never bypass it.
+	auto_t.start(maxf(.05,stage.presentation_remaining()) if stage.presentation_blocked() else .42)
+
+func _present_opening(events:Array)->void:
+	var r=stage.present_turn(events)
+	if r.get("ok",false):stage.get_node("BattleHUD").performing(float(r.hold))
+	_schedule_battle_auto()
+
 func pick_battle_command(id:String)->void:
-	if screen!="battle" or automated or sim.result!="" or str(sim.actor).begins_with("enemy"):return
+	if screen!="battle" or not is_instance_valid(stage) or battle_presentation_blocked() or automated or sim.result!="" or str(sim.actor).begins_with("enemy"):return
 	for i in action_list.item_count:
 		if str(action_list.get_item_metadata(i))==id and not action_list.is_item_disabled(i):
 			action_list.select(i);update_targets()
@@ -1165,7 +1212,7 @@ func pick_battle_command(id:String)->void:
 func swap_yuanying()->void:
 	if screen!="battle" or training or block_save or automated or not is_instance_valid(stage) or sim==null:return
 	var hud=stage.get_node("BattleHUD")
-	if hud.cast_lock:return
+	if battle_presentation_blocked() or hud.cast_lock:return
 	var obstacle=sim.yuan_switch_obstacle()
 	if obstacle!="":tell(obstacle);return
 	if not sim.switch_yuanying():return
@@ -1203,7 +1250,7 @@ func refresh_battle()->void:
 		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP"%[a.name,a.cost]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
 	update_targets()
 	if expired_auto:tell("自定义自动指令达到本机回合上限，已恢复手动。")
-	if str(snap.actor).begins_with("enemy") or automated:auto_t.start()
+	_schedule_battle_auto()
 func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if training or screen!="battle" or not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty():return
 	if snap.get("result")!="win" or str(snap.get("battle_id","")).is_empty():return
@@ -1232,6 +1279,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		tell("绑定的四境战票未能与当前任务核对；普通战利品和任务进度都未写入。");return
 	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
 	var boss_offer=preload("res://game/local_world_boss.gd").offer(profile,candidate,snap,source,battle_map_id,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),field_catalog)
+	var spirit_award=preload("res://game/local_spirit_shop.gd").stage_win(profile,candidate,snap,source,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),int(field_previous.get("rest_finished_at",-1)))
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -1248,7 +1296,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		if tex!=null:
 			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
 		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
-	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else ""))
+	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else "")+(" · 本机灵石 +%d"%spirit_award if spirit_award>0 else ""))
 func _finish_herb_win(snap:Dictionary,hud:Control)->void:
 	var plan=field_previous.herb_plan
 	if plan.settled:tell("本场采药已保存，不重复领取。");return
@@ -1277,6 +1325,7 @@ func aim_target(i:int)->void:
 	if is_instance_valid(stage) and stage.has_method("highlight_target"):
 		stage.highlight_target(str(target_list.get_item_metadata(i)) if i>=0 and i<target_list.item_count else "")
 func on_arena_target(id:String)->void:
+	if screen!="battle" or not is_instance_valid(stage) or battle_presentation_blocked():return
 	var hud=stage.get_node("BattleHUD")
 	if is_instance_valid(hud.wild_capture) and hud.wild_capture.aim(id):return
 	if hud.cast_lock or automated or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
@@ -1288,12 +1337,12 @@ func on_arena_target(id:String)->void:
 	# Invalid target leaves the command armed; highlighting never makes it legal.
 	aim_target(target_list.selected)
 func take_turn()->void:
-	if screen!="battle" or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
+	if screen!="battle" or not is_instance_valid(stage) or battle_presentation_blocked() or automated or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
 	if action_list.selected<0 or target_list.selected<0:return
 	handle_turn(sim.act(str(action_list.get_item_metadata(action_list.selected)),str(target_list.get_item_metadata(target_list.selected))))
 func _open_auto_orders()->void:
 	if screen!="battle" or sim==null or sim.result!="" or training or not AutoOrders.rules().get("enabled",false):return
-	if not is_instance_valid(stage) or stage.get_node("BattleHUD").cast_lock:return
+	if not is_instance_valid(stage) or battle_presentation_blocked() or stage.get_node("BattleHUD").cast_lock:return
 	automated=false;auto_t.stop();auto_round_ceiling=0
 	var current_sim=sim
 	var dialog=preload("res://app/auto_orders_page.gd").new()
@@ -1314,20 +1363,34 @@ func _open_auto_orders()->void:
 	)
 	dialog.popup_centered(Vector2i(500,480))
 func toggle_auto()->void:
-	if screen!="battle" or sim.result!="":return
+	if screen!="battle" or sim.result!="" or _player_settings_modal():return
 	automated=not automated;auto_round_ceiling=0
 	if automated and not AutoOrders.clean(sim,sim.auto_orders).is_empty():
 		auto_round_ceiling=sim.round_no+int(AutoOrders.rules().get("round_limit",25))
 	tell("自动战斗" if automated else "手动战斗")
 	stage.show_legal_targets([]);stage.get_node("BattleHUD").sync(sim.snapshot(),sim.actions(),automated)
-	if automated:auto_t.start()
+	_schedule_battle_auto()
 func advance_auto()->void:
 	auto_t.stop()
-	if screen!="battle" or str(sim.snapshot().result)!="":return
-	if automated or str(sim.snapshot().actor).begins_with("enemy"):handle_turn(sim.auto_step())
+	if screen!="battle" or sim==null or not is_instance_valid(stage) or str(sim.snapshot().result)!="":return
+	if not automated and not str(sim.snapshot().actor).begins_with("enemy"):return
+	if battle_presentation_blocked():_schedule_battle_auto();return
+	handle_turn(sim.auto_step())
 func handle_turn(res:Dictionary)->void:
 	if not res.get("ok",false):tell(str(res.get("message","行动无效")));return
-	stage.play_events(res.get("events",[]));stage.get_node("BattleHUD").performing(.38);tell(str(res.get("message","行动已结算")));refresh_battle()
+	if screen!="battle" or not is_instance_valid(stage):return
+	# This receives an ALREADY committed result. All user-facing command
+	# paths guard before calling the simulator. A direct external test of
+	# the pure simulator may still deliver a precommitted result: retire
+	# stale visual callbacks and show its actual state, never roll back HP.
+	if stage.presentation_blocked():
+		push_warning("Precommitted simulator result supplied while visual gate active; retiring prior presentation.")
+		stage.invalidate_presentation()
+	auto_t.stop()
+	var r=stage.present_turn(res.get("events",[]))
+	if r.get("ok",false):stage.get_node("BattleHUD").performing(float(r.hold))
+	var note=str(r.get("config_note",""))
+	tell(str(res.get("message","行动已结算"))+(" · "+note if not note.is_empty() else ""));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
 	if not local_boss_session.is_empty():
@@ -1362,13 +1425,16 @@ func save()->void:
 	var r=_store_slot(profile,world_record);tell("已保存本机进度" if r.ok else str(r.message))
 func equipment_page(purchased_id:String="")->void:
 	shell("equipment")
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):
+		var matured=preload("res://game/equipment_binding_smith.gd").settle_due(profile,source,book,_commit_mode_candidate.bind("equipment",source))
+		if matured.get("changed",false) or not matured.get("ok",true):tell(str(matured.get("message","")))
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
-	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
+	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.binding_requested.connect(binding_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
 	if not training and not block_save and scan_result.get("ok",false):
 		page.yuan_open=yuanying_page
 		page.attach_yuanying_tab()
@@ -1380,6 +1446,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
+	if not training and not block_save and scan_result.get("ok",false) and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("灵石商店",spirit_page))
 	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("经验值球 · 本机补给",page.open_body_expball))
 	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():
 		var temporary=btn("临时上限丹",page.open_vital_draughts);temporary.tooltip_text="人物／元婴／本人幻兽的生命、法力上限、敏捷及直接攻防丹（临时）";actions.add_child(temporary)
@@ -1389,6 +1456,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备封印 · 幻兽",seal_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备灵气 · 融合",nimbus_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备绑定 · 原符",binding_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
@@ -1403,12 +1471,12 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
-func _use_double_potion()->void:
+func _use_double_potion(id:String=preload("res://game/double_experience_potion.gd").ID)->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	enter_world(true)
 	if screen!="world" or not is_instance_valid(world_view):return
 	var pg=world_view.find_child("DoubleExperienceHost",true,false)
-	if pg!=null:pg.dialog()
+	if pg!=null:pg.dialog(id)
 func _use_incense()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	enter_world(true)
@@ -1503,6 +1571,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func binding_page(symbol_id:String="")->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	shell("equipment_binding");var pg=preload("res://app/equipment_binding_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_binding",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book,symbol_id)
 func nimbus_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_nimbus");var pg=preload("res://app/equipment_nimbus_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
@@ -1535,6 +1607,16 @@ func robe_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("robe");header_tag.text="OFFLINE  /  服装商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/robe_shop_page.gd").new();pg.name="RobeShop";box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("robe",source);pg.repair_requested.connect(repair_page);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+func spirit_page()->void:
+	if screen not in ["world","equipment"] or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var from_world=screen=="world"
+	if from_world:
+		if not _wild_slot_current() or not is_instance_valid(world_view) or world_view.state().engaged or world_view.state().steps_left>0 or world_view.is_jumping():return
+		if is_instance_valid(local_auto_patrol) and local_auto_patrol.active:local_auto_patrol.stop("打开本机商城")
+	shell("spirit");header_tag.text="OFFLINE  /  灵石商店"
+	var pg=preload("res://app/spirit_shop_page.gd").new();body.add_child(pg)
+	pg.back_requested.connect(enter_world if from_world else func():equipment_page(pg.last_bought))
+	pg.setup(profile,source,book,_commit_mode_candidate.bind("spirit",source))
 func grocery_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("grocery");header_tag.text="OFFLINE  /  杂货商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/grocery_shop_page.gd").new();pg.name="GroceryShop";box.add_child(pg)

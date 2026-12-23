@@ -3,6 +3,7 @@ extends VBoxContainer
 signal profile_changed
 signal back_requested
 signal breeder_requested
+signal binding_requested(id)
 const Medicine=preload("res://game/battle_medicine.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 var vital_rows:Dictionary={}
@@ -13,6 +14,7 @@ var feed_row:Dictionary={}
 var ball_row:Dictionary={}
 var body_ball_popup:Window
 var raw_facts:Dictionary={}
+var binding_rows:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Sim=preload("res://game/battle_sim.gd")
@@ -36,8 +38,10 @@ var bag_view:Control
 var slots:Dictionary={}
 var worn:Button
 var control_info:Label
+var power_info:Button
 var stat_values:Array=[]
 var silver:Label
+var spirit:Label
 var detail:Label
 var state_note:Label
 var receipt_note:Label
@@ -114,6 +118,13 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 		var feeder=preload("res://game/pet_feed.gd").new()
 		if feeder.setup(source,growth.book.values,growth.initials):
 			feed_row=feeder.row.duplicate(true);ball_row=feeder.ball_row.duplicate(true)
+	for id in ["8003040","8003041"]:
+		if id in owned and not source.is_empty():
+			var goods=preload("res://game/grocery_catalog.gd").new()
+			if goods.read(source):
+				for k in goods.BIND_SYMBOLS:
+					if goods.rows.get(k,{}).get("kind")=="binding_symbol":binding_rows[k]=goods.rows[k]
+			break
 	selected=str(owned[0]) if not owned.is_empty() else ""
 	_build()
 	if Iron.eligible(profile) or School.eligible(profile):
@@ -239,6 +250,10 @@ func _build()->void:
 	for i in 6:
 		if not equip_native:_label(equip_view,labels[i]+"：",Vector2(62.,306.+i*20),Vector2(87,19),15)
 		stat_values.append(_label(equip_view,"",Vector2(120.,306.+i*20),Vector2(95,19),15))
+	power_info=Button.new();power_info.name="LocalBattlePower";_place(power_info,equip_view,Vector2(47,411),Vector2(207,28))
+	power_info.pressed.connect(func():
+		var d=AcceptDialog.new();d.title="本机战斗力 · 非原服公式";d.dialog_text=power_info.tooltip_text;d.min_size=Vector2i(520,180);add_child(d);d.confirmed.connect(d.queue_free);d.canceled.connect(d.queue_free);d.popup_centered()
+	)
 	appearance_note=_label(equip_view,"",Vector2(48,445),Vector2(318,37),13)
 	appearance_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if breeder_allowed:
@@ -252,7 +267,8 @@ func _build()->void:
 		var q:=_label(b,"",Vector2(1,14),Vector2(30,17),11,Color.WHITE);q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;q.add_theme_color_override("font_outline_color",Color.BLACK);q.add_theme_constant_override("outline_size",4);quantities.append(q)
 		var flag:=_label(b,"",Vector2.ZERO,Vector2(18,14),10,Color("#8cf7aa"));flag.add_theme_constant_override("outline_size",3);flags.append(flag)
 	silver=_label(bg,"",Vector2(52,224),Vector2(81,19),13)
-	for i in 3:_label(bg,"—",Vector2(53,242+i*17),Vector2(64,16),12)
+	spirit=_label(bg,"",Vector2(53,242),Vector2(85,16),12,Color("#9a0a73"))
+	for i in [1,2]:_label(bg,"—",Vector2(53,242+i*17),Vector2(64,16),12)
 	var info:=VBoxContainer.new();_place(info,bag_view,Vector2(8,315),Vector2(328,176));info.add_theme_constant_override("separation",4)
 	var nav:=HBoxContainer.new();info.add_child(nav);nav.alignment=BoxContainer.ALIGNMENT_CENTER
 	prev=_button("‹",nav,_change.bind(-1));page_info=Label.new();nav.add_child(page_info);next=_button("›",nav,_change.bind(1))
@@ -280,7 +296,8 @@ func _tap(i:int)->void:
 func _right_click(e:InputEvent,i:int)->void:
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
 		_tap(i)
-		if selected==preload("res://game/pet_feed.gd").BALL:
+		if binding_rows.has(selected):binding_requested.emit(selected)
+		elif selected==preload("res://game/pet_feed.gd").BALL:
 			open_body_expball()
 		elif Vital.FACTS.has(selected):open_vital_draughts(selected)
 		else:apply_wear()
@@ -317,12 +334,14 @@ func _set_model()->void:
 func _name(id:String)->String:
 	if vital_rows.has(id):return str(vital_rows[id].name)
 	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
+	if id==DoublePotion.LARGE_ID:return "双倍经验药水（待源核）"
 	if id==Incense.ID:return "避魔香（待源核）"
 	if id in Scroll.IDS:return "回城卷（待源核）"
 	if feed_row.get("id","")==id and id!="":return str(feed_row.name)
 	if ball_row.get("id","")==id and id!="":return str(ball_row.name)
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
+	if binding_rows.has(id):return str(binding_rows[id].name)
 	if id=="8003003":return "强化斑斓石"
 	if Addition.pack_rank(id)>0:return "+%d补天石礼包"%Addition.pack_rank(id)
 	if id==Addition.STONE:return "补天石（追加材料）"
@@ -364,6 +383,7 @@ func _eligible(id:String)->String:
 	if care_rows.has(id):return "幻兽忠诚丹不可佩戴。"
 	if feed_row.get("id","")==id and id!="":return "圣兽魔晶不可佩戴。"
 	if ball_row.get("id","")==id and id!="":return "经验值球不可佩戴。"
+	if binding_rows.has(id):return "原绑定符不可佩戴；右键进入装备绑定。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
 	if not Addition.usable(profile,id,growth.book.catalog.items[id]):return "耐久为0或资料未核；请先特修。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
@@ -380,8 +400,8 @@ func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
 func apply_wear()->void:
-	if selected==DoublePotion.ID:
-		if potion_open.is_valid() and selected in _inventory():potion_open.call()
+	if selected in DoublePotion.IDS:
+		if potion_open.is_valid() and selected in _inventory():potion_open.call(selected)
 		return
 	if selected==Incense.ID:
 		if incense_open.is_valid() and selected in _inventory():incense_open.call()
@@ -432,7 +452,7 @@ func refresh()->void:
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or iron.entries.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
@@ -442,6 +462,8 @@ func refresh()->void:
 		sb.tooltip_text="%s槽 · %s"%( [Gear.SLOTS[slot],("未佩戴" if id=="" else _name(id))] )
 		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native)
 	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
+	var a_spirit=preload("res://game/local_spirit_shop.gd").ledger(profile)
+	spirit.text=str(a_spirit.get("balance","—"));spirit.tooltip_text="本机战斗获得的灵石；不使用真实货币或赠灵石。"
 	var created=preload("res://game/role_creation.gd").get_role(profile)
 	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
 	for slot in armor_slots:
@@ -476,14 +498,17 @@ func refresh()->void:
 	if main_hero and not created.is_empty():who=created.name
 	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),preload("res://game/experience_progression.gd").threshold(profile,"hero",int(profile.get("level",1)),int(growth.book.values.level_xp))]
 	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if main_hero else "hero2"]
+	var power:Dictionary=stats.get("local_battle_power",{})
+	power_info.text="本机战斗力："+str(power.total) if not power.is_empty() else "本机战斗力未核"
+	power_info.tooltip_text=preload("res://game/local_battle_power.gd").text(power)
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected==DoublePotion.ID else "佩戴"
+	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if selected==DoublePotion.ID:
-		wear.disabled=not potion_open.is_valid();wear.tooltip_text="到实际地图确认使用原小瓶药水。";clear_wear.disabled=true
-		detail.text="小瓶双倍经验药水 ×%d · 右键确认，原15分钟双倍野外经验；本机可配。"%int(profile.inventory.get(selected,0))
+	if selected in DoublePotion.IDS:
+		wear.disabled=not potion_open.is_valid();wear.tooltip_text="到实际地图确认使用原双倍药水。";clear_wear.disabled=true
+		detail.text=("%s ×%d · 右键确认，原%s双倍野外经验；本机可配。"%["双倍经验药水" if selected==DoublePotion.LARGE_ID else "小瓶双倍经验药水",int(profile.inventory.get(selected,0)),"1小时" if selected==DoublePotion.LARGE_ID else "15分钟"])
 	elif selected==Incense.ID:
 		wear.disabled=not incense_open.is_valid();wear.tooltip_text="到地图确认使用原避魔香。";clear_wear.disabled=true
 		detail.text="避魔香 ×%d · 右键使用。只保护自动遭遇，手动挑战不受影响。"%int(profile.inventory.get(selected,0))
@@ -552,6 +577,7 @@ func refresh()->void:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif vital_rows.has(selected):
 		var m=vital_rows[selected];detail.text="%s ×%d · %s +%s（临时）\n右键战外选择本人／元婴／自有宠；不永久增点。"%[m.name,int(profile.inventory[selected]),Vital.stat_title(m.stat),Vital.amount_text(m.stat,m.amount)]
+	elif binding_rows.has(selected):detail.text=_name(selected)+"；原杂货商符，右键可选择实际装备签订或申请解除绑定。不可佩戴。"
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]

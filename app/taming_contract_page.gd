@@ -36,6 +36,7 @@ func _spacer(n:Control):
 	var h=Control.new();h.size_flags_horizontal=SIZE_EXPAND_FILL;n.add_child(h)
 func _clear():
 	if auto!=null:auto.stop()
+	if is_instance_valid(stage):stage.invalidate_presentation()
 	for ch in get_children():
 		if ch==auto:continue
 		remove_child(ch);ch.queue_free()
@@ -75,6 +76,7 @@ func _start():
 func _battle():
 	_clear();var bar=HBoxContainer.new();add_child(bar);_lab(bar,"驯兽试战："+str(logic.table[chosen].name),20,Color("#efd596"));_spacer(bar);_btn(bar,"退出本场",_leave)
 	stage=Arena.new();stage.custom_minimum_size.y=195;stage.size_flags_vertical=SIZE_EXPAND_FILL;stage.size_flags_horizontal=SIZE_EXPAND_FILL;add_child(stage);stage.setup(source,logic.avatars,logic.sim.snapshot())
+	stage.presentation_opened.connect(func(_epoch):_sync_taming_lock())
 	turn=_lab(self,"",15,Color("#b4e6cf"),true);var h=HBoxContainer.new();h.add_theme_constant_override("separation",6);add_child(h)
 	action_list=OptionButton.new();action_list.custom_minimum_size.x=134;h.add_child(action_list);action_list.item_selected.connect(_choose_action)
 	target_list=OptionButton.new();target_list.custom_minimum_size.x=108;h.add_child(target_list)
@@ -85,15 +87,25 @@ func _refresh_turn():
 	if not is_instance_valid(s) or not is_instance_valid(stage):return
 	stage.update_state(s.snapshot());action_list.clear();target_list.clear()
 	if s.result!="":
-		auto.stop();btn_auto.disabled=true;btn_do.disabled=true;action_list.disabled=true;target_list.disabled=true;proof_btn.visible=s.result=="win";turn.text="胜利！可保存这场委托结果。" if s.result=="win" else "此战未胜，不发宠。可退出重试。";return
+		auto.stop();btn_auto.disabled=true;btn_do.disabled=true;action_list.disabled=true;target_list.disabled=true;proof_btn.visible=s.result=="win";proof_btn.disabled=stage.presentation_blocked();turn.text="胜利！可保存这场委托结果。" if s.result=="win" else "此战未胜，不发宠。可退出重试。";return
 	var enemy=s.units[s.actor].side=="enemy"
 	turn.text="第 %d 回合　当前：%s%s"%[int(s.round_no),str(s.units[s.actor].name),"（敌方）" if enemy else ""]
 	if enemy:
-		action_list.disabled=true;target_list.disabled=true;btn_do.text="推进敌方行动";btn_do.disabled=false;return
+		action_list.disabled=true;target_list.disabled=true;btn_do.text="推进敌方行动";_sync_taming_lock();return
 	btn_do.text="执行行动";btn_do.disabled=false;action_list.disabled=false;target_list.disabled=false
 	for a in s.actions():
 		action_list.add_item(str(a.name));var idx=action_list.item_count-1;action_list.set_item_metadata(idx,a.id);action_list.set_item_disabled(idx,not a.enabled)
 	if action_list.item_count>0:action_list.select(0);_choose_action(0)
+	_sync_taming_lock()
+func _sync_taming_lock():
+	if not is_instance_valid(stage) or not is_instance_valid(logic.sim) or not is_instance_valid(btn_do):return
+	var done=logic.sim.result!=""
+	var blocked=stage.presentation_blocked()
+	var enemy=not done and logic.sim.units[logic.sim.actor].side=="enemy"
+	btn_do.disabled=done or blocked or not auto.is_stopped()
+	action_list.disabled=done or enemy or blocked or not auto.is_stopped()
+	target_list.disabled=action_list.disabled
+	if is_instance_valid(proof_btn):proof_btn.disabled=blocked
 func _choose_action(i:int):
 	if i<0 or not is_instance_valid(logic.sim):return
 	selected_move=str(action_list.get_item_metadata(i));target_list.clear()
@@ -101,21 +113,31 @@ func _choose_action(i:int):
 		target_list.add_item(logic.sim.units[id].name);target_list.set_item_metadata(target_list.item_count-1,id)
 func _pass(r:Dictionary):
 	if r.get("ok",false):
-		if r.has("events"):stage.play_events(r.events)
+		if r.has("events"):stage.present_turn(r.events)
 		message=str(r.get("message",logic.sim.last_message))
 	else:message=str(r.get("message","操作未生效"))
 	status.text=message;_refresh_turn()
+	if not auto.is_stopped() and logic.sim.result=="":_arm_taming_timer()
+func _arm_taming_timer():
+	if is_instance_valid(stage):auto.start(maxf(.05,stage.presentation_remaining()) if stage.presentation_blocked() else .68)
 func _do():
-	if not is_instance_valid(logic.sim) or logic.sim.result!="":return
+	if not is_instance_valid(logic.sim) or not is_instance_valid(stage) or stage.presentation_blocked() or not auto.is_stopped() or logic.sim.result!="":return
 	if logic.sim.units[logic.sim.actor].side=="enemy":_step_auto();return
 	if target_list.selected>=0:_pass(logic.sim.act(selected_move,str(target_list.get_item_metadata(target_list.selected))))
 func _step_auto():
-	if is_instance_valid(logic.sim) and is_instance_valid(stage) and logic.sim.result=="":_pass(logic.sim.auto_step())
+	if not is_instance_valid(logic.sim) or not is_instance_valid(stage) or logic.sim.result!="":return
+	if stage.presentation_blocked():
+		if not auto.is_stopped():_arm_taming_timer()
+		return
+	_pass(logic.sim.auto_step())
 func _toggle():
+	if not is_instance_valid(stage) or not is_instance_valid(logic.sim) or logic.sim.result!="":return
 	if auto.is_stopped():
-		auto.start();btn_auto.text="暂停自动";_step_auto()
+		_arm_taming_timer();btn_auto.text="暂停自动";_step_auto()
 	else:auto.stop();btn_auto.text="自动作战"
+	_sync_taming_lock()
 func _proof():
+	if not is_instance_valid(stage) or stage.presentation_blocked():return
 	var r=logic.record_win();message=r.message
 	if r.ok:profile_changed.emit();_home()
 	else:status.text=message

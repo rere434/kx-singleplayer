@@ -92,7 +92,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	else:
 		var piece=a.pieces[q.id];piece.erase("seal")
 		# Preserve the same equipment UID even if seal was its first enhancement.
-		if int(piece.rank)==0 and int(piece.points)==0 and not piece.has("socket") and not piece.has("wear") and not piece.has("nimbus"):piece.wear=0
+		if int(piece.rank)==0 and int(piece.points)==0 and not piece.has("socket") and not piece.has("wear") and not piece.has("nimbus") and not piece.has("binding"):piece.wear=0
 		x.pets[q.return_key]=q.seal.pet.duplicate(true)
 		# No new birth or acquisition; only update the historical key if necessary.
 		var j=Journal.copy_for_write(x,births)

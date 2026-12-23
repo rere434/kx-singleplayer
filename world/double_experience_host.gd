@@ -17,7 +17,7 @@ func setup(hud,world,host):
 	name="DoubleExperienceHost";h=hud;w=world;app=host;set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	owner_stamp=[app.source,app.SLOT,Model.Rest.owner(app.profile)]
 	plan=Model.new()
-	if app.profile.has(Model.KEY):plan.prepare(app.source)
+	if app.profile.get(Model.KEY) is Dictionary:plan.prepare(app.source,str(app.profile[Model.KEY].get("item",Model.ID)))
 	icon=TextureRect.new();icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.mouse_filter=MOUSE_FILTER_IGNORE;add_child(icon)
 	icon.texture=w._s.texture(w._s.locate(Model.STATUS))
 	original_status=icon.texture!=null
@@ -32,24 +32,32 @@ func context()->bool:
 	return is_instance_valid(w) and app.world_view==w and app.screen=="world" and not app.training and not app.block_save and app.scan_result.get("ok",false) and [app.source,app.SLOT,Model.Rest.owner(app.profile)]==owner_stamp and owner_stamp[-1]!="" and w.state().external and not w.state().tour and not w.state().engaged and not w.is_jumping() and w.state().steps_left==0
 func refresh():
 	var present=app.profile.has(Model.KEY)
+	if present and app.profile[Model.KEY] is Dictionary and not opened:
+		var id=str(app.profile[Model.KEY].get("item",Model.ID))
+		if id!=plan.item_id:plan.prepare(app.source,id)
 	var s=plan.status(app.profile,Model.Rest.now()) if present else {"ok":true,"remain":0}
 	caption.visible=present and (not s.ok or s.remain>0)
 	icon.visible=caption.visible and original_status
 	if caption.visible:
 		var sec=int(s.get("remain",0))
 		caption.text="双倍经验 "+("%02d:%02d"%[floori(sec/60.),sec%60] if s.ok else "待核")
-func dialog():
+func dialog(id:String=Model.ID):
 	if opened or not context():return
-	if not plan.prepare(app.source):app.tell(plan.why);refresh();return
-	var s=plan.status(app.profile,Model.Rest.now())
+	var existing=app.profile.get(Model.KEY,{})
+	if app.profile.has(Model.KEY):
+		if not existing is Dictionary or not plan.prepare(app.source,str(existing.get("item",Model.ID))):app.tell("原双倍药状态未核。");return
+		var a=plan.status(app.profile,Model.Rest.now())
+		if not a.ok or a.remain>0:app.tell("已有双倍药或者状态未核，不叠加。");return
+	if not plan.prepare(app.source,id):app.tell(plan.why);refresh();return
+	var s={"ok":true,"remain":0}
 	if not s.ok:app.tell(s.message);return
 	if s.remain>0:app.tell("当前已有双倍经验药水，不叠时。");return
 	opened=true;popup=Control.new();popup.name="DoubleExpDialog";popup.mouse_filter=MOUSE_FILTER_STOP;add_child(popup);popup.set_anchors_and_offsets_preset(PRESET_FULL_RECT);popup.z_index=110
 	panel=PanelContainer.new();panel.add_theme_stylebox_override("panel",h._style(Color("#c4935dfa"),Color("#f4d4a4"),7));popup.add_child(panel)
 	var stack=VBoxContainer.new();panel.add_child(stack)
-	var title=h._label(19,Color("#fff0bb"));title.text="使用小瓶双倍经验药水";stack.add_child(title)
+	var title=h._label(19,Color("#fff0bb"));title.text="使用"+plan.item_name;stack.add_child(title)
 	desc=h._label(15,Color("#5f3028"));desc.remove_theme_constant_override("outline_size");desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.custom_minimum_size=Vector2(345,69);stack.add_child(desc)
-	desc.text="消耗原药水×1，%d秒内野外人物经验+%d%%%s。与精神焕发按未加成经验各自相加（本机规则）。"%[plan.settings.duration_seconds,plan.settings.bonus_pct,"；实际出阵幻兽也享受" if plan.settings.apply_pet else ""]
+	desc.text="消耗原药水×1，%d秒内野外人物经验+%d%%%s。与精神焕发按未加成经验各自相加（本机规则）。"%[plan.duration,plan.settings.bonus_pct,"；实际出阵幻兽也享受" if plan.settings.apply_pet else ""]
 	var bar=HBoxContainer.new();bar.alignment=BoxContainer.ALIGNMENT_CENTER;stack.add_child(bar)
 	confirm=h._button("确定",commit);confirm.name="ConfirmDoubleExperience";bar.add_child(confirm);bar.add_child(h._button("取消",close));layout()
 func close():
@@ -62,7 +70,7 @@ func commit():
 	if not q.ok:desc.text=q.message;return
 	var r=app._commit_world_shop(q.profile,w,app.profile,app.source,app.SLOT)
 	if not r.get("ok",false):desc.text="保存失败，不扣药也不生效。";return
-	app.profile.clear();app.profile.merge(q.profile,true);close();refresh();app.tell("原小瓶双倍药已生效。")
+	app.profile.clear();app.profile.merge(q.profile,true);close();refresh();app.tell("原双倍药已生效。")
 func _process(_dt):
 	if opened and not context():close()
 	if Time.get_ticks_msec()>=refresh_at:refresh_at=Time.get_ticks_msec()+500;refresh()

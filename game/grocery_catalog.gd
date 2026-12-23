@@ -5,6 +5,7 @@ const ReturnScroll=preload("res://game/return_scroll.gd")
 const DB=preload("res://runtime/content_db.gd")
 const STOCK=["1000000","1000010","1000020","1001000","1001010","1001020","2010014","8003040","8003041","2001381","8000022","8000023","811010","811020","812010","812020"]
 const POTIONS={"1000000":["跌打药","hp",600,10],"1000010":["金创药","hp",1500,5],"1000020":["续命露","hp",3000,5],"1001000":["回灵药","mp",300,5],"1001010":["还灵水","mp",800,5],"1001020":["凝神露","mp",1500,5]}
+const BIND_SYMBOLS={"8003040":["永恒之符","装备绑定","将与你绑定"],"8003041":["解封之符","解除绑定","将与您解除绑定"]}
 const PRICE_FIELDS=["uEmoneyPrice","uGodBillPrice","unMedalPrice","unArenaTLPrice","unContributionPrice","uIntegralPrice","unExploitPrice"]
 const ZERO=["uIDAction","usRequiredLevel","ucRequiredSex","ucRequiredProfession","unReqStatus","unMonopoly","uReqWeaponSkillLev","unAttrPercentAdd_0","unAttrPercentAdd_1","unAttrPercentAdd_2","unAttrValueAdd_2","unAttrValueAdd_3","unAttrValueAdd_4","unAttrValueAdd_5","unAttrValueAdd_6","unAttrValueAdd_7","unAttrPercentAdd_3","unAttrPercentAdd_4","ucZhenFaEffect_0","ucZhenFaEffect_1","ucZhenFaEffect_2","ucTypeMask","unAddBat","ucChangeMap","ucAddLevelLimit","ucGem1","ucGem2","ucOnSale"]
 var root:String
@@ -40,7 +41,7 @@ func read(path:String)->bool:
 	for i in STOCK.size():
 		if fields.get("Item"+str(i))!=STOCK[i]:return fail("该版本货位不同，不借别的道具。")
 	var f=FileAccess.open(sources[1][0],FileAccess.READ);var header=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={}
-	for key in ["uID","szName","strTypeDesc","uPrice","ucUseRule","uAmountLimit","ucPackNumLimit","unAttrValueAdd_0","unAttrValueAdd_1"]+ZERO+PRICE_FIELDS:
+	for key in ["uID","szName","strTypeDesc","strDesc","uPrice","ucUseRule","uAmountLimit","ucPackNumLimit","unAttrValueAdd_0","unAttrValueAdd_1"]+ZERO+PRICE_FIELDS:
 		if header.count(key)!=1:return fail("物品表缺列或列重复："+key)
 		col[key]=header.find(key)
 	while f.get_position()<f.get_length():
@@ -60,6 +61,13 @@ func read(path:String)->bool:
 			good=good and hp==str(fact[2] if fact[1]=="hp" else 0) and mp==str(fact[2] if fact[1]=="mp" else 0) and silver.is_valid_int() and silver==str(int(silver)) and int(silver)>0 and int(silver)<=1000000
 			if good:row.merge({"stat":fact[1],"amount":fact[2],"stack":fact[3],"uPrice":int(silver),"reason":""},true)
 			else:row.reason="本机版本的名称、药效、限制或价格未通过校验；不买也不用。"
+		elif BIND_SYMBOLS.has(id):
+			var fact=BIND_SYMBOLS[id];var good=a[col.szName]==fact[0] and a[col.strTypeDesc]==fact[1] and a[col.strDesc].contains(fact[2]) and a[col.ucUseRule]=="0" and a[col.uAmountLimit]=="1" and a[col.ucPackNumLimit]=="0" and a[col.unMonopoly]=="96" and a[col.uPrice]=="1"
+			for k in ZERO+PRICE_FIELDS:
+				if k!="unMonopoly":good=good and a[col[k]]=="0"
+			good=good and a[col.unAttrValueAdd_0]=="0" and a[col.unAttrValueAdd_1]=="0"
+			if good:row.merge({"kind":"binding_symbol","stack":1,"uPrice":1,"reason":""},true)
+			else:row.reason="原绑定符身份、限制或价格不符；未开放。"
 		rows[id]=row
 	if rows.size()!=STOCK.size():return fail("本机物品表未提供16项完整记录。")
 	scroll=ReturnScroll.new()

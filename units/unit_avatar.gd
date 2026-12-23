@@ -266,6 +266,11 @@ func has_source_action(code:int)->bool:
 	last_error=was_error
 	return ok
 
+# Inspect the exact independently compatible clip without changing animation.
+func source_duration(code:int)->float:
+	if not has_source_action(code):return 0.
+	return clampf(float(_clips.get("source:"+str(code),{}).get("frames",0))/FPS,.05,12.)
+
 func _prepare_code(next:String,code:int)->bool:
 	if _variant_file!="":
 		if not _variant_tracks.has(code):return _fail("该文件原绑定/动作未核实，未借用其他模型动作")

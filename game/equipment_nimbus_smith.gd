@@ -66,6 +66,7 @@ func preview(p:Dictionary,main:String,donor:String,qty:int)->Dictionary:
 		if a.pieces.has(donor) or worn(p,donor):return no("副装备有独立强化/磨损/封印或已穿，需另选普通副件。","protected")
 		if int(p.inventory[donor])<qty:return no("副件数量不足。","stock")
 	var piece=a.pieces.get(main,{"uid":a.next,"rank":0,"points":0}).duplicate(true)
+	if piece.has("binding"):return no("原规则：绑定装备不可进行灵气融合。","lock")
 	if not a.pieces.has(main) and a.next>=1000000000:return no("独立装备UID容量不足。","uid")
 	if piece.has("socket") and not book.socket_source.piece_ok(main,piece):return no("主件原孔谱不一致。","socket")
 	var track=Source.get_progress(piece);var before=int(track.points);var holes=Source.stage(before)

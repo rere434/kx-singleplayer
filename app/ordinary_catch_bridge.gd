@@ -6,7 +6,7 @@ func valid()->bool:
 	return h.screen=="battle" and h.stage==hud.get_parent() and not h.training and not h.automated and h.sparring_backup.is_empty() and h.hunt_session.is_empty() and not h.field_previous.is_empty() and not h.field_previous.get("custom",false) and not h.journey.summary().battle_bound and h.sim==sys.sim and h.source==sys.source
 func available()->bool:return valid() and not sys.choices().is_empty()
 func choose():
-	if not available() or hud.cast_lock:return
+	if not available() or h.battle_presentation_blocked() or hud.cast_lock:return
 	hud.open_mode("catch");armed=true;quoted=sys.ticket();h.stage.show_legal_targets(sys.choices());h.stage.highlight_target("")
 	var message="本机收服：点亮圈中的野宠。失败只花本回合，不扣物品。"
 	h.tell(message)
@@ -15,7 +15,7 @@ func choose():
 	hud.layout()
 func aim(id:String)->bool:
 	if not armed or hud.modes!="catch":return false
-	if not valid() or hud.cast_lock:return true
+	if not valid() or h.battle_presentation_blocked() or hud.cast_lock:return true
 	if not id in sys.choices():h.tell("此目标不能收服；未消耗行动。");return true
 	response=sys.attempt(id,quoted);h.handle_turn(response)
 	if response.get("ok",false):armed=false;quoted=""

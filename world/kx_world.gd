@@ -115,7 +115,7 @@ func _ready() -> void:
 	_plane.name="WorldDepth"
 	_plane.y_sort_enabled=true
 	add_child(_plane)
-	_jump_audio=AudioStreamPlayer.new();_jump_audio.name="OriginalJumpSound";add_child(_jump_audio)
+	_jump_audio=AudioStreamPlayer.new();_jump_audio.bus=preload("res://runtime/player_preferences.gd").bus_name("KXSound");_jump_audio.name="OriginalJumpSound";add_child(_jump_audio)
 	_daylight=preload("res://world/native_daylight.gd").new();add_child(_daylight);_daylight.setup(self)
 	if not _root.is_empty():_daylight.configure(_root)
 	_label=Label.new()

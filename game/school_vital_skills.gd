@@ -82,7 +82,9 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 	var fresh=false
 	for uid in picks:
-		var v=sim.units[uid];var r=Layer.set_status(v,id,int(sk.turns),int(sk.percent),sk.refresh)
+		var v=sim.units[uid]
+		if id in Layer.NEGATIVE and (not Layer.states(v).has(id) or sk.refresh) and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):continue
+		var r=Layer.set_status(v,id,int(sk.turns),int(sk.percent),sk.refresh)
 		if not r.get("ok",false):continue
 		var calc=r.plan;var actual=r.state
 		sim._ev(e,"debuff" if id in Layer.NEGATIVE else "buff",u.id,uid,id,int(actual.turns))

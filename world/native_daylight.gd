@@ -16,7 +16,7 @@ var tried_bgm=""
 var audio_note=""
 var last_cue=""
 func setup(w):
-	world=w;name="OriginalDaylight";sound=AudioStreamPlayer.new();add_child(sound);music=AudioStreamPlayer.new();add_child(music)
+	world=w;name="OriginalDaylight";sound=AudioStreamPlayer.new();sound.bus=preload("res://runtime/player_preferences.gd").bus_name("KXSound");add_child(sound);music=AudioStreamPlayer.new();music.bus=preload("res://runtime/player_preferences.gd").bus_name("KXMusic");add_child(music)
 	w.map_changed.connect(func(_map):refresh())
 func configure(source:String):
 	config_root=source;model=Light.new();initialized=model.open(source);live={};old_map="";old_band="";last_cue="";audio_note="";tried_bgm=""

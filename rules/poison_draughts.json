@@ -1,0 +1,6 @@
+{
+  "schema": "kx.poison-draughts/1",
+  "enabled": true,
+  "full_rounds": 10,
+  "resist_pct_per_point": 1
+}

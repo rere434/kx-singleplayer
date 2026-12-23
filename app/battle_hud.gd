@@ -21,6 +21,7 @@ var snap:Dictionary={}
 var auto_on:=false
 var execution_until:=0
 var cast_lock:=false
+var presentation_stage
 var board:Control
 var sidebar:Control
 var backplate:TextureRect
@@ -219,8 +220,21 @@ func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
 	elif str(snap.get("actor","")).begins_with("enemy"):summary.text="敌方行动"
 	auto_btn.tooltip_text="自动已开，点击改手动" if auto else "自动已关，点击启用自动"
 	paint_mode()
+func bind_presentation(stage):
+	presentation_stage=stage
+	stage.presentation_opened.connect(func(_epoch):
+		if not is_instance_valid(presentation_stage):return
+		_sync_presentation_lock())
+
+func _sync_presentation_lock()->void:
+	if not is_instance_valid(presentation_stage):return
+	var next=bool(presentation_stage.presentation_blocked())
+	if cast_lock!=next:cast_lock=next;paint_mode()
+
 func performing(seconds:float):
-	execution_until=Time.get_ticks_msec()+roundi(seconds*1000);cast_lock=true;paint_mode()
+	if is_instance_valid(presentation_stage):cast_lock=bool(presentation_stage.presentation_blocked())
+	else:execution_until=Time.get_ticks_msec()+roundi(seconds*1000);cast_lock=true
+	paint_mode()
 func paint_mode():
 	if is_instance_valid(medicine):medicine.sync()
 	if buttons.has("捕捉") and is_instance_valid(wild_capture):
@@ -239,6 +253,7 @@ func paint_mode():
 	basic_btn.visible=usable and modes=="order";list_mode.visible=usable and modes=="order"
 	leave_btn.visible=true
 func _process(_dt:float):
+	if is_instance_valid(presentation_stage):_sync_presentation_lock();return
 	if cast_lock and Time.get_ticks_msec()>=execution_until:
 		cast_lock=false;paint_mode()
 func _unhandled_key_input(e:InputEvent):

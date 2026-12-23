@@ -106,6 +106,7 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		if died or v.hp<=0 or not is_same(v,sim.units.get(uid,{})):_remove(v,id);continue
 		if actual<=0:continue
 		var prev=Support.state(v,id);var updated=prev.is_empty() or sk.refresh
+		if updated and ((preload("res://game/control_resistance_bridge.gd").resists_poison(sim,e,who,v,id)) if id==BLOOD else preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,who,v,id)):continue
 		var power=rounded(float(actual)*.01*int(sk.secondary_pct),sk.rounding) if id==GROUP else raw if sk.blood_basis=="cast_max_hp" else actual
 		if updated:
 			if not v.has(Support.SKEY):v[Support.SKEY]={}

@@ -33,7 +33,7 @@ func go():
 		if a.begins_with("--asset-root="):rootdata=a.trim_prefix("--asset-root=")
 	if rootdata.is_empty():printerr("Pass -- --asset-root=... with the readable source tables.");quit(2);return
 	if not ck(s.load_local(rootdata,"","").ok,"source: "+s.reason):quit(1);return
-	ck(s.recipes.size()==54 and s.HERBS.size()==139 and s.ready(),"54 recipes and 139 herbs")
+	ck(s.recipes.size()==60 and s.HERBS.size()==155 and s.ready(),"60 recipes and 155 herbs")
 	var b=Book.new();b.setup();growth=Progress.new().setup(b);sim=Sim.new().setup(b)
 	p=growth.new_profile()
 	good=func(x:Dictionary):return Disk.write_json("user://alchemy-test-slot.json",Disk.pack_slot(x,{"map":"test"}))

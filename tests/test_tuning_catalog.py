@@ -27,4 +27,11 @@ class Catalog(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.make(group,["max_enemies=11"])
 
+    def test_spirit_shop_cross_limit_and_large_potion(self):
+        g=t.groups()["local_spirit_shop"]
+        self.assertEqual(t.make(g,["award=100","daily_cap=100"]),{"award":100,"daily_cap":100})
+        with self.assertRaises(ValueError):t.make(g,["award=121"])
+        with self.assertRaises(ValueError):t.make(g,["daily_cap=11"])
+        self.assertEqual(t.make(t.groups()["double_experience_potion"],["large_duration_seconds=3600"]),{"large_duration_seconds":3600})
+
 if __name__=="__main__":unittest.main()

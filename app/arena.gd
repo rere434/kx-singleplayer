@@ -4,11 +4,13 @@ extends Control
 signal target_picked(id: String)
 # Receipt explicitly distinguishes executed original body motion from missing art.
 signal confusion_motion(actor:String,target:String,clip:String)
+signal counter_motion(actor:String,target:String,clip:String)
 const Formation=preload("res://game/local_battle_formation.gd")
 const Scenery=preload("res://world/battle_scenery.gd")
 var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
+const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -52,6 +54,17 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var source_cues=SourceCues.new()
+const PresentPolicy=preload("res://fx/turn_presentation_policy.gd")
+const PresentGate=preload("res://fx/turn_presentation_gate.gd")
+var present_gate=PresentGate.new()
+var _present_build=false
+var _present_managed=false
+var _present_media=false
+var _present_motion_span=0.
+var _present_damage_deadlines={}
+var last_presentation:Dictionary={}
+signal presentation_opened(epoch:int)
+
 var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
 var native_array_refs:Dictionary={}
@@ -63,6 +76,8 @@ var flags:Dictionary={}
 var tips:Array=[]
 var graph_ready:=false
 var refs:Dictionary={}
+var display_names:=true
+var display_battle_hint:=true
 var title_time:=0.
 var toast:=""
 var missing_units:=0
@@ -141,7 +156,11 @@ func _make_geo(root_path:String)->bool:
 	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=0
 	return true
 
+func refresh_player_preferences(p:Dictionary):
+	display_names=bool(p.get("names",true));display_battle_hint=bool(p.get("battle_hint",true))
+	if is_instance_valid(marks):marks.queue_redraw()
 func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
+	refresh_player_preferences(preload("res://runtime/player_preferences.gd").current())
 	clip_contents=true;mouse_filter=Control.MOUSE_FILTER_STOP
 	if not mouse_exited.is_connected(_clear_hover):mouse_exited.connect(_clear_hover)
 	if graph_ready:
@@ -364,7 +383,8 @@ func update_state(snap:Dictionary)->void:
 			flags[u.id].ko=true
 			var id:String=u.id
 			# Allow a last impact before the fall. Subsequent redraws do not restart the clip.
-			_after(.24,func():_action(id,"ko",false),[id])
+			var delay=maxf(.24,float(_present_damage_deadlines.get(id,0.))+.06) if _present_managed and present_gate.active else .24
+			_after(delay,func():_action(id,"ko",false),[id])
 		elif int(u.hp)>0 and flags[u.id].has("ko"):
 			# Same original actor, a new life. Retire old scheduled KO/hit/restore
 			# callbacks without cancelling the newly queued true revive route.
@@ -410,26 +430,34 @@ func _stage_control_result(id:String,uid:String,delay:float,rank_:int=1)->void:
 	var key=_control_key(uid,id,rank_)
 	control_serial+=1;var serial=control_serial;control_pending[key]=serial
 	# Do not show status art before the actual native first impact.
-	var pending=create_tween();pending.tween_interval(delay)
-	pending.tween_callback(func():
+	_after(delay,func():
 		if control_pending.get(key)!=serial:return
-		control_pending.erase(key);_sync_control_layers())
+		control_pending.erase(key);_sync_control_layers(),[uid])
 
 func _after(t:float,fn:Callable,seats:Array=[],renewed_seat:String="")->void:
 	var stamp={}
 	# A true revival result is scheduled before the next authoritative snapshot,
 	# which alone makes the occupant alive and advances that seat generation.
 	for id in seats:stamp[id]=int(_seat_generation.get(id,0))+(1 if id==renewed_seat else 0)
-	var tw=create_tween();tw.tween_interval(t);tw.tween_callback(func():
+	var guarded=func():
 		for id in stamp:
 			if stamp[id]!=_seat_generation.get(id,0):return
-		fn.call())
+		fn.call()
+	if _present_build:present_gate.add(t,guarded)
+	elif _present_managed and present_gate.active:present_gate.add_during(t,guarded)
+	else:
+		var tw=create_tween();tw.tween_interval(t);tw.tween_callback(guarded)
 func _action(id:String,act:String,restore:bool=true)->void:
 	if not actors.has(id) or not loaded[id]:return
 	if flags[id].has("ko") and act not in ["ko","hit"]:return
 	var av=actors[id];clips[id]+=1
-	if av.set_action(act):av.reset_action()
-	elif act=="cast" and av.set_action("attack"):av.reset_action()
+	var moved=av.set_action(act)
+	if not moved and act=="cast":moved=av.set_action("attack")
+	if moved:
+		av.reset_action()
+		if _present_build and act in ["attack","cast","defend"]:
+			_present_media=true
+			_present_motion_span=maxf(_present_motion_span,clampf(float(av.info().get("frames",1))/float(Avatar.FPS),.05,12.))
 	if restore:
 		var version:int=clips[id]
 		_after(.53 if act=="hit" else .80,func():
@@ -441,6 +469,7 @@ func _source_cast(uid:String,code:int)->bool:
 	clips[uid]+=1;var version:int=clips[uid];av.reset_action()
 	# Complete the selected source clip at our avatar playback rate before restoring.
 	var t:float=clampf(float(av.info().get("frames",1))/float(Avatar.FPS),.05,12.)
+	if _present_build:_present_media=true;_present_motion_span=maxf(_present_motion_span,t)
 	_after(t,func():
 		if clips.get(uid,0)==version and not flags[uid].has("ko"):av.set_action("idle"),[uid])
 	return true
@@ -452,6 +481,9 @@ func _secondary_motion(id:String,motions:Array,serial:int)->Array:
 		if not loaded.get(id,false) or not actors[id].has_source_action(code):
 			if not code in absent:absent.append(code)
 			continue
+		if _present_build:
+			_present_media=true
+			_present_motion_span=maxf(_present_motion_span,float(step.at)+actors[id].source_duration(code))
 		if float(step.at)<=0.:
 			_source_cast(id,code)
 		else:
@@ -461,10 +493,48 @@ func _secondary_motion(id:String,motions:Array,serial:int)->Array:
 
 func _pop(id:String,text:String,c:Color,offset:float=0.):
 	tips.append({"id":id,"text":text,"color":c,"age":0.,"offset":offset});_repaint()
+func presentation_blocked()->bool:return _present_managed and present_gate.blocked()
+func presentation_remaining()->float:return present_gate.remaining() if _present_managed else 0.
+
+func invalidate_presentation()->void:
+	present_gate.invalidate()
+	_present_build=false
+	_present_managed=false
+	_present_damage_deadlines.clear()
+	tips.clear()
+	control_pending.clear()
+	if is_instance_valid(sk_fx):sk_fx.retire_turn_fx()
+
+func present_turn(events:Array,settings:Dictionary={})->Dictionary:
+	if not graph_ready or not is_instance_valid(sk_fx) or presentation_blocked():return {"ok":false,"reason":"presentation_busy","remaining":presentation_remaining()}
+	# Discard only completed/explicitly truncated action effects. Living states
+	# come from the previous authoritative snapshot and are retained.
+	invalidate_presentation()
+	_present_managed=true
+	for id in actors:
+		if not loaded.get(id,false) or flags[id].has("ko"):continue
+		var act=str(actors[id].action)
+		if act.begins_with("source:") or act in ["attack","hit","cast","defend"]:
+			clips[id]+=1;actors[id].set_action("idle")
+	present_gate.begin()
+	_present_build=true;_present_media=false;_present_motion_span=0.
+	var before_fx=sk_fx.issued_fx;var before_sound=sk_fx.issued_sounds
+	play_events(events)
+	_present_build=false
+	var fx_span=sk_fx.presentation_timings()
+	var cfg=settings if not settings.is_empty() else PresentPolicy.settings()
+	var proof=bool(fx_span.has_media) or _present_media or sk_fx.issued_fx>before_fx or sk_fx.issued_sounds>before_sound
+	last_presentation=present_gate.seal(cfg,maxf(_present_motion_span,float(fx_span.span)),proof)
+	last_presentation.ok=true
+	last_presentation.config_note=str(cfg.get("note",""))
+	sk_fx.scale_pending_presentation(float(last_presentation.scale))
+	return last_presentation.duplicate(true)
+
 func play_events(events:Array)->void:
 	if not events.is_empty():finish_entry()
 	var elapsed:=.15
 	var cnts={}
+	var counter_results={}
 	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={};var control_cues:Dictionary={}
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
@@ -527,6 +597,39 @@ func play_events(events:Array)->void:
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
 			continue
+		if k=="counter_attack":
+			var hit_i=CounterCues.result_index(source_state,actor_sources,events,event_i)
+			if hit_i<0 or not actors.has(a) or not actors.has(dst):continue
+			var who=a;var victim=dst
+			var delay=maxf(.15,float(damage_delays.get(who,elapsed))+.12)
+			var own_motion=loaded.get(who,false) and actors[who].has_source_action(401)
+			# This is a clearly labelled local adaptation of the exact original
+			# actor's own ordinary 401; 900003 has NO recovered cast recipe.
+			if _present_build and own_motion:
+				_present_media=true;_present_motion_span=maxf(_present_motion_span,delay+actors[who].source_duration(401))
+			counter_results[hit_i]=true;effect_time[hit_i]=delay+.12
+			_after(delay,func():
+				var clip=""
+				if own_motion and not flags[who].has("ko"):
+					_action(who,"attack")
+					if actors[who].action=="attack":clip=str(actors[who].info().path);source_cues.play_basic(self,who)
+				var note="反击 · 本机普通动作适配" if not clip.is_empty() else "反击 · 缺本人401动作"
+				toast=note;title_time=1.15;_pop(who,note,Color("#ded0ff"))
+				counter_motion.emit(who,victim,clip),[who,victim])
+			elapsed=delay+.12
+			continue
+		if k=="counter_immune":
+			var label=CounterCues.immunity_label(source_state,actor_sources,events,event_i)
+			if not label.is_empty() and actors.has(a):
+				var who=a;var delay=maxf(.15,float(damage_delays.get(dst,elapsed))+.12)
+				_after(delay,func():_pop(who,label,JADE),[who,dst])
+			continue
+		if k=="resist" and e.has("school_resist_skill"):
+			var label=CounterCues.resistance_label(source_state,actor_sources,e)
+			if not label.is_empty() and actors.has(dst):
+				var who=dst
+				_after(maxf(.15,elapsed),func():_pop(who,label,JADE),[a,who])
+				continue
 		if k=="confusion_attack":
 			if actors.has(a) and actors.has(dst) and SecondarySchool.confusion_forced(events,event_i):
 				var who=a;var victim=dst;var delay=maxf(.15,elapsed)
@@ -548,7 +651,7 @@ func play_events(events:Array)->void:
 				elapsed=delay+.55
 			continue
 		if k=="cast":
-			if s in ["200082","200041","300053"]:continue # actual passive, no cast despite unused source MagicType stub
+			if s in ["200082","200041","300053"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
 			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
@@ -703,7 +806,8 @@ func play_events(events:Array)->void:
 			if SecondarySchool.CONDITIONAL.has(s) and k=="damage" and not SecondarySchool.conditional_result(s,e):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount,"control_resist_buff":preload("res://game/sleep_draughts.gd").title(str(e.get("group","")))+" +%d点"%amount}[k]
-			if k=="resist" and int(e.get("sleep_draught_pct",0))>0:label=str(e.get("reason","抗眠"))
+			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0):label=str(e.get("reason","抗眠"))
+			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if SecondarySchool.dot_status(e):label=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
@@ -731,6 +835,7 @@ func play_events(events:Array)->void:
 				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
 				if not motion_done and kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
+	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
 func _skill_name(id:String)->String:
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
@@ -740,6 +845,10 @@ func _skill_name(id:String)->String:
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
 	if not graph_ready:return
+	if _present_managed and present_gate.active:
+		var old_epoch=present_gate.epoch
+		present_gate.step(dt)
+		if not present_gate.blocked():presentation_opened.emit(old_epoch)
 	if entry_motion.active:
 		if Time.get_ticks_msec()-entry_started>=780:finish_entry()
 		else:
@@ -784,7 +893,7 @@ func paint(c:Node2D,front:bool):
 		if hunt_face_count>0:footer+="   ◇ 目标外观 · 原头像（非原动作）"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
 		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
-		if title_time>0 and not toast.is_empty():
+		if display_battle_hint and title_time>0 and not toast.is_empty():
 			var f=get_theme_default_font();var sw=f.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 			c.draw_rect(Rect2(w*.5-sw*.5-12,53,sw+24,25),Color(.06,.15,.14,.87));_text(c,Vector2(w*.5,72),toast,16,GOLD,true)
 	for u in source_state.get("units",[]):
@@ -824,7 +933,7 @@ func paint(c:Node2D,front:bool):
 		for group in resist.GROUPS:
 			if not u.has(resist.unit_key(group)):continue
 			var sr=resist.record(u,int(source_state.get("round",0)),group)
-			if not sr.is_empty():short.append({"sleep":"眠","stone":"石","confusion":"乱"}[group]+"+%d"%int(sr.points))
+			if not sr.is_empty():short.append({"sleep":"眠","stone":"石","confusion":"乱","poison":"毒"}[group]+"+%d"%int(sr.points))
 		if not short.is_empty():state_labels.append("抗"+"/".join(short))
 		if int(u.get("shura_sleep",0))>0 and not SecondarySchool.SLEEP_STATUS.has(str(u.get("shura_sleep_id","300526"))):state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
@@ -840,7 +949,7 @@ func paint(c:Node2D,front:bool):
 			nm="目标 · "+nm
 			var tw:=get_theme_default_font().get_string_size(nm,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
 			c.draw_rect(Rect2(base-Vector2(tw*.5+5,fs),Vector2(tw+10,fs+5)),Color(.13,.09,.055,.94))
-		_text(c,base,nm,fs,GOLD if is_sel else (color if u.hp>0 else Color.LIGHT_GRAY),true)
+		if display_names or (is_sel and aiming):_text(c,base,nm,fs,GOLD if is_sel else (color if u.hp>0 else Color.LIGHT_GRAY),true)
 		if is_turn and u.hp>0 and str(source_state.get("result","")).is_empty():
 			var tip=Vector2(p.x,y-7)
 			c.draw_colored_polygon(PackedVector2Array([tip+Vector2(-6,-16),tip+Vector2(6,-16),tip+Vector2(6,-10),tip+Vector2(11,-10),tip,tip+Vector2(-11,-10),tip+Vector2(-6,-10)]),Color("#ff7073"))
@@ -851,6 +960,7 @@ func paint(c:Node2D,front:bool):
 			var col:Color=pop.color;col.a=clampf((.88-float(pop.age))/.30,0,1)
 			_text(c,p,str(pop.text),22,col,true)
 func _exit_tree()->void:
+	invalidate_presentation()
 	# The main scene removes the stage before queue_free; do not wait for another frame.
 	if is_instance_valid(sk_fx) and is_instance_valid(sk_fx.audio):
 		sk_fx.clear_fx()

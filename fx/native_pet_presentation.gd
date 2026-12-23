@@ -1,6 +1,7 @@
 extends RefCounted
 ## Combat results belong to the simulator. Never substitute motions from a different monster.
 const DB=preload("res://runtime/content_db.gd")
+const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const NAMES={"6101374":"化骨伤筋","6101342":"力斩千钧"}
 const MODELS={"6101374":"monster_101","6101342":"monster_443"}
 const A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay","bHasFly","uFlyIndex","bHasHit","uHitAction","uHitCount","uHitInterval","bHasBack","uBackAction","uTimeDelayBeforeStart","uNextDelay"]
@@ -81,7 +82,10 @@ static func present(a,events:Array,start:int)->void:
 		if id=="6101374" and k=="debuff" and e.get("stat")=="incoming_damage" and amount>0 and int(e.get("percent",0))>0:label="易伤 +%d%% · %d回合"%[int(e.percent),amount]
 		elif id=="6101342" and k=="damage" and amount>0:label="−%d"%amount
 		elif id=="6101342" and k=="stun" and amount>0:label="眩晕 · %d回合"%amount
-		elif id=="6101342" and k=="resist":label="抵抗"
+		elif k=="resist":
+			label=CounterCues.resistance_label(a.source_state,a.actor_sources,e)
+			if label.is_empty() and id=="6101342":label="抵抗"
+			if label.is_empty():continue
 		else:continue
 		if k in ["debuff","damage"]:
 			if destinations.has(dst):continue

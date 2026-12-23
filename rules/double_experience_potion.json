@@ -2,6 +2,7 @@
   "schema":"kx.double-experience-potion/1",
   "enabled":true,
   "duration_seconds":900,
+  "large_duration_seconds":3600,
   "bonus_pct":100,
   "apply_pet":true,
   "apply_breeder":true,

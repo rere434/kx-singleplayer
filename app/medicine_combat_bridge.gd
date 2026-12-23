@@ -42,7 +42,7 @@ func setup(h,ui)->void:
 	summary=Label.new();summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(summary)
 func authorized()->bool:
 	return is_instance_valid(host) and is_instance_valid(hud) and host.screen=="battle" and not host.training and host.sparring_backup.is_empty() and host.hunt_session.is_empty() and not host.block_save and host.stage==hud.get_parent() and host.sim!=null and host.source==attached_root and attached_root!="" and host.scan_result.get("ok",false)
-func _active()->bool:return authorized() and host.sim.result=="" and not host.automated and not hud.cast_lock
+func _active()->bool:return authorized() and host.sim.result=="" and not host.automated and not host.battle_presentation_blocked() and not hud.cast_lock
 func sync()->void:
 	if is_instance_valid(post):
 		var ledger=host.profile.get(Med.KEY,{}) if authorized() else {}
@@ -96,6 +96,7 @@ func render()->void:
 	use_btn.disabled=not checked.ok or not _active()
 	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
+	elif checked.ok and service==resistance and checked.group==Resist.POISON:detail.text="给 %s：抗毒 +%d点（本机抵抗新毒状态+%d%%），本轮余下及接下来%d整轮。消耗人物一次行动；不免初始伤害、不清旧毒，不适用于普通持续伤害。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok and service==resistance:detail.text="给 %s：%s +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中的控制，不带出战场。"%[checked.who.name,checked.label,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok:detail.text="本机目标：%s（当前行动人物）\n%s：%d → %d，本次实际 +%d；原药量 %d，最多回到上限。"%[host.sim.units[host.sim.actor].name,str(checked.stat).to_upper(),checked.from,checked.to,checked.gain,checked.nominal]
 	else:detail.text=str(checked.message)

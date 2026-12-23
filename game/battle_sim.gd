@@ -4,6 +4,9 @@ extends RefCounted
 
 const Core=preload("res://game/pet_core.gd")
 const AutoOrders=preload("res://game/auto_orders.gd")
+const Counter=preload("res://game/school_counter.gd")
+const CounterLessons=preload("res://game/school_counter_passives.gd")
+const ResistBridge=preload("res://game/control_resistance_bridge.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
@@ -55,6 +58,7 @@ var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var vital_snapshot:Dictionary={}
 var vitality_ordered_speed:=false
+var counter_rules:Dictionary={}
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
@@ -126,7 +130,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
@@ -169,6 +173,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
 		units[id]=u;order.append(id)
+	counter_rules=Counter.setup(self,profile)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	vitality_ordered_speed=units.values().any(func(u):return u.get(Vital.UNIT,{}).has("spd"))
 	round_no=1;pos=0;actor=order[0]
@@ -211,7 +216,7 @@ func snapshot()->Dictionary:
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
-	if id in Assist.PASSIVE or id in Family.FAMILY_IDS:return {}
+	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
@@ -233,7 +238,7 @@ func actions()->Array:
 		a.append(row)
 	return a
 func targets(id:String)->Array:
-	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS:return []
+	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS:return []
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
@@ -323,7 +328,7 @@ func enable_yuanying(profile:Dictionary,source:String)->bool:
 	if training.is_empty() or training.get("active",false):return false
 	var q=Yuan.combat_record(profile,source)
 	if q.is_empty():return false
-	yuan_context=q;yuan_reserve=Yuan.hero_body(units.hero1,q)
+	yuan_context=q;yuan_reserve=Yuan.hero_body(units.hero1,q);Counter.strip_alternate(yuan_reserve)
 	# hero_body has reset maxima; preserve only that distinct body’s own active records.
 	yuan_reserve.erase(Vital.UNIT)
 	Vital.apply_unit(yuan_reserve,vital_snapshot.get("yuan",{}),book.vital_effects.now())
@@ -535,6 +540,7 @@ func act(id:String,target:String)->Dictionary:
 			for uid in picks:
 				var foe:Dictionary=units[uid]
 				if id=="300005":
+					if ResistBridge.school_negative(self,e,u,foe,id):continue
 					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:
 						foe.huabing=int(sk.get("turns",2));foe.huabing_pct=int(sk.get("percent",10))
 					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=int(foe.get("huabing_pct",10))
@@ -548,7 +554,8 @@ func act(id:String,target:String)->Dictionary:
 				_apply(e,u,v,id,maxi(1,floori(.01*int(sk.get("percent",67))*_damage(u,v,1.))))
 			u.fatigue_phase=2;u.fatigue_pct=int(sk.get("fatigue_extra_pct",20))
 			_ev(e,"fatigue",u.id,u.id,id,1);e[-1].percent=u.fatigue_pct
-		"300077":v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)
+		"300077":
+			if not ResistBridge.school_negative(self,e,u,v,id):v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)
 		"6101364":
 			legal.erase(target)
 			legal.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
@@ -558,7 +565,8 @@ func act(id:String,target:String)->Dictionary:
 				var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,roundi(patient.max_hp*_v.heal_rate))
 				patient.hp+=got;_ev(e,"heal",u.id,uid,id,got)
 		"6100321":
-			if rng.randf()<_v.bind_chance:v.bind=_v.cc_turns;_ev(e,"bind",u.id,v.id,id,v.bind)
+			if rng.randf()<_v.bind_chance:
+				if not ResistBridge.school_negative(self,e,u,v,id):v.bind=_v.cc_turns;_ev(e,"bind",u.id,v.id,id,v.bind)
 			else:_ev(e,"resist",u.id,v.id,id,0)
 		"100008":
 			for uid in legal:
@@ -578,15 +586,18 @@ func act(id:String,target:String)->Dictionary:
 				"6101360":ratio=_v.bite_power
 			var dmg:=_damage(u,v,ratio)
 			var old_hp:int=v.hp
+			var first_hit=e.size()
 			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)))
 			if id=="attack":
 				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
 				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
+				if landed:Counter.after_basic(self,e,u,v,first_hit)
 			if id=="6100320" and rng.randf()<_v.clone_chance:
 				for _i in 2:
 					if v.hp>0:_apply(e,u,v,id,_damage(u,v,ratio))
-			if landed and id=="6101173" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and rng.randf()<_v.sleep_chance and not Core.resists_sleep(self,e,u,v,id):v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
-			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
+			if landed and id=="6101173" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and rng.randf()<_v.sleep_chance:
+				if not ResistBridge.resists(self,e,u,v,id,"sleep"):v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
+			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
 	_age(u)

@@ -1,0 +1,1 @@
+{"schema":"kx.school-counter/1","enabled":true,"fees":{"400033":32,"400039":55,"400043":50},"upgrade":[15,4],"damage_pct":50,"per_round":1,"unarmed_melee":true,"native_monster_melee":true,"level_points":1,"gear_level_divisor":10,"quality_points":2,"addition_points":2,"pet_star_points":1}

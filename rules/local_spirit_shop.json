@@ -1,0 +1,9 @@
+{
+  "schema":"kx.local-spirit-shop/1",
+  "enabled":true,
+  "field_min_level":50,
+  "chance_pct":35,
+  "award":12,
+  "daily_cap":120,
+  "unstacked_local_cap":99
+}

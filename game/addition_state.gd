@@ -48,10 +48,10 @@ static func inspect(p:Dictionary)->Dictionary:
 	var used={};var sealed_uids={}
 	for id in a.pieces:
 		var v=a.pieces[id]
-		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus")) or not number(p.inventory.get(id),1,999999):return {}
+		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7,8] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus") and not v.has("binding")) or not number(p.inventory.get(id),1,999999):return {}
 		if (int(v.rank)==NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
 		for k in v:
-			if k not in ["uid","rank","points","socket","wear","seal","nimbus"]:return {}
+			if k not in ["uid","rank","points","socket","wear","seal","nimbus","binding"]:return {}
 		if v.has("wear") and not number(v.wear,0,100000):return {}
 		if v.has("socket"):
 			var hole=v.socket
@@ -63,6 +63,12 @@ static func inspect(p:Dictionary)->Dictionary:
 				if hole.size()!=(5 if weapon else 4) or not number(hole.get("spirit"),0 if weapon else 24000,0 if weapon else 24000) or not gem_slot(hole.get("gem2")):return {}
 			for k in hole:
 				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
+		if v.has("binding"):
+			var b=v.binding
+			if not b is Dictionary or b.size()!=4 or b.get("schema")!=1 or not number(b.get("bound_at"),1,4102444800) or not number(b.get("request_at"),0,4102444800) or not number(b.get("release_at"),0,4102444800):return {}
+			if int(b.request_at)==0:
+				if int(b.release_at)!=0:return {}
+			elif int(b.request_at)<int(b.bound_at) or int(b.release_at)<=int(b.request_at) or int(b.release_at)-int(b.request_at)>2592000:return {}
 		if v.has("nimbus"):
 			var n=v.nimbus;var holes=int(v.get("socket",{}).get("holes",0))
 			if not n is Dictionary or n.size()!=3 or n.get("schema")!=1 or not number(n.get("points"),1,18000) or not number(n.get("opened_mask"),0,3) or v.get("socket",{}).get("method","")=="weapon_blood":return {}
@@ -181,7 +187,7 @@ static func usable(p:Dictionary,id:String,row:Dictionary)->bool:
 	return not x.has("wear") or (wear_cap(row)>0 and int(x.wear)<wear_cap(row))
 static func pure_wear(p:Dictionary,id:String)->bool:
 	var x=record(p,id)
-	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket") and not x.has("seal") and not x.has("nimbus")
+	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket") and not x.has("seal") and not x.has("nimbus") and not x.has("binding")
 static func durability_text(p:Dictionary,id:String,row:Dictionary)->String:
 	var cap=wear_cap(row);if cap==0:return ""
 	var remaining=maxi(0,cap-wear_lost(p,id))
@@ -207,6 +213,8 @@ static func display(p:Dictionary,id:String)->String:
 	if info.has("socket"):
 		extra+="，一孔："+(gem_name(info.socket.gem) if info.socket.gem!="" else "空孔")
 		if int(info.socket.holes)==2:extra+="，二孔："+(gem_name(info.socket.gem2) if info.socket.gem2!="" else "空孔")
+	if info.has("binding"):
+		extra+="，装备绑定：已签订" if int(info.binding.release_at)==0 else "，绑定待解除："+Time.get_datetime_string_from_unix_time(int(info.binding.release_at),true)+" UTC"
 	if info.has("nimbus"):extra+="，累计灵气%d/18000"%int(info.nimbus.points)
 	if info.has("seal"):extra+="，封印："+str(info.seal.pet.name)+" "+str(info.seal.stars)+"★"
 	return "　追加+%d（标记件 #%d%s%s）"%[int(info.rank),int(info.uid),"，未满进度%d"%int(info.points) if info.points>0 else "",extra]

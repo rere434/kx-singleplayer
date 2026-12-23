@@ -8,7 +8,7 @@ func setup(h,pan)->void:
 	policy_help=Label.new();policy_help.name="TurnPolicy";policy_help.autowrap_mode=TextServer.AUTOWRAP_OFF;box.add_child(policy_help)
 	choice=OptionButton.new();box.add_child(choice);confirmed.connect(_confirm);canceled.connect(_cancel);close_requested.connect(_cancel)
 func available()->bool:
-	return host!=null and host.screen=="battle" and host.sim!=null and host.sim.relief!=null and not host.automated and not hud.cast_lock and host.sim.relief.ready(host.sim)
+	return host!=null and host.screen=="battle" and host.sim!=null and host.sim.relief!=null and not host.automated and not host.battle_presentation_blocked() and not hud.cast_lock and host.sim.relief.ready(host.sim)
 func open():
 	if not available() or visible:return
 	var s=host.sim;choice.clear();keys=[];quote=s.relief.ticket(s)

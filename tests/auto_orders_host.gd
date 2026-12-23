@@ -7,8 +7,11 @@ func finish():
 func find_dialog():
 	return ui.stage.get_node_or_null("AutoOrdersDialog") if is_instance_valid(ui.stage) else null
 func wait_actor(wanted:String)->bool:
-	var n=0
-	while ui.sim.actor!=wanted and ui.sim.result=="" and n<100:
+	var n=0;var until=Time.get_ticks_msec()+120000
+	while ui.sim.result=="" and n<100 and Time.get_ticks_msec()<until:
+		ui.auto_t.stop()
+		if ui.battle_presentation_blocked():await process_frame;continue
+		if ui.sim.actor==wanted:return true
 		var r=ui.sim.auto_step()
 		if not r.ok:return false
 		ui.handle_turn(r);n+=1
@@ -30,7 +33,7 @@ func run():
 	ui.enter_world(true);await process_frame
 	if not ck(click("进入斗法") and await wait_actor("hero1") and ui.sim.units.hero1.skills.has("600008"),"real learned skill and current actor in actual arena"):finish();return
 	var hud=ui.stage.get_node("BattleHUD")
-	hud.cast_lock=false
+	if not ck(not ui.battle_presentation_blocked(),"real presentation gate has opened before configuring orders"):finish();return
 	var stable=FileAccess.get_file_as_bytes(SLOT)
 	hud.auto_settings_btn.pressed.emit();await process_frame
 	var d=find_dialog()
@@ -45,7 +48,7 @@ func run():
 	d.confirmed.emit();await process_frame;await process_frame
 	var k=Orders.actor_key(ui.sim.units.hero1)
 	if not ck(ui.sim.auto_orders[k]=={"mode":"skill","skill":"600008"} and FileAccess.get_file_as_bytes(SLOT)==stable,"configuration changes runtime only; formal file byte-identical"):finish();return
-	hud.cast_lock=false;hud.auto_settings_btn.pressed.emit();await process_frame;d=find_dialog()
+	hud.auto_settings_btn.pressed.emit();await process_frame;d=find_dialog()
 	d._choose_mode("hero","defend");d.canceled.emit();await process_frame;await process_frame
 	if not ck(ui.sim.auto_orders[k].skill=="600008" and FileAccess.get_file_as_bytes(SLOT)==stable,"cancel preserves real prior commands and formal file"):finish();return
 	var controlled=Sim2.new().setup(ui.book);controlled.start(ui.profile,9);controlled.actor="hero1";controlled.pos=controlled.order.find("hero1");controlled.auto_orders=ui.sim.auto_orders.duplicate(true);controlled.units.hero1.mp=0
@@ -56,8 +59,9 @@ func run():
 	var actual=ui.sim.auto_step()
 	if not ck(actual.ok and actual.events.any(func(e):return e.kind=="cast" and e.actor=="hero1" and e.skill=="600008") and old_actor.mp<old_mp,"actual auto command uses chosen earned original skill"):finish();return
 	ui.handle_turn(actual)
-	var steps=0
-	while ui.automated and ui.sim.result=="" and steps<60:
+	var steps=0;var until=Time.get_ticks_msec()+120000
+	while ui.automated and ui.sim.result=="" and steps<60 and Time.get_ticks_msec()<until:
+		if ui.battle_presentation_blocked():await process_frame;continue
 		ui.advance_auto();steps+=1;await process_frame
 	if not ck(not ui.automated and ui.sim.round_no>=round_start+1 and ui.sim.result=="","real configured 1-round test cap hands control back, existing smart mode unaffected"):finish();return
 	if not ck(click("返回地图") and FileAccess.get_file_as_bytes(SLOT)==stable and click("进入斗法") and ui.sim.auto_orders[k].skill=="600008","abandon does not issue rewards, same current session remembers exact body command"):finish();return
