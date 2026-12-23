@@ -1,6 +1,7 @@
 extends Control
 ## Exploration / physical map viewport. No scene asset is kept in this repository.
 signal encounter_requested
+signal source_quest_requested(logical_map:String,npc_id:String,cell:Vector2i)
 signal map_changed(id:String)
 signal notice(text:String)
 
@@ -38,6 +39,13 @@ var _avatar_enabled:=true
 var _label:Label
 var _caption:Label
 var _quest_tag:Label
+var _poi_button:Button
+var _poi_talk:Button
+var _poi_npc:=""
+var _poi_dialog:AcceptDialog
+var _poi_cell:=Vector2i(-1,-1)
+var _poi_label:=""
+var _poi_domain:=""
 var _quest:=Vector2i(-1,-1)
 var _quest_note:=""
 var _direction_wait:=0.0
@@ -86,6 +94,20 @@ func _ready() -> void:
 	_quest_tag.add_theme_stylebox_override("normal",tag_bg)
 	_quest_tag.hide()
 	add_child(_quest_tag)
+	_poi_button=Button.new()
+	_poi_button.name="OriginalMapGuide"
+	_poi_button.text="原图路标 [O]"
+	_poi_button.add_theme_font_size_override("font_size",13)
+	_poi_button.tooltip_text="只读本机地图 ID、NPC 图标、导航点与路线证据"
+	_poi_button.pressed.connect(open_poi_view)
+	add_child(_poi_button)
+	_poi_talk=Button.new()
+	_poi_talk.name="OriginalMapTalk"
+	_poi_talk.add_theme_font_size_override("font_size",13)
+	_poi_talk.tooltip_text="定位不算抵达。步行到蓝色任务 NPC 的原格或相邻可走格，然后按 F。"
+	_poi_talk.pressed.connect(request_source_quest)
+	add_child(_poi_talk)
+	_poi_talk.hide()
 	resized.connect(_update_view)
 	_ready_play=true
 	if not _m.is_empty(): _rebuild_nodes()
@@ -122,6 +144,11 @@ func switch_map(id:String)->bool:
 		return false
 	_quest=Vector2i(-1,-1)
 	_quest_note=""
+	_poi_cell=Vector2i(-1,-1)
+	_poi_label=""
+	_poi_npc=""
+	_poi_domain=""
+	if _poi_dialog:_poi_dialog.hide()
 	_m=result
 	_current_id=id
 	_ref_count=0
@@ -195,6 +222,10 @@ func set_quest_cell(cell:Variant, note:String="")->bool:
 					ok=true
 	if old!=_quest or old_note!=_quest_note:_update_view()
 	return ok
+
+## Current spawn-connected component; never snaps blocked points onto neighbours.
+func is_reachable_cell(cell:Vector2i)->bool:
+	return not _m.is_empty() and _valid(cell)
 
 func _nearest(c:Vector2i)->Vector2i:
 	if _valid(c):return c
@@ -346,6 +377,13 @@ func _update_view()->void:
 	_caption.position=Vector2(16,maxf(0,size.y-27))
 	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
 	if _show_grid:_caption.text+="   ·   当前格 (%d,%d)"%[_cell.x,_cell.y]
+	_poi_button.position=Vector2(maxf(8,size.x-_poi_button.size.x-12),maxf(0,size.y-_poi_button.size.y-6))
+	_poi_talk.visible=not _poi_npc.is_empty()
+	if _poi_talk.visible:
+		_poi_talk.disabled=not can_talk_source_quest()
+		_poi_talk.text="靠近路标后交谈 [F]" if _poi_talk.disabled else "交谈 [F]"
+		_poi_talk.reset_size()
+		_poi_talk.position=Vector2(_poi_button.position.x-_poi_talk.size.x-8,_poi_button.position.y)
 	_quest_tag.visible=false
 	if _quest.x>=0:
 		var q:=size*0.5+(_xy(_quest)-_camera)*z
@@ -417,11 +455,45 @@ func _unhandled_key_input(ev:InputEvent)->void:
 	match ev.keycode:
 		KEY_E:approach_encounter()
 		KEY_G:_show_grid=not _show_grid
+		KEY_F:request_source_quest()
+		KEY_O:open_poi_view()
 		KEY_M:_mini=not _mini
 		KEY_TAB:leader_next()
 		_:return
 	get_viewport().set_input_as_handled()
 	_update_view()
+
+func open_poi_view()->void:
+	if _m.is_empty() or _occupied:return
+	if not _poi_dialog:
+		_poi_dialog=preload("res://world/poi_view.gd").new()
+		_poi_dialog.exclusive=true
+		add_child(_poi_dialog)
+		_poi_dialog.point_chosen.connect(_apply_poi)
+	_poi_cell=Vector2i(-1,-1);_poi_label="";_poi_domain="";_poi_npc=""
+	_poi_dialog.open_for(self,_root)
+	queue_redraw()
+
+func _apply_poi(logical:String,cell:Vector2i,label:String,npc_id:String)->void:
+	if is_reachable_cell(cell):
+		_poi_cell=cell;_poi_label=label;_poi_domain=logical;_poi_npc=npc_id
+		notice.emit("原图路标 / 地图 ID %s · %s (%d,%d)"%[logical,label,cell.x,cell.y])
+		queue_redraw()
+
+func can_talk_source_quest()->bool:
+	if _occupied or not _route.is_empty() or _poi_npc.is_empty() or _poi_domain.is_empty():return false
+	if not _m.get("external",false) or not is_instance_valid(_poi_dialog) or not _poi_dialog.db.maps.has(_poi_domain):return false
+	if _poi_dialog.db.maps[_poi_domain].physical!=_current_id or not is_reachable_cell(_poi_cell):return false
+	var delta:=(_poi_cell-_cell).abs()
+	if delta.x>1 or delta.y>1:return false
+	return _poi_cell==_cell or _can_step(_cell,_poi_cell)
+
+func request_source_quest()->bool:
+	if not can_talk_source_quest():
+		notice.emit("请先在原图路标中选择有原任务记录的 NPC，并走到该 NPC 身边。")
+		return false
+	source_quest_requested.emit(_poi_domain,_poi_npc,_poi_cell)
+	return true
 
 func _mini_rect()->Rect2:
 	var aspect:float=_m.picture.x/_m.picture.y
@@ -462,6 +534,11 @@ func _draw()->void:
 	if _quest.x>=0:
 		# Distinct outer ring stays visible even when a quest shares the encounter tile.
 		_outline_diamond(_xy(_quest),Vector2(27,15),Color("eebf64"),1.7/z)
+	if _poi_cell.x>=0:
+		var pt:=_xy(_poi_cell)
+		draw_circle(pt,6/z,Color("193653"))
+		draw_arc(pt,6/z,0,TAU,20,Color("a0dafa"),2/z,true)
+		draw_string(ThemeDB.fallback_font,pt+Vector2(11/z,-3/z),_poi_label.left(14),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("e1f7ff"))
 	if _route_end.x>=0:
 		_diamond(_xy(_route_end),Vector2(8,4),Color("ffecb6"))
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
@@ -476,6 +553,9 @@ func _draw()->void:
 		draw_circle(r.position+_feet/Vector2(_m.picture)*r.size,4,Color("fbeaa6"))
 		draw_circle(r.position+ep/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
 
+		if _poi_cell.x>=0:
+			var pt:Vector2=r.position+_xy(_poi_cell)/Vector2(_m.picture)*r.size
+			draw_circle(pt.clamp(r.position+Vector2(4,4),r.end-Vector2(4,4)),4,Color("83cfff"))
 		if _quest.x>=0:
 			# Mini artwork geometry may be approximate. Keep marker within the drawing.
 			var qp:Vector2=r.position+_xy(_quest)/Vector2(_m.picture)*r.size
@@ -502,7 +582,7 @@ func _draw_fixture()->void:
 	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

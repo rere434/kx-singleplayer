@@ -13,6 +13,7 @@ const ROSE=Color("#eea992")
 const INK=Color("#122422")
 var source_state:Dictionary={}
 var actors:Dictionary={}
+var actor_sources:Dictionary={}
 var clips:Dictionary={}
 var loaded:Dictionary={}
 var tex_flags:Dictionary={}
@@ -82,7 +83,9 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	for u in snap.get("units",[]):
 		var uid:String=u.id;var av=Avatar.new();av.name="Avatar_"+uid
 		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
-		var real:bool=not root_path.is_empty() and avatar_ids.has(uid) and av.configure(root_path,str(avatar_ids[uid]),"idle")
+		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
+		actor_sources[uid]=source_id
+		var real:bool=not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
 		loaded[uid]=real
 		if real:
 			av.set_facing(1 if u.side=="ally" else -1)
@@ -249,4 +252,4 @@ func _exit_tree()->void:
 		sk_fx.clear_fx()
 
 func diagnostics()->Dictionary:
-	return {"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}
+	return {"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"avatar_sources":actor_sources,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}

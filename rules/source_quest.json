@@ -1,0 +1,13 @@
+{
+  "schema": "kx.source-clue/1",
+  "route": "earring_walk",
+  "physical_map": "5topure05-01",
+  "logical_map": "10089",
+  "quest_ids": ["3548","3549"],
+  "first_predecessor": "3547",
+  "actors": ["4176","4175","4177"],
+  "item_id": "2011200",
+  "opaque_check": ["4979","0","1","1"],
+  "practice_only": true,
+  "description": "原表任务线索的本机互动重演；不代为完成前置或发放在线任务奖励。"
+}

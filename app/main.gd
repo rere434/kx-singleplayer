@@ -35,6 +35,8 @@ var directory:FileDialog
 var pop:ConfirmationDialog
 var world_view
 var journey=preload("res://game/journey.gd").new()
+var local_quest_index
+var local_quest_root:=""
 var journey_caption:Label
 var journey_button:Button
 var map_picker:OptionButton
@@ -57,6 +59,12 @@ func cbox(bg:Color,border:Color=Color("#335149"),r:int=8)->StyleBoxFlat:
 	var s=StyleBoxFlat.new(); s.bg_color=bg;s.border_color=border;s.set_border_width_all(1);s.set_corner_radius_all(r)
 	s.content_margin_left=14;s.content_margin_right=14;s.content_margin_top=10;s.content_margin_bottom=10
 	return s
+# Long command lists stay usable at the minimum Windows client size.
+func scroll_column(p:Control,spacing:int=8)->VBoxContainer:
+	var scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;p.add_child(scroll)
+	var result=vbox(scroll,spacing);result.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	return result
 func label(t:String,sz:int=17,col:Color=MIST)->Label:
 	var q=Label.new();q.text=t;q.add_theme_color_override("font_color",col);q.add_theme_font_size_override("font_size",sz);q.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	return q
@@ -139,7 +147,7 @@ func choose_directory(path:String)->void:
 		start_scan(path)
 func start_scan(path:String)->void:
 	if scanning!=null:return
-	source=path;training=false;scan_result={};scanning=Thread.new();var local_root=source
+	source=path;training=false;scan_result={};local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
 	var e=scanning.start(func():return Catalog.scan(local_root))
 	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
 	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
@@ -165,7 +173,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -183,8 +191,11 @@ func home()->void:
 	left.add_child(label(info,15,JADE))
 	var side=vbox(margin(panel(body,330),8),12);side.add_child(label("我的行囊",25,GOLD))
 	side.add_child(label("单人本地档  01",15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
-	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not scan_result.get("ok",false) or sim==null or block_save;side.add_child(enter)
-	if not scan_result.get("ok",false) and scanning==null and sim!=null and not block_save:
+	var has_map=scan_result.get("ok",false) and int(scan_result.get("counts",{}).get("world_candidates",0))>0
+	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not has_map or sim==null or block_save;side.add_child(enter)
+	if scan_result.get("ok",false) and not has_map:
+		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
+	if not has_map and scanning==null and sim!=null and not block_save:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
 	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
@@ -210,14 +221,19 @@ func report()->void:
 	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);text_box.text=JSON.stringify(small,"  ");left.add_child(text_box)
 	left.add_child(btn("返回",home))
 func enter_world()->void:
-	if not scan_result.get("ok",false) and not training:return
+	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
 	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
 	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
+	if not training and world_view.has_signal("source_quest_requested"):
+		world_view.source_quest_requested.connect(inspect_source_quest)
 	if not supplement.is_empty() and not training:world_view.set_supplement_root(supplement)
 	var initial_map=str(world_record.get("map",world_record.get("id","bamboo")))
 	var ok=world_view.setup("" if training else source, initial_map)
+	if not ok or (not training and str(world_view.state().get("map",""))=="fixture"):
+		if is_instance_valid(world_view):world_view=null
+		home();tell("目标地图未能读取：请检查 DMAP 版本或更换资源目录。没有用练习场替代原地图，也未覆盖存档。");return
 	if ok and world_record.has("cell") and not training:
 		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
@@ -227,7 +243,7 @@ func enter_world()->void:
 		if not ok_j.ok:tell(str(ok_j.message))
 		journey.set_available(world_view.list_maps())
 	world_view.map_changed.connect(func(_id):capture_world())
-	var col=vbox(margin(panel(body,225),4),8);col.add_child(label("竹境行记",25,GOLD));col.add_child(label("探索 / 选择地图",14,JADE))
+	var col=scroll_column(margin(panel(body,225),4),8);col.add_child(label("竹境行记",25,GOLD));col.add_child(label("探索 / 选择地图",14,JADE))
 	var choose=OptionButton.new();map_picker=choose;choose.custom_minimum_size.y=36
 	for row in world_view.list_maps():
 		var id=str(row.get("id",""));choose.add_item(str(row.get("name",id)));choose.set_item_metadata(choose.item_count-1,id)
@@ -239,7 +255,25 @@ func enter_world()->void:
 
 	col.add_child(label("WASD 或方向键移动，点地面寻路。E 或下方按钮进入试炼。",16))
 	col.add_child(btn("进入斗法",enter_battle,true));col.add_child(btn("幻兽与装备",pet_page));col.add_child(btn("保存进度",save));col.add_child(btn("资源台",home))
+	if not training:col.add_child(btn("捕兽与出征",capture_page))
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
+	if training or block_save or not is_instance_valid(world_view):return
+	var logic_script=load("res://game/source_quest.gd");var page_script=load("res://app/source_quest_page.gd")
+	if logic_script==null or page_script==null:tell("原任务资料页不可用。");return
+	if local_quest_index==null or local_quest_root!=source:
+		local_quest_index=logic_script.new();local_quest_index.load_local(source);local_quest_root=source
+	var popup=world_view.get_node_or_null("SourceQuestReadout")
+	if popup==null:
+		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup);popup.changed.connect(save)
+	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell)
+func capture_page()->void:
+	if training or block_save or not scan_result.get("ok",false):return
+	var script=load("res://app/capture_page.gd")
+	if script==null or not script.can_instantiate():tell("捕兽面板未载入，本地存档没有变化。");return
+	shell("capture");var wrap=vbox(margin(panel(body),8),5)
+	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	page.profile_changed.connect(save);page.back_requested.connect(enter_world);page.setup(profile,source)
 func select_world_map(id:String)->bool:
 	if not training and not journey.can_enter(id):tell(str(journey.entry_status(id).message));sync_journey_ui();return false
 	var ok=world_view.switch_map(id)
@@ -391,7 +425,7 @@ func pet_page()->void:
 		var cap=clampi(int(base.get("slots",0)),0,4)
 		for i in menus.size():menus[i].visible=(i<cap)
 		var r=growth.fusion_preview(profile,main_id,chosen.call())
-		var src="官网资格" if str(r.get("mode","guide"))=="guide" else "快速体验 · 单机"
+		var src="参照官网资格" if str(r.get("mode","guide"))=="guide" else "快速体验 · 单机"
 		var daily=str(int(r.get("daily_used",0)));var cost=str(int(r.get("grass_cost",0)));var avail=str(int(r.get("grass_available",0)))
 		var msg=src+"　/　可用副宠槽 "+str(cap)+"　/　今日已用 "+daily+" 次　/　草 "+cost+"（持有 "+avail+"）"
 		msg+="\n"+str(r.get("message",""))
@@ -399,6 +433,7 @@ func pet_page()->void:
 			msg+="\n确认后"+("消耗所选副宠" if r.get("will_consume",true) else "保留副宠")+"；历练 +"+str(int(r.get("practice_gain",0)))
 			msg+="\n生命 +%d　攻击 +%d　防御 +%d　敏捷 +%d"%[int(r.gains.get("hp",0)),int(r.gains.get("atk",0)),int(r.gains.get("def",0)),int(r.gains.get("spd",0))]
 			msg+="\n默认吸收 "+str(roundi(float(r.get("rate",0)) * 100))+"%；正差值公式为单机补充。"
+		for note in r.get("notes",[]):msg+="\n"+str(note)
 		preview.text=msg;commit.disabled=not r.get("ok",false)
 	for m in menus:m.item_selected.connect(func(_i):update.call())
 	choice.item_selected.connect(func(_i):update.call())

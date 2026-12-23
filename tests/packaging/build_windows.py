@@ -10,7 +10,7 @@ RESCHECK={'.gd','.tscn','.tres','.json','.gdshader'}
 # links or arbitrary nested files. The frozen source manifest fingerprints both the engine-side and CLI sides.
 SUPPORT=("Prepare-Local.cmd","tools/prepare_local.py","tools/import_assets.py","tools/fx_prepare.py",
          "tools/import_codex.py","tools/fx_baker/bake.py","tools/fx_baker/c3.py","tools/fx_baker/raster.cpp",
-         "docs/local-setup.md","docs/local-codex.md","fx/README.md")
+         "docs/local-setup.md","docs/local-codex.md","fx/README.md","tools/preflight_local.py","docs/local-preflight.md")
 EXPLICIT_BAKER={item for item in SUPPORT if item.startswith("tools/fx_baker/")}
 def sha(f):
  v=hashlib.sha256()
@@ -67,7 +67,7 @@ def main():
  shutil.copyfile(helper_snapshot/'docs/windows-export.md',dest/'先读我-Windows试玩说明.md')
  for name in SUPPORT:
   d=dest/name;d.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(helper_snapshot/name,d)
- for entry in ('tools/prepare_local.py','tools/import_codex.py','tools/import_assets.py'):
+ for entry in ('tools/prepare_local.py','tools/import_codex.py','tools/import_assets.py','tools/preflight_local.py'):
   help_=subprocess.run([sys.executable,'-B',str(dest/entry),'--help'],cwd=dest,capture_output=True,text=True)
   if help_.returncode or 'usage:' not in help_.stdout.lower():raise RuntimeError('packaged CLI cannot start: '+entry)
  names=('KXOffline.exe','KXOffline.pck','export-manifest.json','Godot-LICENSES.txt','先读我-Windows试玩说明.md',*SUPPORT)

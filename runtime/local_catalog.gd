@@ -33,7 +33,7 @@ static func _version(root: String) -> String:
 
 static func scan(path: String) -> Dictionary:
  var root := path.strip_edges().replace("\\","/").simplify_path()
- var r := {"ok":false, "status":"missing_root", "schema":SCHEMA,"root_id":root.sha256_text(),"version":"", "counts":{"files":0,"categories":{},"parsing":"not_checked","dependencies":"not_checked","preview_verified":0,"gameplay_verified":0},"sample_paths":{},"paths":{},"collisions":{},"diagnostics":[]}
+ var r := {"ok":false, "status":"missing_root", "schema":SCHEMA,"root_id":root.sha256_text(),"version":"", "counts":{"files":0,"categories":{},"parsing":"not_checked","dependencies":"not_checked","preview_verified":0,"gameplay_verified":0,"world_candidates":0},"sample_paths":{},"paths":{},"collisions":{},"diagnostics":[]}
  if root.is_empty() or not root.is_absolute_path():
   return r
  var top := DirAccess.open(root)
@@ -93,6 +93,9 @@ static func scan(path: String) -> Dictionary:
      r.sample_paths[k].append(sub)
    name = d.get_next()
   d.list_dir_end()
+ for low in r.paths:
+  if low.begins_with("map/map/") and low.count("/")==2 and low.ends_with(".dmap") and not r.collisions.has(low):
+   r.counts.world_candidates+=1
  for low in r.collisions:
   r.diagnostics.append({"code":"case_collision","paths":r.collisions[low]})
  if r.counts.files == 0 and (not domains.is_empty() or (tops.is_empty() and top.get_files().is_empty())):

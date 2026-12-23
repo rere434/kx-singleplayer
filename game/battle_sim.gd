@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const Capture=preload("res://game/capture_system.gd")
 var book
 var rng:=RandomNumberGenerator.new()
 var units:Dictionary={}
@@ -18,17 +19,32 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
 	battle_id=str(int(Time.get_unix_time_from_system()*1e6))+"-"+str(Time.get_ticks_usec())+"-"+str(get_instance_id())
 	var roster:Array=book.encounter.units
+	var field:Dictionary=Capture.formation(profile)
+	var by_type:Dictionary={}
+	for row in roster:
+		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
 	for i in roster.size():
-		var t=roster[i];var id:String=t.id;var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
-		if id in ["pet1","pet2"] and profile.get("pets",{}).has(id):
-			var attrs:Dictionary=profile.pets[id].attrs
-			h=int(attrs.hp);a=int(attrs.atk);d=int(attrs.def);s=int(attrs.spd)
+		var t=roster[i];var id:String=t.id
+		var ref_id:="";var auto_id:=id;var disp:=str(t.name);var visual:=str(t.get("source_appearance",""));var source_type:=str(t.get("source_type",""));var skills:Array=t.skills.duplicate()
+		var active:Dictionary={}
+		if id in ["pet1","pet2"] and profile.has("pets"):
+			if not field.has(id):continue
+			active=field[id]
+			ref_id=active.id;disp=str(active.get("name",disp));source_type=str(active.get("type_id",""))
+			if by_type.has(source_type):
+				t=by_type[source_type];auto_id=str(t.id);skills=t.skills.duplicate();visual=str(t.get("source_appearance",""))
+			else:
+				auto_id="unknown_pet";skills=[];visual=""
+		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
+		if not active.is_empty():
+			var attrs:Dictionary=active.get("attrs",{})
+			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
 		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
 		if id=="hero1" and book.catalog.items.has(str(profile.get("equipped",""))):
 			var item=book.catalog.items[profile.equipped]
 			h+=int(item.unAttrValueAdd_0)+roundi(h*int(item.unAttrPercentAdd_0)*.01)
 			mp+=int(item.unAttrValueAdd_1)+roundi(mp*int(item.unAttrPercentAdd_1)*.01)
-		var u={"id":id,"name":t.name,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":t.skills.duplicate(),"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
+		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	round_no=1;pos=0;actor=order[0]
@@ -165,7 +181,8 @@ func act(id:String,target:String)->Dictionary:
 func auto_step()->Dictionary:
 	if not result.is_empty() or not units.has(actor):return _err("当前不可行动。")
 	var u:Dictionary=units[actor]
-	var priority:Array=book.encounter.player_auto.get(actor,book.encounter.enemy_auto.get(actor,["attack"]))
+	var templ:=str(u.get("auto_template",actor))
+	var priority:Array=book.encounter.player_auto.get(templ,book.encounter.enemy_auto.get(templ,["attack"]))
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
 		if pool.is_empty() or sk.cost>u.mp:continue
