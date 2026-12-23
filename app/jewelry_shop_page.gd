@@ -1,0 +1,192 @@
+extends VBoxContainer
+## Shop_BG from Control.Ani is the ordinary NPC shelf; never treat the premium sale button as NPC resale.
+signal changed
+signal back_requested
+var persist_profile:=Callable()
+const Shop=preload("res://game/jewelry_shop.gd")
+const Resolver=preload("res://runtime/content_db.gd")
+var system=Shop.new()
+var resolver=Resolver.new()
+var profile:Dictionary={}
+var source:=""
+var art_text:=""
+var item_text:=""
+var thumbs={}
+var controls={}
+var diagnostics={}
+var chosen:=""
+var token:int=0
+var shelf_buttons=[]
+var bag_buttons=[]
+var badges=[]
+var bag_ids=[]
+var page_index:=0
+var bag_selected:=false
+var gold:Label
+var panel_info:Label
+var status:Label
+var summary:Label
+var pager:Label
+var buy:Button
+var equip:Button
+var confirm:Button
+var cancel:Button
+var prev:Button
+var next:Button
+var back:Button
+func txt(p:Node,s:String,sz:int=15,col:=Color("#fae7c4"))->Label:
+	var l=Label.new();p.add_child(l);l.text=s;l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",col);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return l
+func action(p:Node,s:String,f:Callable)->Button:
+	var b=Button.new();p.add_child(b);b.text=s;b.pressed.connect(f);return b
+func pos(c:Control,x,y,w,h):
+	c.position=Vector2(x,y);c.size=Vector2(w,h)
+func _file(parts:Array,limit:int,ascii:bool)->Variant:
+	var path=resolver._safe_file(parts)
+	if path.is_empty():return "" if ascii else null
+	var f=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<1 or f.get_length()>limit:return "" if ascii else null
+	var raw=f.get_buffer(f.get_length());return raw.get_string_from_ascii() if ascii else raw
+func _frame0(t:String,k:String,prefix:String)->String:
+	var start=t.find("["+k+"]");if start<0:return ""
+	for ln in t.substr(start+k.length()+2,360).split("\n"):
+		var q=ln.strip_edges()
+		if q.begins_with("["):break
+		if q.begins_with("Frame0="):
+			var r=q.trim_prefix("Frame0=").strip_edges().replace("\\","/").to_lower()
+			if r.begins_with(prefix) and not r.contains("..") and not r.contains(":") and r.ends_with(".dds"):return r
+			return ""
+	return ""
+func _tex(path:String,crop:bool)->Texture2D:
+	if path.is_empty():return null
+	var raw=_file(Array(path.split("/")),8388608,false)
+	if not raw is PackedByteArray or raw.size()<128 or raw.slice(0,4).get_string_from_ascii()!="DDS " or raw.decode_u32(12)>2048 or raw.decode_u32(16)>2048:return null
+	var img=Image.new();if img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK):return null
+	if crop:
+		var bounds=img.get_used_rect();if bounds.size.x<1 or bounds.size.y<1:return null
+		img=img.get_region(bounds)
+	return ImageTexture.create_from_image(img)
+func icon(id:String)->Texture2D:
+	if not thumbs.has(id):
+		var rel=_frame0(item_text,"Item"+id,"data/itemminicon/")
+		thumbs[id]=_tex(rel,false)
+	return thumbs[id]
+func picture(n:Control,k:String,sz:Vector2,fallback:String):
+	var rel=_frame0(art_text,k,"data/interface/");var t=_tex(rel,true)
+	diagnostics[k]={"path":rel,"loaded":t!=null}
+	if t!=null:
+		var v=TextureRect.new();n.add_child(v);v.texture=t;v.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;v.mouse_filter=MOUSE_FILTER_IGNORE;v.size=sz
+	else:
+		var bg=ColorRect.new();n.add_child(bg);bg.color=Color("#a98055");bg.size=sz;bg.mouse_filter=MOUSE_FILTER_IGNORE
+		pos(txt(n,fallback,16,Color("#382b24")),12,2,190,27)
+func slotstyle(b:Button,select:bool,view_only:bool=false):
+	var normal=StyleBoxFlat.new();normal.bg_color=Color(0,0,0,0);normal.set_corner_radius_all(4);normal.set_content_margin_all(2)
+	normal.border_color=Color("#ffeb8b");normal.set_border_width_all(2 if select else 0)
+	b.add_theme_stylebox_override("normal",normal);b.add_theme_stylebox_override("disabled",normal)
+	var hot=normal.duplicate();hot.set_border_width_all(2);hot.border_color=Color("#fff3c2");hot.bg_color=Color(1,.8,.45,.16);b.add_theme_stylebox_override("hover",hot);b.add_theme_stylebox_override("pressed",hot)
+	b.expand_icon=true;b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.self_modulate=Color(.74,.74,.74,1) if view_only and not select else Color.WHITE
+func add_grid(frame:Control,shelf:bool):
+	var count=20 if shelf else 40
+	for i in count:
+		var b=Button.new();frame.add_child(b);b.name=("Shelf" if shelf else "Bag")+str(i);b.focus_mode=FOCUS_ALL
+		if shelf:pos(b,25+(i%5)*42,62+floori(i/5.)*42,38,38);shelf_buttons.append(b);b.pressed.connect(select_shelf.bind(i))
+		else:
+			pos(b,32+(i%8)*35,43+floori(i/8.)*35,33,33);bag_buttons.append(b);b.pressed.connect(select_bag.bind(i))
+			var q=txt(b,"",10,Color.WHITE);q.add_theme_constant_override("outline_size",3);q.add_theme_color_override("font_outline_color",Color("#382e28"));q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;pos(q,1,12,29,20);badges.append(q)
+func setup(p:Dictionary,root_dir:String)->Dictionary:
+	profile=p;source=root_dir;resolver.root_path=source;size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
+	var policy_override={}
+	var c="user://jewelry_shop.local.json"
+	var r:Dictionary
+	if FileAccess.file_exists(c):
+		var f=FileAccess.open(c,FileAccess.READ)
+		var val:Variant=JSON.parse_string(f.get_as_text()) if f and f.get_length()<8192 else null
+		if val is Dictionary:policy_override=val;r=system.load_local(source,policy_override)
+		else:r=system._bad("本机覆盖政策无效，不开放购买。")
+	else:r=system.load_local(source)
+	art_text=_file(["ani","Control.Ani"],4194304,true);item_text=_file(["ani","ItemMinIcon.Ani"],8388608,true)
+	var heading=HBoxContainer.new();add_child(heading);heading.add_theme_constant_override("separation",14)
+	txt(heading,"饰品试营业",23).size_flags_horizontal=SIZE_EXPAND_FILL
+	back=action(heading,"返回人物背包",close)
+	var note=txt(self,"原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。",14,Color("#a4dfcd"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL
+	var center=CenterContainer.new();scroll.add_child(center);center.size_flags_horizontal=SIZE_EXPAND_FILL;center.size_flags_vertical=SIZE_EXPAND_FILL
+	var column=VBoxContainer.new();center.add_child(column);column.add_theme_constant_override("separation",4)
+	var row=HBoxContainer.new();column.add_child(row);row.add_theme_constant_override("separation",22)
+	var left=Control.new();row.add_child(left);left.custom_minimum_size=Vector2(261,324);picture(left,"Shop_BG",Vector2(261,322),"商店  /  本机重排");add_grid(left,true)
+	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
+	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
+	gold=txt(right,"",13,Color("#3e2419"));pos(gold,51,224,80,19)
+	for i in 3:pos(txt(right,"—",12,Color("#634835")),53,242+i*17,58,17)
+	var nav=HBoxContainer.new();column.add_child(nav);nav.alignment=BoxContainer.ALIGNMENT_END
+	prev=action(nav,"‹",change_page.bind(-1));pager=txt(nav,"",13);next=action(nav,"›",change_page.bind(1))
+	panel_info=txt(self,"",15);panel_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var actions=HBoxContainer.new();add_child(actions);actions.add_theme_constant_override("separation",8)
+	buy=action(actions,"购买 ×1",preview);confirm=action(actions,"确认购买",pay);cancel=action(actions,"取消",drop_quote)
+	equip=action(actions,"佩戴",wear);var sell=action(actions,"出售 · 未开放",func():pass);sell.disabled=true;sell.tooltip_text="未核实原回收价，不用购买价格冒充售价。"
+	status=txt(self,"",14,Color("#ade9d9"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	summary=txt(self,"原店窗与背包底板重排 · 尚无饰品NPC完整实截图。原表基价不是官服成交价。",12,Color("#b1c2be"));summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if system.loaded:chosen=system.ids[0]
+	status.text="选左侧饰品看属性，亮色可买，灰色仅供查看；右侧是你实际拥有的物品。" if r.ok else r.message
+	refresh()
+	if system.loaded:
+		var art_ids=[];var missing_ids=[]
+		for id in system.ids:
+			if icon(id)==null:missing_ids.append(id)
+			else:art_ids.append(id)
+		diagnostics["stock_icons"]={"loaded_ids":art_ids,"missing_ids":missing_ids}
+		summary.text="本机原底板重排；饰品店缺完整实截图。原图标 %d/%d，缺图格显示品名字首。"%[art_ids.size(),system.ids.size()]
+	return r
+func msg(r:Dictionary):
+	status.text=str(r.get("message",""));refresh()
+func select_shelf(i:int):
+	if i<0 or i>=system.ids.size() or not system.loaded:return
+	system.cancel();token=0;chosen=system.ids[i];bag_selected=false;status.text="选中货架物品，尚未扣款。";refresh()
+func select_bag(i:int):
+	i+=page_index*40
+	if i<0 or i>=bag_ids.size():return
+	system.cancel();token=0;chosen=bag_ids[i];bag_selected=true;status.text="选中已持有物品。";refresh()
+func change_page(delta:int):page_index=clampi(page_index+delta,0,maxi(0,ceili(bag_ids.size()/40.)-1));refresh()
+func close():system.cancel();token=0;back_requested.emit()
+func preview():
+	if token!=0:return
+	var r=system.quote(profile,chosen)
+	if r.ok:token=r.quote.token
+	msg(r)
+func drop_quote():system.cancel();token=0;status.text="已取消；没有扣款。";refresh()
+func pay():
+	var t=token;token=0
+	var r=system.commit(profile,t,persist_profile)
+	if r.get("changed",false):changed.emit()
+	msg(r)
+func wear():
+	var r=system.wear(profile,chosen,persist_profile)
+	if r.get("changed",false):changed.emit()
+	msg(r)
+func refresh():
+	bag_ids=[]
+	if profile.get("inventory") is Dictionary:
+		for k in profile.inventory:
+			if k is String and system._uint(profile.inventory[k]) and profile.inventory[k]>0:bag_ids.append(k)
+	bag_ids.sort();page_index=clampi(page_index,0,maxi(0,ceili(bag_ids.size()/40.)-1));var pages=maxi(1,ceili(bag_ids.size()/40.))
+	prev.disabled=page_index==0;next.disabled=page_index+1>=pages;pager.text="行囊 %d/%d"%[page_index+1,pages]
+	gold.text=str(int(profile.get("gold",0)));gold.tooltip_text="本机银两余额，其他原币种不换算"
+	for i in 20:
+		var b=shelf_buttons[i];var id=str(system.ids[i]) if system.loaded and i<system.ids.size() else ""
+		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else system.items[id].name+"　"+system.display_stats(id);slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
+	for i in 40:
+		var b=bag_buttons[i];var ix=i+page_index*40;var id=str(bag_ids[ix]) if ix<bag_ids.size() else "";b.disabled=id.is_empty();b.icon=null if id=="" else icon(id);b.text="?" if id!="" and b.icon==null else ""
+		b.tooltip_text=system.items.get(id,{}).get("name",("物品 "+id) if id!="" else "");badges[i].text=(("佩 " if profile.get("equipped","")==id else "")+str(int(profile.inventory[id]))) if id!="" else ""
+		slotstyle(b,bag_selected and chosen==id and id!="")
+	var r:Dictionary=system.items.get(chosen,{})
+	var live=system.loaded and not r.is_empty() and r.reason==""
+	var count=int(profile.get("inventory",{}).get(chosen,0)) if profile.get("inventory") is Dictionary else 0
+	if r.is_empty():panel_info.text="尚未读取物品。" if chosen=="" else "物品 "+chosen+" · 不在本店支持的货架";buy.disabled=true;equip.disabled=true
+	else:
+		panel_info.text="%s　Lv.%s　｜　%s　｜　%s"%[r.name,r.usRequiredLevel,system.display_stats(chosen),("单机价 %d 两（源表基价 %d）"%[system.price(chosen),r.uPrice]) if live else r.reason]
+		buy.disabled=bag_selected or not live or not persist_profile.is_valid() or token!=0 or not system._can_buy(profile,chosen).ok
+		var why=system._can_buy(profile,chosen);buy.tooltip_text=why.message if not why.ok else "预览单件报价；二次确认后扣本机银两。"
+		equip.disabled=not live or count<1 or profile.get("equipped","")==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
+		if live and not why.ok and token==0:panel_info.text+="　"+str(why.message)
+	confirm.visible=token!=0;cancel.visible=token!=0

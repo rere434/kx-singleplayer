@@ -72,7 +72,7 @@ func _make_geo(root_path:String)->bool:
 	var cam=Camera3D.new();cam.fov=51.;cam.far=10000.;cam.near=1.;n.add_child(cam)
 	cam.look_at_from_position(Vector3(400,450,1050),Vector3(-75,150,-35),Vector3.UP);cam.current=true
 	back=TextureRect.new();back.name="Original6000Geometry";back.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=-5
+	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=0
 	return true
 
 func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
@@ -82,7 +82,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	graph_ready=true
 	source_state=snap.duplicate(true)
 	if not _make_geo(root_path):tex_flags.fallback=true
-	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=-2;add_child(shadows)
+	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=1;add_child(shadows)
 	for u in snap.get("units",[]):
 		var uid:String=u.id;var av=Avatar.new();av.name="Avatar_"+uid
 		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0

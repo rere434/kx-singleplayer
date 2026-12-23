@@ -51,6 +51,16 @@ func run()->void:
 			if not await talk(w,npc):finish();return
 		var page=w.get_node_or_null("SourceQuestReadout")
 		if not ck(page!=null and page.visible and not page._commit.disabled and page._phase==i,"map signal opens at verified node phase "+str(i)):finish();return
+		if i==0:
+			var j=w.find_child("QuestJournalHost",true,false)
+			if not ck(page._back.texture!=null and page._close.icon!=null and page._commit.icon!=null and page._story.visible and page._summary.text.contains("未核实"),"real source speech frame and icons, no misassigned appearance"):finish();return
+			var before_click=JSON.stringify(ui.profile)
+			page._more.pressed.emit()
+			if not ck(page._details.visible and page._source.text.contains("不是逐句NPC台词"),"detail distinguishes original description from missing exact speech"):finish();return
+			page._more.pressed.emit();page._story.pressed.emit()
+			if not ck(not page.visible and j!=null and j.story_page.visible and not j.story_page.act.disabled and before_click==JSON.stringify(ui.profile),"verified dialogue opens the rewarding story but does not accept or award"):finish();return
+			j.story_page.hide();key(w,KEY_F)
+			if not ck(page.visible and not j.story_page.visible,"one modal only when returning to this NPC"):finish();return
 		var label=page._commit.text
 		page._commit.pressed.emit()
 		if not ck(disk().profile.source_clue_earring.phase==i+1 and disk().profile.source_clue_earring.earring==(1 if i==0 else 0),"one local saved transition "+str(i)):finish();return

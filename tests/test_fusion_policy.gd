@@ -12,6 +12,9 @@ func _initialize()->void:
 	var p=pg.new_profile();var policy=pg.fusion_policy
 	for pair in [[-1,0],[0,1],[4,1],[5,1],[14,1],[15,2],[29,2],[30,4],[64,4]]:
 		expect(policy.slots_for(pair[0])==pair[1],"slots "+str(pair[0]))
+	var hist=p.duplicate(true);hist.pets.pet1.attrs.hp=238;hist.pets.feed1.attrs.hp=258
+	var hist_preview=pg.fusion_preview(hist,"pet1","feed1","2030-05-06")
+	expect(hist_preview.ok and hist_preview.gains.hp==15 and hist_preview.after.hp==253 and hist.pets.pet1.attrs.hp==238,"2008 single-source numeric example only; simulation uses panel attributes")
 	var before=p.duplicate(true)
 	var preview=pg.fusion_preview(p,"pet1","feed1","2030-05-06")
 	expect(preview.ok and preview.gains.atk==15 and preview.after.hp==1050 and preview.mode=="guide","guide + user estimate")

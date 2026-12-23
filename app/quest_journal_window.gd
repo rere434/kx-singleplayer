@@ -1,6 +1,7 @@
 extends Window
 ## Labels/text are native controls; local DDS is the visual skin. No remote actions are performed here.
 signal navigate(id:String)
+signal open_story
 const INK=Color("#402516")
 const RED=Color("#822b12")
 var model
@@ -72,6 +73,7 @@ func setup(m,s,route:Callable)->void:
 	for st in [["active","已接","currentnormal"],["available","可接","acceptablenormal"],["done","完成","completebtnnormal"]]:
 		var y=58+pages.size()*81
 		var b=_button(st[1],0,y,29,78,select_tab.bind(st[0]),st[2]);pages[st[0]]=b;b.tooltip_text="本机线索 · "+st[1]
+	var story_btn=_button("剧情委托·有奖",43,8,126,27,func():open_story.emit());story_btn.name="OpenRewardingStory";story_btn.add_theme_font_size_override("font_size",14)
 	data_btn=_button("查资料",538,8,85,27,select_tab.bind("archive"));data_btn.add_theme_font_size_override("font_size",13);data_btn.tooltip_text="查看本地图相关原表任务；不能在此接取"
 	listing=ItemList.new();listing.name="QuestTitles";listing.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	var on=_paper(Color("#dc8791"),Color("#fff1ce"));listing.add_theme_stylebox_override("selected",on);listing.add_theme_stylebox_override("selected_focus",on)

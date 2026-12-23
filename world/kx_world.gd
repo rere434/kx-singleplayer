@@ -571,25 +571,26 @@ func _draw()->void:
 		_diamond(_xy(_route_end),Vector2(8,4),Color("ffecb6"))
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 	# Compact mini is navigation artwork only, never used as the world texture.
-	if _mini:
-		var r:=_mini_rect()
-		draw_rect(r.grow(3),Color("d3bf85"))
-		draw_rect(r,Color("203337"))
-		var mini:Texture2D=_s.texture(_m.minimap)
-		if mini:draw_texture_rect(mini,r,false)
-		else:draw_string(ThemeDB.fallback_font,r.position+Vector2(6,17),"坐标导航",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
-		draw_circle(r.position+_feet/Vector2(_m.picture)*r.size,4,Color("fbeaa6"))
-		draw_circle(r.position+ep/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
+	if _mini and not _full_hud:
+		draw_overview_on(self,_mini_rect())
 
-		if _poi_cell.x>=0:
-			var pt:Vector2=r.position+_xy(_poi_cell)/Vector2(_m.picture)*r.size
-			draw_circle(pt.clamp(r.position+Vector2(4,4),r.end-Vector2(4,4)),4,Color("83cfff"))
-		if _quest.x>=0:
-			# Mini artwork geometry may be approximate. Keep marker within the drawing.
-			var qp:Vector2=r.position+_xy(_quest)/Vector2(_m.picture)*r.size
-			qp=qp.clamp(r.position+Vector2(6,6),r.end-Vector2(6,6))
-			_outline_diamond(qp,Vector2(5,5),Color("352a18"),4)
-			_outline_diamond(qp,Vector2(5,5),Color("ffe292"),2)
+## Canvas plane varies: fullscreen overlays have to be above the scenery and character children.
+func draw_overview_on(canvas:Control,r:Rect2)->void:
+	if _m.is_empty():return
+	canvas.draw_rect(r.grow(3),Color("d3bf85"));canvas.draw_rect(r,Color("203337"))
+	var mini:Texture2D=_s.texture(_m.minimap)
+	if mini:canvas.draw_texture_rect(mini,r,false)
+	else:canvas.draw_string(canvas.get_theme_default_font(),r.position+Vector2(6,17),"坐标导航 · 无原图",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+	var spot=r.position+_feet/Vector2(_m.picture)*r.size
+	canvas.draw_circle(spot,5,Color("443019"));canvas.draw_circle(spot,3,Color("fbeaa6"))
+	canvas.draw_circle(r.position+_xy(_entry)/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
+	if _poi_cell.x>=0:
+		var pt:Vector2=r.position+_xy(_poi_cell)/Vector2(_m.picture)*r.size
+		canvas.draw_circle(pt.clamp(r.position+Vector2(4,4),r.end-Vector2(4,4)),4,Color("83cfff"))
+	if _quest.x>=0:
+		var qp:Vector2=(r.position+_xy(_quest)/Vector2(_m.picture)*r.size).clamp(r.position+Vector2(6,6),r.end-Vector2(6,6))
+		var poly=PackedVector2Array([qp+Vector2(0,-5),qp+Vector2(5,0),qp+Vector2(0,5),qp+Vector2(-5,0),qp+Vector2(0,-5)])
+		canvas.draw_polyline(poly,Color("352a18"),4,true);canvas.draw_polyline(poly,Color("ffe292"),2,true)
 
 func _outline_diamond(p:Vector2,r:Vector2,col:Color,width:float)->void:
 	draw_polyline(PackedVector2Array([p+Vector2(0,-r.y),p+Vector2(r.x,0),p+Vector2(0,r.y),p+Vector2(-r.x,0),p+Vector2(0,-r.y)]),col,width,true)

@@ -13,3 +13,5 @@
 
 - 无外部材料的反例：`godot --headless --path . -s tests/test_quest_journal.gd`。
 - 已准备本机资源后 Linux：`GODOT=/path/to/Godot tests/quest_journal_ui.sh --asset-root=/path/to/your/local/assets`。隔离临时档，实际进入主场景，走通任务按钮/Alt+Q、数据预览、原地追踪、四处交谈、退出重开及不多发奖励。headless 不出截图，不代表 Windows 真机鼠标、音频、像素已验。
+
+后续M5B独立增加[有奖剧情委托](story-contracts.md)。入口在任务簿左上角，不会把上述M5A无奖线索记成已领报酬。

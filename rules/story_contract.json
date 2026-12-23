@@ -1,0 +1,9 @@
+{
+  "schema": "kx.story-contract-policy/1",
+  "local_min_level": 1,
+  "entry_gate": "begin_with_3548",
+  "server_dialog_check": "talk_at_original_npc",
+  "hero_xp_divisor": 100,
+  "yuanying_policy": "not_awarded",
+  "note": "离线改编，不是原服务器倍率。3547不在本机可走地图，允许直接委托；后续仍须按真实前置顺序。角色经验向下取整，元婴未实现则不发、不折币。"
+}

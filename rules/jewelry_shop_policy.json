@@ -1,0 +1,8 @@
+{
+ "version":1,
+ "local_price_percent":40,
+ "local_prices":{},
+ "currency":"profile.gold",
+ "currency_label":"单机银两",
+ "source":"本地规则：试营业价=原表 uPrice × 比例，向上取整；不是正式服成交价。其他货币行一律不换算，不收购装备。"
+}

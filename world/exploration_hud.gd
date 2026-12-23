@@ -32,7 +32,6 @@ var actor_valid:=false
 var epoch:=0.
 var bottom:Array=[]
 var talk_button:Button
-var open_task:=true
 var map_title:=Label.new()
 var coord_label:=Label.new()
 var changes:String=""
@@ -141,6 +140,7 @@ func setup(app,world)->void:
 	if not w._root.is_empty():
 		avatar=AVATAR.new();portrait_clip.add_child(avatar);avatar.position=Vector2(21,65);avatar.set_height_px(68)
 	w.notice.connect(_notice);if not w._notice.is_empty():_notice(w._notice)
+	dock_toggle.move_to_front()
 	resized.connect(_layout);_layout();_refresh()
 func _layout()->void:
 	if not is_instance_valid(w):return
@@ -206,9 +206,6 @@ func _toggle_dock()->void:
 
 func toggle_map()->void:
 	drawer.visible=not drawer.visible;w._mini=drawer.visible;w._update_view();queue_redraw()
-func toggle_tracker()->void:
-	if host.training:return
-	open_task=not open_task;track.visible=open_task
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
 	if w==null or w._occupied:return
@@ -229,6 +226,12 @@ func _text(at:Vector2,t:String,px:int=12,c:Color=TEXT)->void:
 	draw_string(get_theme_default_font(),at,t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,c)
 func _draw()->void:
 	if w==null or not is_instance_valid(w) or w._m.is_empty():return
+	if w._mini:
+		var big:Rect2=w._mini_rect()
+		_frame(big.grow_individual(5,27,5,24),Color("#322723f5"))
+		w.draw_overview_on(self,big)
+		_text(big.position+Vector2(7,-8),"山河图  /  "+str(map_title.text),14,GOLD)
+		_text(Vector2(big.position.x+7,big.end.y+18),"点击可走位置寻路   ·   M 收起",12,TEXT)
 	# UI skin sample may differ from the archived interface screenshot by client build.
 	for i in 2:
 		var x:float=size.x-215 if i==0 else size.x-422;var y:float=5 if i==0 else 10

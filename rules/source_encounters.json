@@ -1,0 +1,10 @@
+{
+  "schema": "kx.practice-opponents/1",
+  "types": ["100110", "401800", "211300", "300110", "422900", "200110", "311700", "300800", "412600"],
+  "slot_profiles": [
+    {"hp":1200, "mp":280, "atk":194, "def":108, "spd":109},
+    {"hp":1080, "mp":300, "atk":182, "def":94, "spd":121}
+  ],
+  "equipment_rewards": false,
+  "source_skill_allow": ["6101360"]
+}

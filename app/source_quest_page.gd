@@ -1,6 +1,8 @@
-extends AcceptDialog
-## Opens only from the original NPC interaction in the world. No independent completion/teleport button.
+extends Window
+## A genuine map visit is still required; inspecting text does not grant story rewards.
 signal changed
+const Art=preload("res://app/npc_dialog_art.gd")
+var art=Art.new()
 var _logic
 var _profile:Dictionary={}
 var _world
@@ -11,45 +13,98 @@ var _phase:=-1
 var _title:Label
 var _summary:Label
 var _goal:Label
-var _source:TextEdit
+var _source:Label
 var _commit:Button
 var _hint:Label
-
-func _label(size_:int,color_:Color)->Label:
-	var l=Label.new();l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",size_);l.modulate=color_;return l
+var _panel:Panel
+var _back:TextureRect
+var _details:ScrollContainer
+var _more:Button
+var _story:Button
+var _close:Button
+var _body:VBoxContainer
+var _row:HBoxContainer
+var _compact:=false
+func _label(sz:int,col:String)->Label:
+	var n=Label.new();n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;n.add_theme_font_size_override("font_size",sz);n.add_theme_color_override("font_color",Color(col));return n
+func _button(text_:String,node:String,fn:Callable)->Button:
+	var n=Button.new();n.text=text_;n.name=node;n.flat=true;n.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;n.pressed.connect(fn)
+	for key in ["font_color","font_focus_color","font_hover_color","font_pressed_color"]:n.add_theme_color_override(key,Color("#833e32") if key=="font_color" else Color("#b64436"))
+	n.add_theme_color_override("font_disabled_color",Color("#88735f"));n.add_theme_font_size_override("font_size",14);n.add_theme_constant_override("icon_max_width",19);return n
 func _ready()->void:
-	title="原版任务线索 · 耳环的下落";exclusive=true;min_size=Vector2i(460,330)
-	get_ok_button().text="回到地图"
-	var scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
-	var v=VBoxContainer.new();v.size_flags_horizontal=Control.SIZE_EXPAND_FILL;v.add_theme_constant_override("separation",9);scroll.add_child(v)
-	_title=_label(24,Color("#f5d99c"));v.add_child(_title)
-	_summary=_label(15,Color("#a0d9c5"));v.add_child(_summary)
-	_goal=_label(17,Color.WHITE);v.add_child(_goal)
-	_source=TextEdit.new();_source.editable=false;_source.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;_source.custom_minimum_size.y=136;v.add_child(_source)
-	_commit=Button.new();_commit.name="AdvanceClue";_commit.pressed.connect(_act);v.add_child(_commit)
-	_hint=_label(14,Color("#d7cbb5"));v.add_child(_hint)
-
+	title="NPC 交谈";visible=false;exclusive=true;transient=true;borderless=true;unresizable=true;transparent=true;transparent_bg=true
+	close_requested.connect(hide);window_input.connect(func(e):
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:hide())
+	_panel=Panel.new();add_child(_panel);_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var paper=StyleBoxFlat.new();paper.bg_color=Color("#f3e1c2");paper.border_color=Color("#cd9077");paper.set_border_width_all(2);paper.set_corner_radius_all(12);_panel.add_theme_stylebox_override("panel",paper)
+	_back=TextureRect.new();_back.name="SourceDialogFrame";_back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_back.stretch_mode=TextureRect.STRETCH_SCALE;_back.mouse_filter=Control.MOUSE_FILTER_IGNORE;_panel.add_child(_back);_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_body=VBoxContainer.new();_body.add_theme_constant_override("separation",2);_panel.add_child(_body);_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_body.offset_left=32;_body.offset_right=-34;_body.offset_top=17;_body.offset_bottom=-15
+	var hdr=HBoxContainer.new();_body.add_child(hdr)
+	_title=_label(21,"#9a452f");_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;hdr.add_child(_title)
+	_summary=_label(13,"#7f5950");hdr.add_child(_summary)
+	_goal=_label(17,"#773f29");_goal.size_flags_vertical=Control.SIZE_EXPAND_FILL;_body.add_child(_goal)
+	_hint=_label(13,"#805846");_body.add_child(_hint)
+	_details=ScrollContainer.new();_details.visible=false;_details.size_flags_vertical=Control.SIZE_EXPAND_FILL;_details.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;_body.add_child(_details)
+	_source=_label(15,"#663c2d");_source.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_details.add_child(_source)
+	_row=HBoxContainer.new();_row.add_theme_constant_override("separation",9);_body.add_child(_row)
+	_commit=_button("继续","AdvanceClue",_act);_row.add_child(_commit)
+	_story=_button("剧情委托 · 有奖励","OpenRewardStory",_open_story);_row.add_child(_story)
+	_more=_button("原表详情","ShowSource",_toggle);_row.add_child(_more)
+	_close=_button("×","CloseTalk",hide);_close.accessibility_name="关闭交谈";_close.tooltip_text="回到地图［Esc］";_panel.add_child(_close);_close.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT);_close.offset_left=-33;_close.offset_right=-4;_close.offset_top=4;_close.offset_bottom=30
+func _art()->void:
+	art.setup(str(_world.state().get("source","")))
+	_back.texture=art.tex("bg",3 if _details.visible else 1)
+	_commit.icon=art.tex("next");_story.icon=art.tex("task");_more.icon=art.tex("chat");_close.icon=art.tex("close");_close.text="" if _close.icon!=null else "×"
+	# No verified portrait key in these NPC records. Never substitute another role's face.
+func _place(first:bool)->void:
+	var owner_win=get_parent().get_window()
+	var v:Vector2i=owner_win.size
+	var sz=Vector2i(maxi(260,mini(870,v.x-24)),mini(v.y-24,380 if _details.visible else (215 if v.x<720 else 185)))
+	var origin=Vector2i((v.x-sz.x)/2,v.y-sz.y-maxi(8,mini(46,roundi(v.y*0.043))))
+	if not owner_win.gui_embed_subwindows:origin+=owner_win.position
+	if first:popup(Rect2i(origin,sz))
+	else:size=sz;position=origin
+	_compact=v.x<720
+	_body.offset_left=19 if _compact else 39;_body.offset_right=-24 if _compact else -40
+	_summary.visible=not _compact
+func _toggle()->void:
+	_details.visible=not _details.visible;_more.text="收起详情" if _details.visible else "原表详情";_art();_place(false)
 func open_for(logic,profile:Dictionary,world,logical_id:String,npc_id:String,original_cell:Vector2i)->void:
 	_logic=logic;_profile=profile;_world=world;_map=logical_id;_npc=npc_id;_cell=original_cell;_hint.text=""
-	_refresh()
-	popup_centered_clamped(Vector2i(670,510),0.92)
-
+	_details.visible=false;_more.text="原表详情";_art();_refresh();_place(true)
+func _identity()->Dictionary:
+	if not is_instance_valid(_world) or not _world.can_talk_source_quest() or _logic==null:return {}
+	var w:Dictionary=_world.state()
+	if _map!="10089" or w.get("map","")!="5topure05-01" or w.get("poi_domain","")!=_map or w.get("poi_npc_id","")!=_npc or w.get("poi_cell",[])!=[_cell.x,_cell.y]:return {}
+	for r in _logic.rows.values():
+		for key in ["start","end"]:
+			var o:Dictionary=r.get(key,{})
+			if o.get("id","")==_npc and o.get("map","")==_map and o.get("cell",[])==[_cell.x,_cell.y]:return o
+	return {}
+func _open_story()->void:
+	if _identity().is_empty():return
+	var j=_world.find_child("QuestJournalHost",true,false)
+	if j!=null and j.has_method("open_story_here"):
+		hide();j.open_story_here(_map,_npc,_cell)
 func _view()->Dictionary:
 	if not is_instance_valid(_world) or not _world.has_method("state") or not _world.has_method("is_reachable_cell") or not _world.is_reachable_cell(_cell):
 		return {"ok":false,"code":"world","message":"地图不可用或原格不可达，回到地图后重试。"}
 	return _logic.describe(_profile,_world.state(),_map,_npc,_cell)
 func _refresh()->void:
-	var r=_view()
-	_commit.disabled=not r.ok;_phase=int(r.get("phase",-1));_commit.text=r.get("button","无法推进")
+	var r=_view();var ident=_identity()
+	_story.visible=not ident.is_empty() and _world.find_child("QuestJournalHost",true,false)!=null
+	_commit.disabled=not r.ok;_phase=int(r.get("phase",-1));_commit.text=r.get("button","无可推进线索")
+	_summary.text="外观未收录 · 未核实对应立绘或模型"
+	_title.text=ident.get("name","原图 NPC")
 	if _phase<0:
-		_title.text="原版线索探索";_summary.text="本次没有记录互动。";_goal.text=r.message;_source.text="";return
+		_goal.text=str(r.message);_hint.text="地图 %s · (%d, %d)  |  未新建对话或发奖。"%[_map,_cell.x,_cell.y]
+		_source.text="未到正确环节，不显示其他人物的任务原文。";return
 	_title.text="%s  ·  %s"%[r.npc,r.title]
-	_summary.text="线索重演 %d/4  ·  地图 %s，[%d,%d]  ·  仅限本机"%( [mini(4,_phase+1),_map,_cell.x,_cell.y] )
-	_goal.text="当前线索："+r.goal+"\n线索耳环：%d 件（独立剧情物，不进入装备背包）。"%int(r.earring)
-	_source.text="本机原表 / Questinfo.dat · quest_id:%s\n原版资格：角色 %d～%d 级，前置任务 %s。当前角色 %d 级；此处只重演线索，不宣称满足前置。\n客户端目标检查：%s\n原表列出的奖励：%s（本次不发）\n\n任务叙述（不是复原的逐句NPC对白）：\n%s"%[r.quest_id,r.level_min,r.level_max,r.prerequisite,int(_profile.get("level",0)),r.check,r.prize,r.description]
-	if _phase==4 and _hint.text.is_empty():_hint.text=r.message
-	elif _hint.text.is_empty():_hint.text="按下方行动才会记入本地线索；原版服务器判定、对话选项和奖励不作模拟。"
-
+	_goal.text=str(r.goal)
+	_source.text="任务叙述（本机原表，不是逐句NPC台词）：\n%s\n\nQuestinfo.dat · %s · 等级 %d～%d，前置任务 %s。当前等级 %d。\n目标检查：%s\n原表奖励：%s（无奖线索不发放）。"%[r.description,r.quest_id,r.level_min,r.level_max,r.prerequisite,int(_profile.get("level",0)),r.check,r.prize]
+	if _hint.text.is_empty():
+		_hint.text=r.message if _phase==4 else "无奖线索 %d/4 · 线索耳环 %d 件；与有奖委托独立。"%[mini(4,_phase+1),int(r.earring)]
 func _act()->void:
 	if _phase<0 or _commit.disabled:return
 	var current=_view()

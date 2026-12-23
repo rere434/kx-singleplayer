@@ -43,6 +43,9 @@ var map_picker:OptionButton
 var quest_tick:=0.
 var last_journey_key=""
 var battle_map_id=""
+var sparring_backup:Dictionary={}
+var sparring_catalog
+var sparring_root=""
 var stage
 var events_bar:Label
 var action_list:OptionButton
@@ -173,7 +176,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","market":"本机饰品铺","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","market":"本机饰品铺","sparring":"无奖演武","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -193,6 +196,8 @@ func home()->void:
 	side.add_child(label("单人本地档  01",15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
 	var has_map=scan_result.get("ok",false) and int(scan_result.get("counts",{}).get("world_candidates",0))>0
 	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not has_map or sim==null or block_save;side.add_child(enter)
+	if has_map and ResourceLoader.exists("res://app/source_arena_picker.gd") and ResourceLoader.exists("res://game/source_encounters.gd"):
+		side.add_child(btn("自选演武 · 无奖励",sparring_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -264,11 +269,16 @@ func enter_world()->void:
 		if ResourceLoader.exists(journal_path):
 			var journal_script=load(journal_path)
 			if journal_script and journal_script.can_instantiate():
-				var j=journal_script.new();j.name="QuestJournalHost";hud.native_track.add_child(j);j.setup(source,profile,world_view)
+				var j=journal_script.new();j.name="QuestJournalHost";hud.native_track.add_child(j);j.story_level_step=int(book.values.level_xp);j.story_writer=func(candidate:Dictionary)->Dictionary:
+					if training or block_save or not is_instance_valid(world_view):return {"ok":false,"message":"不允许写入"}
+					capture_world();return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+				j.setup(source,profile,world_view)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
 
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
+	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and story_journal.show_story_if_routed(logical_id,npc_id,source_cell):return
 	var logic_script=load("res://game/source_quest.gd");var page_script=load("res://app/source_quest_page.gd")
 	if logic_script==null or page_script==null:tell("原任务资料页不可用。");return
 	if local_quest_index==null or local_quest_root!=source:
@@ -326,6 +336,25 @@ func journey_action()->void:
 		_:return
 	if r.get("changed",false):save()
 	tell(str(r.get("message","")));sync_journey_ui()
+func sparring_page()->void:
+	if training or block_save or screen=="battle" or not scan_result.get("ok",false):return
+	var path="res://game/source_encounters.gd";var view="res://app/source_arena_picker.gd"
+	if not ResourceLoader.exists(path) or not ResourceLoader.exists(view):tell("未安装本机原种自选演武。");return
+	var logic=load(path);var picker=load(view)
+	if logic==null or not logic.can_instantiate() or picker==null or not picker.can_instantiate():tell("选敌模块无法载入。");return
+	sparring_catalog=logic.new();sparring_catalog.load_local(source);sparring_root=source
+	shell("sparring");var wrap=vbox(margin(panel(body),6),4);var form=picker.new();wrap.add_child(form)
+	form.size_flags_vertical=Control.SIZE_EXPAND_FILL;form.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	form.back_requested.connect(home);form.start_requested.connect(sparring_start);form.setup(sparring_catalog)
+
+func sparring_start(ids:Array)->void:
+	if screen!="sparring" or training or block_save or not sparring_backup.is_empty() or sparring_catalog==null or sparring_root!=source:return
+	var chosen=sparring_catalog.make_battle(book,profile.duplicate(true),ids,int(Time.get_unix_time_from_system())%2147483000)
+	if not chosen is Dictionary or not chosen.get("ok",false) or not chosen.has("sim") or not chosen.get("avatars") is Dictionary:
+		tell(str(chosen.get("message","原种依赖不齐，不开战。")) if chosen is Dictionary else "演武初始化失败。");return
+	sparring_backup={"sim":sim,"avatars":avatar_ids}
+	sim=chosen.sim;avatar_ids=chosen.avatars
+	shell("battle");battle_layout();tell(str(chosen.get("label","自选演武"))+" · 不计任务、胜场或装备奖励。")
 func enter_battle()->void:
 	if sim==null or screen=="battle":return
 	capture_world();battle_map_id=str(world_record.get("map",""))
@@ -342,6 +371,7 @@ func battle_layout()->void:
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	if not sparring_backup.is_empty():hud.leave_btn.text="返回资源台";hud.leave_btn.tooltip_text="结束演武，返回选择资源的主界面。不会更改存档或发奖励。"
 	action_list=hud.skill_picker;target_list=hud.target_picker;events_bar=hud.summary
 	action_list.item_selected.connect(func(_i):update_targets())
 	target_list.item_selected.connect(aim_target)
@@ -363,6 +393,8 @@ func refresh_battle()->void:
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if not sparring_backup.is_empty():
+			tell("自选演武结束："+str(snap.result)+"；未发奖励，未改变存档或任务。");return
 		if not training:journey.on_battle_result(battle_map_id,snap)
 		if snap.result=="win":
 			var rewards=growth.claim_reward(profile,snap);result_text+="　"+str(rewards.get("message",""));save()
@@ -412,9 +444,12 @@ func handle_turn(res:Dictionary)->void:
 	stage.play_events(res.get("events",[]));stage.get_node("BattleHUD").performing(.38);tell(str(res.get("message","行动已结算")));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if not sparring_backup.is_empty():
+		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return
 	if not training:journey.abandon_battle()
 	enter_world()
 func save()->void:
+	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
 	capture_world()
 	if training:tell("原创练习场不写真实进度。");return
 	if block_save or profile.is_empty():tell("存档锁定，先处理版本或错误。");return

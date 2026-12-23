@@ -83,8 +83,10 @@ var control_textures:Dictionary={}
 var _layout_done=false
 
 func lbl(s:String,pt:int=15,col:Color=MIST)->Label:
-	var v=Label.new();v.text=s;v.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_theme_font_size_override("font_size",pt);v.add_theme_color_override("font_color",col)
+	var v=Label.new();v.text=s;v.autowrap_mode=TextServer.AUTOWRAP_OFF;v.add_theme_font_size_override("font_size",pt);v.add_theme_color_override("font_color",col)
 	return v
+func prose(s:String,pt:int=15,col:Color=MIST)->Label:
+	var v=lbl(s,pt,col);v.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return v
 func button(t:String,cb:Callable,p:Node)->Button:
 	var b=Button.new();b.text=t;b.custom_minimum_size.y=33;b.pressed.connect(cb);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;paint_button(b);p.add_child(b);return b
 func hbox(p:Node)->HBoxContainer:
@@ -120,23 +122,23 @@ func ui_layout():
 	for i in 3:
 		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
 	build_training();build_cages();build_roster()
-	status=lbl("选定本地档后开始。",14,JADE);inset.add_child(status)
+	status=prose("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]
-	intro=lbl("演练规则、捕获概率与奖励为单机设计，不代表原服地图刷新或掉落。",14);p.add_child(intro)
+	intro=prose("演练规则、捕获概率与奖励为单机设计，不代表原服地图刷新或掉落。",14);p.add_child(intro)
 	var row=hbox(p);var left=card(row);var right=card(row)
 	field=Ring.new();field.clip_contents=true;field.custom_minimum_size=Vector2(150,154);left.add_child(field)
 	field_caption=lbl("待演练目标",16,GOLD);field.add_child(field_caption);field_caption.position=Vector2(8,5)
 	avatar=Avatar.new();field.add_child(avatar);field.resized.connect(position_actor)
-	model_note=lbl("",12);left.add_child(model_note)
+	model_note=prose("",12);left.add_child(model_note)
 	turn_caption=lbl("",18,GOLD);right.add_child(turn_caption)
 	chance_label=lbl("",15,JADE);right.add_child(chance_label)
 	gauge=ProgressBar.new();gauge.max_value=10000;gauge.show_percentage=false;gauge.custom_minimum_size.y=10;right.add_child(gauge)
 	var a=hbox(right);btn_begin=button("开始演练",begin,a);btn_capture=button("尝试捕捉",func():turn("capture"),a)
 	var b=hbox(right);btn_weaken=button("安抚目标",func():turn("weaken"),b);btn_leave=button("退出演练",func():turn("leave"),b)
 	btn_next=button("查看刚捕获的牢笼  →",func():select_tab(1),right)
-	right.add_child(lbl("人物回合行动。失败可以继续，成功只入笼；使用牢笼后才成为自有幻兽。",13))
-	p.add_child(lbl("来源：怪物与幻兽表用于核对名称、类型与外观。CaptureReq 原列没有可确认的捕获资格释义，不能据此断言原服可抓。",12))
+	right.add_child(prose("人物回合行动。失败可以继续，成功只入笼；使用牢笼后才成为自有幻兽。",13))
+	p.add_child(prose("来源：怪物与幻兽表用于核对名称、类型与外观。CaptureReq 原列没有可确认的捕获资格释义，不能据此断言原服可抓。",12))
 func make_picker(p:Control,cols:int=6)->ItemList:
 	var picker:=ItemList.new();picker.max_columns=cols;picker.same_column_width=true;picker.fixed_column_width=81;picker.fixed_icon_size=Vector2i(50,50);picker.icon_mode=ItemList.ICON_MODE_TOP
 	picker.custom_minimum_size=Vector2(200,90);picker.add_theme_constant_override("h_separation",5);picker.add_theme_constant_override("v_separation",3);picker.add_theme_font_size_override("font_size",13)
@@ -146,7 +148,7 @@ func build_cages():
 	var p=panels[1];p.add_child(lbl("捕捉牢笼",20,GOLD));p.add_child(lbl("先入笼，再放出。只在放出后加入储备，不会替换出征位。",14))
 	var shell=card(p);cage_capacity_label=lbl("",15,GOLD);shell.add_child(cage_capacity_label);cage_grid=GridContainer.new();cage_grid.columns=3;shell.add_child(cage_grid);cage_picker=make_picker(shell)
 	cage_picker.item_selected.connect(func(i):picked_cage=str(cage_picker.get_item_metadata(i));pick_cage_card(picked_cage))
-	cage_stats=lbl("",15);shell.add_child(cage_stats)
+	cage_stats=prose("",15);shell.add_child(cage_stats)
 	var row=hbox(shell);btn_open=button("放出",open_cage,row);btn_open.tooltip_text="使用选中的幻兽牢笼，放入储备名册";btn_roster=button("查看储备 / 出征  →",func():select_tab(2),row)
 	btn_open.mouse_entered.connect(choose_cage_frame.bind(3));btn_open.mouse_exited.connect(choose_cage_frame.bind(0));btn_open.button_down.connect(choose_cage_frame.bind(1));btn_open.button_up.connect(choose_cage_frame.bind(0))
 func fill_cage_slots()->void:
@@ -189,10 +191,10 @@ func build_roster():
 		var b=button("",pick_seat.bind(i),wrap);b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_constant_override("icon_max_width",54);b.custom_minimum_size=Vector2(115,64);b.alignment=HORIZONTAL_ALIGNMENT_LEFT;seat_buttons.append(b)
 	var listbox=card(p);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
 	pet_picker=make_picker(listbox);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
-	var foot=card(p);var fl=hbox(foot);pet_stats=lbl("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
+	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
 	var ops=VBoxContainer.new();fl.add_child(ops);btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
-	pet_reason=lbl("",13,WARN);foot.add_child(pet_reason)
-	p.add_child(lbl("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
+	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
+	p.add_child(prose("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
 	if id=="":return

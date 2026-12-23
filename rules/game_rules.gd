@@ -1,6 +1,6 @@
 extends Resource
 ## 本地回合、奖励、幻化规则。默认资源可在 Godot Inspector 编辑。
-## 仅在副宠该项更高时的吸收比例；用户确认默认75%，非官方原值
+## 仅在副宠该项更高时的吸收比例；用户确认75%；历史资料指初始属性，应用到战斗面板是单机适配
 @export_range(0,1,0.01) var fusion_rate: float = 0.75
 ## 正差×比例；或剩余差额递减的折减曲线；单机推断：用户未指定公式
 @export_enum("difference", "diminishing") var fusion_formula: String = "difference"

@@ -14,6 +14,6 @@
 |人物/装备/行囊|[官方保育员页面](https://kx.99.com/guide/pet/byy.shtml)、[真实人物面板](https://img6.99.com/kx/images/guide/pet/byy/byy_01.jpg)、[官网交易说明右窗里的实际背包](https://img6.99.com/kx/images/guide/feature/jyxt/jy_06.jpg)|人物原形在中央，两侧装备位、等级与状态置下；背包右窗八列五排、底部币种，左边的交易窗不能当成NPC商店；背包与人物窗分开，不虚构装备位实装。|
 |任务日志|[2009年3月历史攻略](https://kx.17173.com/content/2009-03-26/20090326114244492.shtml)、[当时整窗](https://images.17173cdn.com/2009/kx/2009/03/26/20090326114335564.jpg)、[参照/边界](ui-reference-codex-quests.md)|三签、左列表右详情、继续任务导航；本机已有 Mission 面板底图，再核搭配版本。受领资格与客户端目录严格分开。|
 |捕捉图鉴与官网宝典|[官网宝典目录](https://kx.99.com/guide/petbd/mulu.shtml)、[区别](ui-reference-codex-quests.md)|区分游戏内捕捉登记与辅助资料，不能把124条官方目录当玩家已捕获。游戏内完整图如未实见则保留缺项。|
-|NPC商店|[官网NPC/陈列入口](https://kx.99.com/iframe/all_npc.shtml)|商户位置、陈列和可买的币种是不同证据。正核对应普通商店确切截屏；绝不使用灵石充值商城、拍卖行画面冒认。|
+|NPC商店|[官网NPC/陈列入口](https://kx.99.com/iframe/all_npc.shtml)|已核对[官网老贾杂货铺实际截图](https://img8.99.com/kx/images/guide/modify/equipmentbind02.jpg)：棕桃色背景、5列×4行、悬浮物品显示价格/用途。只能证明这张图的窗口与永恒之符1金币，不能因此推出饰品商货架、其他物价或其余按钮。|
 
 同一功能若只能用替代布局，应持续保留本机资源来源信息、材料缺失报告和可替换位置。版本/来源冲突时不裁剪到看起来一致而隐藏不同。
