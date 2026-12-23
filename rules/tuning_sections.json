@@ -935,6 +935,11 @@
           "min": 1,
           "max": 5000,
           "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "allowed_species": {
+          "type": "species_ids",
+          "label": "允许孵化的原物种ID字符串清单（最多128项，不会解锁缺失原件）",
+          "source": "单机许可名单；物种、宠蛋、能力、原模型均须当前本机数据单独证实"
         }
       }
     },
@@ -952,6 +957,70 @@
           "min": 1,
           "max": 100,
           "source": "单机设计；<70金币100%成功据官方，但折算手续费比例并非原版"
+        }
+      }
+    },
+    "pet_stroll": {
+      "base": "pet_stroll_policy.json",
+      "file": "pet_stroll.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "地图是否可遛宠",
+          "source": "原作有遛宠；本机仅开关展示，不影响出战和角色存档。"
+        },
+        "follow_distance": {
+          "type": "int",
+          "min": 24,
+          "max": 120,
+          "label": "跟随保留路径长度（地图单位）",
+          "source": "单机表现参数。沿领队走过的线保持距离，非原版固定步数。"
+        },
+        "height": {
+          "type": "int",
+          "min": 32,
+          "max": 100,
+          "label": "宠物基础显示高度（地图单位）",
+          "source": "单机统一脚底基准尺寸，并非原宠的世界大小。"
+        }
+      }
+    },
+    "ordinary_resale": {
+      "label": "普通商店本机回收",
+      "base": "ordinary_resale.json",
+      "file": "ordinary_resale.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "允许在普通商店回收"
+        },
+        "return_percent": {
+          "type": "int",
+          "label": "占安全购入成本的百分数，向下舍入",
+          "min": 1,
+          "max": 99,
+          "source": "单机设计；不是原服务端出售价格"
+        }
+      }
+    },
+    "local_patrol": {
+      "label": "正式地图手动打开的单机巡猎",
+      "base": "local_patrol.json",
+      "file": "local_patrol.json",
+      "fields": {
+        "maps.bamboo.walk_steps": {
+          "type": "int",
+          "min": 6,
+          "max": 60,
+          "source": "单机设计：真实走过不同脚格的开场阈值，不是原作遭遇率",
+          "label": "竹林巡猎所需步数"
+        },
+        "maps.5topure05-01.walk_steps": {
+          "type": "int",
+          "min": 6,
+          "max": 60,
+          "source": "单机设计：真实走过不同脚格的开场阈值，不是原作遭遇率",
+          "label": "青竹门巡猎所需步数"
         }
       }
     }

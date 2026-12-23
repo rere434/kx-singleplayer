@@ -45,6 +45,8 @@ def val(m,v):
     t=m["type"]
     if t=="bool":ok=type(v) is bool
     elif t=="int_pair":ok=type(v) is list and len(v)==2 and all(type(x) is int and m["min"]<=x<=m["max"] for x in v)
+    elif t=="species_ids":
+        ok=type(v) is list and len(v)<=128 and all(type(x) is str and 0<len(x)<=8 and x.isascii() and x.isdecimal() and x==str(int(x)) for x in v) and len(v)==len(set(v))
     elif t=="enum":ok=type(v) is str and v in m["choices"]
     else:ok=(type(v) is int if t=="int" else type(v) in (int,float)) and math.isfinite(v) and m["min"]<=v<=m["max"]
     if not ok:raise ValueError("数值或类型无效："+str(m["label"]))

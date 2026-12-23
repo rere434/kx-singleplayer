@@ -2,8 +2,10 @@ extends Control
 ## Exploration / physical map viewport. No scene asset is kept in this repository.
 signal quest_journal_requested
 signal encounter_requested
+signal manual_walked(cell:Vector2i)
 signal source_quest_requested(logical_map:String,npc_id:String,cell:Vector2i)
 signal map_changed(id:String)
+signal avatar_travelled_to(point:Vector2) # Actual travelled path, including cell corners crossed within a frame.
 signal notice(text:String)
 
 const Source=preload("res://world/source_reader.gd")
@@ -20,6 +22,7 @@ var _feet:=Vector2.ZERO
 var _entry:=Vector2i.ZERO
 var _spawn:=Vector2i.ZERO
 var _route:Array[Vector2i]=[]
+var _route_manual:=false
 var _on_arrival:=false
 var _camera:=Vector2.ZERO
 var _zoom:=1.1
@@ -248,7 +251,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	if not has_local_encounter():_entry=Vector2i(-1,-1)
 	_cell=_spawn
 	_feet=_xy(_cell)
-	_route.clear()
+	_route.clear();_route_manual=false
 	_route_end=Vector2i(-1,-1)
 	_on_arrival=false
 	_occupied=false
@@ -350,7 +353,7 @@ func _can_step(a:Vector2i,b:Vector2i)->bool:
 	if d.x!=0 and d.y!=0:return _valid(a+Vector2i(d.x,0)) and _valid(a+Vector2i(0,d.y))
 	return true
 
-func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
+func move_to_cell(goal:Vector2i, battle:bool=false, manual:bool=false)->bool:
 	if _merchant_open():return false
 	if battle and not has_local_encounter():return false
 	if _m.is_empty() or not _valid(goal):return false
@@ -377,6 +380,7 @@ func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
 		at=seen[at]
 	if _feet.distance_to(_xy(start))>0.01:_route.push_front(start)
 	_route_end=goal
+	_route_manual=manual and not battle
 	_on_arrival=battle
 	if _route.is_empty():_arrived()
 	return true
@@ -396,7 +400,7 @@ func _arrived()->void:
 func resume_world()->void:
 	_occupied=false
 	_on_arrival=false
-	_route.clear()
+	_route.clear();_route_manual=false
 	_route_end=Vector2i(-1,-1)
 	_feet=_xy(_cell)
 	_update_view()
@@ -494,7 +498,7 @@ func _process(delta:float)->void:
 				for v in choices:
 					if (_xy(_cell+v)-_xy(_cell)).normalized().dot(d.normalized())<0.52:break
 					if _can_step(_cell,_cell+v):
-						move_to_cell(_cell+v)
+						move_to_cell(_cell+v,false,true)
 						break
 		var dist:=minf(delta,0.18)*190
 		while not _route.is_empty() and dist>0:
@@ -504,10 +508,14 @@ func _process(delta:float)->void:
 			var length:=diff.length()
 			if length<=dist:
 				_feet=dst
+				var previous=_cell
 				_cell=_route.pop_front()
+				avatar_travelled_to.emit(_feet)
+				if _route_manual and _cell!=previous and not _on_arrival:manual_walked.emit(_cell)
 				dist-=length
 			else:
 				_feet+=diff*(dist/length)
+				avatar_travelled_to.emit(_feet)
 				dist=0
 		if _route.is_empty():_arrived()
 	var walking:=not _route.is_empty() and not _occupied
@@ -531,7 +539,7 @@ func _gui_input(ev:InputEvent)->void:
 			if has_local_encounter() and wp.distance_to(_xy(_entry))<26:approach_encounter()
 			else:
 				var g:=_inverse(wp)
-				if not move_to_cell(g):notice.emit("此处不可通行")
+				if not move_to_cell(g,false,true):notice.emit("此处不可通行")
 		else:return
 		accept_event()
 		_update_view()

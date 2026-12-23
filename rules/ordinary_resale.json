@@ -1,0 +1,6 @@
+{
+  "schema": "kx.local-ordinary-resale/1",
+  "enabled": true,
+  "return_percent": 50,
+  "note": "本机银两回收。单位价=当前普通买价和可达较低锻造购入成本的较低者×比例，向下取整，低于1银不收；不是官服回购价。"
+}

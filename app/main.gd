@@ -203,6 +203,7 @@ func _process(_dt:float)->void:
 			scan_result["native_pet_traits"]={"ok":bool(traits.get("ok",false)),"message":str(traits.get("message",""))}
 		if growth!=null and growth.has_method("load_birth_source"):
 			var birth:Dictionary=growth.load_birth_source(source if scan_result.get("ok",false) else "",codex_path)
+			if book!=null:book.attach_egg_source(source if scan_result.get("ok",false) else "",growth.initials)
 			scan_result["pet_birth_ranges"]={"ok":bool(birth.get("ok",false)),"rows":int(birth.get("rows",0)),"bridges":int(birth.get("bridges",0)),"message":str(birth.get("message",""))}
 		if book!=null and book.has_method("load_school_training"):
 			var school:Dictionary=book.load_school_training(source if scan_result.get("ok",false) else "")
@@ -529,6 +530,7 @@ func capture_page(tab_index:int=0)->void:
 	if book!=null and "native_traits" in book and "traits" in page:page.traits=book.native_traits
 	page.pet_arts=book.pet_arts
 	page.birth_ledger=growth.initials;page.persist_profile=_commit_mode_candidate.bind("capture",source)
+	page.egg_catalog=book.egg_catalog
 	page.setup(profile,source)
 	if page.has_signal("taming_requested"):page.taming_requested.connect(taming_page)
 	if tab_index==1:page.select_tab(1)
@@ -924,10 +926,8 @@ func jewelry_page()->void:
 	if mod==null or not mod.can_instantiate():tell("饰品铺未载入，不会扣除银两。");return
 	shell("market");var box=vbox(margin(panel(body),5),4);var pg=mod.new();box.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	pg.persist_profile=func(candidate:Dictionary)->Dictionary:
-		if training or block_save:return {"ok":false,"message":"当前模式不允许写入。"}
-		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
-	pg.changed.connect(func():tell("购买已写入本机存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("market",source)
+	pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_page()->void:
 	shell("pets")

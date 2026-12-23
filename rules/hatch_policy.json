@@ -5,5 +5,16 @@
   "seconds": 180,
   "first_level": 1,
   "loyalty": 75,
-  "base": {"hp": 630, "mp": 180, "atk": 80, "def": 55, "agi": 65}
+  "base": {
+    "hp": 630,
+    "mp": 180,
+    "atk": 80,
+    "def": 55,
+    "agi": 65
+  },
+  "allowed_species": [
+    "100110",
+    "401800",
+    "200110"
+  ]
 }

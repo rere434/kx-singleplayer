@@ -57,3 +57,4 @@ slot-*.json
 slot-*.json.bak
 slot-*.json.next
 *.writing/
+/local_patrol.json

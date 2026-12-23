@@ -126,4 +126,5 @@ func _store(after:Dictionary,cb:Callable)->Dictionary:
 	var response:Variant=cb.call(after)
 	if not response is Dictionary or response.get("ok",false)!=true:return ret(false,"save","写入存档失败；银两、背包和装备没有改变。")
 	return ret(true,"saved","")
-func sell(_p:Dictionary,_id:String)->Dictionary:return ret(false,"no_sale_rule","未证实普通饰品店收购价格，出售未开放。")
+# Compatibility only: unquoted direct sale must never bypass the source/quantity/atomic receipt gate.
+func sell(_p:Dictionary,_id:String)->Dictionary:return ret(false,"quote_required","请从本机回收入口选择数量并确认；旧直接卖出接口不允许无收据变更。")

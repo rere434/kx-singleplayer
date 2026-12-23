@@ -10,6 +10,16 @@ const Gear=preload("res://game/accessory_catalog.gd")
 const Shop=preload("res://game/jewelry_shop.gd")
 const Resolver=preload("res://runtime/content_db.gd")
 var system=Shop.new()
+const Resale=preload("res://game/ordinary_resale.gd")
+var resale=Resale.new()
+var sale_row:HBoxContainer
+var sell:Button
+var sale_qty:SpinBox
+var sale_confirm:Button
+var sale_cancel:Button
+var sale_hint:Label
+var sale_token=0
+
 var resolver=Resolver.new()
 var profile:Dictionary={}
 var source:=""
@@ -144,7 +154,17 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	panel_info=txt(self,"",15);panel_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var actions=HBoxContainer.new();add_child(actions);actions.add_theme_constant_override("separation",8)
 	buy=action(actions,"购买 ×1",preview);confirm=action(actions,"确认购买",pay);cancel=action(actions,"取消",drop_quote)
-	equip=action(actions,"佩戴",wear);var sell=action(actions,"出售 · 未开放",func():pass);sell.disabled=true;sell.tooltip_text="未核实原回收价，不用购买价格冒充售价。"
+	equip=action(actions,"佩戴",wear)
+	resale.setup(source,system)
+	sale_row=HBoxContainer.new();sale_row.add_theme_constant_override("separation",7);add_child(sale_row)
+	txt(sale_row,"本机回收",14,Color("#f3dca9"))
+	sale_qty=SpinBox.new();sale_qty.min_value=1;sale_qty.max_value=1;sale_qty.step=1;sale_qty.custom_minimum_size.x=78;sale_qty.allow_greater=false;sale_qty.allow_lesser=false;sale_row.add_child(sale_qty)
+	sale_qty.value_changed.connect(func(_v):refresh_sale())
+	sell=action(sale_row,"预览卖出",begin_sale)
+	sale_confirm=action(sale_row,"确认卖出",commit_sale)
+	sale_cancel=action(sale_row,"取消卖出",cancel_sale)
+	sale_hint=txt(self,"",13,Color("#abddcc"));sale_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
 	status=txt(self,"",14,Color("#ade9d9"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	summary=txt(self,str(labels.caption)+" 基价不是官服成交价。",12,Color("#b1c2be"));summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if system.loaded:chosen=system.ids[0]
@@ -164,15 +184,15 @@ func shelf_ids()->Array:return system.ids
 func select_shelf(i:int):
 	var stock=shelf_ids()
 	if i<0 or i>=stock.size() or not system.loaded:return
-	system.cancel();token=0;chosen=stock[i];bag_selected=false;status.text="选中货架物品，尚未扣款。";refresh()
+	system.cancel();discard_sale();token=0;chosen=stock[i];bag_selected=false;status.text="选中货架物品，尚未扣款。";refresh()
 func select_bag(i:int):
 	i+=page_index*40
 	if i<0 or i>=bag_ids.size():return
-	system.cancel();token=0;chosen=bag_ids[i];bag_selected=true;status.text="选中已持有物品。";refresh()
-func change_page(delta:int):page_index=clampi(page_index+delta,0,maxi(0,ceili(bag_ids.size()/40.)-1));refresh()
-func close():system.cancel();token=0;back_requested.emit()
+	system.cancel();discard_sale();token=0;chosen=bag_ids[i];bag_selected=true;status.text="选中已持有物品。";refresh()
+func change_page(delta:int):discard_sale();page_index=clampi(page_index+delta,0,maxi(0,ceili(bag_ids.size()/40.)-1));refresh()
+func close():system.cancel();discard_sale();token=0;back_requested.emit()
 func preview():
-	if token!=0:return
+	if token!=0 or sale_token!=0:return
 	var r=system.quote(profile,chosen)
 	if r.ok:token=r.quote.token
 	msg(r)
@@ -184,6 +204,7 @@ func pay():
 		last_bought=str(r.get("id",""));changed.emit()
 	msg(r)
 func wear():
+	if sale_token!=0:return
 	var r=system.wear(profile,chosen,persist_profile)
 	if r.get("changed",false):changed.emit()
 	msg(r)
@@ -222,4 +243,39 @@ func refresh():
 			if projected!="":panel_info.text+="　"+projected
 			if int(profile.get("level",0))<int(r.usRequiredLevel):panel_info.text+="　仅入包，需Lv.%d可穿（当前Lv.%d）。"%[int(r.usRequiredLevel),int(profile.get("level",0))]
 		if live and not why.ok and token==0:panel_info.text+="　"+str(why.message)
-	confirm.visible=token!=0;cancel.visible=token!=0
+	confirm.visible=token!=0;cancel.visible=token!=0;refresh_sale()
+
+func discard_sale()->void:
+	resale.cancel();sale_token=0
+	if is_instance_valid(sale_qty):sale_qty.set_value_no_signal(1)
+func refresh_sale()->void:
+	if not is_instance_valid(sale_row):return
+	sale_row.visible=bag_selected or sale_token!=0
+	sale_hint.visible=sale_row.visible
+	if not sale_row.visible:return
+	var count=profile.get("inventory",{}).get(chosen,0)
+	var maxq=mini(Resale.LIMIT,int(count)) if Resale.valid_int(count,1,999999) else 1
+	sale_qty.max_value=maxq;sale_qty.set_value_no_signal(clampi(int(sale_qty.value),1,maxq))
+	if sale_token!=0:sale_qty.set_value_no_signal(clampi(int(resale.pending.get("qty",1)),1,maxq))
+	sale_qty.editable=sale_token==0;sale_confirm.visible=sale_token!=0;sale_cancel.visible=sale_token!=0
+	var preview_=resale.preview(profile,chosen,sale_qty.value)
+	sell.disabled=token!=0 or sale_token!=0 or not persist_profile.is_valid() or not bag_selected or not preview_.ok
+	sell.tooltip_text=str(preview_.message)
+	sale_hint.text=(str(preview_.message)+"（本机折价；原表基价不是回收价）") if preview_.ok else str(preview_.message)
+	if sale_token!=0:sale_hint.text="待确认："+str(resale.pending.get("message",""))+"　卖出不可自动取回。";equip.disabled=true;buy.disabled=true
+func begin_sale()->void:
+	if not bag_selected or token!=0 or sale_token!=0:return
+	var r=resale.quote(profile,chosen,sale_qty.value)
+	if r.ok:sale_token=r.token
+	status.text=r.message;refresh()
+func cancel_sale()->void:
+	discard_sale();status.text="已取消回收；背包和银两不变。";refresh()
+func commit_sale()->void:
+	if sale_token==0:return
+	var stamp=sale_token;sale_token=0
+	var r=resale.commit(profile,stamp,persist_profile)
+	if r.ok:
+		if last_bought==r.id:last_bought=""
+		changed.emit()
+		if not profile.inventory.has(chosen):chosen=""
+	status.text=r.message;sale_qty.set_value_no_signal(1);refresh()

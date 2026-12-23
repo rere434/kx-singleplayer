@@ -51,7 +51,12 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			if not field.has(id):continue
 			active=field[id]
 			ref_id=active.id;disp=str(active.get("name",disp));source_type=str(active.get("type_id",""))
-			if by_type.has(source_type):
+			if active.get("origin")=="local_egg_hatch":
+				# The new individual gets only its own uploaded-source species facts, never the old example pet's spells.
+				var owned={} if book.egg_catalog==null else book.egg_catalog.combat_pet(active,id)
+				if owned.is_empty():continue # A stale deployed flag does not authorize an invisible/default fighter.
+				t=t.duplicate(true);t.mp=owned.mp;auto_id=owned.auto_template;skills=owned.skills;visual=owned.source_appearance
+			elif by_type.has(source_type):
 				t=by_type[source_type];auto_id=str(t.id);skills=t.skills.duplicate();visual=str(t.get("source_appearance",""))
 			else:
 				var contracted=Tamed.battle_pet(active,id)
@@ -326,6 +331,7 @@ func auto_step()->Dictionary:
 	elif actor=="hero1" and "400028" in _school_rows:priority=["400028","attack"]
 	elif actor=="hero1" and "501001" in _school_rows:priority=["501001","attack"]
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
+	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
 		if pool.is_empty() or sk.cost>u.mp:continue

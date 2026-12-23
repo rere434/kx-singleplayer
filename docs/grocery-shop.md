@@ -14,3 +14,5 @@
 **开发回归。** 设置 `GODOT` 指向4.6 Standard；`sh tests/grocery_host.sh --asset-root=/path/to/owner/plaintext-data` 开隔离的新档，走真实背包、首胜、确认购买、施法耗蓝、吃药与重进游戏；`sh tests/grocery_integrity.sh --asset-root=...` 在私有临时目录测试读表、资料变化、异档确认、满叠、错误价和删除来源。不使用原账号。
 
 默认价可直接改 `rules/grocery_shop_policy.json`；不改仓库的本机方案可用 `py -3 tools/tune_rules.py preview --section grocery --set local_price_percent=2` 先看覆盖内容。
+
+**M21补充：** 已有 [普通商店本机回收](ordinary-resale.md)；这不是官服原回收价，也不从原商店购买价直接冒充售价。旧的无确认直接 sell 接口仍拒绝。

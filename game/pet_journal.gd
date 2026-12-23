@@ -8,14 +8,26 @@ const LIMIT=512
 const SPEC={"100110":["10033","monster_400"],"401800":["10007","monster_480"],"200110":["10022","monster_101"]}
 const MAPS={"southgate":"南门","hou-pk01":"演武场"}
 static func text_ok(v,max_n:int=160)->bool:return v is String and not v.is_empty() and v.length()<=max_n
+static func egg_digits(s,n:int)->bool:
+	if not s is String or s.is_empty() or s.length()>n:return false
+	for c in s.to_ascii_buffer():
+		if c<48 or c>57:return false
+	return true
 static func proof(pet:Dictionary)->Dictionary:
 	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
-	if not a is Dictionary or not text_ok(a.get("receipt"),256) or not SPEC.has(pet.get("type_id")):return {}
-	var sid:String=pet.type_id;var check:Array=SPEC[sid]
+	if not a is Dictionary or not text_ok(a.get("receipt"),256):return {}
+	var sid=pet.get("type_id")
 	if a.get("route")=="local_egg_hatch":
 		var serial=str(a.receipt).trim_prefix("egg:hatched_")
-		if sid!="100110" or pet.get("origin")!="local_egg_hatch" or pet.get("avatar")!="monster_400" or a.get("type_id")!=sid or a.get("avatar")!="monster_400" or a.get("egg_item_id")!="10100110" or not str(a.receipt).begins_with("egg:hatched_") or not serial.is_valid_int() or int(serial)<1 or int(serial)>100000000:return {}
-		return {"route":"local_egg_hatch","egg_item":"10100110","receipt":a.receipt,"where":""}
+		var egg=a.get("egg_item_id")
+		var avatar=str(pet.get("avatar",""))
+		if not egg_digits(sid,8) or not egg_digits(egg,9) or pet.get("origin")!="local_egg_hatch" or not avatar.begins_with("monster_") or not egg_digits(avatar.trim_prefix("monster_"),4) or a.get("type_id")!=sid or a.get("avatar")!=avatar or not str(a.receipt).begins_with("egg:hatched_") or not egg_digits(serial,9) or int(serial)<1 or int(serial)>100000000:return {}
+		if a.has("egg_binding"):
+			if not text_ok(a.egg_binding,64) or str(a.egg_binding).length()!=64:return {}
+		elif not (sid=="100110" and egg=="10100110" and avatar=="monster_400"):return {}
+		return {"route":"local_egg_hatch","egg_item":egg,"receipt":a.receipt,"where":""}
+	if not SPEC.has(sid):return {}
+	var check:Array=SPEC[sid]
 	if a.get("type_id")!=sid or a.get("monster_id")!=check[0] or a.get("avatar")!=check[1] or pet.get("avatar")!=check[1]:return {}
 	var route=a.get("route");var receipt:String=a.receipt;var where=""
 	match route:
@@ -46,10 +58,11 @@ static func valid(j)->bool:
 		var a=r.acq
 		var egg=a.get("route")=="local_egg_hatch"
 		if egg:
-			if a.size()!=4 or r.type!="100110" or a.get("egg_item")!="10100110" or a.get("where")!="" or not text_ok(a.get("receipt"),256):return false
+			var rec=str(a.get("receipt",""));var sn=rec.trim_prefix("egg:hatched_")
+			if a.size()!=4 or not egg_digits(r.type,8) or not egg_digits(a.get("egg_item"),9) or a.get("where")!="" or not rec.begins_with("egg:hatched_") or not egg_digits(sn,9) or int(sn)<1:return false
 		elif not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
 		if r.created!=a.is_empty():return false
-		if not a.is_empty():
+		if not a.is_empty() and not egg:
 			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.get("monster",""),"egg_item_id":a.get("egg_item",""),"receipt":a.receipt}}}
 			if proof(fake)!=a:return false
 	return true

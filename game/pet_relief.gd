@@ -33,7 +33,9 @@ static func ranked(p:Dictionary)->Array:
 static func eligible(p:Dictionary,pet:Dictionary)->bool:
 	var lv=p.get("level");var pl=pet.get("level");var loy=pet.get("loyalty",70)
 	return Role._exact_int(lv,1,100000) and Role._exact_int(pl,1,100000) and int(pl)<=int(lv)+10 and Role._exact_int(loy,60,100)
-static func checked_avatar(p:Dictionary,pet:Dictionary,registry)->String:
+static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null)->String:
+	if pet.get("origin")=="local_egg_hatch":
+		return "" if egg_catalog==null else str(egg_catalog.combat_pet(pet,"pet1").get("source_appearance",""))
 	if registry==null:return ""
 	var type=pet.get("type_id");var avatar=""
 	var native=Role.unit_pet(pet)
@@ -63,7 +65,7 @@ func prepare(sim,p:Dictionary,registry)->bool:
 	owner_level=int(p.get("level",0));entered.append(origin);affiliation[origin]=eligible(p,p.pets[origin])
 	for k in ranked_keys:
 		if k=="" or k==origin or not p.pets.has(k) or p.pets[k].get("deployed")!=false or not eligible(p,p.pets[k]):continue
-		var pet:Dictionary=p.pets[k];var type=pet.get("type_id");var avatar=checked_avatar(p,pet,registry)
+		var pet:Dictionary=p.pets[k];var type=pet.get("type_id");var avatar=checked_avatar(p,pet,registry,sim.book.egg_catalog)
 		if avatar=="":continue
 		# Same source-backed pet construction as the main battle; no copied base-slot skills.
 		var copy=p.duplicate(true)

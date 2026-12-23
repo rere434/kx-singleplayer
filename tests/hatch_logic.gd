@@ -31,6 +31,9 @@ func go():
 	write_ok=true
 	if not ck(h.buy(40,180).ok and int(p.gold)==60 and saved==p and writes==2,"atomically purchase and start hatch once"):finish();return
 	var j=h.job();var born=j.pet.birth6.duplicate(true)
+	var legacy=p.duplicate(true);legacy.egg_hatch.job.pet.birth6.acquired.erase("egg_binding")
+	var legacy_s=Hatch.new();ck(legacy_s.setup(src,legacy,g.initials,func(_p):return {"ok":true},func():return int(j.due)) and legacy_s.job().fingerprint==j.fingerprint and legacy_s.job().pet.birth6.uid==born.uid,"actual M20-shaped pending job preserved")
+	ck(legacy_s.claim().ok and legacy.pets.hatched_1.birth6.uid==born.uid and not legacy.pets.hatched_1.birth6.acquired.has("egg_binding") and not legacy_s.index.combat_pet(legacy.pets.hatched_1).is_empty(),"legacy pending egg claims with no birth reroll and can fight")
 	ck(j.started==clock and j.due==clock+180 and h.remaining()==180 and born.acquired.egg_item_id=="10100110" and born.acquired.receipt=="egg:hatched_1","fixed source clock + birth once")
 	ck(not h.buy(40,180).ok and not h.claim().ok and writes==2,"not two buys, no early claim")
 	clock=9999;ck(h.remaining()==181 and not h.claim().ok,"rollback does not grant early")
@@ -55,5 +58,15 @@ func go():
 	ck(history.intact and history.seen.is_empty() and history.individuals.any(func(r):return r.key=="hatched_1" and r.acq.get("egg_item")=="10100110" and journal.route_text(r).contains("非野捕")),"atomic distinct egg receipt in real history not falsely a wild sighting")
 	ck(not preload("res://game/taming_contracts.gd").battle_pet(cold.pets.hatched_1).is_empty(),"hatched actual appearance and compatible battle skill link")
 	ck(cold_h.buy(40,180).ok and cold_h.job().id=="hatched_2" and cold_h.job().pet.birth6.uid!=cold.pets.hatched_1.birth6.uid,"new purchase gets a new durable identity")
+	var chief=Hatch.new();var p2=r.candidate(g,4,0,"石岭").profile;p2.gold=100
+	ck(chief.setup(src,p2,g.initials,persist,func():return clock) and chief.select_species("401800") and chief.evidence.item=="10401800","second actual ordinary pet candidate precise ID and seven motions")
+	var before2=p2.duplicate(true);ck(not chief.buy(40,180,"100110").ok and p2==before2,"stale selected-species quote rejected atomically")
+	chief.index.allow=["100110"];chief.select_species("401800");ck(not chief.quote().ok and p2==before2,"explicit local allow list gates new purchase")
+	ck(not chief.select_species("100200") and not chief.quote().ok and p2==before2,"absent model never invents replacement or purchase")
+	chief.index.allow=["401800"];chief.select_species("401800");ck(chief.buy(40,180).ok,"actual second species job")
+	clock+=180
+	var proper=chief.job().pet.duplicate(true);ck(chief.claim().ok and not chief.index.combat_pet(p2.pets.hatched_1).is_empty(),"second source binding accepted")
+	proper.birth6.acquired.erase("egg_binding")
+	ck(not Hatch.valid_pet(proper,"hatched_1") and chief.index.combat_pet(proper).is_empty(),"non-legacy missing binding cannot claim/fight")
 	ck(not Hatch.valid_cfg({"enabled":true}) and Hatch.valid_cfg(Hatch.rules()),"strict configuration schema")
 	finish()

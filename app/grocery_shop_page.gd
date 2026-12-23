@@ -24,4 +24,4 @@ func refresh():
 	if row.get("reason","x")=="":
 		panel_info.text+="　单机 %d 两（原表 %d）　持有 %d/%d"%[system.price(chosen),row.uPrice,int(profile.inventory.get(chosen,0)),row.stack]
 		if not check.ok:panel_info.text+="　"+str(check.message)
-	confirm.visible=token!=0;cancel.visible=token!=0
+	confirm.visible=token!=0;cancel.visible=token!=0;refresh_sale()

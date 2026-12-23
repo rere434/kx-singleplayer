@@ -33,6 +33,7 @@ class Ring extends Control:
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
 var hatch_panel
+var egg_catalog
 var deputy_pool
 var deputy_button:Button
 var art_button:Button
@@ -146,7 +147,7 @@ func ui_layout():
 		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
 	build_training();build_cages();build_roster();build_journal()
 	hatch_panel=preload("res://app/hatch_panel.gd").new();panels[4].add_child(hatch_panel)
-	hatch_panel.claimed.connect(func(id):picked_pet=id;select_tab(2);status.text="新生海狮已进入随身名单，选空出征席。")
+	hatch_panel.claimed.connect(func(id):picked_pet=id;select_tab(2);status.text="新生幻兽已进入随身名单，选空出征席。")
 	status=prose("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]
@@ -230,7 +231,7 @@ func _deputy():
 		if not user_profile.pets.get(picked_pet,{ }).has(rule.KEY):
 			if deputy_pool==null:
 				deputy_pool=preload("res://game/source_encounters.gd").new();deputy_pool.load_local(root_path)
-			if rule.checked_avatar(user_profile,user_profile.pets.get(picked_pet,{}),deputy_pool)=="":
+			if rule.checked_avatar(user_profile,user_profile.pets.get(picked_pet,{}),deputy_pool,egg_catalog)=="":
 				on_result(rule.bad("缺少该个体可出战的原物种、原动作或模板；未登记，也不使用替身。"));return
 		on_result(rule.register(user_profile,picked_pet,persist_profile));refresh()
 func _preview_art():
@@ -315,6 +316,7 @@ func position_actor():
 func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
 	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
+	system.egg_catalog=egg_catalog
 	hatch_panel.loaded=false
 	# This original button is assigned in Control.Ani, not inferred from a similar filename.
 	var ctl=read_limited("ani/Control.Ani",3*1024*1024).get_string_from_ascii().to_lower()
@@ -344,7 +346,7 @@ func select_tab(idx:int):
 	tab_idx=idx;confirm_recall=""
 	for i in 5:
 		panels[i].visible=i==idx;tabs[i].disabled=false;tabs[i].set_pressed_no_signal(i==idx)
-	if idx==4 and not hatch_panel.loaded:hatch_panel.setup(user_profile,root_path,birth_ledger,persist_profile,face_for({"type_id":"100110"}))
+	if idx==4 and not hatch_panel.loaded:hatch_panel.setup(user_profile,root_path,birth_ledger,persist_profile,Callable(self,"face_for"),egg_catalog)
 	refresh()
 func on_result(result:Dictionary,show:bool=true):
 	response=result.duplicate(true)
@@ -468,6 +470,7 @@ func render_details():
 	var v=system.deploy_preview(user_profile,picked_pet)
 	btn_deploy.disabled=not v.ok
 	pet_reason.text=("当前出征中。"+str(deployed_slots.get(str(p.id),""))) if p.deployed else str(v.message)
+	if p.deployed and p.get("origin")=="local_egg_hatch" and (egg_catalog==null or egg_catalog.combat_pet(p).is_empty()):pet_reason.text+=" 原件暂不能核验：本次不入战；可召回或重新扫描，个体不删除。"
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
 

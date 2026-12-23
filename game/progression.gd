@@ -46,6 +46,11 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	for key in p.pets:
 		var pet=p.pets[key]
 		var earned=int(divided.get(key,v.pet_xp if pet.deployed else 0))
+		if pet.get("origin")=="local_egg_hatch" and not divided.has(key):
+			# The actually validated battle snapshot is required. An old deployed
+			# flag with missing original art cannot silently earn XP.
+			var units=res.get("units",[])
+			if not units is Array or not units.any(func(u):return u is Dictionary and u.get("side")=="ally" and u.get("source_pet_id")==key and u.get("source_type")==pet.type_id and u.get("source_appearance")==pet.avatar):continue
 		if earned<=0:continue
 		journal_awards[key]=earned
 		pet.xp+=earned

@@ -1,0 +1,7 @@
+{
+  "schema": "kx.local-patrol/1",
+  "maps": {
+    "bamboo": {"domain":"202","walk_steps":10},
+    "5topure05-01": {"domain":"10089","walk_steps":12}
+  }
+}

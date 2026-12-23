@@ -75,6 +75,25 @@ class Rules(unittest.TestCase):
         self.assertEqual((cfg["overlay"]["price_silver"],cfg["overlay"]["seconds"]),(31,20))
         for x in ("seconds=0","base.mp=401","loyalty=1","price_silver=true","species=100110"):
             with self.assertRaises(ValueError):mod.make(mod.groups()["egg_hatch"],[x])
+    def test_egg_whitelist_and_stroll(self):
+        g=mod.groups()
+        for ids in [[],["200110","401800"]]:
+            self.assertEqual(mod.make(g["egg_hatch"],["allowed_species="+json.dumps(ids)]),{"allowed_species":ids})
+        for ids in [["01"],["１１１"],[0],["1","1"],["123456789"],[str(x) for x in range(129)]]:
+            with self.assertRaises(ValueError):mod.make(g["egg_hatch"],["allowed_species="+json.dumps(ids)])
+        self.assertEqual(mod.make(g["pet_stroll"],["follow_distance=64","enabled=false"]),{"follow_distance":64,"enabled":False})
+        for bad in ("follow_distance=121","height=0","height=true","hp=12"):
+            with self.assertRaises(ValueError):mod.make(g["pet_stroll"],[bad])
+    def test_local_patrol_trigger(self):
+        g=mod.groups()["local_patrol"]
+        self.assertEqual(mod.make(g,["maps.bamboo.walk_steps=11"]),{"maps":{"bamboo":{"walk_steps":11}}})
+        for x in ("maps.5topure05-01.walk_steps=0","maps.bamboo.walk_steps=61","maps.bamboo.domain=1","enabled=true"):
+            with self.assertRaises(ValueError):mod.make(g,[x])
+    def test_ordinary_resale(self):
+        g=mod.groups()["ordinary_resale"]
+        self.assertEqual(mod.make(g,["return_percent=42"]),{"return_percent":42})
+        for x in ("return_percent=100","return_percent=0","return_percent=1.5","return_percent=true","give_gold=6"):
+            with self.assertRaises(ValueError):mod.make(g,[x])
     def test_ordinary_forge(self):
         v=mod.main(["preview","--section","equipment_forge","--set","fee_percent=13","--set","enabled=false"])
         self.assertEqual(v["overlay"],{"fee_percent":13,"enabled":False})

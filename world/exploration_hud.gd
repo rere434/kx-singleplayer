@@ -15,6 +15,7 @@ var qtext:=Label.new()
 var qbutton:Button
 var track:=Control.new()
 var atlas
+var patrol
 var drawer:=Control.new()
 var native_track:=VBoxContainer.new()
 var shelf:=Control.new()
@@ -152,6 +153,10 @@ func setup(app,world)->void:
 	dock_toggle.move_to_front()
 	atlas=preload("res://world/native_map_atlas.gd").new();add_child(atlas);atlas.setup(self,w)
 	resized.connect(_layout);_layout();_refresh()
+	if not host.training and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
+		patrol=preload("res://world/patrol_marker.gd").new();add_child(patrol);patrol.setup(self,w,host)
+	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
+		var stroll=preload("res://world/pet_stroll.gd").new();add_child(stroll);stroll.setup(host,w)
 func _layout()->void:
 	if not is_instance_valid(w):return
 	if is_instance_valid(atlas):atlas.place_in(size)
