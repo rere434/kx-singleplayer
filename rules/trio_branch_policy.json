@@ -1,0 +1,8 @@
+{
+  "schema":"kx.trio-branches/1",
+  "enabled":true,
+  "fees":{"300526":14,"400027":16,"501003":16},
+  "sleep_escape_pct":15,
+  "sleep_refresh":true,
+  "sleep_wake_on_damage":false
+}

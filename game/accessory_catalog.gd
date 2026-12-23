@@ -88,7 +88,7 @@ static func modifiers(p:Dictionary,db:Dictionary)->Array:
 		var id=worn(p,slot)
 		if id=="" or not db.has(id) or not owned(p,id):continue
 		var r:Dictionary=db[id]
-		if int(p.get("level",0))<int(r["usRequiredLevel"]):continue
+		if int(p.get("level",0))<int(r["usRequiredLevel"]) or not Addition.usable(p,id,r):continue
 		var extra=Addition.bonus(p,id,r)
 		for i in 3:
 			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]);fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
@@ -98,7 +98,7 @@ static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_r
 	if mode=="round_per_slot":
 		for slot in SLOTS:
 			var id=worn(p,slot)
-			if not owned(p,id) or not db.has(id) or int(p.get("level",0))<int(db[id].usRequiredLevel):continue
+			if not owned(p,id) or not db.has(id) or int(p.get("level",0))<int(db[id].usRequiredLevel) or not Addition.usable(p,id,db[id]):continue
 			var extra=Addition.bonus(p,id,db[id])
 			for i in 3:totals[i]+=roundi(int(base[i])*(int(db[id].get("unAttrPercentAdd_"+str(i),0))+int(extra[i]))*.01)+int(db[id].get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	else:

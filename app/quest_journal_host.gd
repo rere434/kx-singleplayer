@@ -2,6 +2,8 @@ extends VBoxContainer
 ## Small source-quest tracker, suitable for world HUD. Independent of the authored four-region quest.
 signal hunt_start_requested(quest)
 var hunt
+const COLLECTION_IDS=["3557","3556","3560"]
+const HUNT_IDS=["3557","3556","3560","3606","3607"]
 var hunt_id:="3557"
 var _hunts:Dictionary={}
 var local_routes
@@ -59,7 +61,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	if model.profile.has("source_story_contract"):
 		_ensure_story();_track_story=true
 	var preferred=""
-	for id in ["3607","3606","3556","3557"]:
+	for id in ["3607","3606","3560","3556","3557"]:
 		var saved=model.profile.get(("native_patrol_" if id in ["3606","3607"] else "native_hunt_")+id,{})
 		if saved is Dictionary and saved.get("accepted")==true:
 			hunt_id=id;_ensure_hunt()
@@ -174,13 +176,16 @@ func _story_confirm(phase:int)->void:
 	story_page.refresh()
 
 func hunt_for(id:String):
+	if id not in HUNT_IDS:return null
 	if not _hunts.has(id):
 		var q=preload("res://quests/cave_patrol/quest.gd").new(id) if id in ["3606","3607"] else preload("res://quests/hunt3557/quest.gd").new(id);q.load_local(skin.root,story_level_step);_hunts[id]=q
+	elif id=="3560" and not _hunts[id].current() and _hunts[id]._active==null:
+		_hunts[id].load_local(skin.root,story_level_step)
 	return _hunts[id]
 func _ensure_hunt()->void:
 	hunt=hunt_for(hunt_id)
 func _pick_hunt(id:String)->void:
-	if id not in ["3557","3556","3606","3607"]:return
+	if id not in HUNT_IDS:return
 	hunt_id=id;_ensure_hunt();_hunt_msg="";_last="";_hunt_sync()
 func open_hunt_journal()->void:
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
@@ -195,8 +200,17 @@ func show_hunt_here(logical:String,npc:String,cell:Vector2i)->bool:
 		if hunt.src.data.is_empty() or not hunt.at_npc(world.state()) or hunt.src.data.npc.cell!=[cell.x,cell.y]:return false
 		open_hunt_journal();return true
 	if logical!="10089" or npc!="4180" or not is_instance_valid(world) or not world.can_talk_source_quest():return false
-	var previous=hunt_id
-	for id in [previous,("3556" if previous=="3557" else "3557")]:
+	var previous=hunt_id;var choices=[]
+	if previous in COLLECTION_IDS:choices.append(previous)
+	# Explicitly selected collection comes first. Otherwise present the player's
+	# already accepted collection, followed by ordinary available entries.
+	# Never treat an enemy at the shared (51,61) site as another contract.
+	for id in COLLECTION_IDS:
+		var st=model.profile.get("native_hunt_"+id,{})
+		if st is Dictionary and st.get("accepted")==true and id not in choices:choices.append(id)
+	for id in COLLECTION_IDS:
+		if id not in choices:choices.append(id)
+	for id in choices:
 		hunt_id=id;_ensure_hunt()
 		if not hunt.src.data.is_empty() and hunt.at_npc(world.state()) and hunt.src.data.npc.cell==[cell.x,cell.y]:
 			open_hunt_journal();return true

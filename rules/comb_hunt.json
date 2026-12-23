@@ -1,0 +1,8 @@
+{
+  "schema":"kx.local-comb-hunt/1",
+  "entry_policy":"local_entry",
+  "hero_xp_divisor":100,
+  "combs_per_victory":1,
+  "enemy_stats":{"hp":420,"mp":80,"atk":58,"def":14,"spd":29},
+  "note":"本机修真循环适配；原3560、5把桃木梳、原人物/元婴经验、目标坐标和怪物模板来自本机明文。双敌、战斗强度、每胜材料数及人物经验折算属单机规则，未复原原服前置。"
+}

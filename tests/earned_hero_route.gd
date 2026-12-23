@@ -91,12 +91,19 @@ func run()->void:
 	if not ck(ui.sim.result=="win" and rounds>0 and ui.profile.wins==1 and ui.profile.gold==72 and id in ui.profile.claimed,"first ordinary win supplies the actual shopping silver"):finish();return
 	var med=ui.stage.get_node("BattleHUD/BattleMedicine")
 	if not ck(press(med.post) and med.window.visible and press(med.kit_btn) and med.kit_btn.disabled and disk().profile.singleplayer_medicine.kit,"first-win inventory actual once-only button"):finish();return
+	ck(ui.slot_revision==FileAccess.get_sha256(SLOT),"medicine kit updates same host revision for following merchant purchase")
 	for item in MEDS:
 		if not ck(int(disk().profile.inventory.get(item,0))==1,"exact medicine kit "+item):finish();return
 	logbook.append({"step":"first normal battle","auto_timeouts":rounds,"battle":id,"gold":ui.profile.gold,"wins":ui.profile.wins,"level":ui.profile.level,"xp":ui.profile.xp,"medicines":MEDS})
 	med.window.hide()
 	if not ck(click("返回地图") and gear_entry() and click("饰品铺 · 单机试营业") and ui.screen=="market","earn-first shop path"):finish();return
-	if not ck(click("购买 ×1") and ui.profile.gold==72 and click("确认购买") and ui.profile.gold==13 and click("佩戴") and disk().profile.equipped=="111010","buy and wear genuine fire charm for 59"):finish();return
+	var shop=null
+	for node in ui.body.find_children("*","VBoxContainer",true,false):
+		if "chosen" in node and "shelf_buttons" in node:shop=node;break
+	if not ck(shop!=null and shop.chosen=="111010","open real first charm selection"):finish();return
+	if not ck(click("购买 ×1") and ui.profile.gold==72,"preview fire charm no payment"):print("EARNED_SHOP ",shop.status.text," chosen=",shop.chosen);finish();return
+	if not ck(click("确认购买") and ui.profile.gold==13,"confirm fire charm purchase for 59"):print("EARNED_SHOP ",shop.status.text," gold=",ui.profile.gold);finish();return
+	if not ck(click("佩戴") and disk().profile.equipped=="111010","wear purchased fire charm and persist"):print("EARNED_SHOP ",shop.status.text," selected=",shop.chosen," saved=",disk().profile.get("equipped",""));finish();return
 	var wrist=ui.body.find_child("Shelf10",true,false)
 	if not ck(press(wrist) and click("购买 ×1") and click("确认购买") and ui.profile.gold==0 and click("佩戴") and disk().profile.equipment_slots.wrist=="121000","buy and wear wrist for final 13, does not unequip charm"):finish();return
 	if not ck(click("返回人物背包") and click("返回探索") and await reload_host(),"full restart after equipping"):finish();return

@@ -96,12 +96,12 @@ func load_local(path:String)->bool:
 				if not ok or prev==data:break
 			hist[str(rank)]=data
 		if hist.size()!=3:continue
-		rows[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"bonus":hist}
+		rows[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"uAmountLimit":b.uAmountLimit,"bonus":hist}
 		if grades:
 			for rank in range(1,5):
 				var member=str(int(id)+rank);var r=quality.items.get(member,{})
 				if r.get("ucAddLevelLimit","")=="12":
-					rows[member]={"id":member,"name":r.szName,"level":int(r.usRequiredLevel),"bonus":hist}
+					rows[member]={"id":member,"name":r.szName,"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"bonus":hist}
 	if rows.is_empty() or not current(true):return fail("没有完整低追加谱。")
 	return true
 func has(id:String)->bool:
@@ -124,5 +124,10 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String)->Str
 	if piece.has("socket"):
 		var socket=load("res://game/socket_source.gd").new()
 		if not socket.load_local(path):return "镶嵌资料暂不能核验；不消耗该件。"
-		return socket.transfer_issue(src,dest)
+		issue=socket.transfer_issue(src,dest)
+		if issue!="":return issue
+	if piece.has("wear"):
+		var wear=load("res://game/durability_source.gd").new()
+		if not wear.load_local(path):return "原耐久谱缺失，不消耗该标记装备。"
+		return wear.transfer_issue(src,dest,int(piece.wear))
 	return ""

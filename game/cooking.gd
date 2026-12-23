@@ -26,9 +26,9 @@ static func config()->Dictionary:
 		var o=JSON.parse_string(file.get_as_text())
 		if not o is Dictionary:return {}
 		for field in o:
-			if field not in ["enabled","allow_apprentice","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
+			if field not in ["enabled","allow_apprentice","allow_hall_entry","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
 			v[field]=o[field]
-	for k in ["enabled","allow_apprentice"]:
+	for k in ["enabled","allow_apprentice","allow_hall_entry"]:
 		if not v.get(k) is bool:return {}
 	for x in [["learn_fee",1,1000000],["price_divisor",1,10000],["time_divisor",1,100],["fresh_seconds",60,172800],["meal_xp",1,1000],["meals_per_day",1,32]]:
 		if not Role._exact_int(v.get(x[0]),x[1],x[2]):return {}

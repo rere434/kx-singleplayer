@@ -32,6 +32,7 @@ var drop:Button
 var icon_table:Dictionary={}
 var loaded=false
 var selected=""
+var preferred=""
 var last_tick=-1
 var message=""
 var owner_slot=""
@@ -55,7 +56,7 @@ func setup(hud,world,app):
 func create_panel():
 	panel=PanelContainer.new();panel.name="CookingWindow";panel.z_index=30;panel.mouse_filter=MOUSE_FILTER_STOP;panel.add_theme_stylebox_override("panel",style(Color("#d2a475"),Color("#994d38"),10));add_child(panel);panel.hide()
 	var col=VBoxContainer.new();panel.add_child(col)
-	var sash=PanelContainer.new();sash.add_theme_stylebox_override("panel",style(Color("#995337"),Color("#8a382a"),6));col.add_child(sash);var head=HBoxContainer.new();sash.add_child(head);header_art=TextureRect.new();header_art.custom_minimum_size=Vector2(156,26);header_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;header_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;header_art.hide();head.add_child(header_art);heading=txt("副职业  /  烹饪",20,false);heading.size_flags_horizontal=SIZE_EXPAND_FILL;head.add_child(heading);head.add_child(button("×",close))
+	var sash=PanelContainer.new();sash.add_theme_stylebox_override("panel",style(Color("#995337"),Color("#8a382a"),6));col.add_child(sash);var head=HBoxContainer.new();sash.add_child(head);header_art=TextureRect.new();header_art.custom_minimum_size=Vector2(156,26);header_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;header_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;header_art.hide();head.add_child(header_art);heading=txt("副职业  /  烹饪",20,false);heading.size_flags_horizontal=SIZE_EXPAND_FILL;head.add_child(heading);head.add_child(button("原厨师大厅",_open_hall));head.add_child(button("×",close))
 	spot_text=txt("准备中…",13);col.add_child(spot_text)
 	var body=HBoxContainer.new();body.size_flags_vertical=SIZE_EXPAND_FILL;col.add_child(body)
 	var left=VBoxContainer.new();left.custom_minimum_size.x=205;body.add_child(left)
@@ -99,6 +100,14 @@ func _point()->Vector2i:
 			var b=pt+d
 			if not seen.has(b) and w.is_reachable_cell(b):seen[b]=seen[pt]+1;q.append(b)
 	return candidates[0] if not candidates.is_empty() else Vector2i(-1,-1)
+func _open_hall():
+	close()
+	var gate=h.get_node_or_null("CookingHallHost")
+	if gate!=null:gate.show_hall()
+func open_recipe(id:String):
+	preferred=id
+	if loaded and panel.visible:_list()
+	else:toggle()
 func toggle():
 	if opened and panel.visible:close();return
 	if not context():return
@@ -127,7 +136,11 @@ func _on_sign():
 func _list():
 	if not loaded:return
 	var l=logic.ledger(host.profile)
-	var g=logic.grade(host.profile,l);var prev=selected;rows.clear();selected=""
+	var g=logic.grade(host.profile,l);var prev=selected
+	if preferred!="" and logic.recipes.has(preferred):
+		prev=preferred;var picked=logic.current_recipe(host.profile,preferred)
+		if not picked.is_empty():chooser.select(int(picked.cuisine)-1)
+	preferred="";rows.clear();selected=""
 	var ids=logic.recipes.keys();ids.sort_custom(func(a,b):return int(a)<int(b));var i=0;var restore=-1
 	for id in ids:
 		var r=logic.current_recipe(host.profile,id)

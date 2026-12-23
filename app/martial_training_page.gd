@@ -7,6 +7,9 @@ var faction=0
 var illustrations:Dictionary={}
 var prerequisite_line:Label
 var auxiliary_line:Label
+var board_nodes={}
+var board_frame:Control
+var board_caption:Label
 func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	p=profile;var a=Birth.get_role(p);faction=int(a.get("school_id",0))
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL;size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -14,8 +17,12 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if not faction in Extra.COURSES:label(self,"没有可用的本门课程。",18);return {"ok":false,"message":"门派不符"}
 	model=Extra.new().setup_school(faction);var ok=model.load_source(asset_root)
 	if not ok.ok:label(self,ok.message,18);return ok
-	var ids=model.course_ids();pick=ids[0];var key="Skill_%d-%dBG"%[faction,model.rows[pick].page]
-	for d in [["Control.Ani",[key]],["Magic.Ani",ids]]:
+	var ids=model.visible_ids();pick=ids[0];var key="Skill_%d-%dBG"%[faction,model.rows[pick].page]
+	var page_keys=[]
+	for id in ids:
+		var page_key="Skill_%d-%dBG"%[faction,model.rows[id].page]
+		if not page_key in page_keys:page_keys.append(page_key)
+	for d in [["Control.Ani",page_keys],["Magic.Ani",ids]]:
 		var fp=model.db._safe_file(["ani",d[0]]);var f=FileAccess.open(fp,FileAccess.READ) if fp!="" else null
 		if f and f.get_length()<3*1024*1024:ini_layers.merge(model.sections(f.get_buffer(f.get_length()).get_string_from_ascii(),d[1]))
 	var sc=ScrollContainer.new();sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(sc)
@@ -23,29 +30,40 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	who=label(stack,"",16,Color("#deceb1"))
 	var body=HBoxContainer.new();body.add_theme_constant_override("separation",12);stack.add_child(body)
 	var left=panel(body,"#26384a");var center=CenterContainer.new();left.add_child(center)
-	var frame=Control.new();frame.custom_minimum_size=Vector2(228,262);center.add_child(frame)
+	var frame=Control.new();board_frame=frame;frame.custom_minimum_size=Vector2(228,262);center.add_child(frame)
 	board=TextureRect.new();board.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board.stretch_mode=TextureRect.STRETCH_SCALE;board.size=frame.custom_minimum_size;board.texture=skin_for(key);board.mouse_filter=Control.MOUSE_FILTER_IGNORE;frame.add_child(board)
-	if faction in [3,4,5] and board.texture!=null:
-		var q=tree_point(model.rows[pick],key)
-		if q!=Vector2(-1,-1):
-			skill_node=button(frame,"",lesson.bind(pick));skill_node.name="SourceSlot";skill_node.icon=skin_for(pick);skill_node.expand_icon=true;skill_node.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;skill_node.size=Vector2(32,32);skill_node.position=q*frame.custom_minimum_size;skill_node.tooltip_text=model.rows[pick].name
-			if skill_node.icon==null:skill_node.text=model.rows[pick].name.left(1)
-	label(left,"原术树底板　·　入门课程另列",12,Color("#d7c9ad"))
-	if not board.texture:label(left,"本机缺本门底板，不借用别派图。",12)
+	if faction in [3,4,5]:
+		for id in ids:
+			var page_key="Skill_%d-%dBG"%[faction,model.rows[id].page]
+			if skin_for(page_key)==null:continue
+			var q=tree_point(model.rows[id],page_key)
+			if q==Vector2(-1,-1):continue
+			var n=button(frame,"",lesson.bind(id));n.name="SourceSlot_"+id;n.icon=skin_for(id);n.expand_icon=true;n.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;n.size=Vector2(32,32);n.position=q*frame.custom_minimum_size;n.tooltip_text=model.rows[id].name
+			if n.icon==null:n.text=model.rows[id].name.left(1)
+			board_nodes[id]=n
+	board_caption=label(left,"原术树底板 · 本机核实课程",12,Color("#d7c9ad"))
+
 	for i in ids:
 		var b=button(left,model.rows[i].name,lesson.bind(i));b.icon=skin_for(i);b.add_theme_constant_override("icon_max_width",32);tabs[i]=b
 	var right=panel(body,"#38303a");right.get_parent().size_flags_horizontal=SIZE_EXPAND_FILL
 	title=label(right,"",24,Color("#ffe6ab"));desc=label(right,"",17);prerequisite_line=label(right,"",15,Color("#f6d589"));auxiliary_line=label(right,"",14,Color("#d0c7b3"));source_line=label(right,"",13,Color("#c6c7bd"));status=label(right,"",15,Color("#c1e4ec"))
 	var actions=HBoxContainer.new();right.add_child(actions);btn=button(actions,"预览修习",preview);yes=button(actions,"确认修习",commit);no=button(actions,"取消",cancel)
 	label(stack,"本机开放%d项本门术法。只开放有连续原表证据的阶数；其他格不代表可学。"%ids.size(),12)
+	if faction in [3,4,5] and not model.branches.error.is_empty():label(stack,model.branches.error,12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)
+	var page_key="Skill_%d-%dBG"%[faction,r.page]
+	board.texture=skin_for(page_key);board_caption.text="原术树 · 第%d页"%r.page if board.texture!=null else "本机缺本页原底板；不借其他页"
+	for id in board_nodes:board_nodes[id].visible=board.texture!=null and model.rows[id].page==r.page
+	skill_node=board_nodes.get(pick)
+	if faction in [3,4,5] and skill_node==null:board_caption.text+="；本术原槽未标定，使用左侧真实图标课程。"
 	who.text="%s　·　%s门人　｜　Lv.%d　｜　银两 %d"%[p.created_role.name,Extra.SCHOOL_NAMES[faction],p.level,p.gold]
 	title.text=r.name+"　Ⅰ　"+("已习得" if known else "未习得")
 	desc.text="学习等级 %d　·　耗法 %d\n%s"%[r.level,r.cost,r.description]
 	prerequisite_line.text="无前置课程" if r.prerequisite=="" else "前置："+str(model.rows[r.prerequisite].name)+" I"+("（已学）" if v.ok and v.known.has(r.prerequisite) else "（未学）")
 	auxiliary_line.text="" if pick!="600008" else "本机算法：扣%s生命的10%%；休整时所受直接伤害额外+%d%%。"%["当前" if model.cfg.life_basis=="current" else "最大",model.cfg.fatigue_extra_pct]
+	if pick=="300526":auxiliary_line.text="本机：每次行动前%d%%可挣脱；%s；%s。"%[r.sleep_escape_pct,"重施刷新" if r.sleep_refresh else "重施不刷新","有效直接受伤惊醒" if r.sleep_wake_on_damage else "受伤不立即惊醒"]
 	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
 	if faction in [1,3,4,6] and known:
 		var tier=int(v.known[pick]);var now=model.rank_row(pick,tier);var nxt=model.rank_row(pick,tier+1)

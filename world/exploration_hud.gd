@@ -161,6 +161,7 @@ func setup(app,world)->void:
 		herb_button=_subbutton(drawer,"采药外勤","在原草药区或本机练习点挑战，胜后按原方取药。",func():toggle_map();host.open_wild_drill(true),8,172 if is_instance_valid(custom_fields_button) else 140,90,28)
 		herb_button.name="OpenHerbForage"
 		var kitchen=preload("res://world/cooking_host.gd").new();add_child(kitchen);kitchen.setup(self,w,host)
+		var hall=preload("res://world/cooking_hall_host.gd").new();add_child(hall);hall.setup(self,w,host)
 		cook_button=_subbutton(drawer,"烹饪副职","先步行到灶位，学习原菜谱并出锅；本机学徒。",func():toggle_map();kitchen.toggle(),102,172 if is_instance_valid(custom_fields_button) else 140,90,28)
 		cook_button.name="OpenCooking"
 
@@ -224,7 +225,7 @@ func _refresh()->void:
 	if w._m.is_empty():return
 	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
 	if last_map!=w._current_id:
-		last_map=w._current_id;arrival_raw="";arrival_caption="";radar.tooltip_text="";mini_tex=w._s.texture(str(w._m.minimap));map_title.text=str(w.LABELS.get(last_map,"练习庭" if last_map==w.FIXTURE else last_map)).split(" ·")[0]
+		last_map=w._current_id;arrival_raw="";arrival_caption="";radar.tooltip_text="";mini_tex=w._s.texture(str(w._m.minimap));map_title.text=w.map_caption(last_map,str(w.state().known_travel_domain)).split(" ·")[0]
 	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]
 	var p:Dictionary=host.profile
 	var unit:String=w._actor_keys[w._avatar_index]

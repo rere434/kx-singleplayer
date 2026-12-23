@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Shop_BG from Control.Ani is the ordinary NPC shelf; never treat the premium sale button as NPC resale.
 signal changed
 signal back_requested
+signal repair_requested
 # Only set after a committed, persisted purchase. Browsing, wearing and cancellations do not touch it.
 var last_bought:=""
 var persist_profile:=Callable()
@@ -146,6 +147,8 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	pos(help,14,11,29,26);help.tooltip_text=labels.shop_tip
 	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text=exit_label
 	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
+	if not get_signal_connection_list("repair_requested").is_empty():
+		var repair=action(left,"修理",func():system.cancel();discard_sale();token=0;repair_requested.emit());pos(repair,16,282,72,28)
 	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
 	gold=txt(right,"",13,Color("#3e2419"));pos(gold,51,224,80,19)
 	for i in 3:pos(txt(right,"—",12,Color("#634835")),53,242+i*17,58,17)
@@ -238,6 +241,10 @@ func refresh():
 		var why=system._can_buy(profile,chosen);buy.tooltip_text=why.message if not why.ok else "预览单件报价；二次确认后扣本机银两。"
 		equip.disabled=not live or count<1 or worn_id(chosen)==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
 		if live:
+			var wear_state=preload("res://game/addition_state.gd");var original=system.book.catalog.items.get(chosen,{})
+			if count>0 and Gear.IDS.has(chosen):
+				panel_info.text+="　｜　"+wear_state.durability_text(profile,chosen,original)
+				if not wear_state.usable(profile,chosen,original):equip.disabled=true
 			panel_info.text+="　｜　"+comparison(chosen)
 			var projected:=delta(chosen)
 			if projected!="":panel_info.text+="　"+projected

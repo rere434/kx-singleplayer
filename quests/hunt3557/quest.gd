@@ -7,25 +7,33 @@ var KEY:="native_hunt_3557"
 var contract_id:="3557"
 func _init(id:String="3557")->void:
 	contract_id=id;KEY="native_hunt_"+id
-func _stash()->String:return "scales" if contract_id=="3557" else "crystals"
+func _stash()->String:return {"3557":"scales","3556":"crystals","3560":"combs"}.get(contract_id,"invalid")
 func _short()->String:return str(src.contract.get("short","任务材料"))
 
 const Policy=preload("res://quests/hunt3557/policy.gd")
 var rules:Dictionary={}
+var _policy_path:String=Policy.LOCAL
 var src=Source.new()
 var level_step:int=100
 var _active
 var _cycle=-1
 var _count_at_start=-1
 func load_local(root:String,xp_step:int=100,override_path:String=Policy.LOCAL)->bool:
-	cancel();level_step=xp_step;rules=Policy.load_policy(override_path,contract_id)
+	cancel();level_step=xp_step;_policy_path=override_path;rules=Policy.load_policy(override_path,contract_id)
 	if rules.is_empty():src._fail("狩猎单机规则文件无效；没有启用或自动改回默认。");return false
 	if xp_step<1 or xp_step>1000000:return false
 	return src.load_local(root,contract_id)
 func _source_stamp()->String:
 	var d:Dictionary=src.data
 	if d.is_empty():return ""
-	return JSON.stringify([contract_id,d.row.intention0,d.row.prequest,d.row.lv_min,d.row.lv_max,d.npc.id,d.npc.map,d.npc.cell,d.type,d.look,d.item,d.needed,d.hero_xp,d.yuan_xp]).sha256_text()
+	var evidence=[contract_id,d.row.intention0,d.row.prequest,d.row.lv_min,d.row.lv_max,d.npc.id,d.npc.map,d.npc.cell,d.type,d.look,d.item,d.needed,d.hero_xp,d.yuan_xp]
+	if contract_id=="3560":evidence.append_array([d.template,d.face_ref,d.row.name,d.row.intentiondesp])
+	return JSON.stringify(evidence).sha256_text()
+func current()->bool:
+	# Newly added source contract always rechecks source bytes and relevant policy
+	# at an actual operation, never on each frame of the task list.
+	return contract_id!="3560" or (src.is_current() and Policy.load_policy(_policy_path,contract_id)==rules)
+
 func _num(x,lo:int,hi:int)->bool:return (x is int or x is float) and is_finite(float(x)) and x==floor(x) and x>=lo and x<=hi
 func _err(s:String)->Dictionary:return {"ok":false,"message":s}
 func _state(p:Dictionary)->Dictionary:
@@ -35,6 +43,7 @@ func _state(p:Dictionary)->Dictionary:
 		if a.has("scales") or not a.has(_stash()):return {}
 		a=a.duplicate(true);a["scales"]=a[_stash()];a.erase(_stash())
 	if not a is Dictionary or a.get("v")!=1 or not a.get("accepted") is bool or not _num(a.get("scales"),0,5) or not _num(a.get("completed"),0,1000000) or not _num(a.get("last_xp"),0,99999999) or (not a.accepted and int(a.scales)!=0) or (int(a.completed)==0 and int(a.last_xp)!=0):return {}
+	if contract_id=="3560" and a.get("source_stamp","")!=_source_stamp():return {}
 	if a.accepted and (contract_id=="3556" or a.has("source_stamp")) and a.get("source_stamp","")!=_source_stamp():return {}
 	return a
 func status(p:Dictionary)->Dictionary:
@@ -62,7 +71,7 @@ func _write(p:Dictionary,st:Dictionary,award:int,save:Callable)->Dictionary:
 	p[KEY]=candidate[KEY].duplicate(true);p.level=candidate.level;p.xp=candidate.xp
 	return {"ok":true}
 func _world_ok(w:Dictionary)->bool:
-	return not src.data.is_empty() and w.get("external",false) and w.get("source","")==src.root and w.get("map","")==src.data.physical and not w.get("engaged",false)
+	return not src.data.is_empty() and w.get("external",false) and w.get("source","")==src.root and w.get("map","")==src.data.physical and not w.get("engaged",false) and (contract_id!="3560" or (not w.get("tour",false) and w.get("known_travel_domain","") in ["","10089"]))
 func _standing(w:Dictionary)->bool:
 	return _world_ok(w) and w.get("steps_left",-1)==0 and w.get("poi_domain","")==src.data.npc.map and w.get("cell") is Array and w.cell.size()==2 and _num(w.cell[0],0,8191) and _num(w.cell[1],0,8191)
 func at_npc(w:Dictionary)->bool:
@@ -76,7 +85,7 @@ func at_target(w:Dictionary)->bool:
 func route(world,p:Dictionary)->bool:
 	if not is_instance_valid(world):return false
 	var st=status(p);var w:Dictionary=world.state()
-	if not st.ok or not _world_ok(w):return false
+	if not st.ok or not _world_ok(w) or (contract_id=="3560" and (not st.blocked.is_empty() or not current())):return false
 	var n:Dictionary=src.data.npc;var xy=Vector2i(int(n.cell[0]),int(n.cell[1]))
 	if not world.is_reachable_cell(xy) or not world.is_reachable_cell(src.data.target):return false
 	if st.mode!="hunt":return world.navigate_source_quest(n.map,n.id,xy)
@@ -85,6 +94,7 @@ func route(world,p:Dictionary)->bool:
 	return true
 func talk(p:Dictionary,w:Dictionary,expected:String,save:Callable)->Dictionary:
 	var s=status(p);if not s.ok:return s
+	if not current():return _err("原任务来源或本机规则已经变化；旧材料保留，重新核对后办理。")
 	if _active!=null or not at_npc(w) or s.mode!=expected or not s.blocked.is_empty() or not expected in ["offer","turnin"]:return _err("须本人停在仙婆婆身边，且当前步骤可受领或交付。")
 	var st=_state(p).duplicate(true);var award=0
 	if expected=="offer":st.accepted=true;st.source_stamp=_source_stamp()
@@ -96,6 +106,7 @@ func talk(p:Dictionary,w:Dictionary,expected:String,save:Callable)->Dictionary:
 	return r
 func begin(book,p:Dictionary,w:Dictionary,seed_value:int)->Dictionary:
 	var s=status(p);if not s.ok:return s
+	if not current():return _err("原任务来源或本机规则已经变化；未开启任务战。")
 	if s.mode!="hunt" or _active!=null or not at_target(w) or book==null or book.encounter.is_empty():return _err("须先受领，在原目标脚格停稳；不能重复开战。")
 	var c=Book.new();book.snapshot_for_battle(c)
 	if c.encounter.units.size()!=6:return _err("基础对局编队与适配不符。")
@@ -112,6 +123,7 @@ func begin(book,p:Dictionary,w:Dictionary,seed_value:int)->Dictionary:
 	return {"ok":true,"sim":sim,"avatars":ids,"mode":"source_hunt_"+contract_id,"portrait":src.face if d.presentation=="portrait" else null,"message":("任务战：%s。双敌、难度及每胜%d份%s为单机规则。"%[d.enemy,int(rules.scales_per_victory),_short()])+(" 缺%s原动作；使用该外观的原头像。"%d.look if d.presentation=="portrait" else "")}
 func settle(p:Dictionary,sim,writer:Callable)->Dictionary:
 	var s=status(p);if not s.ok:return s
+	if not current():return _err("任务来源在本场发生变化；未写材料，可恢复原件后重试结算。")
 	if _active==null or sim!=_active or s.mode!="hunt" or int(s.completed)!=_cycle or int(s.scales)!=_count_at_start:return _err("不是本委托尚未结算的那一场。")
 	if sim.result=="lose":cancel();return {"ok":true,"scales":0,"message":"此战落败，无材料；委托可继续。"}
 	if sim.result!="win" or sim.battle_id!="":return _err("任务战尚未取得胜利。")

@@ -7,7 +7,10 @@ func select_stage(idx:int):
 	var host=journal()
 	if not host.page.visible:host.open_journal()
 	if host.page.tab!="hunt":host.page.hunt_title.pressed.emit()
-	if host.hunt_id!=str(3606+idx):host.page.listing.select(2+idx);host.page.listing.item_selected.emit(2+idx)
+	if host.hunt_id!=str(3606+idx):
+		for i in host.page.listing.item_count:
+			if str(host.page.listing.get_item_metadata(i))==str(3606+idx):
+				host.page.listing.select(i);host.page.listing.item_selected.emit(i);break
 	return host
 func run()->void:
 	root.size=Vector2i(1280,760);var iso=OS.get_environment("KX_HUNT_UI_HOME").simplify_path()

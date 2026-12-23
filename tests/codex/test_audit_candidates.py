@@ -23,6 +23,7 @@ class Audit(unittest.TestCase):
             result=a.run(root,idx,True)
             self.assertEqual(result["summary"],{"same_name":3,"one_exact_candidate":1,"single_same_name":1,"different_or_placeholder":1,"ambiguous_exact_candidates":1,"no_same_name":2})
             self.assertEqual(result["client"]["duplicate_type_ids"],1)
+            self.assertEqual(result["candidates"][0]["candidates"][0]["row_sha256"],hashlib.sha256(raw.split(b"\n")[0]).hexdigest())
             self.assertEqual(result["proven_bridges"],0);self.assertFalse(any(c["identity_proven"] for c in result["candidates"]))
             self.assertEqual(result["candidates"][0]["candidates"][1]["all_zero"],True)
             self.assertEqual(result["candidates"][1]["candidates"][0]["differing_known_bounds"]["mp"],{"official":[3,4],"client":[1,2]})

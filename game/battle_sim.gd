@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
@@ -172,6 +173,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
 		_ev(e,"damage",u.id,v.id,id,actual)
+		TrioBranch.on_damage(e,u,v,self,actual)
 		if v.hp==0:
 			_ev(e,"defeat",u.id,v.id,id);break
 func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
@@ -234,6 +236,7 @@ func _advance(e:Array):
 				_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360")
 				if relief!=null:relief.promote(self,e)
 				_check_end();continue
+		var shura_sleeping=TrioBranch.on_turn(self,e,u)
 		var stunned=int(u.get("pet_stun",0))>0
 		if stunned:u.pet_stun=int(u.pet_stun)-1
 		if u.get("fatigue_phase",0)>0:
@@ -244,6 +247,8 @@ func _advance(e:Array):
 		if stunned:
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
 			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
+		if shura_sleeping:
+			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"300526");_age(u);continue
 		if u.sleep>0 or u.bind>0:
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
@@ -290,6 +295,11 @@ func act(id:String,target:String)->Dictionary:
 				if sk.has("percent"):units[uid].formation_rate=.01*int(sk.percent)
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
+		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
+		"400027","501003":
+			# One full source percentage, not the original animation beat count.
+			var raw=_damage(u,v,1.)
+			_apply(e,u,v,id,maxi(1,roundi(raw*int(sk.percent)*.01)))
 		"100701","600005","400028","501001","300005":
 			var picks=[target]
 			for uid in legal:
@@ -372,11 +382,17 @@ func auto_step()->Dictionary:
 		priority=["100001","attack"] if int(u.formation)<=0 else ["100701","attack"]
 	elif actor=="hero1" and "600008" in _school_rows:
 		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]
-	elif actor=="hero1" and "300005" in _school_rows:
+	elif actor=="hero1" and ("300005" in _school_rows or "300526" in _school_rows):
 		var fresh=targets("300005").any(func(x):return int(units[x].get("huabing",0))==0)
-		priority=["300005","attack"] if fresh else ["attack"]
-	elif actor=="hero1" and "400028" in _school_rows:priority=["400028","attack"]
-	elif actor=="hero1" and "501001" in _school_rows:priority=["501001","attack"]
+		var sleep_fresh=targets("300526").any(func(x):return int(units[x].get("shura_sleep",0))==0)
+		priority=[]
+		if fresh:priority.append("300005")
+		if sleep_fresh:priority.append("300526")
+		priority.append("attack")
+	elif actor=="hero1" and "400028" in _school_rows:
+		priority=["400028","400027","attack"] if targets("400028").size()>1 else ["400027","400028","attack"]
+	elif actor=="hero1" and "501001" in _school_rows:
+		priority=["501001","501003","attack"] if targets("501001").size()>1 else ["501003","501001","attack"]
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
 	for id in priority:

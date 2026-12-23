@@ -26,7 +26,7 @@ func go():
 	var saved={}
 	for sid in [3,4,5]:
 		var m=book.combat_school_advanced[sid];var id=m.course_ids()[0]
-		if not ck(m.ready() and m.rows.size()==1,"native verified learned row "+str(sid)):finish();return
+		if not ck(m.ready() and m.rows.has(id) and id in m.visible_ids(),"native verified learned row "+str(sid)):finish();return
 		var p=role.candidate(g,sid,0,"月灵").profile;p.gold=72
 		var other=role.candidate(g,2,0,"隔壁").profile;other.gold=72
 		var legacy=g.new_profile();legacy.gold=72

@@ -2,7 +2,7 @@ extends RefCounted
 ## Local plain-text classification only. No embedded command is called, expanded or compiled.
 const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
-const RESERVED=["3548","3549","3550","3557"]
+const RESERVED=["3548","3549","3550","3556","3557","3560","3606","3607"]
 const SOURCES=["Questinfo.dat","QuestInfo2.dat"]
 const KEYS=["type","name","canaccept","lv_min","lv_max","rank","auto","first","prequest","map","sex","beginnpcid","finishnpcid","prize","intentiondesp","intentamount","intention0","content","synopsis"]
 const LIMIT=8*1024*1024

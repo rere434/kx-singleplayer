@@ -48,8 +48,8 @@ func _build():
 	joined=_lab(right,"",13,M,true)
 	var seats=HBoxContainer.new();right.add_child(seats);btn_set1=_btn(seats,"设为第一席",_assign.bind(0));btn_set2=_btn(seats,"设为第二席",_assign.bind(1))
 	count_choice=OptionButton.new();seats.add_child(count_choice);count_choice.item_selected.connect(_count)
-	var extras=HBoxContainer.new();right.add_child(extras)
-	for i in range(2,5):
+	var extras=GridContainer.new();extras.columns=4;right.add_child(extras)
+	for i in range(2,11-1):
 		var b=_btn(extras,"设为第%d席"%(i+1),_assign.bind(i));b.hide();extra_buttons.append(b)
 	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G,true);footer.size_flags_horizontal=SIZE_EXPAND_FILL
 func _reset():

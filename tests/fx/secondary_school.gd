@@ -5,6 +5,7 @@ const Book=preload("res://rules/rule_book.gd")
 const Sim=preload("res://game/battle_sim.gd")
 const Progress=preload("res://game/progression.gd")
 const HUD=preload("res://app/battle_hud.gd")
+const OLD=["300005","400028","501001"]
 var checks={};var ar;var fx
 func ck(n:String,b:bool):
 	checks[n]=b
@@ -24,10 +25,10 @@ func run():
 	var b=Book.new();b.setup();var g=Progress.new().setup(b);var sim=Sim.new().setup(b);sim.start(g.new_profile(),83)
 	ar=Arena.new();root.add_child(ar);ar.size=Vector2(1200,620);ar.set_meta("prepared_fx_cache",args[1]);ar.setup(args[0],{},sim.snapshot())
 	var hud=HUD.new();ar.add_child(hud);hud.setup(args[0]);var acts=[]
-	for id in Plan.NAMES:acts.append({"id":id,"name":Plan.NAMES[id],"cost":1,"enabled":true})
+	for id in OLD:acts.append({"id":id,"name":Plan.NAMES[id],"cost":1,"enabled":true})
 	hud.sync(sim.snapshot(),acts,false);hud.open_mode("magic")
 	fx=ar.sk_fx;fx.audio.watch_retirement()
-	for id in Plan.NAMES:
+	for id in OLD:
 		var icons=hud.menu.get_children().filter(func(node):return node is Button and node.get_meta("skill_id","")==id and node.get_meta("original_skill_icon",false))
 		ck(id+" genuine button icon normal/grey",icons.size()==1 and icons[0].icon!=null and hud.command_art.lookup(id,1)!=null)
 		var r=fx.describe(id);var e=get_e(id);var start=1.0 if id=="300005" else 1.4 if id=="400028" else .7

@@ -1,9 +1,19 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "equipment_durability": {
+      "base":"durability_policy.json", "file":"equipment_durability.local.json",
+      "fields":{
+        "repair_enabled":{"type":"bool","label":"启用饰品磨损与修理","source":"本机开关；已有零耐久状态不会删除。"},
+        "wear_per_victory_raw":{"type":"int","min":0,"max":2000,"label":"有效普通胜场每件扣原量纲","source":"本机约定。默认10对应显示1；0停止未来磨损。"},
+        "silver_per_point":{"type":"int","min":1,"max":1000,"label":"普通修理每显示点银费","source":"本机费用，非原服价。"},
+        "ore_silver":{"type":"int","min":1,"max":1000000,"label":"品质10金矿采购费","source":"本机费用，非原服价。"},
+        "special_silver":{"type":"int","min":1,"max":1000000,"label":"零耐久特殊修理银费","source":"本机费用，额外消耗一块真实品质10金矿。"}
+      }
+    },
     "sparring": {
       "base": "sparring_policy.json", "file": "sparring.local.json",
-      "fields": {"max_enemies":{"type":"int","min":2,"max":5,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
+      "fields": {"max_enemies":{"type":"int","min":2,"max":10,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
     },
     "cooking": {
       "base": "cooking.json",
@@ -13,6 +23,11 @@
           "type": "bool",
           "label": "开启烹饪副职",
           "source": "单机设计；不假称原版价格/评分/经验公式。"
+        },
+        "allow_hall_entry": {
+          "type": "bool",
+          "label": "资源齐全时允许本机厨师大厅转场",
+          "source": "原域与坐标来自原表；落点是明确本机安全位置"
         },
         "allow_apprentice": {
           "type": "bool",
@@ -703,6 +718,71 @@
           "min": 1,
           "max": 100000,
           "label": "鲶鱼卫本机速度",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        }
+      }
+    },
+    "comb_hunt": {
+      "base": "comb_hunt.json",
+      "file": "comb_hunt.local.json",
+      "fields": {
+        "entry_policy": {
+          "type": "enum",
+          "choices": [
+            "local_entry",
+            "require_original_level",
+            "require_original_level_and_3546"
+          ],
+          "label": "原任务3560的本机受领门槛",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "combs_per_victory": {
+          "type": "int",
+          "min": 1,
+          "max": 5,
+          "label": "每场合格胜利获得桃木梳数，需求总数不变",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "hero_xp_divisor": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "交付时原人物经验的本机折算除数",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "enemy_stats.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "小丫头本机战斗生命",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "enemy_stats.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "小丫头本机战斗法力",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "enemy_stats.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "小丫头本机攻击",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "enemy_stats.def": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "小丫头本机防御",
+          "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        },
+        "enemy_stats.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "小丫头本机速度",
           "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
         }
       }
@@ -1736,6 +1816,51 @@
           "max": 100,
           "label": "本机准备元婴存活实战胜利数",
           "source": "单机准备目标，不替代原修真任务"
+        }
+      }
+    },
+    "trio_branches": {
+      "base": "trio_branch_policy.json",
+      "file": "trio_branches.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放三派独立新分支"
+        },
+        "fees.300526": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "凶兽离魂单机传习银"
+        },
+        "fees.400027": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "猛虎破单机传习银"
+        },
+        "fees.501003": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "万箭穿心单机传习银"
+        },
+        "sleep_escape_pct": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "修罗昏睡每个人行动回合挣脱率%",
+          "source": "原作确认有挣脱，具体数值为可调单机补足"
+        },
+        "sleep_refresh": {
+          "type": "bool",
+          "label": "修罗昏睡重施刷新",
+          "source": "单机约定"
+        },
+        "sleep_wake_on_damage": {
+          "type": "bool",
+          "label": "修罗昏睡遭有效直接伤害即醒",
+          "source": "单机约定，不改变祸及其他旧控制"
         }
       }
     }

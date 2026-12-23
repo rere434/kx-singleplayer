@@ -102,7 +102,7 @@ static func marks_ok(p:Dictionary,id:String)->bool:
 	# interpreted only by its owner service. Do not reject unrelated ordinary gear.
 	if not p.has(MARKS):return true
 	var ledger=AdditionState.inspect(p)
-	return not ledger.is_empty() and AdditionState.valid_material(p,ledger) and AdditionState.valid_socket_material(p,ledger) and not ledger.pieces.has(id)
+	return not ledger.is_empty() and AdditionState.valid_material(p,ledger) and AdditionState.valid_socket_material(p,ledger) and AdditionState.valid_repair_material(p,ledger) and not ledger.pieces.has(id)
 static func count(p:Dictionary,id:String)->int:
 	if not p.get("inventory") is Dictionary:return -1
 	var n=p.inventory.get(id,0)

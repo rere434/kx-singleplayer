@@ -4,6 +4,8 @@ const Yuan=preload("res://game/yuan_ying.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
+const Wear=preload("res://game/durability_smith.gd")
+const Instance=preload("res://game/addition_state.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
@@ -128,6 +130,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
 	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[v.reward_gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
+	if ordinary_breeder:msg+=Wear.settled(p,book,res)
 	if not stopped.is_empty():
 		var notes=[]
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
@@ -138,6 +141,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}
 	var item:Dictionary=book.catalog.items[item_id]
+	if not Instance.usable(p,item_id,item):return {"ok":false,"message":"装备耐久为0或资料未核；须修复后才能佩戴。"}
 	if int(p.get("level",0))<int(item.usRequiredLevel):return {"ok":false,"message":"需人物 Lv.%d，当前 Lv.%d。"%[int(item.usRequiredLevel),int(p.get("level",0))]}
 	var slot=Gear.slot_for(item_id)
 	if slot=="" or not Gear.change(p,slot,item_id):return {"ok":false,"message":"无法更新该部位，原档未改。"}

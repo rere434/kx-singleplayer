@@ -5,6 +5,7 @@ const Accessories=preload("res://game/accessory_catalog.gd")
 var quality_source=preload("res://game/quality_source.gd").new()
 var addition_source=preload("res://game/addition_source.gd").new()
 var socket_source=preload("res://game/socket_source.gd").new()
+var wear_source=preload("res://game/durability_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
@@ -34,6 +35,7 @@ func snapshot_for_battle(target)->void:
 	target.quality_source=quality_source
 	target.addition_source=addition_source
 	target.socket_source=socket_source
+	target.wear_source=wear_source
 	target.accessory_status=accessory_status.duplicate(true)
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
 	target.armor=armor
@@ -76,6 +78,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 		quality_source=preload("res://game/quality_source.gd").new()
 		addition_source=preload("res://game/addition_source.gd").new()
 		socket_source=preload("res://game/socket_source.gd").new()
+		wear_source=preload("res://game/durability_source.gd").new()
 		combat_school_advanced={}
 		armor=preload("res://game/local_loadout.gd").new()
 		school_training=preload("res://game/penglai_ranks.gd").new()
@@ -90,7 +93,7 @@ func load_override_file(path:String) -> Dictionary:
 func _validate_encounter(enc:Variant,c:Dictionary,enemy_count:int=2)->Array:
 	# Base roster stays six; explicitly checked private encounters may add enemy seats.
 	var seats=preload("res://game/local_battle_formation.gd").ids(enemy_count)
-	if seats.is_empty() or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的2至5个敌方模板。"]
+	if seats.is_empty() or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的2至10个敌方模板。"]
 	if not enc.get("player_auto") is Dictionary or not enc.get("enemy_auto") is Dictionary:return ["缺少自动行动优先级"]
 	var ids=["hero1","hero2","pet1","pet2"]+seats
 	var errors=[]
@@ -137,7 +140,12 @@ func load_sockets(root:String)->bool:
 		if catalog.items.has(id):catalog.items[id].socket_mana=socket_source.items[id].mp
 	return true
 
+func load_durability(path:String)->bool:
+	wear_source=preload("res://game/durability_source.gd").new()
+	return wear_source.load_local(path)
+
 func load_accessories(source:String)->Dictionary:
+	wear_source=preload("res://game/durability_source.gd").new()
 	socket_source=preload("res://game/socket_source.gd").new()
 	addition_source=preload("res://game/addition_source.gd").new()
 	quality_source=preload("res://game/quality_source.gd").new()

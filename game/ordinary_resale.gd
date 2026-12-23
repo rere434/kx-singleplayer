@@ -136,7 +136,8 @@ func unit_price(id:String)->int:
 	# Round DOWN: even a one-coin legitimate purchase cannot be a profitable resale.
 	return (forge_floor(id)*int(policy.return_percent))/100
 static func wearing_issue(p:Dictionary,id:String)->String:
-	if preload("res://game/addition_state.gd").protected_id(p,id):return "该ID有追加标记个体或材料；不把它作为普通装备回收。"
+	var state=preload("res://game/addition_state.gd")
+	if state.protected_id(p,id) and not state.pure_wear(p,id):return "该ID有追加标记个体或材料；不把它作为普通装备回收。"
 	for k in ["equipped","singleplayer_right_hand"]:
 		var v=p.get(k,"")
 		if not v is String:return "佩戴记录异常。"
@@ -169,8 +170,17 @@ func preview(p:Dictionary,id:String,qty)->Dictionary:
 	var unit=unit_price(id)
 	if unit<1:return no("按当前配置单位回收价不足1银，不收。","worth")
 	var total=int(qty)*unit
+	var state=preload("res://game/addition_state.gd");var marked={};var description=""
+	if state.pure_wear(p,id):
+		if kind!="jewelry":return no("仅已核饰品耐久标记可折价回收。","restricted")
+		var rec=state.record(p,id);var max_=state.wear_cap(shop.items[id]);var remaining=maxi(0,max_-int(rec.wear))
+		var used_price=(unit*remaining)/max_ if max_>0 else 0
+		if used_price<1:return no("当前纯耐久标记件折价不足1银；不会自动销毁，也不替你卖其它副本。","worth")
+		total=used_price+(int(qty)-1)*unit
+		marked={"uid":int(rec.uid),"wear":int(rec.wear),"price":used_price}
+		description="；先出售标记磨损件#%d（%d银），其余%d件普通副本按%d银。"%[rec.uid,used_price,int(qty)-1,unit]
 	if total<1 or total>CAP-int(p.gold):return no("到账将超本机余额上限，未报价。","overflow")
-	return {"ok":true,"id":id,"qty":int(qty),"before":int(amount),"unit":unit,"total":total,"buy":allowed[id].buy,"cost_floor":forge_floor(id),"gold":int(p.gold),"message":"卖出「%s」×%d　%d 银/件，共收 %d 银。"%[allowed[id].name,int(qty),unit,total]}
+	return {"ok":true,"id":id,"qty":int(qty),"before":int(amount),"unit":unit,"total":total,"buy":allowed[id].buy,"cost_floor":forge_floor(id),"gold":int(p.gold),"wear_mark":marked,"message":("卖出「%s」×%d　共收 %d 银。"%[allowed[id].name,int(qty),total])+description if not marked.is_empty() else ("卖出「%s」×%d　%d 银/件，共收 %d 银。"%[allowed[id].name,int(qty),unit,total])}
 func quote(p:Dictionary,id:String,qty)->Dictionary:
 	cancel();var r=preview(p,id,qty)
 	if not r.ok:return r
@@ -185,6 +195,10 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if not fresh.ok:return fresh
 	if fresh!=original:return no("背包、余额或报价已变，重新选择确认。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)+q.total
+	if not q.get("wear_mark",{}).is_empty():
+		var state=preload("res://game/addition_state.gd");var ledger=state.inspect(candidate)
+		if ledger.is_empty() or not state.pure_wear(candidate,q.id) or int(ledger.pieces[q.id].uid)!=int(q.wear_mark.uid):return no("标记件不一致，未回收。","changed")
+		ledger.pieces.erase(q.id)
 	if q.qty==q.before:candidate.inventory.erase(q.id)
 	else:candidate.inventory[q.id]=q.before-q.qty
 	var s=writer.call(candidate.duplicate(true))

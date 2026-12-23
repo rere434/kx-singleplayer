@@ -64,11 +64,11 @@ func load_local(path:String)->bool:
 	for id in Gear.IDS:
 		var row=base.items[id]
 		if row.get("ucGem1")!="0" or row.get("ucGem2")!="0":continue
-		items[id]={"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"mp":int(gem.unAttrValueAdd_1)}
+		items[id]={"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":int(gem.unAttrValueAdd_1)}
 		if grades:
 			for rank in range(1,5):
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
-				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]={"id":target,"name":q.szName,"level":int(q.usRequiredLevel),"mp":int(gem.unAttrValueAdd_1)}
+				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]={"id":target,"name":q.szName,"level":int(q.usRequiredLevel),"uAmountLimit":q.uAmountLimit,"mp":int(gem.unAttrValueAdd_1)}
 	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿饰品。")
 	return true
 func has(id:String)->bool:return items.has(id) and (id in Gear.IDS or quality.current())

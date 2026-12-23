@@ -104,7 +104,7 @@ func _alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and not app.training and not app.block_save and world.state().external and not world.state().tour and not world.state().engaged
 func open():
 	if not _alive():return
-	prepare_ids=["story","3557","3556","3606","3607","survey"];loading=true;checking="";prepare_delay=.08
+	prepare_ids=["story","3557","3556","3560","3606","3607","survey"];loading=true;checking="";prepare_delay=.08
 	refresh(true)
 	var v=get_parent().get_viewport().get_visible_rect().size
 	var k=minf(1.,minf((v.x-14.)/676.,(v.y-14.)/503.));var target=Vector2i(maxi(338,roundi(676*k)),maxi(252,roundi(503*k)))
@@ -123,7 +123,7 @@ func _prepare_step():
 	while not prepare_ids.is_empty():
 		var id=str(prepare_ids.pop_front())
 		if id=="story" and journal.story!=null:continue
-		if id in journal._hunts:continue
+		if id in journal._hunts and id!="3560":continue
 		var survey=world.get_node_or_null("SouthgateSurvey")
 		if id=="survey" and (survey==null or survey.loaded or not Survey.eligible(app.profile)):continue
 		checking=id;refresh(true);prepare_delay=.08;return
@@ -172,7 +172,7 @@ func _story()->Dictionary:
 	var cat="check" if str(s.get("blocked",""))!="" else ("available" if s.accept else "ready")
 	return _needs_map(_r("story","洞窟耳环剧情链",cat,"原任务 · 本机有奖","第%d/3段 · %s\n%s"%[int(s.stage)/2+1,row.name,journal.model.clean_goal(row.intentiondesp)],("受领：" if s.accept else "交付：")+_where(Story.PHYSICAL,d.cell,d.name),"本段实得：人物经验 +%d\n原表：人物 %d，元婴 %d（本机不发元婴）。"%[int(row.actual_xp),int(row.orig_xp),int(row.orig_yuan)],Story.PHYSICAL,"story" if cat!="check" else "",str(s.get("blocked","前往后须本人按 F；不在总览里领取。"))))
 func _hunt(id:String)->Dictionary:
-	var names={"3557":"鱼鳞 · 鲶鱼卫","3556":"结晶 · 荧光猫","3606":"洞窟巡查① 荧光猫","3607":"洞窟巡查② 保镖鸡"}
+	var names={"3557":"鱼鳞 · 鲶鱼卫","3556":"结晶 · 荧光猫","3560":"桃木梳 · 小丫头","3606":"洞窟巡查① 荧光猫","3607":"洞窟巡查② 保镖鸡"}
 	var h=journal._hunts.get(id)
 	if h==null:return _r(id,names[id],"check","原任务 · 本机有奖","原任务 "+id,"等待核对原物种、目标与报酬。","不预设未核实的奖励。","5topure05-01")
 	var s=h.status(app.profile)
@@ -220,7 +220,7 @@ func _guide()->Array:
 	return out
 func collect()->Array:
 	var all=[_journey(),_story()]
-	for id in ["3557","3556","3606","3607"]:all.append(_hunt(id))
+	for id in ["3557","3556","3560","3606","3607"]:all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
 	if not _alive():return
@@ -276,7 +276,7 @@ func _dispatch(id:String,route:bool):
 		"story":
 			journal.open_story_journal()
 			if route:journal._story_go()
-		"3557","3556","3606","3607":
+		"3557","3556","3560","3606","3607":
 			journal.hunt_id=id;journal._ensure_hunt();journal.open_hunt_journal()
 			if route:journal._hunt_go()
 		"trial":

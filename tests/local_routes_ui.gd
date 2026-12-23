@@ -35,7 +35,7 @@ func run()->void:
 	if not ck(tab.ready_catalog and tab.cat.metrics.get("distinct")==2995 and tab.cat.by_status.get("practice")==["3553","3600"],"both plain source catalogs; exactly two unowned two-stop patrols"):finish();return
 	observations.append(tab.cat.metrics.duplicate())
 	tab.group.select(1);tab.group.item_selected.emit(1);ck(not tab.shown.is_empty() and tab.nav.disabled and tab.page.goal.text.contains("本机缺"),"missing map is named, no movement")
-	tab.group.select(3);tab.group.item_selected.emit(3);ck(tab.shown==["3548","3549","3550","3557"] and tab.act.disabled,"four dedicated contracts cannot run twice")
+	tab.group.select(3);tab.group.item_selected.emit(3);ck(tab.shown==["3548","3549","3550","3556","3557","3560","3606","3607"] and tab.act.disabled,"eight dedicated task IDs cannot run twice")
 	tab.group.select(0);tab.group.item_selected.emit(0);ck(tab.nav.disabled and tab.act.disabled and not tab.toggle.button_pressed,"explicit action opt-in, otherwise read only")
 	tab.toggle.button_pressed=true;ck(tab.nav.disabled,"wrong map still cannot move")
 	tab.page.hide()

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心"}
 static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable)->Dictionary:
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
@@ -24,6 +24,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		elif not got.has(dst):
 			if id=="300005":
 				if e.get("kind")!="debuff" or e.get("stat")!="outgoing_damage" or int(e.get("percent",0))<=0 or int(e.get("amount",0))<=0:continue
+			elif id=="300526":
+				# Only committed sleep creates an original impact. A resisted attempt,
+				# later skip or an awakening event never fabricates a hit.
+				if e.get("kind")!="sleep" or int(e.get("amount",0))<=0:continue
 			elif e.get("kind")!="damage" or int(e.get("amount",0))<=0:continue
 			got[dst]=i
 	for dst in got:result[got[dst]]=t if dead.has(dst) else last

@@ -17,6 +17,8 @@ var _m:Dictionary={}
 var _root:=""
 var _extra:=""
 var _available:=PackedStringArray()
+var _map_names:Dictionary={}
+var _map_names_ready:=false
 var _cell:=Vector2i.ZERO
 var _feet:=Vector2.ZERO
 var _entry:=Vector2i.ZERO
@@ -155,6 +157,7 @@ func set_supplement_root(path:String)->void:
 	if not _m.is_empty():setup(_root,_current_id)
 
 func setup(root_path:String="",map_id:String="bamboo")->bool:
+	_map_names={};_map_names_ready=false
 	_tour=false
 	_root=root_path
 	_s.open(_root,_extra)
@@ -177,10 +180,25 @@ func has_viewable_source_terrain()->bool:
 			if checked.size()>=64:return false
 	return false
 
+func map_caption(id:String,domain:String="")->String:
+	if LABELS.has(id):return LABELS[id]
+	if id==FIXTURE:return "练习庭"
+	if _root.is_empty():return id
+	if not _map_names_ready:
+		var lib=preload("res://world/map_library.gd").new();lib.build(_root,_extra)
+		for key in lib.rows:
+			if lib.rows[key].present:_map_names[key]=lib.rows[key].domains
+		_map_names_ready=true
+	var titles=[];var rows=_map_names.get(id,[])
+	for row in rows:
+		if row.id==domain and row.name!="":return row.name
+		if row.name!="" and not row.name in titles:titles.append(row.name)
+	if titles.is_empty():return id
+	return titles[0]+(" · "+str(rows.size())+"域" if rows.size()>1 else "")
 func list_maps()->Array[Dictionary]:
 	var out:Array[Dictionary]=[]
 	for id in _available:
-		out.append({"id":id,"name":LABELS.get(id,id),"availability":"DMAP 在所选根 / 进入后核对图块"})
+		out.append({"id":id,"name":map_caption(id),"availability":"DMAP 在所选根 / 进入后核对图块"})
 	if out.is_empty():out.append({"id":FIXTURE,"name":"练习庭 · 原创占位","availability":"没有读到外部地图；不是原作地图"})
 	return out
 
@@ -475,7 +493,7 @@ func _update_view()->void:
 	_plane.position=size*0.5-_camera*z
 	if _actor:_actor.position=_feet
 	if _demo_marker:_demo_marker.position=_feet
-	_label.text=("练习庭" if _current_id==FIXTURE else str(LABELS.get(_current_id,_current_id)))+"   /   "+_notice
+	_label.text=map_caption(_current_id,_arrival_domain)+"   /   "+_notice
 	_caption.position=Vector2(16,maxf(0,size.y-27))
 	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
 	if not has_local_encounter():_caption.text=_caption.text.replace("E 遇敌   ·   ","")

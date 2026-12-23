@@ -42,6 +42,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		msg="消耗一份礼包，取得有+1凭据的补天石一枚，不多发。"
 	elif op=="add":
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.rows[id].level):return no("请选择持有且可穿戴的已核普通饰品。","item")
+		if not State.usable(p,id,facts.rows[id]):return no("装备耐久已耗尽；先特殊修理。","durability")
 		if int(a.stones)<1:return no("先购礼包并开出一枚已核+1补天石。","gem")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):

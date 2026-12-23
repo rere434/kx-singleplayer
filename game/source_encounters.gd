@@ -99,13 +99,14 @@ func options()->Array:
 func max_enemies()->int:return int(Formation.policy().get("max_enemies",0))
 func selection_error(ids:Array)->String:
 	if ids.size()<2 or ids.size()>max_enemies():return "敌方人数不在本机演武开放范围。"
-	var seen={};var bodies={}
+	var bodies={}
 	for id in ids:
-		if not id is String or not rows.has(id) or seen.has(id):return "请选择彼此不同且已核验的原物种。"
+		if not id is String or not rows.has(id):return "请选择已核验的原物种。"
 		var r=rows[id];var look=str(r.get("look",""))
 		var folder=str(r.get("avatar","")).trim_prefix("monster_")
-		if look=="" or str(r.get("second_look",""))!=look or not str(r.get("avatar","")).begins_with("monster_") or not folder.is_valid_int() or folder.length()>4 or int(folder)!=int(look) or bodies.has(look):return "各席必须为明确关联且不同的真实原身体。"
-		seen[id]=true;bodies[look]=true
+		if look=="" or str(r.get("second_look",""))!=look or not str(r.get("avatar","")).begins_with("monster_") or not folder.is_valid_int() or folder.length()>4 or int(folder)!=int(look):return "各席必须为明确关联的真实原身体。"
+		bodies[look]=int(bodies.get(look,0))+1
+	if bodies.size()<Formation.distinct_required(ids.size()):return "2至9席需不同原外观；10席至少9种原外观，仅可复用一个独立实例。"
 	return ""
 func make_battle(base,profile:Dictionary,ids:Array,seed_value:int=1)->Dictionary:
 	if base==null or base.encounter.is_empty() or not profile.get("pets") is Dictionary:return _bad("原角色或普通规则未就绪。")
@@ -118,14 +119,16 @@ func make_battle(base,profile:Dictionary,ids:Array,seed_value:int=1)->Dictionary
 		if has_method("source_current") and not call("source_current",str(row.look)):return _bad("核验后原资料改变，请重新读取。")
 	var copy=Book.new();base.snapshot_for_battle(copy)
 	if not Formation.extend(copy.encounter,ids.size()):return _bad("仅可创建独立的普通演武编队。")
-	var avatars:Dictionary={};var names:Array=[]
+	var avatars:Dictionary={};var names:Array=[];var look_counts={}
+	for id in ids:
+		var l=str(rows[id].look);look_counts[l]=int(look_counts.get(l,0))+1
 	for i in ids.size():
 		var t:Dictionary=rows[ids[i]];var enemy:Dictionary=copy.encounter.units[4+i]
 		var slot:String=enemy.id
-		enemy.name=t.name;enemy.source_type=t.type_id;enemy.source_appearance=t.avatar;enemy.skills=[]
+		enemy.name=("%s·%d"%[t.name,i+1]) if look_counts[str(t.look)]>1 else t.name;enemy.source_type=t.type_id;enemy.source_appearance=t.avatar;enemy.skills=[]
 		if not str(t.practice_skill).is_empty() and copy.catalog.skills.has(t.practice_skill):enemy.skills=[t.practice_skill]
 		copy.encounter.enemy_auto[slot]=enemy.skills+["attack"];enemy.merge(_cfg.slot_profiles[mini(i,1)],true)
-		avatars[slot]=t.avatar;names.append(t.name)
+		avatars[slot]=t.avatar;names.append(enemy.name)
 	var err:Array=copy._validate_encounter(copy.encounter,copy.catalog,ids.size())
 	if not err.is_empty():return _bad("单机演武校验失败："+str(err))
 	var sim=Sim.new().setup(copy);sim.start(profile.duplicate(true),seed_value)

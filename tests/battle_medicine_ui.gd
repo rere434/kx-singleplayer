@@ -52,6 +52,7 @@ func go():
 	med.kit_btn.pressed.emit();ck(FileAccess.get_file_as_string(SLOT)==raw and not app.profile.has(K) and app.profile==before,"failed disk cannot award kit")
 	med.write_override=Callable();med.kit_btn.pressed.emit()
 	var receipt=disk();var granted=receipt.profile.inventory.duplicate(true)
+	ck(app.slot_revision==FileAccess.get_sha256(SLOT),"ordinary first-win medicine uses same revision guard")
 	for id in ["1100000","1100001","1100006","1100007"]:ck(int(granted.get(id,0))==1 and int(app.profile.inventory.get(id,0))==1,"durable awarded real item "+id)
 	ck(med.kit_btn.disabled and receipt.profile[K].kit and not med.post.visible,"only claimed once, durable flag")
 	med.claim();ck(disk()==receipt,"repeated API cannot double grant")
@@ -80,6 +81,7 @@ func go():
 	med.write_override=Callable();med.use_btn.pressed.emit()
 	ck(not med.window.visible and not app.profile.inventory.has(which) and int(app.sim.units[who].mp)==expected and disk().profile[K].last_turn==tok,"real actor MP filled, item consumed, receipt written")
 	ck(app.sim.snapshot().actor!=who and not disk().profile.inventory.has(which) and int(disk().profile.inventory["1100000"])==1,"single turn, other meds retained")
+	ck(app.slot_revision==FileAccess.get_sha256(SLOT),"combat medicine advances revision for later ordinary writes")
 	before=app.profile.duplicate(true);combat_before=app.sim.snapshot();med.use();ck(before==app.profile and combat_before==app.sim.snapshot(),"double-click after turn is harmless")
 	app.exit_battle();app.free();app=null;await process_frame
 	if not ck(await host(),"restart main, open same stored character"):finish();return

@@ -1,10 +1,12 @@
 extends "res://game/school_training.gd"
 ## Local source-driven school courses; the first skill and its actual prerequisite chain.
+const Branches=preload("res://game/trio_branch_lessons.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
+const COURSES={1:["100001","100701"],3:["300005","300526"],4:["400028","400027"],5:["501001","501003"],6:["600008","600005"]}
+const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
 	"400028":{"name":"横扫千军","level":2,"mp":1,"pos":26,"pre":"","t":"enemy","tokens":["横扫2个敌人","55%"],"description":"选定首要敌人并横扫一名仍存活的其他敌人；每名受到普通攻击55%的伤害。"},
@@ -15,11 +17,14 @@ const SKILL={
 	"600005":{"name":"幻雷之刃","level":13,"mp":15,"pos":12,"pre":"600008","t":"enemy","tokens":["2个敌人造成50%"],"description":"点选首要目标，若另一敌人仍存活也会命中；每名目标各受一次普通攻击50%的伤害。"}
 }
 var rank_catalog=preload("res://game/martial_ranks.gd").new()
+var branches=Branches.new()
 var sid:int
 func setup_school(i:int):
 	sid=i;return self
 func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
+func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
+func prerequisite(id:String)->String:return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func identity(p:Dictionary)->String:
 	var a=Role.get_role(p)
 	return "school_"+str(sid) if not a.is_empty() and int(a.school_id)==sid else "other"
@@ -60,7 +65,8 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	var ids=course_ids();var tree_keys=[];for i in ids:tree_keys.append(i+"01")
+	branches=Branches.new()
+	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
 		if absolute=="":return invalid("缺真实原表："+f)
@@ -136,9 +142,12 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 		if count!=1:return invalid("失去唯一的化兵咒状态行。")
 		files.append(path_status);stamps.append(stamp(path_status))
 	if sid in [1,3,4,6]:rank_catalog.parse(self,descs,all_nodes,high,cols,raw)
-	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],ids.size()];return {"ok":true,"count":rows.size(),"message":status}
+	if trio:
+		var extra=branches.load_branch(self)
+		if not extra.is_empty():rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
+	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
-	if rows.size()!=course_ids().size() or rows.is_empty() or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size():return false
+	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
 	for j in files.size():
 		if stamp(files[j])!=stamps[j]:return false
 	return true
@@ -149,12 +158,12 @@ func read(p:Dictionary)->Dictionary:
 		known=p[store_key()].known
 		sample=p.duplicate(false);sample[store_key()]=p[store_key()].duplicate(false);sample[store_key()].known={}
 		for id in known:
-			if not uint(known[id],12 if (sid in [1,3,4,6] and id in course_ids()) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
+			if not uint(known[id],12 if (sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
 			sample[store_key()].known[id]=1
 	var v=super.read(sample)
 	if not v.ok:return v
 	for i in v.known:
-		var pre=SKILL[i].pre
+		var pre=prerequisite(i)
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
@@ -174,7 +183,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if not r.known.has(id) or sid not in [1,3,4,6]:
 		var result=super.check(p,id)
 		if not result.ok:return result
-		var pre=SKILL[id].pre
+		var pre=prerequisite(id)
 		if pre!="" and not r.known.has(pre):return fail("须先学会"+SKILL[pre].name+" I。")
 		return result
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")

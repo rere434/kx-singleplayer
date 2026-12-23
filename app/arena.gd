@@ -181,7 +181,7 @@ func _bind_avatar(u:Dictionary)->void:
 	var source_id:=str(u.get("source_appearance",_avatar_fallbacks.get(uid,"")))
 	if uid in ["pet1","pet2"] and not source_id.begins_with("monster_"):source_id=""
 	actor_sources[uid]=source_id
-	var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+	var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200") or (source_id=="face_481" and u.get("source_type","")=="221600")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
 	var starter_tag=str(u.get("starter_portrait_look",""))
 	var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
 	var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
@@ -465,10 +465,14 @@ func play_events(events:Array)->void:
 		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
 			if k=="debuff" and s!="300005":continue
-			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff"] and not effect_time.has(event_i):continue
+			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
+			if s=="300526":
+				if k=="sleep":label="睡眠 · %d回合"%amount
+				elif k=="resist" and str(e.get("reason","")) in ["挣脱","受伤惊醒"]:label=str(e.reason)
+				elif k=="skip":label="睡眠 · 未行动"
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
@@ -552,15 +556,18 @@ func paint(c:Node2D,front:bool):
 			var diamond:=PackedVector2Array([fp+Vector2(0,-hh*.26),fp+Vector2(hh*.16,-hh*.04),fp+Vector2(hh*.1,hh*.22),fp+Vector2(-hh*.1,hh*.22),fp+Vector2(-hh*.16,-hh*.04)])
 			c.draw_colored_polygon(diamond,Color("#294944") if u.side=="ally" else Color("#583d3b"));diamond.append(diamond[0]);c.draw_polyline(diamond,color,2.,true)
 			_text(c,fp+Vector2(0,7),str(u.name).left(1),20,color,true)
-		var z:=clampf(w/1000.,.72,1.05);var bw:=56.*z;var y:=maxf(26,p.y-hh-2)
+		var dense:bool=u.side=="enemy" and _seat_heights.has("enemy6")
+		var z:=clampf(w/1000.,.72,1.05);var bw:=(48. if dense else 56.)*z;var y:=maxf(26,p.y-hh-2)
 		var bar=Rect2(p.x-bw*.5,y,bw,5)
 		c.draw_rect(bar.grow(1),Color("#251e2c"))
 		c.draw_rect(bar,Color("#562c3c"))
 		var life:=clampf(float(u.hp)/maxf(u.max_hp,1),0,1)
 		c.draw_rect(Rect2(bar.position,Vector2(bw*life,bar.size.y)),Color("#ff586b"))
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
+		# This is an explicit local text status, not a missing original sleep particle.
+		if u.hp>0 and int(u.get("shura_sleep",0))>0:_text(c,Vector2(bar.end.x+4,bar.position.y+5),"眠%d"%int(u.shura_sleep),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
-		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(12,roundi(14*z))
+		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(11 if dense else 12,roundi((12. if dense else 14.)*z))
 		if is_sel and aiming:
 			nm="目标 · "+nm
 			var tw:=get_theme_default_font().get_string_size(nm,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x

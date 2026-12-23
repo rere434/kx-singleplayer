@@ -268,6 +268,7 @@ func _name(id:String)->String:
 	if id==Addition.STONE:return "补天石（追加材料）"
 	if id==Addition.DRILL:return "开天宝锥"
 	if id==Addition.MANA_GEM:return "初级法力宝石"
+	if id==Addition.GOLD_ORE:return "品质10的金矿"
 	if growth.book.quality_source!=null and growth.book.quality_source.gem.get("id")==id:return "白碧石"
 	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)+Addition.display(profile,id)
 	if growth.book.catalog.items.has(id) and not Addition.record(profile,id).is_empty():return str(growth.book.catalog.items[id].szName)+Addition.display(profile,id)
@@ -290,6 +291,7 @@ func _eligible(id:String)->String:
 	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
+	if not Addition.usable(profile,id,growth.book.catalog.items[id]):return "耐久为0或资料未核；请先特修。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
 	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
 	return ""
@@ -402,9 +404,11 @@ func refresh()->void:
 		detail.text="%s　×%d　%s\n%s · 需Lv.%d · %s\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,Gear.SLOTS[Gear.slot_for(selected)],int(t.usRequiredLevel),Gear.statline(t),Gear.compare(profile,growth.book.catalog.items,selected)]
 		var projected:=Gear.preview_delta(profile,growth.book,selected)
 		if projected!="":detail.text+=" · "+projected
+		if growth.book.wear_source.has(selected):detail.text+="\n"+Addition.durability_text(profile,selected,t)
 		var marked=Addition.record(profile,selected)
-		if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d保留追加/开孔状态；佩戴选择标记件，其余普通。"%[int(profile.inventory.get(selected,0)),int(marked.uid)]
+		if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d保留追加/开孔/耐久状态；佩戴选择标记件，其余普通。"%[int(profile.inventory.get(selected,0)),int(marked.uid)]
 		if marked.get("socket",{}).get("gem","")==Addition.MANA_GEM:detail.text+="\n首孔初级法力宝石：法力上限 +250，仅此标记件佩戴时生效。"
+	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.MANA_GEM]:detail.text=_name(selected)+"；用于宝石镶嵌窗口的首孔或首孔镶嵌，不能直接佩戴。"
 	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
@@ -424,3 +428,13 @@ func attach_yuanying_tab()->void:
 	if tx!=null:
 		var sb=StyleBoxTexture.new();sb.texture=tx;b.add_theme_stylebox_override("normal",sb);b.add_theme_color_override("font_color",Color.TRANSPARENT)
 	b.pressed.connect(yuan_open)
+
+
+# Original 2010 cooking guide shows the sub-profession tab on the bottom bar.
+var profession_open:Callable
+func attach_profession_tab()->void:
+	if not profession_open.is_valid() or not is_instance_valid(equip_view) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	# Keep both existing lines of appearance evidence above the original bottom tab.
+	appearance_note.position=Vector2(48,439);appearance_note.size=Vector2(318,27);appearance_note.add_theme_font_size_override("font_size",11)
+	var b=Button.new();b.name="ProfessionTab";b.text="副职业";b.tooltip_text="原作角色副职业入口 · 单机料理";b.add_theme_font_size_override("font_size",14);_place(b,equip_view,Vector2(248,468),Vector2(72,28))
+	b.add_theme_stylebox_override("normal",_box(Color("#e5b477"),Color("#985436"),1));b.add_theme_color_override("font_color",Color("#762c20"));b.pressed.connect(profession_open)

@@ -6,7 +6,8 @@ const Images=preload("res://world/source_reader.gd")
 const Models=preload("res://game/source_encounters.gd")
 const CONTRACTS={
  "3557":{"id":"3557","item":"2011206","item_name":"鲶鱼卫的鱼鳞","short":"鱼鳞","enemy":"鲶鱼卫","type":"101000","species":"鲶鱼卫","look":"478"},
- "3556":{"id":"3556","item":"2011205","item_name":"荧光结晶","short":"结晶","enemy":"荧光猫","type":"425200","species":"蝴蝶宠","look":"468"}
+ "3556":{"id":"3556","item":"2011205","item_name":"荧光结晶","short":"结晶","enemy":"荧光猫","type":"425200","species":"蝴蝶宠","look":"468"},
+ "3560":{"id":"3560","item":"2011207","item_name":"桃木梳子","short":"桃木梳","enemy":"小丫头","type":"221600","species":"五毒女","look":"481","template":"23846","face_rel":"data/eudemonface/10481.dds"}
 }
 var contract:Dictionary={}
 var root:=""
@@ -16,13 +17,37 @@ var face:Texture2D
 var item_icon:Texture2D
 var _codec=Codec.new()
 var _files=Images.new()
+# Exact original source files used by 3560. The older contracts keep their
+# save-compatible source records; the new one has no unstamped legacy state.
+var fingerprints={}
+func tracked()->bool:return contract.get("id","")=="3560"
+func _remember(rel:String,sha:String)->bool:
+	if not tracked():return true
+	if sha.length()!=64 or (fingerprints.has(rel) and fingerprints[rel]!=sha):return false
+	fingerprints[rel]=sha;return true
+func _hash_bytes(b:PackedByteArray)->String:
+	var h=HashingContext.new()
+	if h.start(HashingContext.HASH_SHA256)!=OK or h.update(b)!=OK:return ""
+	return h.finish().hex_encode()
+func is_current()->bool:
+	if not tracked():return not data.is_empty()
+	if data.is_empty() or fingerprints.is_empty():return false
+	# A new local file or a new ambiguous casing must be detected, not hidden by
+	# the texture reader's directory cache. This runs only at explicit actions.
+	var fresh=Images.new();fresh.open(root)
+	for rel in fingerprints:
+		var p=fresh.locate(rel);var proof=FileAccess.get_sha256(p) if p!="" else ""
+		if proof!=fingerprints[rel]:return false
+	return true
 func _fail(s:String)->bool:
 	error=s;data.clear();face=null;item_icon=null;return false
 func _raw(rel:String,cap:int)->PackedByteArray:
 	var f=FileAccess.open(_files.locate(rel),FileAccess.READ) if not _files.locate(rel).is_empty() else null
 	if not f or f.get_length()<=0 or f.get_length()>cap:return PackedByteArray()
-	var b=f.get_buffer(f.get_length())
-	return b if b.find(0)<0 else PackedByteArray()
+	var length=f.get_length();var b=f.get_buffer(length);f.close()
+	if b.size()!=length or b.find(0)>=0:return PackedByteArray()
+	if tracked() and not _remember(rel,_hash_bytes(b)):return PackedByteArray()
+	return b
 func _section(rel:String,key:String,cap:int)->Dictionary:
 	var b=_raw(rel,cap);if b.is_empty():return {}
 	var utf:bool=_codec._utf8_probe(b);var at=0;var inside=false;var seen=false;var fields={}
@@ -50,8 +75,9 @@ func _prize(s:String)->Array:
 	var m=rx.search(s)
 	return [int(m.get_string(1)),int(m.get_string(2))] if m else []
 func _item()->String:
-	var n=_files.locate("ini/sdb_tsv/ItemType.tsv");var f=FileAccess.open(n,FileAccess.READ) if n!="" else null
+	var rel="ini/sdb_tsv/ItemType.tsv";var n=_files.locate(rel);var f=FileAccess.open(n,FileAccess.READ) if n!="" else null
 	if not f or f.get_length()>128*1024*1024:return ""
+	var old_sha=FileAccess.get_sha256(n) if tracked() else ""
 	var hdr=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
 	var i=hdr.find("uID");var j=hdr.find("szName");if i<0 or j<0 or hdr.count("uID")!=1 or hdr.count("szName")!=1:return ""
 	var name="";var found=false
@@ -61,15 +87,30 @@ func _item()->String:
 		var c=l.split("\t");if c.size()<=maxi(i,j) or c[i]!=contract.item:continue
 		if found:return ""
 		found=true;name=c[j].strip_edges()
+	f.close()
+	if tracked() and (FileAccess.get_sha256(n)!=old_sha or not _remember(rel,old_sha)):return ""
 	return name
 func load_local(path:String,quest_id:String="3557")->bool:
 	contract=CONTRACTS.get(quest_id,{}).duplicate()
 	if contract.is_empty():return _fail("未知狩猎委托；不会解释未支持的数据或脚本。")
-	root=path;data.clear();error="";face=null;item_icon=null;_files.open(root);_codec.root_path=root
+	root=path;data.clear();error="";face=null;item_icon=null;fingerprints.clear();_files=Images.new();_files.open(root);_codec.root_path=root
 	_codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var q=_section("ini/Questinfo.dat","quest_id:"+quest_id,8*1024*1024)
 	for field in SQ.FIELDS:
 		if str(q.get(field,"")).is_empty():return _fail("缺少%s原任务记录或关键字段。"%quest_id)
+	if tracked():
+		if q.get("type")!="31" or q.lv_min!="93" or q.lv_max!="300":return _fail("3560原修真循环类型或等级边界不符。")
+		var other_path=_files.locate("ini/QuestInfo2.dat")
+		var other=_raw("ini/QuestInfo2.dat",8*1024*1024) if other_path!="" else PackedByteArray()
+		if other_path!="" and other.is_empty():return _fail("第二原任务表不可核对。")
+		if other_path=="":fingerprints["ini/QuestInfo2.dat"]=""
+		var at=0
+		while at<other.size():
+			var end=other.find(10,at);if end<0:end=other.size()
+			var line=other.slice(at+3 if at==0 and other.slice(0,3)==PackedByteArray([239,187,191]) else at,end);at=end+1
+			# Only ASCII section headers; never coerce the original GBK story.
+			while not line.is_empty() and line[0] in [9,32]:line=line.slice(1)
+			if not line.is_empty() and line[0]==91 and line.size()<64 and line.get_string_from_ascii().strip_edges().to_lower()=="[quest_id:3560]":return _fail("两份原任务表重复3560，拒绝选择其一。")
 	var sq=SQ.new();var a=sq._endpoint(q.beginnpcid);var b=sq._endpoint(q.finishnpcid)
 	if a.is_empty() or a!=b or a.id!="4180" or a.map!="10089" or a.name!="仙婆婆":return _fail("受领人与交付人或逻辑地图不能核对。")
 	var tags=sq._tags(q.intention0)
@@ -81,15 +122,26 @@ func load_local(path:String,quest_id:String="3557")->bool:
 	if item!=contract.item_name or pos[1]!=item or not str(q.intentiondesp).contains(str(contract.enemy)) or not str(q.intentiondesp).contains("5"):return _fail("原任务表和道具表不指向同一个目标。")
 	var maprow=_section("ini/GameMap.dat",a.map,8*1024*1024)
 	if str(maprow.get("file","")).replace("\\","/").to_lower()!="map/map/5topure05-01.dmap" or _files.locate("map/map/5topure05-01.dmap").is_empty():return _fail("本机缺少对应的原物理地图。")
+	if tracked():
+		var map_path="map/map/5topure05-01.dmap"
+		if not _remember(map_path,FileAccess.get_sha256(_files.locate(map_path))):return _fail("原物理图文件无法核对。")
 	var npc=_section("ini/MapFlagNPC.ini",a.id,8*1024*1024)
 	if npc.get("mapid")!=a.map or str(npc.get("pos","")).replace(" ","")!="%d,%d"%[int(a.cell[0]),int(a.cell[1])] or npc.get("tips")!=a.name:return _fail("原NPC图标身份、地图或坐标不符。")
 	var identity=_monster_identity();if identity.is_empty():return _fail(error)
 	var ids=identity.ids;var native:bool=identity.native
 	var icon=_section("ani/ItemMinIcon.Ani","Item"+str(contract.item),8*1024*1024)
-	if str(icon.get("frame0","")).replace("\\","/").to_lower().begins_with("data/itemminicon/"):item_icon=_files.texture(_files.locate(icon.frame0))
+	var icon_ref=str(icon.get("frame0","")).replace("\\","/").to_lower()
+	if icon_ref.begins_with("data/itemminicon/"):
+		var ip=_files.locate(icon_ref);var ih=FileAccess.get_sha256(ip) if tracked() and ip!="" else ""
+		item_icon=_files.texture(ip)
+		if tracked() and item_icon!=null and (FileAccess.get_sha256(ip)!=ih or not _remember(icon_ref,ih)):return _fail("原物品图在读取期间发生变化。")
 	var p=_prize(q.prize)
 	if p.is_empty() or not str(q.lv_min).is_valid_int() or not str(q.lv_max).is_valid_int() or int(q.lv_min)<1 or int(q.lv_min)>int(q.lv_max):return _fail("原报酬或等级字段不符。")
 	data={"row":q,"npc":a,"target":target,"type":contract.type,"look":contract.look,"enemy":contract.enemy,"item":contract.item,"short":contract.short,"quest_id":quest_id,"item_name":item,"needed":5,"physical":"5topure05-01","monster_ids":ids,"presentation":"model" if native else "portrait","hero_xp":p[0],"yuan_xp":p[1]}
+	if tracked():
+		if icon_ref.begins_with("data/itemminicon/") and _files.locate(icon_ref)=="":fingerprints[icon_ref]=""
+		data.template=contract.template;data.face_ref=contract.face_rel;data.item_icon_ref=icon_ref
+		if not is_current():return _fail("原任务来源未能完整绑定，或在读取期间变化。")
 	return true
 
 ## Shared original monster template → species → appearance and asset proof.
@@ -114,11 +166,33 @@ func _monster_identity()->Dictionary:
 		if seen or c.size()<81 or c[1]!=contract.species or c[79]!=contract.look or c[80]!=contract.look:return _monster_gap("原物种名称、外观字段或唯一性不符。")
 		seen=true
 	if not seen:return _monster_gap("幻兽类型表缺少该物种。")
+	if contract.has("template") and ids!=[str(contract.template)]:return _monster_gap("原怪物模板编号不是唯一已核对的目标。")
+	var face_ref=str(contract.get("face_rel","data/eudemonface/%05d.dds"%int(contract.look)))
 	var pic=_section("ani/EudemonFace.ani","Face"+str(contract.look),4*1024*1024)
-	if str(pic.get("frame0","")).replace("\\","/").to_lower()=="data/eudemonface/%05d.dds"%int(contract.look):
-		face=_files.texture(_files.locate(pic.frame0))
+	# Face481's ORIGINAL Frame0 is 10481.dds (not 00481.dds). Only the
+	# explicit declared path of this source species is eligible.
+	if str(pic.get("frame0","")).replace("\\","/").to_lower()==face_ref and (not tracked() or pic.get("frameamount")=="4"):
+		var fp=_files.locate(face_ref);var initial=FileAccess.get_sha256(fp) if fp!="" and tracked() else ""
+		face=_files.texture(fp)
 		if face!=null and (face.get_width()<1 or not face.get_image().get_used_rect().has_area()):face=null
+		if tracked() and face!=null and (FileAccess.get_sha256(fp)!=initial or not _remember(face_ref,initial)):return _monster_gap("原头像在读取期间发生变化。")
 	var mm=Models.new();mm._codec=_codec
-	var native:bool=bool(mm._check_model(str(contract.look)).get("ok",false))
+	var originals={}
+	if tracked():
+		var folder="c3/monster/"+str(contract.look)+"/";var names=["1.c3","1.dds"]
+		for k in Models.CODES.values():names.append(str(k)+".c3")
+		for name in names:
+			var rel=folder+name;var path=_files.locate(rel)
+			if path!="":originals[rel]=FileAccess.get_sha256(path)
+			else:fingerprints[rel]=""
+	var checked=mm._check_model(str(contract.look));var native:bool=bool(checked.get("ok",false))
+	if tracked():
+		for rel in originals:
+			var path=_files.locate(rel)
+			if path=="" or FileAccess.get_sha256(path)!=originals[rel] or not _remember(rel,originals[rel]):return _monster_gap("原主体或动作在读取期间变化。")
+	if tracked() and native:
+		var folder="c3/monster/"+str(contract.look)+"/"
+		for name in ["1.c3","1.dds","100.c3","401.c3","320.c3","330.c3"]:
+			if not originals.has(folder+name):return _monster_gap("原身体或必需动作未取得同一次完整核对。")
 	if not native and face==null:return _monster_gap("缺原动作模型且同外观的源头像未能读取，不借其他单位。")
 	return {"ids":ids,"native":native}

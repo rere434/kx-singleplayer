@@ -1,7 +1,6 @@
 extends Node
 ## Owns only the local consumable overlay, never whole-game save orchestration.
 const Med=preload("res://game/battle_medicine.gd")
-const Disk=preload("res://app/persistence.gd")
 const Grocery=preload("res://game/grocery_medicine.gd")
 var logic=Med.new()
 var grocery=Grocery.new()
@@ -20,7 +19,7 @@ var use_btn:Button
 var kit_btn:Button
 var post:Button
 var key=""
-var write_override:Callable # Optional test failure injection. Production always uses Disk.write_json.
+var write_override:Callable # Optional test failure injection. Production uses the host revision-guarded write.
 func setup(h,ui)->void:
 	host=h;hud=ui;attached_root=host.source
 	post=Button.new();post.name="FirstWinMedicineKit";post.text="查看首胜药囊";post.visible=false
@@ -81,7 +80,7 @@ func render()->void:
 func _persist(candidate:Dictionary)->Dictionary:
 	if not authorized():return {"ok":false}
 	if write_override.is_valid():return write_override.call(candidate)
-	return Disk.write_json(host.SLOT,Disk.pack_slot(candidate,host.world_record,str(host.scan_result.get("version",""))))
+	return host._commit_mode_candidate(candidate,"battle",attached_root)
 func claim()->void:
 	if not authorized():return
 	var r=logic.claim(host.profile,attached_root,true,_persist)

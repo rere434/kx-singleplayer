@@ -151,7 +151,7 @@ func show_hunt_data(st:Dictionary,source,w:Dictionary,here:bool,target:bool,can_
 	continue_go.hide();accept_go.hide();hunt_go.show();hunt_action.show()
 	hunt_go.disabled=not can_walk;hunt_action.disabled=true
 	var selected_id=str(source.contract.get("id",""));var short_=str(source.contract.get("short","任务材料"))
-	for v in [["3557","鱼鳞 · 鲶鱼卫"],["3556","结晶 · 荧光猫"],["3606","① 击退荧光猫"],["3607","② 击退保镖鸡"]]:
+	for v in [["3557","鱼鳞 · 鲶鱼卫"],["3556","结晶 · 荧光猫"],["3560","桃木梳 · 小丫头"],["3606","① 击退荧光猫"],["3607","② 击退保镖鸡"]]:
 		var ix=listing.add_item(v[1],source.item_icon if selected_id==v[0] else null)
 		listing.set_item_metadata(ix,v[0]);if selected_id==v[0]:listing.select(ix)
 	code.text="原图战斗委托";footer.text="无双古洞 · 任务 "+selected_id
@@ -161,6 +161,7 @@ func show_hunt_data(st:Dictionary,source,w:Dictionary,here:bool,target:bool,can_
 
 	quest_name.text="◆  "+str(r.name)
 	info.text=str(r.intentiondesp)+"\n"+("使用外观%s原模型。"%d.look if d.presentation=="model" else "战斗用原表外观%s的头像；本样本缺该模型和动作。"%d.look)
+	if selected_id=="3560" and d.presentation=="portrait":info.text+="\n原Face481明确指向10481.dds；原481主体/动作未齐。"
 	if str(source.contract.species)!=str(d.enemy):info.text+="\n本地怪物名「%s」→物种表名「%s」（%s）。"%[d.enemy,source.contract.species,d.type]
 	if selected_id in ["3606","3607"]:
 		_patrol_view(st,d,here,target,can_start,msg);return

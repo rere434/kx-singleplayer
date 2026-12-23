@@ -25,7 +25,15 @@ def catalog(path):
     if p.stat().st_size > MAX_CATALOG:raise ValueError("宝典索引过大。")
     with p.open("rb") as f:b=f.read(MAX_CATALOG+1)
     if len(b)>MAX_CATALOG or len(b)!=p.stat().st_size:raise ValueError("宝典索引读取不完整。")
-    c=json.loads(b.decode("utf-8-sig"))
+    def unique_pairs(pairs):
+        out={}
+        for k,v in pairs:
+            if k in out:raise ValueError("宝典索引存在重复字段。")
+            out[k]=v
+        return out
+    def bad_constant(_):
+        raise ValueError("宝典索引不接受非有限数值。")
+    c=json.loads(b.decode("utf-8-sig"),object_pairs_hook=unique_pairs,parse_constant=bad_constant)
     if not isinstance(c,dict) or c.get("schema")!="kx.codex/1" or not isinstance(c.get("pets"),list) or type(c.get("pet_count")) is not int or c["pet_count"]!=len(c["pets"]) or not 0<c["pet_count"]<=10000:raise ValueError("需要通过原本机宝典导入器生成的有效catalog.json。")
     seen=set();rows=[]
     for pet in c["pets"]:
@@ -46,15 +54,17 @@ def catalog(path):
     return rows,hashlib.sha256(b).hexdigest()
 
 def type_rows(raw, encoding="gb18030"):
-    rows={};dup=set();invalid=0;whitespace=0
-    for i,b in enumerate(raw.splitlines(),1):
+    rows={};dup=set();seen_ids=set();invalid=0;whitespace=0
+    # Keep CR exactly as in the runtime birth-row SHA; split only on LF.
+    for i,b in enumerate(raw.split(b"\n"),1):
         if i>100000 or len(b)>65536:raise ValueError("物种表行数或单行长度超限。")
         if not b.strip():continue
         vals=b.decode(encoding).rstrip("\r\n").split("\t")
         if len(vals)<81 or not LOCAL_ID.fullmatch(vals[0]):invalid+=1;continue
         ident=vals[0]
-        if ident in rows or ident in dup:
+        if ident in seen_ids:
             rows.pop(ident,None);dup.add(ident);continue
+        seen_ids.add(ident)
         bounds={};trimmed=False
         try:
             for k,j in STATS.items():

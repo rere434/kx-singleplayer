@@ -750,6 +750,8 @@ func _points_valid_for_battle()->bool:
 			if piece.has("socket"):
 				if not book.socket_source.current(true) or not book.socket_source.has(id) or (id not in gear.IDS and not book.socket_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("socket_mana"):
 					tell("当前已佩戴的开孔/镶嵌个体缺原谱，不静默取消属性。");return false
+			if piece.has("wear") and (not book.wear_source.current(true) or not book.wear_source.has(id) or (id not in gear.IDS and not book.wear_source.quality.current(true)) or additions.wear_cap(book.catalog.items.get(id,{}))<1 or int(piece.wear)>additions.wear_cap(book.catalog.items.get(id,{}))):
+				tell("已磨损标记件缺有效耐久原谱，未开战；未改档。");return false
 	# Refresh the active hand for ordinary, practice and quest copies. Merely owning an item is not wearing it.
 	book.iron_weapon_facts.clear()
 	if not training:
@@ -1103,9 +1105,11 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):
 		page.yuan_open=yuanying_page
 		page.attach_yuanying_tab()
+		page.profession_open=profession_page;page.attach_profession_tab()
 
 	if purchased_id!="":page.show_purchase(purchased_id)
 	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
+	if not training and not block_save and scan_result.get("ok",false) and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("副职业 · 烹饪",profession_page))
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
@@ -1114,6 +1118,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 饰品",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
@@ -1125,6 +1130,23 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func profession_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	shell("profession");header_tag.text="OFFLINE  /  副职业"
+	var pg=preload("res://app/profession_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(equipment_page);pg.cook_requested.connect(_profession_cook);pg.hall_requested.connect(_profession_hall);pg.setup(profile,source,supplement,str(world_record.get("map","")))
+func _profession_cook(id:String)->void:
+	if screen!="profession" or training or block_save:return
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var k=world_view.get_node_or_null("ExplorationHUD/CookingHost")
+	if k!=null:k.open_recipe(id)
+func _profession_hall()->void:
+	if screen!="profession" or training or block_save:return
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var k=world_view.get_node_or_null("ExplorationHUD/CookingHallHost")
+	if k!=null:k.show_hall()
 func breeder_page()->void:
 	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false) or not preload("res://game/breeder_policy.gd").eligible(profile):return
 	shell("breeder");header_tag.text="OFFLINE  /  修行·保育员"
@@ -1171,6 +1193,12 @@ func hero_points_page()->void:
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return _store_slot(candidate,world_record),source)
+func repair_page()->void:
+	if screen not in ["equipment","market"] or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("repair");header_tag.text="装备修理"
+	var pg=preload("res://app/repair_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("repair",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+
 func socket_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("socket");header_tag.text="宝石开孔与镶嵌"
@@ -1215,7 +1243,7 @@ func jewelry_page()->void:
 	shell("market");var box=vbox(margin(panel(body),5),4);var pg=mod.new();box.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("market",source)
-	pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.repair_requested.connect(repair_page);pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_page()->void:
 	shell("pets")

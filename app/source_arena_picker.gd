@@ -6,6 +6,7 @@ var art_trial:Button
 var art_ready=false
 signal back_requested
 signal discovery_requested
+const Formation=preload("res://game/local_battle_formation.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const GOLD=Color("#f8d694")
 const MIST=Color("#d7d9c6")
@@ -57,7 +58,7 @@ func _build():
 	_built=true;add_theme_constant_override("separation",6)
 	var head=HBoxContainer.new();add_child(head)
 	_label(head,"自选演武",23,GOLD);head.add_child(_end());_button(head,"发现更多本机物种",func(): discovery_requested.emit());_button(head,"返回",func(): back_requested.emit())
-	note=_label(self,"选彼此不同的原物种及真实身体。自选演武无奖励，不改变宠物、任务或装备。",15,MIST,true)
+	note=_label(self,"2–9席选不同原身体；10席允许其中1个重复实例。演武无奖励，不改变宠物、任务或装备。",15,MIST,true)
 	var config_row=HBoxContainer.new();add_child(config_row);_label(config_row,"敌方人数",15,GOLD);count_choice=OptionButton.new();config_row.add_child(count_choice);count_choice.item_selected.connect(_resize_count)
 	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.custom_minimum_size.y=238;add_child(sc)
 	strip=GridContainer.new();strip.columns=2;strip.size_flags_horizontal=SIZE_EXPAND_FILL;strip.add_theme_constant_override("h_separation",10);strip.add_theme_constant_override("v_separation",8);sc.add_child(strip)
@@ -100,7 +101,7 @@ func _populate(previous:Array=[]):
 	var looks={};for t in rows:looks[t.look]=true
 	count_choice.clear()
 	for n in range(2,maxi(cap,2)+1):
-		count_choice.add_item("%d 敌"%n,n);count_choice.set_item_disabled(count_choice.item_count-1,n>cap or n>looks.size())
+		count_choice.add_item("%d 敌"%n,n);count_choice.set_item_disabled(count_choice.item_count-1,n>cap or Formation.distinct_required(n)>looks.size())
 	count_choice.select(count_choice.get_item_index(count_selected));count_choice.disabled=cap<2 or looks.size()<3
 	var chosen={}
 	for i in cards.size():
@@ -117,7 +118,7 @@ func _populate(previous:Array=[]):
 				for j in rows.size():
 					if not chosen.has(rows[j].look):ix=j;break
 			box.select(maxi(ix,0));chosen[rows[box.selected].look]=true
-		box.disabled=box.item_count<count_selected
+		box.disabled=box.item_count<Formation.distinct_required(count_selected)
 		_choose(i)
 	_refresh()
 func _choose(i:int):

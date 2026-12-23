@@ -36,6 +36,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		msg="消耗%d本机银两，购得一件%s；不是原灵石价格。"%[cost,facts.materials[State.DRILL if drill else State.MANA_GEM].name]
 	elif op=="open" or op=="inlay":
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.items[id].level):return no("需要实际持有、可佩戴且来源核实原零孔的非武器饰品。","item")
+		if not State.usable(p,id,facts.items[id]):return no("装备耐久已耗尽，先完成特修。","durability")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):
 				var v=p[k]
