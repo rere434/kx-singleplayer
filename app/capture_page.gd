@@ -32,6 +32,7 @@ class Ring extends Control:
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
+var hatch_panel
 var deputy_pool
 var deputy_button:Button
 var art_button:Button
@@ -135,15 +136,17 @@ func ui_layout():
 	meta=lbl("",13,Color("#f2d7b3"));top.add_child(meta);back=button("返回探索",func():back_requested.emit(),top)
 	var body=hbox(inset);body.size_flags_vertical=SIZE_EXPAND_FILL
 	var rail=VBoxContainer.new();rail.custom_minimum_size.x=64;rail.add_theme_constant_override("separation",4);body.add_child(rail)
-	tabs.resize(4)
-	for idx in [2,1,3,0]:
-		var t=button(["捕兽演练","牢笼","出征","行历"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
+	tabs.resize(5)
+	for idx in [2,1,3,4,0]:
+		var t=button(["捕兽演练","牢笼","出征","行历","孵化所"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
 	var commission=button("本机驯兽委托",func():taming_requested.emit(),rail);commission.tooltip_text="专门的单机胜后收服任务，不是普通野外掉落"
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	page_stack=VBoxContainer.new();page_stack.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(page_stack)
-	for i in 4:
+	for i in 5:
 		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
 	build_training();build_cages();build_roster();build_journal()
+	hatch_panel=preload("res://app/hatch_panel.gd").new();panels[4].add_child(hatch_panel)
+	hatch_panel.claimed.connect(func(id):picked_pet=id;select_tab(2);status.text="新生海狮已进入随身名单，选空出征席。")
 	status=prose("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]
@@ -312,6 +315,12 @@ func position_actor():
 func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
 	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
+	hatch_panel.loaded=false
+	# This original button is assigned in Control.Ani, not inferred from a similar filename.
+	var ctl=read_limited("ani/Control.Ani",3*1024*1024).get_string_from_ascii().to_lower()
+	tabs[4].icon=null
+	if ctl.replace("\r","").contains("[main_egghatchbtn]\nframeamount=5\nframe0=data/interface/main/egghatchbtnnormal.dds"):
+		tabs[4].icon=read_dds("data/interface/main/egghatchbtnnormal.dds",true);tabs[4].add_theme_constant_override("icon_max_width",65)
 	issuer.setup(asset_root,birth_ledger);system.birth_issuer=issuer
 	var result=system.attach_profile(p,false) # Read-only layout must not initialize/save a missing legacy cage ledger.
 	attached=result.ok;response={};tab_idx=0;picked_pet="";picked_cage="";confirm_recall=""
@@ -331,10 +340,11 @@ func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	status.text="点击主将、副将或宠物头像选定；行历可查看真正捕获和已同战的个体。"
 	return result
 func select_tab(idx:int):
-	if idx<0 or idx>3 or not attached:return
+	if idx<0 or idx>4 or not attached:return
 	tab_idx=idx;confirm_recall=""
-	for i in 4:
+	for i in 5:
 		panels[i].visible=i==idx;tabs[i].disabled=false;tabs[i].set_pressed_no_signal(i==idx)
+	if idx==4 and not hatch_panel.loaded:hatch_panel.setup(user_profile,root_path,birth_ledger,persist_profile,face_for({"type_id":"100110"}))
 	refresh()
 func on_result(result:Dictionary,show:bool=true):
 	response=result.duplicate(true)

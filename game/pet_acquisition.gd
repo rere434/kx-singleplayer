@@ -56,5 +56,5 @@ func describe(pet:Dictionary)->String:
 	var rec:Dictionary=pet.birth6;var who=rec.get("acquired",{})
 	var words=[]
 	for k in ledger.Keys:words.append(ledger.Titles[k]+str(int(rec.born[k]))+"→"+str(b["values"][k]) if int(rec.born[k])!=int(b["values"][k]) else ledger.Titles[k]+str(int(rec.born[k])))
-	var info="入笼时独立登记" if who is Dictionary and not who.is_empty() else "本机出生记录"
+	var info="购蛋时独立登记" if who is Dictionary and who.get("route")=="local_egg_hatch" else ("入笼时独立登记" if who is Dictionary and not who.is_empty() else "本机出生记录")
 	return info+"（出生→当前）\n"+"  ".join(words)+"\n物种 "+str(pet.type_id)+" · "+b.authority

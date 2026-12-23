@@ -5,6 +5,7 @@ var routes:Dictionary={}
 var steps:Dictionary={}
 var bad:Dictionary={}
 var audit:Dictionary={}
+var route_cells:Dictionary={}
 
 func _num(s:String,hi:int=99999999)->bool:
 	return s.length()>0 and s.length()<=9 and s.is_valid_int() and str(int(s))==s and int(s)>=0 and int(s)<=hi
@@ -13,7 +14,7 @@ func _key(id_:String)->bool:
 	return p.size()==2 and _num(p[0]) and _num(p[1],4095)
 func _ck(dom:String,x:String,y:String)->String:return dom+":"+x+","+y
 func read_sources(route_text:String,change_text:String)->void:
-	routes.clear();steps.clear();bad.clear()
+	routes.clear();steps.clear();bad.clear();route_cells.clear()
 	var current:=""
 	for raw in route_text.split("\n",false):
 		var s=raw.strip_edges().to_lower()
@@ -33,6 +34,9 @@ func read_sources(route_text:String,change_text:String)->void:
 		var row:Dictionary=routes[k]
 		if not _num(str(row.get("cellx","")),8191) or not _num(str(row.get("celly","")),8191) or not _num(str(row.get("routeamount","")),64):bad[k]=true
 	for k in bad:routes.erase(k)
+	for k in routes:
+		var row=routes[k];var at=_ck(k.get_slice("-",0),row.cellx,row.celly)
+		route_cells[at]=int(route_cells.get(at,0))+1
 	for raw in change_text.split("\n",false):
 		var a=raw.strip_edges().replace("\t"," ").split(" ",false)
 		if a.size()!=6:continue
@@ -54,11 +58,12 @@ func _fail(why:String)->Dictionary:return {"ok":false,"reason":why}
 func proof(key:String)->Dictionary:
 	if not routes.has(key):return _fail("原路线表缺失或同编号有冲突。")
 	var r:Dictionary=routes[key];var source_dom=key.get_slice("-",0)
-	if str(r.routeamount)!="1":return _fail("此处不是唯一指向的路线，不能当作单一的门。")
+	if str(r.routeamount)!="1" or r.size()!=5:return _fail("此处不是唯一指向的路线，不能当作单一的门。")
 	var dest=str(r.get("mapid0",""))+"-"+str(r.get("routeindex0",""))
 	if not routes.has(dest):return _fail("找不到目标地图的同编号路线记录。")
 	var v:Dictionary=routes[dest];var dst_dom=dest.get_slice("-",0)
 	if source_dom==dst_dom:return _fail("不属于已核实的跨图路线。")
-	if str(v.routeamount)!="1" or str(v.get("mapid0",""))+"-"+str(v.get("routeindex0",""))!=key:return _fail("两端不是唯一且互指的原路线。")
+	if str(v.routeamount)!="1" or v.size()!=5 or str(v.get("mapid0",""))+"-"+str(v.get("routeindex0",""))!=key:return _fail("两端不是唯一且互指的原路线。")
+	if route_cells.get(_ck(source_dom,r.cellx,r.celly),0)!=1 or route_cells.get(_ck(dst_dom,v.cellx,v.celly),0)!=1:return _fail("同一实际出口格有多个路线锚点，拒绝猜测。")
 	if int(steps.get(_ck(source_dom,r.cellx,r.celly),0))!=1 or int(steps.get(_ck(dst_dom,v.cellx,v.celly),0))!=1:return _fail("两端的原切图记录没有在相同脚格精确匹配。")
 	return {"ok":true,"record":key,"destination_record":dest,"source_domain":source_dom,"dest_domain":dst_dom,"source_cell":Vector2i(int(r.cellx),int(r.celly)),"dest_cell":Vector2i(int(v.cellx),int(v.celly))}

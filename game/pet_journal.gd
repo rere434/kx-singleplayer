@@ -12,6 +12,10 @@ static func proof(pet:Dictionary)->Dictionary:
 	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
 	if not a is Dictionary or not text_ok(a.get("receipt"),256) or not SPEC.has(pet.get("type_id")):return {}
 	var sid:String=pet.type_id;var check:Array=SPEC[sid]
+	if a.get("route")=="local_egg_hatch":
+		var serial=str(a.receipt).trim_prefix("egg:hatched_")
+		if sid!="100110" or pet.get("origin")!="local_egg_hatch" or pet.get("avatar")!="monster_400" or a.get("type_id")!=sid or a.get("avatar")!="monster_400" or a.get("egg_item_id")!="10100110" or not str(a.receipt).begins_with("egg:hatched_") or not serial.is_valid_int() or int(serial)<1 or int(serial)>100000000:return {}
+		return {"route":"local_egg_hatch","egg_item":"10100110","receipt":a.receipt,"where":""}
 	if a.get("type_id")!=sid or a.get("monster_id")!=check[0] or a.get("avatar")!=check[1] or pet.get("avatar")!=check[1]:return {}
 	var route=a.get("route");var receipt:String=a.receipt;var where=""
 	match route:
@@ -40,10 +44,13 @@ static func valid(j)->bool:
 		for k in Birth.Keys:
 			if not Role._exact_int(r.born.get(k),0,100000):return false
 		var a=r.acq
-		if not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
+		var egg=a.get("route")=="local_egg_hatch"
+		if egg:
+			if a.size()!=4 or r.type!="100110" or a.get("egg_item")!="10100110" or a.get("where")!="" or not text_ok(a.get("receipt"),256):return false
+		elif not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
 		if r.created!=a.is_empty():return false
 		if not a.is_empty():
-			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.monster,"receipt":a.receipt}}}
+			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.get("monster",""),"egg_item_id":a.get("egg_item",""),"receipt":a.receipt}}}
 			if proof(fake)!=a:return false
 	return true
 static func copy_for_write(p:Dictionary,ledger)->Dictionary:
@@ -162,6 +169,7 @@ static func route_text(r:Dictionary)->String:
 		"training":return "捕兽演练所得"
 		"bamboo_field_contract":return "竹林安抚委托所得"
 		"contract":return "驯兽委托所得"
+		"local_egg_hatch":return "本机购蛋孵化所得 · 非野捕"
 	return "本机出生；没有捕捉收据"
 static func six(r:Dictionary)->String:
 	if not r.verified:return "出生六维未获核验，不反推"
@@ -173,7 +181,9 @@ static func six(r:Dictionary)->String:
 static func detail(r:Dictionary)->String:
 	if r.is_empty():return "没有选中个体"
 	var s=str(r.name)+"　"+tag(r)+"\n"+route_text(r)
-	if r.verified and not r.acq.is_empty():s+="　｜　怪物 "+r.acq.monster
+	if r.verified and not r.acq.is_empty():
+		if r.acq.get("route")=="local_egg_hatch":s+="　｜　蛋物品 "+str(r.acq.egg_item)
+		else:s+="　｜　怪物 "+r.acq.monster
 	s+="\n物种 "+r.type+" · 个体 "+r.key
 	if r.verified:s+=" · "+str(r.uid).sha256_text().left(8)
 	s+="\n"+six(r)

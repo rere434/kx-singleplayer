@@ -68,6 +68,19 @@ class Rules(unittest.TestCase):
         self.assertEqual(data["file"],"trio_ranks.local.json")
         for spec in ["pricing.300005=[0,-1]","pricing.501001=[2,6]","enabled=3"]:
             with self.assertRaises(ValueError):mod.make(mod.groups()["trio_ranks"],[spec])
+    def test_hatch_parameters(self):
+        cfg=mod.main(["preview","--section","egg_hatch","--set","price_silver=31","--set","seconds=20","--set","base.mp=120"])
+        self.assertEqual(cfg["file"],"egg_hatch.local.json")
+        self.assertEqual(cfg["overlay"]["base"],{"hp":630,"mp":120,"atk":80,"def":55,"agi":65})
+        self.assertEqual((cfg["overlay"]["price_silver"],cfg["overlay"]["seconds"]),(31,20))
+        for x in ("seconds=0","base.mp=401","loyalty=1","price_silver=true","species=100110"):
+            with self.assertRaises(ValueError):mod.make(mod.groups()["egg_hatch"],[x])
+    def test_ordinary_forge(self):
+        v=mod.main(["preview","--section","equipment_forge","--set","fee_percent=13","--set","enabled=false"])
+        self.assertEqual(v["overlay"],{"fee_percent":13,"enabled":False})
+        self.assertEqual(v["file"],"equipment_forge.local.json")
+        for x in ("fee_percent=101","fee_percent=0","fee_percent=true","gold=600"):
+            with self.assertRaises(ValueError):mod.make(mod.groups()["equipment_forge"],[x])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:

@@ -1,10 +1,11 @@
 [CmdletBinding(PositionalBinding=$false)]
-param([string]$AssetRoot="",[string]$Godot="",[switch]$NoPicker,[string]$Slot="1")
+param([string]$AssetRoot="",[string]$Godot="",[switch]$NoPicker,[string]$Slot="1",[switch]$Play)
 $ErrorActionPreference="Stop"
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $localExe=Join-Path $repo "KXOffline.exe"
 if ($Slot -cnotmatch '\A0?[1-6]\z') { Write-Host "Invalid -Slot. Select exactly one number from 1 to 6. No game launched."; exit 2 }
 $runArgs=@("--save-slot="+$Slot)
+if($Play){$runArgs+="--play"}
 if($AssetRoot){$runArgs+=("--asset-root="+$AssetRoot)}
 if(Test-Path -LiteralPath $localExe -PathType Leaf){
   if(-not (Test-Path -LiteralPath (Join-Path $repo "KXOffline.pck") -PathType Leaf)){

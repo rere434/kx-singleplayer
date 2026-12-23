@@ -20,6 +20,8 @@ func run()->void:
 	p.read_sources(ROUTES.replace("MapID0=810","MapID0=811"),GATES);ck(not p.proof("810-0").ok,"reject nonreciprocal")
 	p.read_sources(ROUTES+"[810-0]\nCellx=1\nCelly=1\n",GATES);ck(not p.proof("810-0").ok,"reject duplicate key")
 	p.read_sources(ROUTES,GATES+"820 3 3 2 0 0\n");ck(not p.proof("810-0").ok,"reject ambiguous change record")
+	p.read_sources(ROUTES+"[810-2]\nCellx=1\nCelly=1\nRouteAmount=0\n",GATES);ck(not p.proof("810-0").ok,"reject competing original anchor at the exact source gate")
+	p.read_sources(ROUTES.replace("RouteIndex0=0","RouteIndex0=0\nMapID1=999"),GATES);ck(not p.proof("810-0").ok,"reject hidden extra link fields beyond advertised count")
 	ck(w.setup(a[0],"alpha"),"mount two authored fixtures")
 	w._ensure_poi_dialog();var d=w._poi_dialog
 	d.db.load_local(a[0]);d._root=a[0];d._loaded=true
@@ -40,11 +42,8 @@ func run()->void:
 	ck(not w.use_source_gate(),"does not bounce")
 	ck(w.prepare_source_gate("820","820-0") and w.use_source_gate() and w.state().map=="alpha" and w.state().cell==[1,1],"explicit return trip")
 	ck(not w.gate_info("810","810-3").ok and not w.prepare_source_gate("810","810-3") and w.state().map=="alpha","destination physical file absent never moves")
-	ck(w.prepare_source_gate("810","810-2"),"source gate for blocked landing selected")
-	for i in 100:
-		if w.state().steps_left==0:break
-		w._process(.15)
-	ck(not w.use_source_gate() and w.state().map=="alpha" and w.state().cell==[2,1],"blocked original landing leaves current world untouched")
+	ck(not w.prepare_source_gate("810","810-2"),"preflight immediately rejects blocked destination gate")
+	ck(not w.use_source_gate() and w.state().map=="alpha" and w.state().cell==[1,1],"blocked original landing leaves current world untouched")
 	# Source tree limits: nothing is posted, downloaded or borrowed to fill a gap.
 	if a.size()>1:
 		d.db.load_local(a[1]);var avail=w._s.ids()

@@ -30,7 +30,8 @@ func _walk_to_gate()->void:
 	if ss.is_empty() or not is_instance_valid(world):return
 	var r=_detail[ss[0]]
 	if str(r.kind)!="原路线锚点" or not world.gate_info(r.map_id,r.record).ok:return
-	route_chosen.emit(r.map_id,r.record);hide()
+	if world.prepare_source_gate(r.map_id,r.record):hide()
+	else:_text.text+="\n当前未预检通过： "+str(world._travel_issue if not world._travel_issue.is_empty() else "请查本地动态提示。")
 func open_for(current_world,path:String)->void:
 	world=current_world
 	_request=path
@@ -100,7 +101,7 @@ func _show_card(i:int)->void:
 	if r.kind=="原路线锚点":
 		var proof=world.gate_info(str(r.map_id),str(r.record))
 		_gate.show();_gate.disabled=not proof.ok
-		s+="\n本机转场：" + ("双向唯一且两端同格切图记录可核。落点仍须通过目标DMAP通行检查。" if proof.ok else str(proof.reason))
+		s+="\n本机转场：" + ("双向唯一且两端同格切图记录可核。点下方会先将目标原地形逐图解码、检查准确落点；通过后才走。抵达按 R 会重新核对并保存本机档。" if proof.ok else str(proof.reason))
 	for q in r.get("quests",[]):s+="\n%s · #%s %s（%s / %s）"%["接取" if q.field=="BeginNpcID" else "交付",q.quest_id,q.quest,q.source,q.field]
 	_text.text=s+"\n未绑定原 NPC 模型、对话或服务端行为。"
 func mark_selection()->bool:

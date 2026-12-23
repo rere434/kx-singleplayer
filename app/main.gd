@@ -7,6 +7,8 @@ const Catalog = preload("res://runtime/local_catalog.gd")
 const SETTINGS = "user://connection.json"
 # Selected exactly once at startup. This is a local-only launcher feature.
 var active_slot:int=0
+# Opt-in actual play entry: never creates a role, changes slots, or starts a demo implicitly.
+var play_pending:=false
 var SLOT:String:
 	get:return Disk.slot_path(active_slot)
 const JADE=Color("#a6d1aa")
@@ -125,6 +127,7 @@ func _ready()->void:
 		if DisplayServer.get_name()=="headless": get_tree().quit(2)
 		return
 	active_slot=choose.number
+	play_pending=OS.get_cmdline_user_args().has("--play")
 	var cfg=Disk.read_json(SETTINGS)
 	if cfg.ok:
 		source=str(cfg.value.get("root",""));supplement=str(cfg.value.get("supplement",""))
@@ -209,6 +212,32 @@ func _process(_dt:float)->void:
 			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
 		else:tell("当前目录未能用作原资源根；请看左侧「下一步」。没有改动存档。")
 		home()
+		if play_pending:_resolve_play_entry()
+func _resolve_play_entry()->void:
+	if screen!="home" or scanning!=null:return
+	if block_save or growth==null or sim==null:
+		play_pending=false;tell(store_error if not store_error.is_empty() else "角色或本机规则不能读取。没有换档或覆盖。");return
+	if not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0:
+		tell("先选择包含原地图的资源目录，再继续旅程。没有建档。");return
+	# One-shot: Back, rescanning, or returning from a battle must not reopen a role.
+	play_pending=false
+	if not Disk.slot_artifacts(SLOT):
+		if scan_result.get("collisions",{}).has("map/map/bamboo.dmap") or not scan_result.get("paths",{}).has("map/map/bamboo.dmap"):
+			tell("新人物需要有效的竹林出生地图 map/map/bamboo.dmap；可在资源台核对或更换目录。未建立档案。");return
+		creation_page();return
+	var brief:Dictionary=ReturnBrief.summary(profile,world_record,scan_result)
+	if not FileAccess.file_exists(SLOT) or not brief.can_resume:
+		tell(str(brief.hint) if not brief.can_resume else "这个档位仍有待恢复文件，不能自动开新角色。");return
+	if not profile.has("created_role"):
+		tell("此档是旧示范队，不是带门派的正式人物。可手动进图，或用另一个空档建角。未改档。");return
+	var cell=world_record.get("cell")
+	var map_id=world_record.get("map")
+	if not map_id is String or map_id.is_empty() or not cell is Array or cell.size()!=2:
+		tell("正式档没有完整的原图和格点记录；留在资源台检查，未自动推算出生点。");return
+	for axis in cell:
+		if not (axis is int or axis is float) or not is_finite(float(axis)) or float(axis)!=floorf(float(axis)) or float(axis)<0.0 or float(axis)>100000.0:
+			tell("归档格点不是有效整数。没有截断坐标或改写存档。");return
+	enter_world(true)
 func capture_world()->void:
 	if is_instance_valid(world_view):
 		var data=world_view.save_state()
@@ -361,12 +390,13 @@ func report()->void:
 	var text_box=TextEdit.new();text_box.editable=false;text_box.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);text_box.text=JSON.stringify(small,"  ");left.add_child(text_box)
 	left.add_child(btn("返回",home))
-func enter_world()->void:
+func enter_world(exact_resume:bool=false)->void:
 	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
 	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
-	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and journey.can_enter(map_id))
+	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and FileAccess.file_exists(SLOT) and not preload("res://game/role_creation.gd").get_role(profile).is_empty() and journey.can_enter(map_id))
+	if not training and world_view.has_method("set_travel_persist"):world_view.set_travel_persist(_persist_native_landing.bind(world_view,profile,source,SLOT))
 	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
 	if not training and world_view.has_signal("source_quest_requested"):
 		world_view.source_quest_requested.connect(inspect_source_quest)
@@ -383,7 +413,10 @@ func enter_world()->void:
 		fresh.leader=world_record.get("leader",0)
 		if world_view.restore_state(fresh):world_record=fresh
 	if ok and world_record.has("cell") and not training:
-		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
+		if not world_view.restore_state(world_record):
+			if exact_resume:
+				world_view=null;home();tell("当前素材不能恢复存档落点。已停在资源台，没有移动人物、换图或覆盖存档。");return
+			tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
 	if not training:
 		var landscape=preload("res://world/region_music.gd").new();landscape.name="OriginalRegionMusic";world_view.add_child(landscape);landscape.setup(world_view,source)
@@ -392,7 +425,7 @@ func enter_world()->void:
 		var ok_j=journey.attach_profile(profile)
 		if not ok_j.ok:tell(str(ok_j.message))
 		journey.set_available(world_view.list_maps())
-	world_view.map_changed.connect(func(_id):capture_world())
+	world_view.map_changed.connect(func(_id):capture_world();last_journey_key="";sync_journey_ui())
 	var hud=preload("res://world/exploration_hud.gd").new()
 	world_view.add_child(hud);world_view.set_fullscreen_hud(true);hud.setup(self,world_view)
 	if not training and not block_save:
@@ -435,6 +468,27 @@ func enter_world()->void:
 				world_view.add_child(arrival)
 				arrival.setup(self,world_view,j)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+
+func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
+	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(w) or w!=world_view or w.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:
+		return {"ok":false,"message":"已离开该场景或人物档；转场未存入。"}
+	var current_role=preload("res://game/role_creation.gd").get_role(profile)
+	if current_role.is_empty() or not FileAccess.file_exists(SLOT):
+		return {"ok":false,"message":"原路线仅开放给已建立的正式人物档；示范队不写该路。"}
+	var write_issue=Disk.slot_path_problem(SLOT)
+	if not write_issue.is_empty():return {"ok":false,"message":write_issue}
+	var f=Disk.read_json(SLOT)
+	if not f.ok:return {"ok":false,"message":"当前角色档读取失败，未覆盖。"}
+	var disk=Disk.unpack_slot(f.value)
+	var saved_role=preload("res://game/role_creation.gd").get_role(disk.get("profile",{})) if disk.ok else {}
+	if saved_role.is_empty() or saved_role.name!=current_role.name or saved_role.avatar!=current_role.avatar or saved_role.starter_type!=current_role.starter_type or int(saved_role.school_id)!=int(current_role.school_id) or int(saved_role.leader)!=int(current_role.leader):
+		return {"ok":false,"message":"当前档人物身份已变或损坏，未覆盖。"}
+	var now=w.state()
+	if not now.external or now.tour or now.engaged or now.steps_left!=0 or now.source!=source or not journey.can_enter(str(destination.get("map",""))):
+		return {"ok":false,"message":"当前人物或目标不允许转场。"}
+	var r=Disk.write_json(SLOT,Disk.pack_slot(profile,destination,str(scan_result.get("version",""))))
+	if r.get("ok",false):world_record=destination.duplicate(true)
+	return r
 
 func _commit_field_cage(candidate:Dictionary,marker,expected_world,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
 	if not is_instance_valid(marker) or marker.is_queued_for_deletion() or not is_instance_valid(expected_world) or not is_instance_valid(world_view) or marker.w!=expected_world or expected_world!=world_view or not marker.logic.at_place(expected_world.state()):
@@ -670,6 +724,8 @@ func battle_layout()->void:
 	if prepare_cfg.get("root","")==source and not OS.has_environment("KX_FX_CACHE"):
 		stage.set_meta("prepared_fx_cache",str(prepare_cfg.get("fx_cache","")))
 	if not hunt_session.is_empty() and hunt_session.portrait is Texture2D:stage.set_meta("hunt_portrait",hunt_session.portrait)
+	# Only the ordinary field battle uses the optional, interruptible source-entry transition.
+	stage.set_meta("source_entry",not training and not field_previous.is_empty() and not field_previous.get("custom",false) and hunt_session.is_empty() and sparring_backup.is_empty() and not journey.summary().battle_bound)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
@@ -811,6 +867,7 @@ func equipment_page(purchased_id:String="")->void:
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
+	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
@@ -842,6 +899,10 @@ func hero_points_page()->void:
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
+func equipment_forge_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	shell("forge");header_tag.text="OFFLINE  /  等级锻造大师";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/equipment_forge_page.gd").new();box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("forge",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
 func armor_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)

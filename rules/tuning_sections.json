@@ -861,6 +861,99 @@
           "max": 50000
         }
       }
+    },
+    "egg_hatch": {
+      "base": "hatch_policy.json",
+      "file": "egg_hatch.local.json",
+      "complete_nested": [
+        "base"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放单机海狮孵育"
+        },
+        "price_silver": {
+          "type": "int",
+          "label": "购买一枚蛋的银两",
+          "min": 1,
+          "max": 1000000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "seconds": {
+          "type": "int",
+          "label": "本机孵育秒数（下次新蛋）",
+          "min": 1,
+          "max": 2592000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "first_level": {
+          "type": "int",
+          "label": "初始等级",
+          "min": 1,
+          "max": 20,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "loyalty": {
+          "type": "int",
+          "label": "初始忠诚",
+          "min": 20,
+          "max": 100,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "base.hp": {
+          "type": "int",
+          "label": "基础生命",
+          "min": 1,
+          "max": 5000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "base.mp": {
+          "type": "int",
+          "label": "基础法力",
+          "min": 1,
+          "max": 400,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "base.atk": {
+          "type": "int",
+          "label": "基础攻击",
+          "min": 1,
+          "max": 5000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "base.def": {
+          "type": "int",
+          "label": "基础防御",
+          "min": 1,
+          "max": 5000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        },
+        "base.agi": {
+          "type": "int",
+          "label": "基础敏捷",
+          "min": 1,
+          "max": 5000,
+          "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
+        }
+      }
+    },
+    "equipment_forge": {
+      "base": "equipment_forge_policy.json",
+      "file": "equipment_forge.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放有证白品相邻升级"
+        },
+        "fee_percent": {
+          "type": "int",
+          "label": "锻造费占两件装备基础价正差的百分数",
+          "min": 1,
+          "max": 100,
+          "source": "单机设计；<70金币100%成功据官方，但折算手续费比例并非原版"
+        }
+      }
     }
   }
 }

@@ -62,6 +62,11 @@ var _merchant:Node
 func set_merchant_host(h:Node)->void:_merchant=h
 func _merchant_open()->bool:return is_instance_valid(_merchant) and bool(_merchant.blocked())
 var _travel_gate:Callable
+var _travel_persist:Callable
+var _prepared_gate:Dictionary={}
+var _travel_issue:=""
+var _loaded_dmap:=""
+const NativeGate=preload("res://world/native_gate.gd")
 var _ready_play:=false
 var _tour:=false
 
@@ -167,6 +172,11 @@ func list_maps()->Array[Dictionary]:
 	return out
 
 func set_travel_gate(may_enter:Callable)->void:_travel_gate=may_enter
+func set_travel_persist(writer:Callable)->void:_travel_persist=writer
+func _reject_gate(text:String,changed:bool=false)->bool:
+	_travel_issue=text;notice.emit(text)
+	if changed and is_instance_valid(_poi_dialog):_poi_dialog._loaded=false
+	return false
 func switch_map(id:String)->bool:return _install_map(id,Vector2i(-1,-1),"")
 func has_local_encounter()->bool:return not _tour and (_current_id==FIXTURE or LABELS.has(_current_id))
 # Isolated visitor: no host/profile, no original quests or map gates, no synthetic encounter at all.
@@ -174,9 +184,8 @@ func install_tour(check)->bool:
 	if check==null or check.phase!="ready" or check.raw.get("id","")!=check.id or check.start.x<0 or not check.unchanged():return false
 	_tour=true;_s=check.reader;_root=_s.root;_extra=_s.extra;_available=PackedStringArray([check.id])
 	return _install_map(check.id,check.start,"",check.raw)
-func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={})->bool:
+func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={},commit:Callable=Callable(),prepared_reader=null)->bool:
 	if id!=FIXTURE and not _available.has(id):return false
-	_s.clear_textures()
 	var result:Dictionary=prepared
 	if result.is_empty():
 		if id==FIXTURE:result=_synthetic()
@@ -199,6 +208,18 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 			var n=landing+step
 			if n.x>=0 and n.y>=0 and n.x<result.cols and n.y<result.rows and result.grid[n.y*int(result.cols)+n.x]!=0:neighbor=true
 		if not neighbor:return false
+	# At a prepared native landing the exact DMAP cell and a neighbour are already validated.
+	# Commit before replacing any visual or logical scene state. It is the only fallible operation thereafter.
+	var use_reader=_s if prepared_reader==null else prepared_reader
+	var dmap=use_reader.locate("map/map/"+id+".dmap") if id!=FIXTURE else ""
+	var digest=FileAccess.get_sha256(dmap) if dmap!="" else ""
+	if commit.is_valid():
+		if digest=="" or (_prepared_gate.has("target_digest") and digest!=_prepared_gate.target_digest):return _reject_gate("原目标地图刚刚变更或不可读，未写档。",true)
+		var saved=commit.call()
+		if not (saved is bool and saved) and not (saved is Dictionary and saved.get("ok",false)==true):
+			return _reject_gate(str(saved.get("message","转场存档未通过，留在原地。")) if saved is Dictionary else "转场存档未通过，留在原地。")
+	_s=use_reader;_s.clear_textures();_loaded_dmap=digest
+	_prepared_gate={}
 	_travel_domain=domain;_arrival_domain=domain;_travel_key=""
 	_quest=Vector2i(-1,-1)
 	_quest_note=""
@@ -575,6 +596,7 @@ func gate_info(logical:String,key:String)->Dictionary:
 	if not is_instance_valid(_poi_dialog) or not _poi_dialog._loaded or not _m.get("external",false):return {"ok":false,"reason":"没有本机原地图或路标索引。"}
 	var db=_poi_dialog.db
 	if key.get_slice("-",0)!=logical or not db.maps.has(logical) or db.maps[logical].physical!=_current_id:return {"ok":false,"reason":"当前图不属于所选逻辑图域。"}
+	if not NativeGate.allows_domain(_arrival_domain,logical,db.domains(_current_id)):return {"ok":false,"reason":"本机当前原图域未确定或属于另一实例。需从有证原出口进入，不混用同地景。" }
 	var q:Dictionary=db.travel.proof(key)
 	if not q.ok:return q
 	if not db.maps.has(q.dest_domain):return {"ok":false,"reason":"缺少目标 GameMap.dat 外键。"}
@@ -585,20 +607,28 @@ func gate_info(logical:String,key:String)->Dictionary:
 	q["target"]=target;return q
 func prepare_source_gate(logical:String,key:String)->bool:
 	var q=gate_info(logical,key)
-	if not q.ok or _occupied:
-		notice.emit(str(q.get("reason","战斗中不能寻路。")));return false
-	if not move_to_cell(q.source_cell):return false
-	_apply_poi(logical,q.source_cell,"原路线 · [R] 转场","")
+	if not q.ok or _occupied:return _reject_gate(str(q.get("reason","战斗中不能寻路。")))
+	var probe=NativeGate.new().verify(self,logical,key)
+	if not probe.ok:return _reject_gate(str(probe.reason),true)
+	for field in ["record","source_domain","source_cell","target","dest_domain","dest_cell","destination_record"]:
+		if probe.q.get(field)!=q.get(field):return _reject_gate("路线资料已变，请重新打开原图路标。",true)
+	if not move_to_cell(probe.q.source_cell):return false
+	_apply_poi(logical,probe.q.source_cell,"原路线 · [R] 转场","")
+	_prepared_gate=probe.q.duplicate(true)
 	_travel_key=key;_travel_domain=logical
 	notice.emit("已核对双向切图脚格，走到指定格后按 R 确认，本机才会转场。")
 	return true
 func use_source_gate()->bool:
 	if _tour:return false
 	if _travel_key=="" or _occupied or not _route.is_empty():return false
-	var q=gate_info(_travel_domain,_travel_key)
-	if not q.ok or q.source_cell!=_cell or _poi_domain!=_travel_domain or _poi_cell!=_cell:return false
-	if not _install_map(q.target,q.dest_cell,q.dest_domain):
-		notice.emit("目标原格不通、无出路或目标图资源不完整；未转场。");return false
+	if _prepared_gate.is_empty() or _prepared_gate.source_cell!=_cell or _poi_domain!=_travel_domain or _poi_cell!=_cell or _merchant_open():return false
+	if not _travel_allowed(str(_prepared_gate.target)):return _reject_gate("当前进度或写档状态不允许过图。")
+	var probe=NativeGate.new().verify(self,_travel_domain,_travel_key)
+	if not probe.ok or probe.q!=_prepared_gate:
+		_prepared_gate={};_travel_key="";return _reject_gate(str(probe.get("reason","原路线、原图或资料版本已变，请重新核验。")),true)
+	var q=probe.q;var destination={"map":q.target,"cell":[q.dest_cell.x,q.dest_cell.y],"leader":_avatar_index,"zoom":1.1,"logical_arrival":q.dest_domain}
+	var write=_travel_persist.bind(destination.duplicate(true)) if _travel_persist.is_valid() else Callable()
+	if not _install_map(q.target,q.dest_cell,q.dest_domain,probe.raw,write,probe.reader):return false
 	notice.emit("已按原表双向锚点本机转场 · 地图 %s (%d,%d)。非原服传送脚本。"%[q.dest_domain,q.dest_cell.x,q.dest_cell.y])
 	return true
 
@@ -742,15 +772,14 @@ func save_state()->Dictionary:
 
 func restore_state(data:Dictionary)->bool:
 	var id:String=str(data.get("map",""))
-	if id!=_current_id:
-		if id==FIXTURE and not _available.is_empty():return false
-		if not switch_map(id):return false
+	if id!=FIXTURE and not _available.has(id):return false
+	if id==FIXTURE and id!=_current_id and not _available.is_empty():return false
 	var coords=data.get("cell",null)
 	if not coords is Array or coords.size()!=2:return false
 	if not (coords[0] is int or coords[0] is float) or not (coords[1] is int or coords[1] is float):return false
 	if absf(coords[0])>100000 or absf(coords[1])>100000:return false
 	var restored:=Vector2i(int(coords[0]),int(coords[1]))
-	if not _valid(restored):return false
+	if float(coords[0])!=float(restored.x) or float(coords[1])!=float(restored.y):return false
 	var saved_leader=data.get("leader",0)
 	if not (saved_leader is int or saved_leader is float):return false
 	if not (float(saved_leader)==0.0 or float(saved_leader)==1.0):return false
@@ -758,11 +787,21 @@ func restore_state(data:Dictionary)->bool:
 	if not arrived is String:return false
 	if arrived!="":
 		if arrived.length()>10 or not arrived.is_valid_int() or int(arrived)<=0 or str(int(arrived))!=arrived:return false
-		var lib=preload("res://world/map_library.gd").new();lib.build(_root)
-		var valid=false
-		for d in lib.rows.get(_current_id,{}).get("domains",[]):
-			if str(d.id)==arrived:valid=true;break
-		if not valid:return false
+		var lib=NativeGate.new();lib.read_tables(_root)
+		if lib.maps.get(arrived,"")!=id:return false
+	# A route arrival may lie in a different connected component than the central spawn.
+	# For a proven domain, re-open the exact native cell against raw terrain; never teleport to a guessed centre.
+	if id!=_current_id or not _valid(restored):
+		if arrived=="":
+			if id==_current_id or not switch_map(id) or not _valid(restored):return false
+		else:
+			if not LABELS.has(id):
+				var checked=NativeGate.new().terrain(_root,_extra,id,restored)
+				if not checked.ok or not _install_map(id,restored,arrived,checked.raw,Callable(),checked.reader):return false
+			else:
+				var local=Source.new();local.open(_root,_extra);var raw=local.read_map(id)
+				if not NativeGate.valid_landing(raw,restored):return false
+				if not _install_map(id,restored,arrived,raw,Callable(),local):return false
 	_arrival_domain=arrived
 	if int(saved_leader)!=_avatar_index:leader_next()
 	_zoom=clampf(float(data.get("zoom",1.1)),0.55,2.8)

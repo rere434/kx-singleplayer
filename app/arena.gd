@@ -11,6 +11,8 @@ const SecondarySchool=preload("res://fx/secondary_school.gd")
 const SchoolPresentation=preload("res://fx/school_presentation.gd")
 const JianqiMotion=preload("res://fx/jianqi_motion.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
+const EntryMotion=preload("res://fx/entry_motion.gd")
+const FINAL_FOCUS=Vector3(-75,150,-35)
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
 const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
@@ -51,6 +53,11 @@ var hunt_faces:Dictionary={}
 var hunt_face_count:=0
 var _music_ok:=false
 var bg_meshes:Array=[]
+var stage_camera:Camera3D
+var entry_motion=EntryMotion.new()
+var entry_seats:Dictionary={}
+var entry_pending:=false
+var entry_started:=0
 class Overlay extends Node2D:
 	var owner_arena
 	var front:=true
@@ -88,7 +95,7 @@ func _make_geo(root_path:String)->bool:
 	for g in geom:
 		var mi=MeshInstance3D.new();mi.mesh=g[0];mi.material_override=g[1];n.add_child(mi);bg_meshes.append({"vertices":g[2],"triangles":g[3]})
 	var cam=Camera3D.new();cam.fov=51.;cam.far=10000.;cam.near=1.;n.add_child(cam)
-	cam.look_at_from_position(Vector3(400,450,1050),Vector3(-75,150,-35),Vector3.UP);cam.current=true
+	cam.look_at_from_position(Vector3(400,450,1050),FINAL_FOCUS,Vector3.UP);cam.current=true;stage_camera=cam
 	back=TextureRect.new();back.name="Original6000Geometry";back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=0
 	return true
@@ -114,6 +121,8 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
 	resized.connect(_layout);_layout();update_state(snap)
+	entry_pending=bool(get_meta("source_entry",false)) and is_instance_valid(stage_camera)
+	if entry_pending:_begin_entry.call_deferred()
 
 func _bind_avatar(u:Dictionary)->void:
 	var root_path:=_appearance_root
@@ -169,26 +178,62 @@ func _rebind_pet(old:Dictionary,u:Dictionary,reported:Dictionary)->void:
 	title_time=2.1;swaps_seen+=1
 	last_swap={"slot":id,"from":str(old.get("source_pet_id","")),"to":str(u.get("source_pet_id","")),"model":actor_sources[id],"reason":reason,"name":u.get("name",""),"original_motion":loaded[id]}
 
-func _layout():
-	if not graph_ready:return
-	if is_instance_valid(arena_vp):
-		arena_vp.size=Vector2i(maxi(160,int(size.x)),maxi(120,int(size.y)));arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+func _begin_entry():
+	if not entry_pending:return
+	entry_pending=false
+	var seats={}
+	for u in source_state.get("units",[]):
+		if actors.has(u.id):seats[u.id]={"foot":_foot(u.id),"height":_height(u.id)}
+	if not entry_motion.prepare(_appearance_root,stage_camera,FINAL_FOCUS,size,seats):return
+	entry_started=Time.get_ticks_msec()
+	arena_vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	apply_entry(entry_motion.pose(entry_motion.start_ms))
+func apply_entry(p:Dictionary)->void:
+	stage_camera.transform=p.transform
+	entry_seats=p.seats
+	_place_actors()
+	_repaint()
+func finish_entry()->void:
+	entry_pending=false
+	if entry_seats.is_empty():return
+	entry_motion.active=false
+	entry_seats.clear()
+	if is_instance_valid(stage_camera):stage_camera.transform=entry_motion.endpoint
+	if is_instance_valid(arena_vp):arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+	_place_actors()
+	_repaint()
+func _input(ev:InputEvent):
+	# No modal interlude: the first real command may skip and execute on the same event.
+	if (entry_pending or entry_motion.active) and ((ev is InputEventMouseButton or ev is InputEventKey or ev is InputEventScreenTouch or ev is InputEventJoypadButton) and ev.pressed):
+		finish_entry()
+func _place_actors():
 	for uid in actors:
 		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(FEET[uid].y*7)
 		if loaded[uid]:av.set_height_px(_height(uid))
+func _layout():
+	if not graph_ready:return
+	if not entry_seats.is_empty():finish_entry()
+	if is_instance_valid(arena_vp):
+		arena_vp.size=Vector2i(maxi(160,int(size.x)),maxi(120,int(size.y)));arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+	_place_actors()
 	if is_instance_valid(sk_fx):sk_fx.view_factor=clampf(size.y/620.,.45,1.6)
 	_repaint()
 func _repaint():
 	if is_instance_valid(shadows):shadows.queue_redraw()
 	if is_instance_valid(marks):marks.queue_redraw()
 	queue_redraw()
-func _foot(id:String)->Vector2:return size*Vector2(FEET.get(id,Vector2(.5,.5)))
-func _height(id:String)->float:return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
+func _foot(id:String)->Vector2:
+	if entry_seats.has(id):return entry_seats[id].foot
+	return size*Vector2(FEET.get(id,Vector2(.5,.5)))
+func _height(id:String)->float:
+	if entry_seats.has(id):return entry_seats[id].height
+	return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
 func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
 func _clear_hover()->void:
 	if hover_target=="" and mouse_default_cursor_shape==Control.CURSOR_ARROW:return
 	hover_target="";mouse_default_cursor_shape=Control.CURSOR_ARROW;_repaint()
 func show_legal_targets(ids:Array)->void:
+	if not ids.is_empty():finish_entry()
 	legal=ids.duplicate();_clear_hover();_repaint()
 func highlight_target(id:String)->void:selected=id;_repaint()
 func _target_mode()->String:
@@ -277,6 +322,7 @@ func _secondary_motion(id:String,motions:Array,serial:int)->Array:
 func _pop(id:String,text:String,c:Color,offset:float=0.):
 	tips.append({"id":id,"text":text,"color":c,"age":0.,"offset":offset});_repaint()
 func play_events(events:Array)->void:
+	if not events.is_empty():finish_entry()
 	var elapsed:=.15
 	var cnts={}
 	var effect_time:Dictionary={}
@@ -365,6 +411,12 @@ func _skill_name(id:String)->String:
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
 	if not graph_ready:return
+	if entry_motion.active:
+		if Time.get_ticks_msec()-entry_started>=780:finish_entry()
+		else:
+			var p=entry_motion.step(dt)
+			if entry_motion.active and entry_motion.visible_pose(p):apply_entry(p)
+			else:finish_entry()
 	if hover_target!="" and _target_mode()!="aim":_clear_hover()
 	var dirty:=false
 	if title_time>0:title_time-=dt;dirty=true
