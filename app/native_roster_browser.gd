@@ -4,6 +4,7 @@ signal back_requested
 signal duel_requested(catalog:RefCounted,ids:Array)
 const Scan=preload("res://game/native_roster_discovery.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
+const ModelFiles=preload("res://units/native_model_variants.gd")
 const G=Color("#f3d196")
 const M=Color("#d6decb")
 const T=Color("#93ddc9")
@@ -14,6 +15,8 @@ var did_init:=false;var started:=false
 var intro:Label;var numbers:Label;var stats:Label;var detail:Label;var footer:Label
 var groups:ItemList;var variants:OptionButton;var preview:Node2D;var stage:Control;var action:OptionButton
 var joined:Label;var slot_ids:Array=["",""]
+var body_files:OptionButton;var body_hint:Label
+var body_group:="";var body_stem:="1"
 var count_choice:OptionButton;var extra_buttons:Array[Button]=[]
 var btn_check:Button;var btn_batch:Button;var btn_pause:Button;var btn_duel:Button;var btn_set1:Button;var btn_set2:Button;var btn_open:Button
 var active:="";var preview_look:="";var snapshot_key:="";var filter_edit:LineEdit
@@ -44,6 +47,8 @@ func _build():
 	stage=Control.new();stage.clip_contents=true;pad.add_child(stage);preview=Avatar.new();stage.add_child(preview);stage.resized.connect(func():preview.position=Vector2(stage.size.x*.5,stage.size.y*.85))
 	var row=HBoxContainer.new();right.add_child(row);btn_check=_btn(row,"核验此组",_one);action=OptionButton.new();action.custom_minimum_size.x=96;row.add_child(action);action.item_selected.connect(_act)
 	detail=_lab(right,"",14,M,true)
+	var models=HBoxContainer.new();right.add_child(models);_lab(models,"原文件变体",14,G);body_files=OptionButton.new();models.add_child(body_files);body_files.item_selected.connect(_select_body)
+	body_hint=_lab(right,"仅文件预览，不等同原宠形态/进阶。",12,M,true)
 	var row2=HBoxContainer.new();right.add_child(row2);_lab(row2,"同款变体",14,G);variants=OptionButton.new();variants.size_flags_horizontal=SIZE_EXPAND_FILL;variants.item_selected.connect(func(_i):_variant());row2.add_child(variants)
 	joined=_lab(right,"",13,M,true)
 	var seats=HBoxContainer.new();right.add_child(seats);btn_set1=_btn(seats,"设为第一席",_assign.bind(0));btn_set2=_btn(seats,"设为第二席",_assign.bind(1))
@@ -54,7 +59,7 @@ func _build():
 	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G,true);footer.size_flags_horizontal=SIZE_EXPAND_FILL
 func _reset():
 	if started:pool.cancel()
-	pool=Scan.new();started=false;active="";preview_look="";preview.hide();slot_ids=["",""];snapshot_key=""
+	pool=Scan.new();started=false;active="";preview_look="";body_group="";body_stem="1";body_files.clear();body_hint.text="仅文件预览，不等同原宠形态/进阶。";preview.hide();slot_ids=["",""];snapshot_key=""
 	btn_open.disabled=source_path.is_empty();_counts();_refresh(true)
 func _counts():
 	var cap=pool.max_enemies();count_choice.clear()
@@ -71,7 +76,7 @@ func _count(index:int):
 	_variant();_foot()
 func _open():
 	if source_path.is_empty():return
-	pool=Scan.new();started=true;slot_ids.resize(2);slot_ids.fill("");_counts();active="";preview_look="";preview.hide();var res=pool.begin(source_path);snapshot_key="";_refresh(true)
+	pool=Scan.new();started=true;slot_ids.resize(2);slot_ids.fill("");_counts();active="";preview_look="";body_group="";body_stem="1";body_files.clear();preview.hide();var res=pool.begin(source_path);snapshot_key="";_refresh(true)
 	if not res.ok:stats.text=str(res.message)
 func _batch():pool.enqueue_batch(4);_refresh()
 func _one():
@@ -114,7 +119,7 @@ func _select(look:String):
 	btn_check.disabled=g.is_empty() or g.get("state","")!="pending";btn_set1.disabled=true;btn_set2.disabled=true
 	for b in extra_buttons:b.disabled=true
 	if g.is_empty():
-		preview.hide();preview_look="";detail.text="读取本机原表，再选择外观核验。";joined.text="";_foot();return
+		preview.hide();preview_look="";body_group="";body_stem="1";body_files.clear();detail.text="读取本机原表，再选择外观核验。";joined.text="";_foot();return
 	var bads:Array=g.reasons.duplicate()
 	if g.get("why","")!="":bads.append(g.why)
 	if g.missing.size()>0:
@@ -122,36 +127,73 @@ func _select(look:String):
 		for a in g.missing:missing.append(A_NAMES.get(a,a))
 		bads.append("缺少："+"/".join(missing))
 	detail.text="外观 "+look+"　"+S_NAMES[g.state]+"　原动作 "+str(g.actions.size())+"/7　怪物关联 "+str(g.linked.size())+"/"+str(g.types.size())+("。"+"；".join(bads) if bads.size()>0 else "。")
-	if g.renderable:
-		if preview_look!=look:
-			preview_look=look
-			if preview.configure(source_path,"monster_"+str(g.folder),"idle"):preview.show();preview.set_height_px(94)
-			else:preview.hide();preview_look="";detail.text+=" 原件已变动，请重新读取。"
-		for a in g.actions:
-			action.add_item(A_NAMES.get(a,a));action.set_item_metadata(action.item_count-1,a)
-		var n=g.actions.keys().find(preview.action)
-		if n>=0:action.select(n)
-	else:preview.hide();preview_look=""
+	_body_options(g)
+	_show_body(g)
 	var vs=pool.variants(look);var k=0
 	for j in vs.size():
 		var v:Dictionary=vs[j];variants.add_item(str(v.name)+" · "+v.type_id);variants.set_item_metadata(j,v.type_id)
 		if v.type_id==prev_id:k=j
 	if variants.item_count>0:variants.select(k)
 	_variant();_foot()
+func _body_options(g:Dictionary)->void:
+	if body_group==str(g.look):return
+	body_group=str(g.look);body_stem="1";body_files.clear()
+	# A same-stem pair is only a candidate; inspect it on actual selection.
+	for row in ModelFiles.files(source_path,str(g.folder)):
+		var name=str(row.stem);var text=name+".c3"
+		if name=="1":text+=" · 默认"
+		if not row.model or not row.texture:text+=" · 缺件"
+		body_files.add_item(text);body_files.set_item_metadata(body_files.item_count-1,name)
+	body_files.disabled=body_files.item_count<=1
+	if body_files.item_count>0:body_files.select(0)
+func _select_body(i:int)->void:
+	if i<0 or i>=body_files.item_count:return
+	body_stem=str(body_files.get_item_metadata(i));preview_look="";action.clear()
+	var g:Dictionary=pool.local_groups.get(active,{})
+	if g.is_empty():return
+	_show_body(g);_variant();_foot()
+func _show_body(g:Dictionary)->void:
+	if body_stem=="1":
+		body_hint.text="默认1.c3参与既有核验；其他同名原贴图变体仅预览。"
+		if not g.renderable:preview.hide();preview_look="";return
+		if preview_look!=str(g.look):
+			preview_look=str(g.look)
+			if preview.configure(source_path,"monster_"+str(g.folder),"idle"):preview.show();preview.set_height_px(94)
+			else:preview.hide();preview_look="";detail.text+=" 原件已变动，请重新读取。"
+		for a in g.actions:action.add_item(A_NAMES.get(a,a));action.set_item_metadata(action.item_count-1,a)
+		var n=g.actions.keys().find(preview.action)
+		if n>=0:action.select(n)
+		return
+	# Each distinct file gets its own snapshot and texture, never the 1.c3 tex.
+	# If the original binding is different, only that body's own static pose is shown.
+	var key=str(g.look)+"/"+body_stem
+	if preview_look!=key:
+		preview_look=key
+		if preview.configure_variant(source_path,str(g.folder),body_stem):preview.show();preview.set_height_px(94)
+		else:preview.hide()
+	var report=preview.variant_report()
+	if report.mode=="animated":
+		body_hint.text="原绑定等价 · %d/7原动作 · 仅文件预览，不按未知形态出战。"%report.actions.size()
+		for a in report.actions:action.add_item(A_NAMES.get(a,a));action.set_item_metadata(action.item_count-1,a)
+		var n=report.actions.keys().find(preview.action)
+		if n>=0:action.select(n)
+	elif report.mode=="bind":
+		body_hint.text="仅原静姿 · "+str(report.reason)+"；不推断原宠形态。"
+	else:body_hint.text=str(report.reason)
 func _variant():
 	btn_set1.disabled=true;btn_set2.disabled=true;joined.text=""
 	for b in extra_buttons:b.disabled=true
 	if variants.selected<0:return
 	var id=str(variants.get_item_metadata(variants.selected));var row:Dictionary=pool.source_types[id]
 	joined.text="原物种 "+id+"　怪物记录："+(" / ".join(row.monster_ids) if not row.monster_ids.is_empty() else "无连接，不入战")+"　另一外观字段："+str(row.second_look)
-	var allowed=pool.rows.has(id) and preview.visible;btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
+	var allowed=pool.rows.has(id) and preview.visible and body_stem=="1";btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
 	for b in extra_buttons:b.disabled=not allowed
 func _act(i:int):
-	if preview.visible and i>=0:preview.set_action(str(action.get_item_metadata(i)));preview.reset_action()
+	if preview.visible and i>=0 and i<action.item_count:preview.set_action(str(action.get_item_metadata(i)));preview.reset_action()
 func _assign(i:int):
 	if variants.selected<0 or i<0 or i>=slot_ids.size():return
 	var id=str(variants.get_item_metadata(variants.selected))
-	if pool.rows.has(id) and preview.visible:slot_ids[i]=id;_foot()
+	if pool.rows.has(id) and preview.visible and body_stem=="1":slot_ids[i]=id;_foot()
 func _foot():
 	var labels=[];for i in slot_ids.size():labels.append("%d：%s"%[i+1,str(pool.rows.get(slot_ids[i],{}).get("name","未选"))])
 	var why=pool.selection_error(slot_ids)

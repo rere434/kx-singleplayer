@@ -3,13 +3,13 @@ Does not execute the generated Windows program. Python 3, Godot 4.6 editor and i
 import argparse, hashlib, json, os, shutil, stat, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 HERE=Path(__file__).resolve().parent; PROJECT=HERE.parents[1]
-DIRS='app audio fx game rules runtime units world'.split()
+DIRS='app audio fx game quests rules runtime units world'.split()
 SRCEXT={'.gd','.uid','.tscn','.tres','.json','.csv','.gdshader','.gdshaderinc','.svg','.import'}
 RESCHECK={'.gd','.tscn','.tres','.json','.gdshader'}
 # Explicitly ship local-source preparation programs and documentation, not generated assets, caches, workbook/CSV data,
 # links or arbitrary nested files. The frozen source manifest fingerprints both the engine-side and CLI sides.
 SUPPORT=("Prepare-Local.cmd","tools/prepare_local.py","tools/import_assets.py","tools/fx_prepare.py",
-         "tools/import_codex.py","tools/fx_baker/bake.py","tools/fx_baker/c3.py","tools/fx_baker/raster.cpp",
+         "tools/import_codex.py","tools/review_pet_bridge.py","tools/compare_resource_tree.py","tools/check_battle_slots.py","tools/audit_pet_candidates.py","tools/fx_baker/bake.py","tools/fx_baker/c3.py","tools/fx_baker/raster.cpp",
          "docs/local-setup.md","docs/local-codex.md","fx/README.md","tools/preflight_local.py","docs/local-preflight.md")
 EXPLICIT_BAKER={item for item in SUPPORT if item.startswith("tools/fx_baker/")}
 def sha(f):

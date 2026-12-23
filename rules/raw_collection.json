@@ -1,0 +1,1 @@
+{"schema":"kx.raw-collection/1","enabled":true,"allow_local_sites":true,"price_divisor":100,"work_scale":20,"batch_units":500,"respawn_seconds":20,"process_seconds":3,"permit_units":1000,"permit_level":30}

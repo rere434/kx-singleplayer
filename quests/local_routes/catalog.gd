@@ -2,7 +2,8 @@ extends RefCounted
 ## Local plain-text classification only. No embedded command is called, expanded or compiled.
 const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
-const RESERVED=["3548","3549","3550","3556","3557","3560","3606","3607"]
+const Registry=preload("res://quests/hunt3557/registry.gd")
+var reserved:Array=[]
 const SOURCES=["Questinfo.dat","QuestInfo2.dat"]
 const KEYS=["type","name","canaccept","lv_min","lv_max","rank","auto","first","prequest","map","sex","beginnpcid","finishnpcid","prize","intentiondesp","intentamount","intention0","content","synopsis"]
 const LIMIT=8*1024*1024
@@ -68,7 +69,7 @@ func _sections(file:String,is_quest:bool)->Dictionary:
 		result[label][key]=codec._decode(raw.slice(eq+1,e),utf).strip_edges()
 	return result
 func read_local(path:String)->void:
-	root=path;signatures.clear();rows.clear();metrics.clear();maps.clear();flags.clear();geometry.clear();physical.clear();warnings.clear();by_status.clear();geom_bytes=0
+	root=path;reserved=Registry.OTHER_OWNED+Registry.load_rows().map(func(r):return r.id);signatures.clear();rows.clear();metrics.clear();maps.clear();flags.clear();geometry.clear();physical.clear();warnings.clear();by_status.clear();geom_bytes=0
 	reader.open(root);codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	for p in reader.ids():physical[p]=true
 	maps=_sections("GameMap.dat",false);flags=_sections("MapFlagNPC.ini",false)
@@ -143,15 +144,25 @@ func _linked(id:String,a:Array,b:Array)->bool:
 	return labels[start]==labels[goal] and labels[start]==labels[g.spawn]
 func classify(id:String,d:Dictionary)->Dictionary:
 	var r={"id":id,"book":str(d.get("_book","")),"name":str(d.get("name","无任务名称")).left(120),"status":"other","reason":"","start":{},"end":{},"body":str(d.get("content","")).left(3000),"goal":str(d.get("intentiondesp","")).left(500),"prize":str(d.get("prize","")).left(500),"pre":str(d.get("prequest","未列")).left(60),"min":str(d.get("lv_min","未列")),"max":str(d.get("lv_max","未列"))}
-	if id in RESERVED:return _result(r,"owned","已有独立任务接手，本页不再记录。")
+	if id in reserved:return _result(r,"owned","已有独立任务接手，本页不再记录。")
 	if d.has("_bad"):return _result(r,"other",str(d._bad))
 	var a=endpoint(str(d.get("beginnpcid","")));var b=endpoint(str(d.get("finishnpcid","")))
 	if a.is_empty() or b.is_empty():return _result(r,"other","不是唯一且完整的起止NPC。")
 	r.start=a;r.end=b
 	if a.map!=b.map:return _result(r,"other","跨逻辑图路线不在本解释器中。")
-	if a.id==b.id or a.cell==b.cell:return _result(r,"other","不是两个独立NPC站点。")
 	if not num(r.min,1,9999) or not num(r.max,1,9999) or int(r.min)>int(r.max) or not num(r.pre,0,999999999):return _result(r,"other","原等级或前置格式不能核验。")
 	if d.get("intentamount")!="1" or d.get("type")!="31" or d.get("canaccept")!="0" or d.get("auto") not in ["2","16"] or d.get("first")!="1" or d.get("sex")!="0" or d.get("rank")!="1" or d.get("map")!="0":return _result(r,"other","任务分类、附加条件或目标数量不在已核验格式。")
+	if a==b:
+		# Discover a possible future collection, but NEVER attach an unknown drop
+		# identity, invent rates/reward or turn it into a playable script.
+		var rx=RegEx.new();rx.compile("^收集\\[map ([^\\[\\] ]+) ([0-9]+) ([0-9]+) ([0-9]+)\\]\\[chk_item 1 ([0-9]+) 5\\]$")
+		var m=rx.search(str(d.get("intention0","")))
+		if m==null or m.get_string(2)!=a.map or not num(m.get_string(3),0,8191) or not num(m.get_string(4),0,8191) or not num(m.get_string(5),1,999999999):return _result(r,"other","不是两个独立NPC站点或支持的收集候选形状。")
+		var physical_id=_map_id(a);r.physical=physical_id
+		var tile=[int(m.get_string(3)),int(m.get_string(4))]
+		if physical_id=="" or not physical.has(physical_id) or not _matching(a) or not _linked(physical_id,a.cell,tile):return _result(r,"other","收集形状相符，但原地图、旗标或目标连通性未证。")
+		return _result(r,"candidate","原收集目标与NPC/实图格吻合；物品、实际敌人/模板/外观和正式规则尚待证据核验。本页只读，未开放领取。")
+	if a.id==b.id or a.cell==b.cell:return _result(r,"other","不是两个独立NPC站点。")
 	var expected="与[npc %s %s %s %d %d]对话[chk_quest 4979 0 1 1]"%[b.name,b.id,b.map,b.cell[0],b.cell[1]]
 	if d.get("intention0")!=expected:return _result(r,"other","不是单一交谈目标，或条件含未支持标志、物品、战斗或额外操作。")
 	var mapfile=_map_id(a);r.physical=mapfile

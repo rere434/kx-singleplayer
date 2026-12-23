@@ -124,7 +124,7 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String)->Str
 	if piece.has("socket"):
 		var socket=load("res://game/socket_source.gd").new()
 		if not socket.load_local(path):return "镶嵌资料暂不能核验；不消耗该件。"
-		issue=socket.transfer_issue(src,dest)
+		issue=socket.transfer_issue(src,dest,piece)
 		if issue!="":return issue
 	if piece.has("wear"):
 		var wear=load("res://game/durability_source.gd").new()

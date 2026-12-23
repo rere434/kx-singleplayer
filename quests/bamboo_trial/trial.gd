@@ -179,9 +179,8 @@ func begin(base,p:Dictionary,w:Dictionary,seed_value:int=1)->Dictionary:
 		copy.encounter.enemy_auto[unit.id]=unit.skills+["attack"]
 	var issues:Array=copy._validate_encounter(copy.encounter,copy.catalog)
 	if not issues.is_empty():return fail("试炼敌方参数校验失败："+str(issues))
-	var battle=Sim.new().setup(copy);battle.start(p.duplicate(true),seed_value)
+	var battle=Sim.new().setup(copy);battle.start(p.duplicate(true),seed_value,int(params.wood_guard_percent) if idx==1 else 0)
 	battle.battle_id=PREFIX+str(idx+1)+"/"+battle.battle_id
-	if idx==1:battle.local_boss_armor_pct=int(params.wood_guard_percent)
 	owner=p;owner_role=Role.get_role(p).duplicate(true);active=battle;phase_index=idx;ticket=battle.battle_id;xp_step=int(copy.values.level_xp)
 	var avatars={};for id in battle.units:avatars[id]=battle.units[id].source_appearance
 	return {"ok":true,"sim":battle,"avatars":avatars,"label":"单机·竹境试炼　"+row.title,"phase":idx}

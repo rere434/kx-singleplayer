@@ -748,7 +748,8 @@ func _points_valid_for_battle()->bool:
 				if not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("addition_rows"):
 					tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
 			if piece.has("socket"):
-				if not book.socket_source.current(true) or not book.socket_source.has(id) or (id not in gear.IDS and not book.socket_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("socket_mana"):
+				if preload("res://game/socket_smith.gd").settings().is_empty():tell("宝石本机配置异常，未改档或开战。");return false
+				if not book.socket_source.current(true) or not book.socket_source.has(id) or (id not in gear.IDS and not book.socket_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("socket_mana") or not book.socket_source.piece_ok(id,piece):
 					tell("当前已佩戴的开孔/镶嵌个体缺原谱，不静默取消属性。");return false
 			if piece.has("wear") and (not book.wear_source.current(true) or not book.wear_source.has(id) or (id not in gear.IDS and not book.wear_source.quality.current(true)) or additions.wear_cap(book.catalog.items.get(id,{}))<1 or int(piece.wear)>additions.wear_cap(book.catalog.items.get(id,{}))):
 				tell("已磨损标记件缺有效耐久原谱，未开战；未改档。");return false
@@ -938,6 +939,16 @@ func battle_layout()->void:
 	hud.choose.connect(pick_battle_command);hud.submit.connect(take_turn);hud.change_auto.connect(toggle_auto);hud.leave.connect(exit_battle)
 	hud.cancelled.connect(func():stage.show_legal_targets([]);stage.highlight_target(""))
 	refresh_battle()
+	if not sim.opening_summary.is_empty():
+		var note=str(sim.opening_summary.message)
+		# This is an actual resolved passive report and real HP deltas, not
+		# an invented original shooting animation or fake active spell.
+		var e=sim.take_opening_events()
+		if not e.is_empty():stage.play_events(e)
+		if sim.result=="":
+			hud.summary.text=(hud.summary.text+" · " if sim.local_boss_armor_pct>0 else "")+note
+			hud.summary.tooltip_text="原开场被动；当前命中数为可配置本机近似，未核原演出。"
+
 func pick_battle_command(id:String)->void:
 	if screen!="battle" or automated or sim.result!="" or str(sim.actor).begins_with("enemy"):return
 	for i in action_list.item_count:
@@ -949,7 +960,10 @@ func pick_battle_command(id:String)->void:
 func swap_yuanying()->void:
 	if screen!="battle" or training or block_save or automated or not is_instance_valid(stage) or sim==null:return
 	var hud=stage.get_node("BattleHUD")
-	if hud.cast_lock or not sim.switch_yuanying():return
+	if hud.cast_lock:return
+	var obstacle=sim.yuan_switch_obstacle()
+	if obstacle!="":tell(obstacle);return
+	if not sim.switch_yuanying():return
 	refresh_battle();tell(sim.last_message+" · 不消耗行动回合。")
 
 func refresh_battle()->void:

@@ -129,10 +129,16 @@ def out_default():
  elif sys.platform=='darwin':base=Path.home()/'Library/Application Support'
  else:base=Path(os.environ.get('XDG_DATA_HOME',Path.home()/'.local/share'))
  return base/'KXOfflineRPG/kx_codex'
-def build(srcs,out=None,root=None,bridge=None):
+def build(srcs,out=None,root=None,bridge=None,reviewed=False):
  files=discover(srcs);out=(out or out_default()).resolve();project=Path(__file__).resolve().parents[1]
  need(not out.is_relative_to(project) and out != Path(out.anchor) and not(root and out.is_relative_to(root.resolve())),'output must be outside source checkout/client')
- tables,info,conf,aux=read_sources(files);loc,ls=local_rows(root,bridge);pets=[];st=tables['初始属性上下限'];petrows=tables['幻兽总表']
+ tables,info,conf,aux=read_sources(files);loc,ls=local_rows(root,bridge);review_report=None
+ if reviewed:
+  need(bridge is None and ls['status']=='no_explicit_pid_bridge','reviewed option cannot replace or mix with an explicit local bridge')
+  from review_pet_bridge import review
+  loc,proof,review_report=review(root,tables)
+  ls={'status':'reviewed_opt_in','linked':0,'reviewed':proof}
+ pets=[];st=tables['初始属性上下限'];petrows=tables['幻兽总表']
  indexed=collections.defaultdict(lambda:collections.defaultdict(list))
  for tn,tab in tables.items():
   if 'PID' in KEYS[tn]:
@@ -167,12 +173,13 @@ def build(srcs,out=None,root=None,bridge=None):
     need(typ.isascii() and typ.isdecimal() and len(typ)<=12 and str(int(typ))==typ,'invalid bridge species_type_id')
     need(lr.get('client_version')=='5670' and lr.get('bound_semantics')=='individual_initial_integer_points','bridge species link requires a supported version and equivalent initial stat units')
     ent['sources']['species_bound_bridge']={'type_id':typ,'client_version':lr['client_version'],'bound_semantics':lr['bound_semantics'],'source_ref':lr['source_ref'],'row':ln,'codex_fields':[k for k,q in ent['initial'].items() if q['min'] is not None and q['max'] is not None],'codex_bounds':{k:[edge for edge,val in q.items() if val is not None] for k,q in ent['initial'].items()}}
+    if reviewed:ent['sources']['species_bound_bridge']['reviewed']=proof
    for sk,pair in ent['initial'].items():
     for end,vv in pair.items():
      x=number(lr.get('initial_'+sk+'_'+end))
      if x is None:continue
      if vv is None:pair[end]=x
-     elif vv!=x:conf.append(dict(pid=pid,field=f'initial.{sk}.{end}',kept=vv,other=x,priority='codex > same initial bound in explicit local bridge',row=ln))
+     elif vv!=x:conf.append(dict(pid=pid,field=f'initial.{sk}.{end}',kept=vv,other=x,priority='codex > same initial bound in reviewed multisource bridge' if reviewed else 'codex > same initial bound in explicit local bridge',row=ln))
   for pair in ent['initial'].values():need(pair['min'] is None or pair['max'] is None or pair['min']<=pair['max'],'reversed initial attribute range')
   g=indexed[p]
   ent.update(maps=list(dict.fromkeys(c['values']['地图'] for c in g['地图分布'] if c['values'].get('地图'))),star_skill_count=len(g['星级技能明细']),star_node_count=len(g['星级速查']),shape_count=number(v.get('可选形态数')),form_action_count=len(g['形态动作']))
@@ -195,10 +202,19 @@ def build(srcs,out=None,root=None,bridge=None):
  except BaseException:
   if stage.exists():shutil.rmtree(stage)
   raise
- return {'ok':True,'pet_count':len(pets),'tables':len(tables),'conflicts':len(conf),'linked':ls['linked'],'output':str(out/'catalog.json')}
+ result={'ok':True,'pet_count':len(pets),'tables':len(tables),'conflicts':len(conf),'linked':ls['linked'],'output':str(out/'catalog.json')}
+ if review_report is not None:result['reviewed']={**review_report,'mode':'reviewed_import','writes':True}
+ return result
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,action='append',required=True);p.add_argument('--output',type=Path);p.add_argument('--local-root',type=Path);p.add_argument('--bridge',type=Path)
+ group=p.add_mutually_exclusive_group();group.add_argument('--preview-reviewed',action='store_true',help='只读预览人工多源核对的魔灯初始六维差异，不写索引');group.add_argument('--reviewed-bridges',action='store_true',help='明确选择应用已复核魔灯桥；默认关闭')
  a=p.parse_args()
- try:print(json.dumps(build(a.source,a.output,a.local_root,a.bridge),ensure_ascii=False));return 0
+ try:
+  if a.preview_reviewed:
+   need(a.output is None and a.bridge is None,'preview is read-only; do not supply --output or --bridge')
+   from review_pet_bridge import review
+   tables,*_=read_sources(discover(a.source));_,_,report=review(a.local_root,tables)
+   print(json.dumps(report,ensure_ascii=False));return 0
+  print(json.dumps(build(a.source,a.output,a.local_root,a.bridge,a.reviewed_bridges),ensure_ascii=False));return 0
  except (OSError,ValueError,KeyError,ET.ParseError,zipfile.BadZipFile,RuntimeError,csv.Error) as e:print(json.dumps({'ok':False,'error':str(e)},ensure_ascii=False),file=sys.stderr);return 1
 if __name__=='__main__':raise SystemExit(main())

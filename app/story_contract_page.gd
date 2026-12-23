@@ -59,21 +59,23 @@ func refresh(choose:bool=true)->void:
 	var s:Dictionary=logic.status(player);var ids=logic.IDS
 	if not s.ok:
 		names.clear();body.text=str(s.message);terms.text="不创建替代任务；不写存档。";bag.text="无可读记录";notice.text=str(s.message);act.disabled=true;nav.disabled=true;return
-	stage=int(s.stage);var current=mini(2,floori(stage*.5))
+	stage=int(s.stage);var current=mini(ids.size()-1,floori(stage*.5))
 	if choose or selected<0:selected=current
 	names.clear()
-	for i in 3:
+	for i in ids.size():
 		var state="已交付" if i<floori(stage*.5) else ("待受领" if i==current and stage%2==0 else ("进行中" if i==current else "未开放"))
 		names.add_item(state+"  "+str(logic.rows[ids[i]].name))
 	names.select(selected);var r=logic.rows[ids[selected]];var index=selected*2
 	bag.text=(logic.item_name+" ×1") if s.bag.has(logic.ITEM) else "空"
 	var loc=r.end if selected==current and stage==index+1 else r.start
 	body.text=str(r.intentiondesp)+"\n"+("交付：" if stage==index+1 else "委托人：")+str(loc.name)+"（%d，%d）"%loc.cell
-	if selected==0:body.text+="\n受领领到一件"+logic.item_name+"，交付时从任务袋扣除。"
+	if selected==0 and logic.item_name!="":body.text+="\n受领领到一件"+logic.item_name+"，交付时从任务袋扣除。"
+	if logic.item_name=="":body.text+="\n"+str(r.content).replace("\\n","\n")
 	if stage>index+1:body.text+="\n本委托已经结算。"
 	var awarded:int=int(r.actual_xp)
 	if selected<s.receipts.size():awarded=int(s.receipts[selected].xp)
 	terms.text="原表：角色经验 %d、元婴经验 %d。\n本机%s：角色经验 +%d；元婴未实现，不发、不折算。\n原要求 Lv%s～%s、前置 %s。单机关卡最低 Lv%d；从本章起点开始，后两段须上段交付并到场对话。"%[r.orig_xp,r.orig_yuan,("已领" if selected<s.receipts.size() else "实得"),awarded,r.lv_min,r.lv_max,r.prequest,int(logic.rules.local_min_level)]
+	if logic.item_name=="":terms.text="原表：人物 %d、元婴 %d。\n本机%s：人物经验 +%d；不发元婴。\n原要求 Lv%s～%s、前置 %s；4979服务端标志未解释。%s"%[r.orig_xp,r.orig_yuan,("已领" if selected<s.receipts.size() else "实得"),awarded,r.lv_min,r.lv_max,r.prequest,"本机允许现场对话替代；受领后再次F确认。" if logic.rules.entry_policy=="local_entry" else "当前按明确本机门槛办理。"]
 	var live=not s.done and selected==current and not s.has("blocked");act.text=("受领本段委托" if stage%2==0 else "交付并领取经验") if live else ("已结算" if stage>index else "尚不可受领")
 	nav.disabled=not live or not route_ok.call();act.disabled=not live or not at_desk or not at_npc.call()
-	notice.text=toast if toast!="" else (s.get("blocked","三段均已交付，经验已入账。" if s.done else ("现场确认后才会写档。" if not act.disabled else "先到相应原地图，点击走到目标；抵达后按 F。")))
+	notice.text=toast if toast!="" else (s.get("blocked","原委托已交付，经验已入账。" if s.done else ("现场确认后才会写档。" if not act.disabled else "先到相应原地图，点击走到目标；抵达后按 F。")))

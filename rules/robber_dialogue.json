@@ -1,0 +1,6 @@
+{
+  "schema":"kx.local-robber-dialogue/1",
+  "entry_policy":"local_entry",
+  "hero_xp_divisor":100,
+  "note":"原3603同NPC对话；原服前置3546和未知4979旗标未复原。明确本机两次当面对话后仅发一次人物经验，不发元婴或其他奖励。"
+}

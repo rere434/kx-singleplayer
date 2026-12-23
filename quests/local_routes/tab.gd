@@ -2,8 +2,8 @@ extends Node
 ## Mounts in the existing paper journal; does not create a different task window or an economy.
 const Catalog=preload("res://quests/local_routes/catalog.gd")
 const Progress=preload("res://quests/local_routes/progress.gd")
-const FILTERS=["practice","missing","other","owned"]
-const TITLES=["可走·仅试玩","缺原资料","只读·其余","已有专线"]
+const FILTERS=["practice","missing","other","owned","candidate"]
+const TITLES=["可走·仅试玩","缺原资料","只读·其余","已有专线","候选·待证"]
 var journal
 var page
 var cat=Catalog.new()

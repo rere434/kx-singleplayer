@@ -1,0 +1,6 @@
+{
+  "schema":"kx.wangyue-opening/1",
+  "enabled":true,
+  "fee":20,
+  "targets":{"0":2,"10":3,"20":4,"40":5,"60":6,"80":7}
+}

@@ -5,6 +5,7 @@ signal back_requested
 signal breeder_requested
 const Medicine=preload("res://game/battle_medicine.gd")
 var medicine_rows:Dictionary={}
+var raw_facts:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Sim=preload("res://game/battle_sim.gd")
@@ -76,6 +77,9 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	item_index=_read("ani/ItemMinIcon.Ani")
 	equip_native=backgrounds.equip!=null;bag_native=backgrounds.bag!=null
 	owned=_inventory()
+	if profile.has("singleplayer_raw_collection") and not source.is_empty():
+		var model=preload("res://game/raw_collection.gd").new()
+		if model.prepare(source,true):raw_facts=model.items.duplicate(true);raw_facts.merge(model.tools,true)
 	for k in owned:
 		if Medicine.FACTS.has(k) and not source.is_empty():
 			var medicine=Medicine.new()
@@ -264,10 +268,12 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if raw_facts.has(id):return str(raw_facts[id].name)
 	if id==Addition.PACK:return "+1补天石礼包"
 	if id==Addition.STONE:return "补天石（追加材料）"
 	if id==Addition.DRILL:return "开天宝锥"
-	if id==Addition.MANA_GEM:return "初级法力宝石"
+	if id==Addition.DRILL2:return "辟地宝钻"
+	if Addition.gem_id(id):return Addition.gem_name(id)
 	if id==Addition.GOLD_ORE:return "品质10的金矿"
 	if growth.book.quality_source!=null and growth.book.quality_source.gem.get("id")==id:return "白碧石"
 	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)+Addition.display(profile,id)
@@ -407,15 +413,25 @@ func refresh()->void:
 		if growth.book.wear_source.has(selected):detail.text+="\n"+Addition.durability_text(profile,selected,t)
 		var marked=Addition.record(profile,selected)
 		if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d保留追加/开孔/耐久状态；佩戴选择标记件，其余普通。"%[int(profile.inventory.get(selected,0)),int(marked.uid)]
-		if marked.get("socket",{}).get("gem","")==Addition.MANA_GEM:detail.text+="\n首孔初级法力宝石：法力上限 +250，仅此标记件佩戴时生效。"
+		if marked.has("socket"):
+			var desc=[]
+			for g in Addition.socket_gems(marked):
+				var spec=growth.book.socket_source.gem_catalog.get(g,{})
+				desc.append(Addition.gem_name(g)+"："+preload("res://game/socket_smith.gd").effect_text(spec))
+			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品特修材料（单机银两采购），不可佩戴。"
-	elif selected in [Addition.DRILL,Addition.MANA_GEM]:detail.text=_name(selected)+"；用于宝石镶嵌窗口的首孔或首孔镶嵌，不能直接佩戴。"
+	elif selected in [Addition.DRILL,Addition.DRILL2] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
 	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
+	elif raw_facts.has(selected):
+		var tip="材质经本机采集加工；可在探索→地图→挖矿与伐木兑换建造令。"
+		if selected in ["811010","812010","840010"]:tip="原生产工具；探索→地图→挖矿与伐木，不能作为战斗装备佩戴。"
+		elif selected=="2013562":tip="原闲庭小居建造令；当前原房屋实体尚未核验，不冒称已建房或消耗令牌。"
+		detail.text="%s　×%d\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),tip]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]
 
 # A source tab on the actual equipment page. The new pane retains the same 399px old UI scale.

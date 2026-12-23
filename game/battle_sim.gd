@@ -3,6 +3,8 @@ extends RefCounted
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
+const Followup=preload("res://game/trio_followup_lessons.gd")
+const Opening=preload("res://game/wangyue_opening.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
@@ -24,6 +26,10 @@ var relief
 var yuan_context:Dictionary={}
 var yuan_reserve:Dictionary={}
 var yuan_active="hero"
+var thunder_sorted_round:=false
+var opening_events:Array=[]
+var opening_summary:Dictionary={}
+var opening_applied:=false
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
@@ -31,8 +37,8 @@ var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
-func start(profile:Dictionary,seed_value:int=1)->Dictionary:
-	relief=null;local_boss_armor_pct=0;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero"
+func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Dictionary:
+	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -83,7 +89,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 						auto_id="local_starter";visual=native.avatar;starter_face=native.look
 					else:
 						auto_id="unknown_pet";visual=""
-		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
+		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd);var gem_fx={}
 		if not active.is_empty():
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
@@ -93,13 +99,16 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys())
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
 			var protected=book.armor.stats(profile,d,s);d=protected[0];s=protected[1]
+			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
+		if id=="hero1":
+			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0))
 		if id in ["pet1","pet2"] and not active.is_empty():
 			var art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
@@ -112,7 +121,25 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	round_no=1;pos=0;actor=order[0]
+	# Apply exactly once after the final encounter roster, stats and initial
+	# protections exist, before issuing turn one. Passive does not spend MP.
+	_apply_opening(profile)
 	return snapshot()
+func _apply_opening(profile:Dictionary):
+	if opening_applied:return
+	opening_applied=true
+	if not _school_rows.has(Opening.ID):return
+	var r=Opening.apply(self,profile,_school_rows[Opening.ID],opening_events)
+	if r.is_empty():return
+	opening_summary=r
+	last_message=str(r.message)
+	if opening_events.is_empty():return
+	_check_end()
+	if result!="":_ev(opening_events,"end","","","",0);return
+	while pos<order.size() and int(units[order[pos]].hp)<=0:pos+=1
+	actor=order[pos]
+func take_opening_events()->Array:
+	var e=opening_events.duplicate(true);opening_events.clear();return e
 func snapshot()->Dictionary:
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
@@ -123,7 +150,9 @@ func _skill(id:String)->Dictionary:
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
 	if personal.has(id):return personal[id].duplicate(true)
-	if _school_rows.has(id):return _school_rows[id].duplicate(true)
+	if _school_rows.has(id) and id!=Opening.ID:
+		var row=_school_rows[id]
+		return Followup.variant(row,units.get(actor,{}),round_no) if id=="400020" else row.duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
 func actions()->Array:
@@ -135,6 +164,7 @@ func actions()->Array:
 		a.append(row)
 	return a
 func targets(id:String)->Array:
+	if id==Opening.ID:return []
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
@@ -161,6 +191,11 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	total=PetArt.incoming(v,total)
+	# Original reduction values are explicitly verified. Local ordering: sum the owner's
+	# direct-hit reductions once here, before the existing hit split/guardian diversion.
+	if total>0 and float(v.get("socket_reduce_pct",0))>0:
+		var reduced=maxi(1,roundi(total*(1.-.01*float(v.socket_reduce_pct))))
+		total=reduced
 	if total>0 and wood_guard_active() and u.get("side")=="ally" and v.get("id")=="enemy1":
 		var reduced=maxi(1,roundi(total*(1.-local_boss_armor_pct*.01)))
 		if reduced<total:_ev(e,"local_wood_guard","enemy1","enemy1","local_wood_guard",total-reduced)
@@ -198,13 +233,39 @@ func enable_yuanying(profile:Dictionary,source:String)->bool:
 func _swap_yuan()->bool:
 	if yuan_context.is_empty() or int(yuan_reserve.get("hp",0))<=0:return false
 	var recalled=units.hero1
+	var had_early=thunder_sorted_round and Followup.ready_release(recalled,round_no)
+	var auto_dead=int(recalled.hp)<=0
+	# Original release belongs to the charging body, never its reserve; recall
+	# relinquishes the local one-opportunity stored charge, not HP or MP.
+	Followup.cancel(recalled);Followup.cancel(yuan_reserve)
 	units.hero1=yuan_reserve;yuan_reserve=recalled;yuan_active="hero" if yuan_active=="yuan" else "yuan"
+	if had_early and auto_dead:
+		# Current action already resolved. Never give the replacement body a
+		# previously charged body's priority among still-unacted participants.
+		var pending=order.slice(pos+1)
+		pending.sort_custom(func(a,b):
+			var sa=Followup.initiative(units[a],round_no);var sb=Followup.initiative(units[b],round_no)
+			return sa>sb if sa!=sb else str(a)<str(b))
+		order=order.slice(0,pos+1)+pending
 	return true
+func yuan_switch_obstacle()->String:
+	if actor!="hero1" or not units.has("hero1") or not thunder_sorted_round or not Followup.ready_release(units.hero1,round_no):return ""
+	var base_speed=int(units.hero1.spd)
+	for name_ in order.slice(pos+1):
+		var v=units[name_]
+		if int(v.hp)<=0:continue
+		var speed=Followup.initiative(v,round_no)
+		if speed>base_speed or (speed==base_speed and str(name_)<"hero1"):
+			return "本回合因天雷返蓄气提前。请先释放或防御取消，不能将这次先手交给另一个身体。"
+	return ""
 func switch_yuanying()->bool:
-	# Free change on own actionable turn. Status/life/mana stay with the recalled body.
-	if actor!="hero1" or result!="" or int(units.hero1.hp)<=0:return false
+	# Ordinary free switch preserves HP/MP/status, except the explicitly local
+	# charge cannot transfer its damage or an already accelerated turn.
+	if actor!="hero1" or result!="" or int(units.hero1.hp)<=0 or yuan_switch_obstacle()!="":return false
+	var dropped=Followup.pending(units.hero1)
 	if not _swap_yuan():return false
 	last_message="元婴参战" if yuan_active=="yuan" else "人物参战"
+	if dropped:last_message+=" · 原本体蓄气取消"
 	return true
 func _check_end():
 	# Only one reserve, no repeated resurrection. The existing initiative slot remains.
@@ -222,7 +283,15 @@ func _advance(e:Array):
 		pos+=1
 		if pos>=order.size():
 			pos=0;round_no+=1
-			if relief!=null and relief.change_round==round_no-1:order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
+			# Original next-turn temporary agility; only sort affected round(s).
+			# Preserve all old order behavior when nobody used this skill.
+			for v in units.values():Followup.expire(v,round_no-1)
+			var old_thunder=thunder_sorted_round
+			thunder_sorted_round=units.values().any(func(x):return Followup.ready_release(x,round_no))
+			if thunder_sorted_round or old_thunder or (relief!=null and relief.change_round==round_no-1):
+				order.sort_custom(func(a,b):
+					var sa=Followup.initiative(units[a],round_no);var sb=Followup.initiative(units[b],round_no)
+					return sa>sb if sa!=sb else str(a)<str(b))
 		if round_no>_v.max_rounds:result="lose";actor="";break
 		actor=order[pos];var u:Dictionary=units[actor]
 		if u.hp<=0:continue
@@ -242,17 +311,23 @@ func _advance(e:Array):
 		if u.get("fatigue_phase",0)>0:
 			if u.fatigue_phase==2:
 				u.fatigue_phase=1;u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
+				Followup.on_control(self,e,u)
 				_ev(e,"skip",actor,actor,"600008");_age(u);continue
 			u.fatigue_phase=0;u.fatigue_pct=0
 		if stunned:
+			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
 			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
 		if shura_sleeping:
+			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"300526");_age(u);continue
 		if u.sleep>0 or u.bind>0:
+			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
 func _age(u):
+	# Other consumed actions (medicine, summon) already call this hook.
+	Followup.expire(u,round_no)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -266,7 +341,9 @@ func act(id:String,target:String)->Dictionary:
 	if u.mp<sk.cost:return _err("法力不足。")
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
+	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=int(sk.get("level",1))
@@ -296,11 +373,14 @@ func act(id:String,target:String)->Dictionary:
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
 		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
+		"400020":
+			if sk.phase=="release":Followup.release(self,e,u,v)
+			else:Followup.begin(self,e,u,sk)
 		"400027","501003":
 			# One full source percentage, not the original animation beat count.
 			var raw=_damage(u,v,1.)
 			_apply(e,u,v,id,maxi(1,roundi(raw*int(sk.percent)*.01)))
-		"100701","600005","400028","501001","300005":
+		"100701","600005","400028","501001","300005","300054":
 			var picks=[target]
 			for uid in legal:
 				if uid!=target and picks.size()<int(sk.get("targets",2)):picks.append(uid)
@@ -382,15 +462,20 @@ func auto_step()->Dictionary:
 		priority=["100001","attack"] if int(u.formation)<=0 else ["100701","attack"]
 	elif actor=="hero1" and "600008" in _school_rows:
 		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]
-	elif actor=="hero1" and ("300005" in _school_rows or "300526" in _school_rows):
+	elif actor=="hero1" and ("300005" in _school_rows or "300526" in _school_rows or "300054" in _school_rows):
 		var fresh=targets("300005").any(func(x):return int(units[x].get("huabing",0))==0)
 		var sleep_fresh=targets("300526").any(func(x):return int(units[x].get("shura_sleep",0))==0)
 		priority=[]
 		if fresh:priority.append("300005")
 		if sleep_fresh:priority.append("300526")
+		if targets("300054").size()>1:priority.append("300054")
 		priority.append("attack")
 	elif actor=="hero1" and "400028" in _school_rows:
 		priority=["400028","400027","attack"] if targets("400028").size()>1 else ["400027","400028","attack"]
+		if Followup.ready_release(u,round_no):priority.push_front("400020")
+		elif "400020" in _school_rows and targets("400027").size()==1:
+			var foe=units[targets("400027")[0]]
+			if foe.hp>foe.max_hp*.5:priority.push_front("400020")
 	elif actor=="hero1" and "501001" in _school_rows:
 		priority=["501001","501003","attack"] if targets("501001").size()>1 else ["501003","501001","attack"]
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]

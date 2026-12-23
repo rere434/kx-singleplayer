@@ -18,6 +18,13 @@ var socket_slot:Button
 var second_slot:Button
 var drill_button:Button
 var gem_button:Button
+var drill2_button:Button
+var open2_button:Button
+var replace_button:Button
+var gem_picker:OptionButton
+var catalog_note:Label
+var chosen_gem=State.MANA_GEM
+var selected_hole=1
 var open_button:Button
 var inlay_button:Button
 var confirm:Button
@@ -66,8 +73,8 @@ func setup(p:Dictionary,source:String)->void:
 		solid(left,10,254,264,51,Color("#d6ac78"),Color("#efcd91"))
 
 	gear_slot=button(left,"放入装备",clear,24,57,116,100)
-	socket_slot=button(left,"未开启",func():pass,25,167,57,53);socket_slot.disabled=true
-	second_slot=button(left,"未开放",func():pass,93,167,57,53);second_slot.disabled=true
+	socket_slot=button(left,"未开启",select_hole.bind(1),25,167,57,53);socket_slot.disabled=true
+	second_slot=button(left,"未开启",select_hole.bind(2),93,167,57,53);second_slot.disabled=true
 	var locked=art._tex(art._frame0(art.art_text,"Gem_GemNoplace1BG","data/interface/"),true)
 	if locked!=null:second_slot.icon=locked;second_slot.expand_icon=true
 	inset=words(left,"",152,54,115,173,14)
@@ -81,24 +88,35 @@ func setup(p:Dictionary,source:String)->void:
 	var nav=HBoxContainer.new();bag.add_child(nav);place(nav,164,264,172,29)
 	prev=art.action(nav,"‹",turn.bind(-1));page_text=art.txt(nav,"",13,Color("#5e351d"));next=art.action(nav,"›",turn.bind(1))
 	var ops=HFlowContainer.new();col.add_child(ops)
-	drill_button=art.action(ops,"采购开天宝锥",request.bind("buy_drill"));gem_button=art.action(ops,"采购初级法力宝石",request.bind("buy_gem"))
-	open_button=art.action(ops,"开启第一个孔",request.bind("open"));inlay_button=button(left,"镶嵌",request.bind("inlay"),15,310,72,28)
-	var replace=button(left,"替换",func():pass,105,310,72,28);replace.disabled=true;replace.tooltip_text="原攻略说明替换会销毁旧宝石，本机暂不开。"
+	drill_button=art.action(ops,"采购开天宝锥",request.bind("buy_drill"));drill2_button=art.action(ops,"采购辟地宝钻",request.bind("buy_drill2"))
+	gem_picker=OptionButton.new();ops.add_child(gem_picker)
+	var gem_ids=system.facts.gem_catalog.keys();gem_ids.sort()
+	for id in gem_ids:
+		var spec=system.facts.gem_catalog[id]
+		gem_picker.add_item(spec.name+("（未接实战）" if not spec.live else ""));gem_picker.set_item_metadata(gem_picker.item_count-1,id)
+		if id==chosen_gem:gem_picker.select(gem_picker.item_count-1)
+	gem_picker.item_selected.connect(func(i):chosen_gem=str(gem_picker.get_item_metadata(i));system.cancel();token=0;refresh())
+	gem_button=art.action(ops,"采购选中宝石",request.bind("buy_gem"))
+	open_button=art.action(ops,"开启第一个孔",request.bind("open"));open2_button=art.action(ops,"开启第二个孔",request.bind("open2"));inlay_button=button(left,"镶嵌",request.bind("inlay"),15,310,72,28)
+	replace_button=button(left,"替换",request.bind("replace"),105,310,72,28)
 	button(left,"取消",clear,196,310,72,28)
 	var native=art._tex(art._frame0(art.art_text,"Gem_EnchaseBtn","data/interface/"),true)
 	if native!=null:inlay_button.icon=native;inlay_button.text="";inlay_button.expand_icon=true;inlay_button.accessibility_name="镶嵌"
 	confirm=art.action(ops,"确认",accept);cancel=art.action(ops,"取消确认",discard)
 	detail=art.txt(col,"",15);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	status=art.txt(col,"",14,Color("#c6eccd"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	status.text="仅第一孔与初级法力宝石。缺原底板时按原图布局重排，不借锦囊或其他系统贴图。";refresh()
+	catalog_note=art.txt(col,"",13,Color("#f4d69b"));catalog_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;catalog_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	status.text="点击装备，再选孔与宝石。同等级或更高宝石可替换；旧石销毁、不返还。";refresh()
 func close():system.cancel();back_requested.emit()
-func clear():chosen="";discard()
+func clear():chosen="";selected_hole=1;discard()
+func select_hole(n:int):
+	selected_hole=n;system.cancel();token=0;refresh()
 func discard():
 	token=0;system.cancel();status.text="已取消，未消耗材料。";refresh()
 func turn(n:int):page=clampi(page+n,0,maxi(0,ceili(ids.size()/40.)-1));refresh()
 func pick(i:int):
 	if page*40+i>=ids.size():return
-	system.cancel();token=0;chosen=ids[page*40+i];status.text="";refresh()
+	system.cancel();token=0;chosen=ids[page*40+i];selected_hole=1;status.text="";refresh()
 func icon(b:Button,id:String,txt:String):
 	b.icon=art.icon(id) if id!="" else null;b.expand_icon=true;b.text=txt if b.icon==null else "";b.tooltip_text=txt;art.slotstyle(b,false)
 func refresh():
@@ -110,19 +128,32 @@ func refresh():
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.items.get(chosen,{}).get("name","放入装备"))
 	icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
-	var embedded=socket.get("gem","")==State.MANA_GEM
-	icon(socket_slot,State.MANA_GEM if embedded else "","法力宝石" if embedded else ("空孔" if socket.has("holes") else "未开启"))
-	inset.text=("第1孔已开启\n灵气凭据6000\n"+("已镶嵌\n法力上限 +250" if embedded else "等待镶嵌") if not socket.is_empty() else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品"))
-	stock_note.text="开天宝锥 ×%d　初级法力宝石 ×%d\n第2孔/替换/拆取均未开放"%[int(supply.get("drills",0)),int(supply.get("gems",0))]
-	for b in [[drill_button,"buy_drill"],[gem_button,"buy_gem"],[open_button,"open"],[inlay_button,"inlay"]]:
-		var ready=system.preview(profile,b[1],chosen);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
-	drill_button.text="采购宝锥 · %s银"%str(system.policy.get("drill_silver","—"));gem_button.text="采购法力宝石 · %s银"%str(system.policy.get("gem_silver","—"))
-	confirm.visible=token!=0;cancel.visible=token!=0
-	if token!=0:confirm.text={"buy_drill":"确认采购宝锥","buy_gem":"确认采购宝石","open":"确认开启首孔","inlay":"确认镶嵌"}[system.pending.quote.op]
-	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (system.preview(profile,"inlay",chosen).message if not socket.is_empty() else system.preview(profile,"open",chosen).message))+"\n卸下装备时停止宝石加成；宝石仍保存在同一标记件。"
+	var holes=int(socket.get("holes",0))
+	if selected_hole>maxi(1,holes):selected_hole=1
+	var first=str(socket.get("gem",""));var second=str(socket.get("gem2",""))
+	icon(socket_slot,first,State.gem_name(first) if first!="" else ("空孔" if holes>=1 else "未开启"))
+	icon(second_slot,second,State.gem_name(second) if second!="" else ("空孔" if holes==2 else "未开启"))
+	socket_slot.disabled=holes<1;second_slot.disabled=holes<2
+	art.slotstyle(socket_slot,holes>=1 and selected_hole==1);art.slotstyle(second_slot,holes==2 and selected_hole==2)
+	var desc=[]
+	for n in range(1,holes+1):
+		var id=first if n==1 else second
+		desc.append("第%d孔：%s%s"%[n,State.gem_name(id) if id!="" else "空孔",("\n"+Service.effect_text(f.gem_catalog.get(id,{}))) if f.gem_catalog.has(id) else ""])
+	inset.text=("\n".join(desc)+"\n合计灵气凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品"))
+	stock_note.text="开天宝锥×%d  辟地宝钻×%d\n%s×%d"%[State.socket_quantity(supply,State.DRILL),State.socket_quantity(supply,State.DRILL2),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
+	for b in [[drill_button,"buy_drill"],[drill2_button,"buy_drill2"],[gem_button,"buy_gem"],[open_button,"open"],[open2_button,"open2"],[inlay_button,"inlay"],[replace_button,"replace"]]:
+		var ready=system.preview(profile,b[1],chosen,chosen_gem,selected_hole);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
+	drill_button.text="采购宝锥 · %d银"%system.material_price(State.DRILL)
+	drill2_button.text="采购宝钻 · %d银"%system.material_price(State.DRILL2)
+	gem_button.text="采购%s · %d银"%[State.gem_name(chosen_gem),system.material_price(chosen_gem)]
+	confirm.visible=token!=0;cancel.visible=token!=0;gem_picker.disabled=token!=0
+	if token!=0:confirm.text={"buy_drill":"确认采购宝锥","buy_drill2":"确认采购宝钻","buy_gem":"确认采购宝石","open":"确认开启首孔","open2":"确认开启二孔","inlay":"确认镶嵌","replace":"确认销毁旧石并替换"}[system.pending.quote.op]
+	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (system.preview(profile,"inlay",chosen,chosen_gem,selected_hole).message+"\n"+system.preview(profile,"replace",chosen,chosen_gem,selected_hole).message if holes>0 else system.preview(profile,"open",chosen).message))+"\n不用装备时停止加成，原孔及宝石不移动。"
+	var spec=f.gem_catalog.get(chosen_gem,{})
+	catalog_note.text=("原表已核 %d/21 种；本机当前 %d 种可采购镶嵌。%s · 适用：%s"%[f.gem_catalog.size(),f.gem_catalog.values().filter(func(v):return v.live).size(),Service.effect_text(spec),spec.get("where","未核")])
 func request(op:String):
 	if token!=0:return
-	var q=system.quote(profile,op,chosen)
+	var q=system.quote(profile,op,chosen,chosen_gem,selected_hole)
 	if q.ok:token=q.token
 	status.text="" if q.ok else q.message;refresh()
 func accept():

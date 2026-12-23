@@ -52,6 +52,11 @@ func run()->void:
 	put("ini/Questinfo.dat",fake+fake);c.read_local(base);check(c.rows["9"].status=="other","repeated source id quarantined")
 	put("ini/Questinfo.dat",fake);put("ini/QuestInfo2.dat",fake);c.read_local(base);check(c.rows["9"].status=="other","cross-book duplicate id quarantined")
 	put("ini/Questinfo.dat",entry_("3557"));put("ini/QuestInfo2.dat",entry_("10"));c.read_local(base);check(c.rows["3557"].status=="owned","bespoke quest not duplicated")
+	# Unknown but structurally coherent same-site collection is a read-only candidate.
+	var candidate=entry_("11").replace("FinishNpcID=[B 22 7 3 1]","FinishNpcID=[A 21 7 1 1]").replace("与[npc B 22 7 3 1]对话[chk_quest 4979 0 1 1]","收集[map TestItem 7 3 1][chk_item 1 999 5]")
+	put("ini/Questinfo.dat",candidate);put("ini/QuestInfo2.dat",entry_("10"))
+	c.read_local(base);check(c.rows["11"].status=="candidate" and c.rows["11"].reason.contains("只读") and not c.is_current(c.rows["11"]),"discovered coherent but unverified collection cannot accept or pay")
+	put("ini/Questinfo.dat",candidate.replace("chk_item 1 999 5","chk_item 1 999 5][run unknown"));c.read_local(base);check(c.rows["11"].status=="other","extra command does not become candidate")
 	for bad in ["对话[chk_item 1 10 5]","对话[chk_quest 4979 0 1 1][run abc]","对话[chk_quest 000 1 0 0]"]:
 		put("ini/Questinfo.dat",entry_("9","X",bad));c.read_local(base);check(c.rows["9"].status=="other","unrecognized/extra token never executes")
 	put("ini/Questinfo.dat",fake+"SurpriseCondition=1\n");c.read_local(base);check(c.rows["9"].status=="other","unknown raw condition")

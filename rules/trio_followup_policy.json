@@ -1,0 +1,7 @@
+{
+  "schema":"kx.trio-followup/1",
+  "enabled":true,
+  "fees":{"300054":12,"400020":22},
+  "thunder_damage_mode":"extra",
+  "thunder_cancel_on_control":true
+}

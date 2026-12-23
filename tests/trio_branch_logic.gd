@@ -22,7 +22,7 @@ func go():
 	for sid in [3,4,5]:
 		var m=b.combat_school_advanced[sid]
 		var old=m.course_ids()[0];var id=Branch.IDS[sid]
-		if not ck(m.ready() and m.visible_ids()==[old,id] and m.rows.has(id),"real native branch matches: "+id+" "+m.branches.error):finish();return
+		if not ck(m.ready() and m.visible_ids().slice(0,2)==[old,id] and m.rows.has(id),"real native branch matches: "+id+" "+m.branches.error):finish();return
 		var r=m.rows[id];var expected=Branch.DATA[id]
 		ck(r.level==expected.level and r.cost==expected.mp and r.pos==expected.pos and r.page==expected.page and r.prerequisite==expected.pre and not r.route_proof.is_empty(),"original tree, rank1, mana and source timing")
 		var p=role.candidate(g,sid,0,"新增门人").profile;p.gold=72;p.level=15

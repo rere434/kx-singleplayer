@@ -101,6 +101,8 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	var new=hero.duplicate(true);var st=stats(auth.record,auth.cfg,auth.get("gear",{}))
 	new.name="元婴（原头像）";new.source_appearance=FACE;new.source_type="yuan"
 	new.right_hand="";new.auto_template="hero1"
+	# Main-body socket reductions and recorded source power are equipment-specific.
+	new.erase("socket_reduce_pct");new.erase("socket_recorded_power")
 	for k in st:new[k]=st[k]
 	new.max_hp=st.hp;new.max_mp=st.mp
 	return new

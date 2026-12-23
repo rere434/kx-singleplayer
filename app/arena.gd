@@ -181,7 +181,7 @@ func _bind_avatar(u:Dictionary)->void:
 	var source_id:=str(u.get("source_appearance",_avatar_fallbacks.get(uid,"")))
 	if uid in ["pet1","pet2"] and not source_id.begins_with("monster_"):source_id=""
 	actor_sources[uid]=source_id
-	var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200") or (source_id=="face_481" and u.get("source_type","")=="221600")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+	var face_only:bool=preload("res://quests/hunt3557/registry.gd").is_portrait(source_id,str(u.get("source_type",""))) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
 	var starter_tag=str(u.get("starter_portrait_look",""))
 	var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
 	var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
@@ -396,6 +396,16 @@ func play_events(events:Array)->void:
 			continue
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
+			# Only the original self-charge route was recovered. Even if a cached
+			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
+			if s=="400020" and (e.get("phase","")!="charge" or a!=dst or not e.has("source_route")):
+				flags[a].last_order=int(flags[a].get("last_order",0))+1
+				var phase_=str(e.get("phase",""))
+				toast="天雷返 · 释放（原释放演出缺证）" if phase_=="release" else "天雷返 · 未证实的施法阶段（不播放原素材）"
+				title_time=1.15
+				effect_time.merge(SecondarySchool.release_effect_time(events,event_i),true)
+				elapsed=.15
+				continue
 			var source_motion=-1;var more_motions:Array=[];var basic_notes:Array=[]
 			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID or SourceCues.NAMES.has(s) else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
@@ -462,17 +472,20 @@ func play_events(events:Array)->void:
 					if sk_fx.missing_audio_refs(s,fx_rank).size()>0:details.append("缺原音")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel"]:
 			if not actors.has(dst):continue
 			if k=="debuff" and s!="300005":continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if s=="300526":
 				if k=="sleep":label="睡眠 · %d回合"%amount
 				elif k=="resist" and str(e.get("reason","")) in ["挣脱","受伤惊醒"]:label=str(e.reason)
 				elif k=="skip":label="睡眠 · 未行动"
+			if s=="400020":
+				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
+				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
@@ -565,7 +578,10 @@ func paint(c:Node2D,front:bool):
 		c.draw_rect(Rect2(bar.position,Vector2(bw*life,bar.size.y)),Color("#ff586b"))
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
 		# This is an explicit local text status, not a missing original sleep particle.
-		if u.hp>0 and int(u.get("shura_sleep",0))>0:_text(c,Vector2(bar.end.x+4,bar.position.y+5),"眠%d"%int(u.shura_sleep),11,Color("#ded0ff"))
+		var state_labels=[]
+		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
+		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
+		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
 		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(11 if dense else 12,roundi((12. if dense else 14.)*z))
 		if is_sel and aiming:

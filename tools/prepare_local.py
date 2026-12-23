@@ -230,6 +230,7 @@ def main(argv=None):
     ap.add_argument('--supplement',help='可选第二份资源目录')
     ap.add_argument('--pick',action='store_true',help='图形选择原资源文件夹')
     ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
+    ap.add_argument('--reviewed-bridges',action='store_true',help='明确使用已人工多源核对的魔灯宝典桥，须同时指定 --codex；默认关闭')
     ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
     ap.add_argument('--compare-tree',action='store_true',help='只查目标树与本机各份素材文件名和大小；单独使用 --compare-tree --help')
     ap.add_argument('--playcheck',action='store_true',help='可选原生读图到战斗体检；用 --playcheck --help 查看独立的只读参数')
@@ -245,7 +246,7 @@ def main(argv=None):
         name=a.root or a.source or (select_folder() if a.pick else '')
         if not name:raise ValueError('未选资源目录。用法：Prepare-Local.cmd "D:\\KXClient" ["D:\\补充目录"]')
         if a.doctor:
-            if a.check_only or a.extra or a.supplement or a.codex or a.skills or a.data_dir or a.portable or a.force_index:
+            if a.check_only or a.extra or a.supplement or a.codex or a.reviewed_bridges or a.skills or a.data_dir or a.portable or a.force_index:
                 raise ValueError('--doctor 只接受资源根和可选 --fx-cache；它不写索引、补充素材或设置。')
             report=preflight_local.examine(name,preflight_local.DEFAULT_MAPS,a.fx_cache)
             for f in report['player_start']:say(f['feature']+'：'+f['state']+'。'+f['action'])
@@ -255,6 +256,7 @@ def main(argv=None):
         if a.skills and (not a.fx_cache or not all(s.isdecimal() for s in a.skills)):raise ValueError('--skills 需数字ID和单独的 --fx-cache，避免覆盖默认全量。')
         root=ab(name)
         books=[ab(x) for x in (a.codex or [])]
+        if a.reviewed_bridges and (not books or a.check_only):raise ValueError('--reviewed-bridges 只适用明确的宝典正式导入；先用 import_codex.py --preview-reviewed 只读预览。')
         for b in books:
             if not b.is_dir() and (not b.is_file() or b.suffix.casefold() not in ('.zip','.xlsx')):
                 raise ValueError('宝典输入不存在或不是 xlsx / CSV合集zip / 目录，现有宝典未变：'+str(b))
@@ -287,6 +289,7 @@ def main(argv=None):
             # Importer validates the input first and atomically replaces catalog.json only on success.
             bcmd=[sys.executable,'-B',str(HERE/'import_codex.py'),'--output',str(data/'kx_codex'),'--local-root',str(root)]
             for item in books:bcmd.extend(['--source',str(item)])
+            if a.reviewed_bridges:bcmd.append('--reviewed-bridges')
             cr=subprocess.run(bcmd,check=False)
             if cr.returncode:raise ValueError('宝典导入失败（'+str(cr.returncode)+'）；原宝典不被替换。')
             high['codex_cache']=str(data/'kx_codex')

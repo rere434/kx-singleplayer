@@ -39,6 +39,7 @@ var drill_button:Button
 var object_button:Button
 var herb_button:Button
 var cook_button:Button
+var raw_collection_button:Button
 var talk_button:Button
 var breeder_marker:HBoxContainer
 var breeder_label:Label
@@ -164,6 +165,9 @@ func setup(app,world)->void:
 		var hall=preload("res://world/cooking_hall_host.gd").new();add_child(hall);hall.setup(self,w,host)
 		cook_button=_subbutton(drawer,"烹饪副职","先步行到灶位，学习原菜谱并出锅；本机学徒。",func():toggle_map();kitchen.toggle(),102,172 if is_instance_valid(custom_fields_button) else 140,90,28)
 		cook_button.name="OpenCooking"
+		var gather=preload("res://world/raw_collection_host.gd").new();add_child(gather);gather.setup(self,w,host)
+		raw_collection_button=_subbutton(drawer,"挖矿与伐木","实际走到本机工作点采集，车载转加工材料。",func():toggle_map();gather.toggle(),8,205 if is_instance_valid(custom_fields_button) else 173,184,28)
+		raw_collection_button.name="OpenRawCollection"
 
 
 	logs=_label(13,TEXT);logs.name="LocalMessages";logs.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;logs.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;logs.max_lines_visible=28;add_child(logs)
@@ -205,7 +209,7 @@ func _layout()->void:
 	_bounds(shelf,maxf(6,size.x-ww-12),size.y-66,ww,62)
 	for i in bottom.size():
 		var p=bottom[i];_bounds(p[0],i*_bottom_width,0,_bottom_width-2,59);_bounds(p[1],5,4,_bottom_width-12,30);_bounds(p[2],0,36,_bottom_width-2,19)
-	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0)+(33 if is_instance_valid(object_button) else 0)+(33 if is_instance_valid(herb_button) else 0))
+	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0)+(33 if is_instance_valid(object_button) else 0)+(33 if is_instance_valid(herb_button) else 0)+(33 if is_instance_valid(raw_collection_button) else 0))
 	if is_instance_valid(atlas):atlas.place_in(size)
 	_bounds(talk_button,size.x-130,size.y-109,115,31)
 	if is_instance_valid(breeder_marker):

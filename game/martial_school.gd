@@ -1,11 +1,13 @@
 extends "res://game/school_training.gd"
 ## Local source-driven school courses; the first skill and its actual prerequisite chain.
 const Branches=preload("res://game/trio_branch_lessons.gd")
+const Followup=preload("res://game/trio_followup_lessons.gd")
+const Opening=preload("res://game/wangyue_opening.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701"],3:["300005","300526"],4:["400028","400027"],5:["501001","501003"],6:["600008","600005"]}
+const COURSES={1:["100001","100701"],3:["300005","300526","300054"],4:["400028","400027","400020"],5:["501001","501003","500011"],6:["600008","600005"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -18,13 +20,22 @@ const SKILL={
 }
 var rank_catalog=preload("res://game/martial_ranks.gd").new()
 var branches=Branches.new()
+var followup=Followup.new()
+var opening=Opening.new()
 var sid:int
 func setup_school(i:int):
 	sid=i;return self
 func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
-func prerequisite(id:String)->String:return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
+func prerequisite(id:String)->String:
+	if id==Opening.ID:return str(Opening.FACT.pre)
+	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
+	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
+func skill_name(id:String)->String:
+	if id==Opening.ID:return str(Opening.FACT.name)
+	if Followup.FollowData.has(id):return str(Followup.FollowData[id].name)
+	return str(Branches.DATA[id].name) if Branches.DATA.has(id) else str(SKILL[id].name)
 func identity(p:Dictionary)->String:
 	var a=Role.get_role(p)
 	return "school_"+str(sid) if not a.is_empty() and int(a.school_id)==sid else "other"
@@ -65,7 +76,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -145,9 +156,16 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if trio:
 		var extra=branches.load_branch(self)
 		if not extra.is_empty():rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
+		var next=followup.load_followup(self)
+		if not next.is_empty():rows[next.id]=next;cfg.fees[next.id]=next.branch_fee
+		var free=opening.load_opening(self)
+		if not free.is_empty():rows[free.id]=free;cfg.fees[free.id]=free.branch_fee
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
+	# The optional later skill status source is independent: if it changes
+	# only that new action becomes unavailable, already proven courses remain.
+
 	for j in files.size():
 		if stamp(files[j])!=stamps[j]:return false
 	return true
@@ -167,6 +185,8 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if id==Opening.ID and not opening.unchanged(self):return {}
+	if Followup.FollowData.has(id) and not followup.unchanged(self):return {}
 	return rows.get(id,{}) if rk==1 else rank_catalog.levels.get(id,{}).get(rk,{})
 func current_row(p:Dictionary,id:String)->Dictionary:
 	var s=read(p)
@@ -180,11 +200,13 @@ func granted(p:Dictionary)->Array:
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
 	var r=read(p);if not r.ok:return r
+	if id==Opening.ID and not opening.unchanged(self):return fail("开场被动原状态表已变化，须重新核验。")
+	if Followup.FollowData.has(id) and not followup.unchanged(self):return fail("后续分支原状态表已变化，须重新核验。")
 	if not r.known.has(id) or sid not in [1,3,4,6]:
 		var result=super.check(p,id)
 		if not result.ok:return result
 		var pre=prerequisite(id)
-		if pre!="" and not r.known.has(pre):return fail("须先学会"+SKILL[pre].name+" I。")
+		if pre!="" and not r.known.has(pre):return fail("须先学会"+skill_name(pre)+" I。")
 		return result
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")
 	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_catalog.fee(id,tier)
@@ -197,7 +219,11 @@ func check(p:Dictionary,id:String)->Dictionary:
 	return {"ok":true,"message":"花%d两，将%s升至%d阶？"%[fee,row.name,tier]}
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or pending.token!=token:return fail("确认已失效。")
-	if not pending.known.has(pending.id):return super.commit(p,token,writer)
+	if not pending.known.has(pending.id):
+		var passive=pending.id==Opening.ID
+		var q=super.commit(p,token,writer)
+		if passive and q.ok:q.message="已学会含沙射影；实际开战时自动触发，不需选择法术。目标数按本机原生宠星级参数。"
+		return q
 	var q=pending;pending={};var r=check(p,q.id)
 	if not r.ok:return r
 	if p.gold!=q.gold or p.level!=q.level or q.known!=read(p).known or q.identity!=identity(p):return fail("状态已变化，请重新预览。")

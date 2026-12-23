@@ -1,5 +1,15 @@
 extends RefCounted
-## Original 2001101 first-hole tool and 8001019 mana gem. No assumed second hole or generic weapon socket.
+## Match the 7 native gem families to the original table, descriptions and official restrictions.
+## Only attached accessory consumers with verified runtime effects can purchase/inlay.
+const GROUPS=[
+	{"kind":"power","title":"战斗力","values":[2,4,5],"mask":"255","attr":0,"phrase":"额外战斗力可增加%d点","where":"所有装备"},
+	{"kind":"damage","title":"加伤害","values":[250,400,500],"mask":"1","attr":0,"phrase":"给对方造成的伤害可以增加%d点","where":"武器"},
+	{"kind":"reduction","title":"减伤害","values":[2,4,5],"mask":"136","attr":-1,"phrase":"受到的伤害减少%d%%","where":"配饰，耳坠"},
+	{"kind":"experience","title":"经验","values":[5,8,10],"mask":"255","attr":-1,"phrase":"多获得%d％的升级经验","where":"所有装备"},
+	{"kind":"life","title":"生命","values":[500,800,1000],"mask":"18","attr":0,"phrase":"生命上限可以增加%d点","where":"衣服，腰带"},
+	{"kind":"speed","title":"敏捷","values":[50,80,100],"mask":"255","attr":7,"phrase":"敏捷可以增加%d点","where":"所有装备"},
+	{"kind":"mana","title":"法力","values":[250,400,500],"mask":"255","attr":1,"phrase":"法力上限可以增加%d点","where":"所有装备"}
+]
 const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
@@ -10,9 +20,10 @@ var snapshots=[]
 var quality=Quality.new()
 var items={}
 var materials={}
+var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};materials={};return false
+	error=s;snapshots=[];items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -21,7 +32,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};materials={};error="";quality=Quality.new()
+	root=path;snapshots=[];items={};materials={};gem_catalog={};error="";quality=Quality.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -48,30 +59,58 @@ func load_local(path:String)->bool:
 	var found={}
 	for i in range(1,lines.size()):
 		var ln=lines[i].trim_suffix("\r");var id=ln.get_slice("\t",h.uID)
-		if id not in [State.DRILL,State.MANA_GEM]:continue
+		if id not in [State.DRILL,State.DRILL2] and not State.gem_id(id):continue
 		var a=ln.split("\t")
 		if found.has(id) or a.size()!=columns.size():return fail("开孔材料或宝石原记录重复/不完整。")
 		var r={};for k in h:r[k]=a[h[k]]
 		found[id]=r
-	var drill=found.get(State.DRILL,{});var gem=found.get(State.MANA_GEM,{})
-	if drill.get("szName")!="开天宝锥" or drill.get("uIDAction")!="8001470" or drill.get("unMonopoly")!="96" or drill.get("uAmountLimit")!="1" or not str(drill.get("strDesc","")).contains("除武器外的任何装备增加6000点灵气") or not str(drill.get("strDesc","")).contains("第一个洞"):return fail("开天宝锥原用途无明确首孔证据。")
-	if gem.get("szName")!="初级法力宝石" or gem.get("ucGem1")!="255" or gem.get("ucGem2")!="0" or gem.get("uAmountLimit")!="1" or gem.get("ucUseRule")!="0" or gem.get("unMonopoly")!="0" or not str(gem.get("strDesc","")).contains("法力上限可以增加250点") or not str(gem.get("strDesc","")).contains("可以镶嵌到所有装备上"):return fail("初级法力宝石原用途无明确法力证据。")
-	for i in 5:
-		if gem["unAttrPercentAdd_"+str(i)]!="0":return fail("宝石有未知百分比。")
-	for i in 8:
-		if gem["unAttrValueAdd_"+str(i)]!=("250" if i==1 else "0"):return fail("宝石有未知固定属性。")
-	materials={State.DRILL:{"name":drill.szName,"spirit":6000},State.MANA_GEM:{"name":gem.szName,"mp":int(gem.unAttrValueAdd_1)}}
+	var drills=[{"id":State.DRILL,"name":"开天宝锥","action":"8001470","spirit":6000,"hole":"第一个洞"},{"id":State.DRILL2,"name":"辟地宝钻","action":"8001471","spirit":18000,"hole":"第二个洞"}]
+	for proof in drills:
+		var row=found.get(proof.id,{})
+		if row.get("szName")!=proof.name or row.get("uIDAction")!=proof.action or row.get("unMonopoly")!="96" or row.get("uAmountLimit")!="1" or not str(row.get("strDesc","")).contains("除武器外的任何装备增加%d点灵气"%proof.spirit) or not str(row.get("strDesc","")).contains(proof.hole):continue
+		materials[proof.id]={"name":proof.name,"spirit":proof.spirit}
+	if not materials.has(State.DRILL):return fail("开天宝锥原用途无明确首孔证据。")
+	for id in State.gem_ids():
+		var r=found.get(id,{});var offset=int(id)-8001001;var group=GROUPS[offset/3];var rank=offset%3;var amount=group.values[rank]
+		if r.get("szName")!=State.gem_name(id) or r.get("ucGem1")!=group.mask or r.get("ucGem2")!="0" or r.get("uAmountLimit")!="1" or r.get("ucUseRule")!="0" or r.get("unMonopoly")!="0" or r.get("uIDAction")!="0":continue
+		var desc=str(r.get("strDesc",""))
+		if not desc.contains(group.phrase%amount) or not desc.contains(group.where):continue
+		var valid=true
+		for i in 5:
+			if r["unAttrPercentAdd_"+str(i)]!="0":valid=false
+		for i in 8:
+			if r["unAttrValueAdd_"+str(i)]!=(str(amount) if i==int(group.attr) else "0"):valid=false
+		if not valid:continue
+		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"],"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
+		gem_catalog[id]=spec
+		if spec.live:materials[id]=spec
+	if not materials.has(State.MANA_GEM):return fail("初级法力宝石原用途无明确法力证据。")
 	for id in Gear.IDS:
 		var row=base.items[id]
 		if row.get("ucGem1")!="0" or row.get("ucGem2")!="0":continue
-		items[id]={"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":int(gem.unAttrValueAdd_1)}
+		items[id]=equipment(id,row)
 		if grades:
 			for rank in range(1,5):
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
-				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]={"id":target,"name":q.szName,"level":int(q.usRequiredLevel),"uAmountLimit":q.uAmountLimit,"mp":int(gem.unAttrValueAdd_1)}
+				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
 	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿饰品。")
 	return true
+func equipment(id:String,row:Dictionary)->Dictionary:
+	var live={}
+	for gem in gem_catalog:
+		var spec=gem_catalog[gem]
+		if spec.live and (spec.kind!="reduction" or Gear.slot_for(id) in ["charm","ear"]):live[gem]=spec.duplicate(true)
+	return {"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live}
+func compatible(id:String,gem:String)->bool:return has(id) and items[id].gems.has(gem)
+func piece_ok(id:String,piece:Dictionary)->bool:
+	if not has(id):return false
+	if not piece.has("socket"):return true
+	if int(piece.socket.holes)==2 and not materials.has(State.DRILL2):return false
+	for gem in State.socket_gems(piece):
+		if not compatible(id,gem):return false
+	return true
 func has(id:String)->bool:return items.has(id) and (id in Gear.IDS or quality.current())
-func transfer_issue(src:String,dest:String)->String:
+func transfer_issue(src:String,dest:String,piece:Dictionary={})->String:
 	if not current(true) or not has(src) or not has(dest) or ((src not in Gear.IDS or dest not in Gear.IDS) and not quality.current(true)):return "原开孔/宝石谱无法核验，不消耗此标记件。"
+	if not piece_ok(src,piece) or not piece_ok(dest,piece):return "原孔数或每孔宝石与目标部位不符，不消耗此标记件。"
 	return ""

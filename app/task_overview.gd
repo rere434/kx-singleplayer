@@ -104,7 +104,7 @@ func _alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and not app.training and not app.block_save and world.state().external and not world.state().tour and not world.state().engaged
 func open():
 	if not _alive():return
-	prepare_ids=["story","3557","3556","3560","3606","3607","survey"];loading=true;checking="";prepare_delay=.08
+	prepare_ids=["story","3603"]+journal.hunt_ids()+["survey"];loading=true;checking="";prepare_delay=.08
 	refresh(true)
 	var v=get_parent().get_viewport().get_visible_rect().size
 	var k=minf(1.,minf((v.x-14.)/676.,(v.y-14.)/503.));var target=Vector2i(maxi(338,roundi(676*k)),maxi(252,roundi(503*k)))
@@ -115,6 +115,7 @@ func _prepare_step():
 	if checking!="":
 		var id=checking;checking=""
 		if id=="story":journal._ensure_story()
+		elif id=="3603":journal._ensure_dialogue()
 		elif id=="survey":
 			var survey=world.get_node_or_null("SouthgateSurvey")
 			if survey!=null and not survey.loaded and Survey.eligible(app.profile):survey.read()
@@ -123,7 +124,7 @@ func _prepare_step():
 	while not prepare_ids.is_empty():
 		var id=str(prepare_ids.pop_front())
 		if id=="story" and journal.story!=null:continue
-		if id in journal._hunts and id!="3560":continue
+		if id in journal._hunts and not journal.is_collection(id):continue
 		var survey=world.get_node_or_null("SouthgateSurvey")
 		if id=="survey" and (survey==null or survey.loaded or not Survey.eligible(app.profile)):continue
 		checking=id;refresh(true);prepare_delay=.08;return
@@ -171,19 +172,28 @@ func _story()->Dictionary:
 	var d=s.destination;var row=s.row
 	var cat="check" if str(s.get("blocked",""))!="" else ("available" if s.accept else "ready")
 	return _needs_map(_r("story","洞窟耳环剧情链",cat,"原任务 · 本机有奖","第%d/3段 · %s\n%s"%[int(s.stage)/2+1,row.name,journal.model.clean_goal(row.intentiondesp)],("受领：" if s.accept else "交付：")+_where(Story.PHYSICAL,d.cell,d.name),"本段实得：人物经验 +%d\n原表：人物 %d，元婴 %d（本机不发元婴）。"%[int(row.actual_xp),int(row.orig_xp),int(row.orig_yuan)],Story.PHYSICAL,"story" if cat!="check" else "",str(s.get("blocked","前往后须本人按 F；不在总览里领取。"))))
+func _dialogue()->Dictionary:
+	var q=journal.dialogue
+	if q==null:return _r("3603","啰嗦的落难强盗","check","原任务 · 本机有奖","原对话3603","待核原旗标与原对话。","—","5topure05-01")
+	var st=q.status(app.profile)
+	if not st.ok:return _r("3603","啰嗦的落难强盗","check","原任务 · 本机有奖",st.message,"原材料或收据不符。","—","5topure05-01")
+	var r=st.row;var award=int(st.receipts[0].xp) if st.done else int(r.actual_xp)
+	var cat="done" if st.done else ("check" if st.has("blocked") else ("available" if st.accept else "ready"))
+	var dest="已完结，不重复结算。" if st.done else ("受领：" if st.accept else "再次当面对话：")+_where(q.PHYSICAL,r.start.cell,r.start.name)
+	return _needs_map(_r("3603","啰嗦的落难强盗",cat,"原任务 · 本机有奖",r.name+" · 3603\n"+journal.model.clean_goal(r.intentiondesp),dest,"本机人物经验 +%d。\n原表人物 %d／元婴 %d（本机不发元婴）。"%[award,r.orig_xp,r.orig_yuan],q.PHYSICAL,"dialogue" if cat in ["available","ready"] else "",str(st.get("blocked","现场两次F对话；未恢复前置3546/原服务端旗标。"))))
 func _hunt(id:String)->Dictionary:
-	var names={"3557":"鱼鳞 · 鲶鱼卫","3556":"结晶 · 荧光猫","3560":"桃木梳 · 小丫头","3606":"洞窟巡查① 荧光猫","3607":"洞窟巡查② 保镖鸡"}
+	var title_=journal.hunt_title(id)
 	var h=journal._hunts.get(id)
-	if h==null:return _r(id,names[id],"check","原任务 · 本机有奖","原任务 "+id,"等待核对原物种、目标与报酬。","不预设未核实的奖励。","5topure05-01")
+	if h==null:return _r(id,title_,"check","原任务 · 本机有奖","原任务 "+id,"等待核对原物种、目标与报酬。","不预设未核实的奖励。","5topure05-01")
 	var s=h.status(app.profile)
-	if not s.ok:return _r(id,names[id],"check","原任务 · 本机有奖",s.message,"原材料或进度不匹配。","—","5topure05-01")
+	if not s.ok:return _r(id,title_,"check","原任务 · 本机有奖",s.message,"原材料或进度不匹配。","—","5topure05-01")
 	var d=h.src.data;var r=d.row
 	var cat={"offer":"available","hunt":"active","turnin":"ready","done":"done"}.get(s.mode,"check")
 	if str(s.get("blocked",""))!="":cat="check"
 	var pt=d.npc.cell if s.mode!="hunt" else [d.target.x,d.target.y]
 	var progress="%d/%d"%[int(s.quantity),int(d.needed)]
 	var label_="受领："+str(d.npc.name) if s.mode=="offer" else ("交付："+str(d.npc.name) if s.mode=="turnin" else ("目标："+str(d.enemy) if s.mode=="hunt" else "已交付"))
-	return _needs_map(_r(id,names[id],cat,"原任务 · 本机有奖",str(r.name)+" · "+id+"\n"+journal.model.clean_goal(str(r.intentiondesp)),progress+" · "+_where(str(d.physical),pt,label_),"本机人物经验 +%d；已交付 %d 次。\n原表人物 %d／元婴 %d（本机不发元婴）。"%[int(s.award),int(s.completed),int(d.hero_xp),int(d.yuan_xp)],str(d.physical),"hunt" if cat in ["available","active","ready"] else "",str(s.get("blocked","")) if cat=="check" else "须现场受领、真实战斗、当面交付。"))
+	return _needs_map(_r(id,title_,cat,"原任务 · 本机有奖",str(r.name)+" · "+id+"\n"+journal.model.clean_goal(str(r.intentiondesp)),progress+" · "+_where(str(d.physical),pt,label_),"本机人物经验 +%d；已交付 %d 次。\n原表人物 %d／元婴 %d（本机不发元婴）。"%[int(s.award),int(s.completed),int(d.hero_xp),int(d.yuan_xp)],str(d.physical),"hunt" if cat in ["available","active","ready"] else "",str(s.get("blocked","")) if cat=="check" else "须现场受领、真实战斗、当面交付。"))
 func _trial()->Dictionary:
 	var n=world.get_node_or_null("BambooTrialJournal")
 	if n==null:return _r("trial","竹境试炼","check","单机原创","前阵＋树妖首领。","当前人物不可办理。","—","bamboo")
@@ -219,8 +229,8 @@ func _guide()->Array:
 		_r("archive","原任务表资料","guide","只读原资料","查看原任务说明、目标与原表奖励。","资料不等于可以接取，也不会改在线任务。","只预览，不发放。")]
 	return out
 func collect()->Array:
-	var all=[_journey(),_story()]
-	for id in ["3557","3556","3560","3606","3607"]:all.append(_hunt(id))
+	var all=[_journey(),_story(),_dialogue()]
+	for id in journal.hunt_ids():all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
 	if not _alive():return
@@ -267,6 +277,10 @@ func _dispatch(id:String,route:bool):
 			pending_map={"id":id,"from":world.state().map,"cell":world.state().cell.duplicate(),"to":r.map,"source":app.source,"slot":app.SLOT}
 			travel_confirm.dialog_text="前往"+_map_label(r.map)+"。到图后仍须亲自走到NPC或目标，未领取、未开战。";travel_confirm.popup_centered(Vector2i(410,165));return
 	hide()
+	if id in journal.hunt_ids():
+		journal.hunt_id=id;journal._ensure_hunt();journal.open_hunt_journal()
+		if route:journal._hunt_go()
+		return
 	match id:
 		"journey":
 			if route and app.journey.summary().status=="seek":app.journey_action()
@@ -276,9 +290,9 @@ func _dispatch(id:String,route:bool):
 		"story":
 			journal.open_story_journal()
 			if route:journal._story_go()
-		"3557","3556","3560","3606","3607":
-			journal.hunt_id=id;journal._ensure_hunt();journal.open_hunt_journal()
-			if route:journal._hunt_go()
+		"3603":
+			journal.open_dialogue_journal()
+			if route:journal._story_go()
 		"trial":
 			var n=world.get_node_or_null("BambooTrialJournal")
 			if n!=null:

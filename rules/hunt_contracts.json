@@ -1,0 +1,9 @@
+{
+  "schema":"kx.hunt-identity-registry/1",
+  "scope":"10089 / 5topure05-01 / 仙婆婆4180 / 五份收集循环。原身份必须逐表核对。政策数值独立；不能执行原任务脚本。",
+  "collections":[
+    {"id":"3557","title":"鱼鳞 · 鲶鱼卫","item":"2011206","item_name":"鲶鱼卫的鱼鳞","short":"鱼鳞","enemy":"鲶鱼卫","type":"101000","species":"鲶鱼卫","look":"478","face_rel":"data/eudemonface/00478.dds","stash":"scales","policy":"fish_hunt","qty":"scales_per_victory","stats":"fish_stats","legacy":true},
+    {"id":"3556","title":"结晶 · 荧光猫","item":"2011205","item_name":"荧光结晶","short":"结晶","enemy":"荧光猫","type":"425200","species":"蝴蝶宠","look":"468","face_rel":"data/eudemonface/00468.dds","stash":"crystals","policy":"crystal_hunt","qty":"crystals_per_victory","stats":"enemy_stats","legacy":true},
+    {"id":"3560","title":"桃木梳 · 小丫头","item":"2011207","item_name":"桃木梳子","short":"桃木梳","enemy":"小丫头","type":"221600","species":"五毒女","look":"481","template":"23846","face_rel":"data/eudemonface/10481.dds","face_amount":4,"stash":"combs","policy":"comb_hunt","qty":"combs_per_victory","stats":"enemy_stats","legacy":false,"lv_min":93,"lv_max":300}
+  ]
+}

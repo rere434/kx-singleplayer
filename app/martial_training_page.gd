@@ -50,6 +50,8 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var actions=HBoxContainer.new();right.add_child(actions);btn=button(actions,"预览修习",preview);yes=button(actions,"确认修习",commit);no=button(actions,"取消",cancel)
 	label(stack,"本机开放%d项本门术法。只开放有连续原表证据的阶数；其他格不代表可学。"%ids.size(),12)
 	if faction in [3,4,5] and not model.branches.error.is_empty():label(stack,model.branches.error,12)
+	if faction in [3,4] and not model.followup.error.is_empty():label(stack,model.followup.error,12)
+	if faction==5 and not model.opening.error.is_empty():label(stack,model.opening.error,12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)
@@ -63,6 +65,11 @@ func refresh():
 	desc.text="学习等级 %d　·　耗法 %d\n%s"%[r.level,r.cost,r.description]
 	prerequisite_line.text="无前置课程" if r.prerequisite=="" else "前置："+str(model.rows[r.prerequisite].name)+" I"+("（已学）" if v.ok and v.known.has(r.prerequisite) else "（未学）")
 	auxiliary_line.text="" if pick!="600008" else "本机算法：扣%s生命的10%%；休整时所受直接伤害额外+%d%%。"%["当前" if model.cfg.life_basis=="current" else "最大",model.cfg.fatigue_extra_pct]
+	if pick=="500011":
+		var opening=preload("res://game/wangyue_opening.gd")
+		var stars=opening.starter_stars(p)
+		auxiliary_line.text=("原生宠%d星 · 本机至多%d个目标 · 每名最多60点" %[stars,opening.target_count(r.opening_targets,stars)] if stars>=0 else "无可核原生宠，战前不触发")+"；每场仅一次，不在主动技能栏。"
+	if pick=="400020":auxiliary_line.text="原蓄气证据；次回合%s，%s。"%["普攻+130额外点" if r.charge_mode=="extra" else "130基础合计","受控取消" if r.charge_cancel_on_control else "受控延至下一次行动"]
 	if pick=="300526":auxiliary_line.text="本机：每次行动前%d%%可挣脱；%s；%s。"%[r.sleep_escape_pct,"重施刷新" if r.sleep_refresh else "重施不刷新","有效直接受伤惊醒" if r.sleep_wake_on_damage else "受伤不立即惊醒"]
 	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
 	if faction in [1,3,4,6] and known:

@@ -133,11 +133,13 @@ func load_additions(root:String)->bool:
 	return true
 
 func load_sockets(root:String)->bool:
-	for id in catalog.get("items",{}):catalog.items[id].erase("socket_mana")
+	for id in catalog.get("items",{}):
+		catalog.items[id].erase("socket_mana");catalog.items[id].erase("socket_gems")
 	socket_source=preload("res://game/socket_source.gd").new()
 	if not socket_source.load_local(root):return false
 	for id in socket_source.items:
-		if catalog.items.has(id):catalog.items[id].socket_mana=socket_source.items[id].mp
+		if catalog.items.has(id):
+			catalog.items[id].socket_mana=socket_source.items[id].mp;catalog.items[id].socket_gems=socket_source.items[id].gems.duplicate(true)
 	return true
 
 func load_durability(path:String)->bool:

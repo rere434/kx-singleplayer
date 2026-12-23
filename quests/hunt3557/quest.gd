@@ -7,7 +7,7 @@ var KEY:="native_hunt_3557"
 var contract_id:="3557"
 func _init(id:String="3557")->void:
 	contract_id=id;KEY="native_hunt_"+id
-func _stash()->String:return {"3557":"scales","3556":"crystals","3560":"combs"}.get(contract_id,"invalid")
+func _stash()->String:return src.contract.get("stash","invalid")
 func _short()->String:return str(src.contract.get("short","任务材料"))
 
 const Policy=preload("res://quests/hunt3557/policy.gd")
@@ -27,12 +27,12 @@ func _source_stamp()->String:
 	var d:Dictionary=src.data
 	if d.is_empty():return ""
 	var evidence=[contract_id,d.row.intention0,d.row.prequest,d.row.lv_min,d.row.lv_max,d.npc.id,d.npc.map,d.npc.cell,d.type,d.look,d.item,d.needed,d.hero_xp,d.yuan_xp]
-	if contract_id=="3560":evidence.append_array([d.template,d.face_ref,d.row.name,d.row.intentiondesp])
+	if src.tracked():evidence.append_array([d.template,d.face_ref,d.row.name,d.row.intentiondesp])
 	return JSON.stringify(evidence).sha256_text()
 func current()->bool:
 	# Newly added source contract always rechecks source bytes and relevant policy
 	# at an actual operation, never on each frame of the task list.
-	return contract_id!="3560" or (src.is_current() and Policy.load_policy(_policy_path,contract_id)==rules)
+	return not src.tracked() or (src.Registry.find(contract_id)==src.contract and src.is_current() and Policy.load_policy(_policy_path,contract_id)==rules)
 
 func _num(x,lo:int,hi:int)->bool:return (x is int or x is float) and is_finite(float(x)) and x==floor(x) and x>=lo and x<=hi
 func _err(s:String)->Dictionary:return {"ok":false,"message":s}
@@ -43,7 +43,7 @@ func _state(p:Dictionary)->Dictionary:
 		if a.has("scales") or not a.has(_stash()):return {}
 		a=a.duplicate(true);a["scales"]=a[_stash()];a.erase(_stash())
 	if not a is Dictionary or a.get("v")!=1 or not a.get("accepted") is bool or not _num(a.get("scales"),0,5) or not _num(a.get("completed"),0,1000000) or not _num(a.get("last_xp"),0,99999999) or (not a.accepted and int(a.scales)!=0) or (int(a.completed)==0 and int(a.last_xp)!=0):return {}
-	if contract_id=="3560" and a.get("source_stamp","")!=_source_stamp():return {}
+	if src.tracked() and a.get("source_stamp","")!=_source_stamp():return {}
 	if a.accepted and (contract_id=="3556" or a.has("source_stamp")) and a.get("source_stamp","")!=_source_stamp():return {}
 	return a
 func status(p:Dictionary)->Dictionary:
@@ -71,7 +71,7 @@ func _write(p:Dictionary,st:Dictionary,award:int,save:Callable)->Dictionary:
 	p[KEY]=candidate[KEY].duplicate(true);p.level=candidate.level;p.xp=candidate.xp
 	return {"ok":true}
 func _world_ok(w:Dictionary)->bool:
-	return not src.data.is_empty() and w.get("external",false) and w.get("source","")==src.root and w.get("map","")==src.data.physical and not w.get("engaged",false) and (contract_id!="3560" or (not w.get("tour",false) and w.get("known_travel_domain","") in ["","10089"]))
+	return not src.data.is_empty() and w.get("external",false) and w.get("source","")==src.root and w.get("map","")==src.data.physical and not w.get("engaged",false) and (not src.tracked() or (not w.get("tour",false) and w.get("known_travel_domain","") in ["",str(src.data.npc.map)]))
 func _standing(w:Dictionary)->bool:
 	return _world_ok(w) and w.get("steps_left",-1)==0 and w.get("poi_domain","")==src.data.npc.map and w.get("cell") is Array and w.cell.size()==2 and _num(w.cell[0],0,8191) and _num(w.cell[1],0,8191)
 func at_npc(w:Dictionary)->bool:
@@ -85,7 +85,7 @@ func at_target(w:Dictionary)->bool:
 func route(world,p:Dictionary)->bool:
 	if not is_instance_valid(world):return false
 	var st=status(p);var w:Dictionary=world.state()
-	if not st.ok or not _world_ok(w) or (contract_id=="3560" and (not st.blocked.is_empty() or not current())):return false
+	if not st.ok or not _world_ok(w) or (src.tracked() and (not st.blocked.is_empty() or not current())):return false
 	var n:Dictionary=src.data.npc;var xy=Vector2i(int(n.cell[0]),int(n.cell[1]))
 	if not world.is_reachable_cell(xy) or not world.is_reachable_cell(src.data.target):return false
 	if st.mode!="hunt":return world.navigate_source_quest(n.map,n.id,xy)

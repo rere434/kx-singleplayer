@@ -48,12 +48,14 @@ func load_branch(m)->Dictionary:
 	if id=="":return {}
 	var cfg=policy()
 	if cfg.is_empty() or not cfg.enabled:return fail("本机分支修习参数关闭/异常；保留已有基础术。")
-	var fact=DATA[id]
+	return load_entry(m,id,DATA[id],cfg)
+
+func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary)->Dictionary:
 	var desc=m.sections(m.text(m.files[0]),[id])
 	var tree=m.sections(m.text(m.files[1]),[id+"01"])
 	if not desc.has(id) or not tree.has(id+"01"):return fail("缺原分支单一说明或树节点。")
 	var n=tree[id+"01"];var d=desc[id];var known=fact.pre+"01" if fact.pre!="" else "0"
-	if d.get("Name")!=fact.name or n.get("ClanType")!=str(m.sid) or n.get("Level")!=str(fact.level) or n.get("Pos")!=str(fact.pos) or n.get("Page")!=str(fact.page) or n.get("Precondition0")!=known:return fail("原分支门派/等级/前置/页位不符。")
+	if d.get("Name")!=fact.name or n.get("ClanType")!=str(m.sid) or n.get("Level")!=str(fact.level) or not str(n.get("Pos","")).is_valid_int() or int(n.Pos)!=fact.pos or n.get("Page")!=str(fact.page) or n.get("Precondition0")!=known:return fail("原分支门派/等级/前置/页位不符。")
 	for key in ["Precondition1","Precondition2","Precondition3","Precondition4","Precondition5","Crystal1","Crystal2","Crystal3","EMoneyLearn","ClanProffer","NeedGod","GetType"]:
 		if n.get(key)!="0":return fail("有未支持的原分支依赖："+key)
 	for token in fact.tokens:
@@ -65,7 +67,7 @@ func load_branch(m)->Dictionary:
 	var f=FileAccess.open(m.files[2],FileAccess.READ)
 	if not f or f.get_length()>8*1024*1024:return fail("原法术表不可读。")
 	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
-	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":"0","dwCostHp":"0","dwCostGp":"0","nUsingType":"1","uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
+	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":fact.get("area","0"),"dwCostHp":"0","dwCostGp":"0","nUsingType":"1","uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
 	for key in keys:
 		if cols.count(key)!=1:return fail("原法术缺列："+key)
 	var matched=[]

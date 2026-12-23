@@ -2,6 +2,7 @@ extends Node2D
 ## Real, orthographic C3 avatar for an external owner-supplied client directory.
 ## The node's origin is the projected foot. No assets or derived frames go in res://.
 const Reader = preload("res://units/c3_reader.gd")
+const Variants=preload("res://units/native_model_variants.gd")
 const S := 320
 const CODES := {"idle":100,"walk":110,"run":120,"attack":401,"hit":320,"ko":330,"cast":520}
 const FPS := 22.0 # demo presentation pace, not a recovered server clock
@@ -29,6 +30,9 @@ var _idle_mid:=Vector3.ZERO
 var _idle_box:=0.0
 var _idle_camera_pos:=Vector3.ZERO
 var _motion_center:=Vector2.ZERO
+var _variant_file:=""
+var _variant_tracks:Dictionary={}
+var _variant_report:Dictionary={}
 
 func _ready()->void:
 	if not is_instance_valid(_vp):_setup()
@@ -48,6 +52,7 @@ func _fail(reason:String)->bool:
 
 func configure(root_path:String,id:String,initial_action:String="idle",right_hand:String="demo")->bool:
 	if not is_instance_valid(_vp):_setup()
+	_variant_file="";_variant_tracks.clear();_variant_report.clear()
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide()
@@ -131,6 +136,32 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 	if initial_action!="idle" and not set_action(initial_action):return false
 	_screen.show();playing=true;return true
 
+func variant_report()->Dictionary:return _variant_report.duplicate(true)
+
+func configure_variant(root_path:String,folder:String,stem:String)->bool:
+	# Deliberately separate from the ordinary game avatar. The user can view file
+	# variants without assigning an unproven form or an alternative body to combat.
+	if not is_instance_valid(_vp):_setup()
+	for p in _parts:
+		if is_instance_valid(p.instance):p.instance.free()
+	_parts.clear();_clips.clear();_active.clear();_screen.hide();_variant_tracks.clear()
+	_variant_file=stem;_variant_report={};playing=false;_idle_box=0.;_motion_center=Vector2.ZERO
+	unit_id="monster_"+folder;_root_path=root_path;_anim_dir="";action="";_elapsed=0.;_last_frame=-1
+	var x=Variants.inspect(root_path,folder,stem)
+	_variant_report={"mode":x.mode,"reason":x.reason,"actions":x.actions,"file":stem,"bind_delta":x.get("bind_delta",-1.),"bones":x.get("bones",0),"helpers":x.get("helper_names",[]),"skin":x.get("skin","")}
+	if not x.ok:return _fail(str(x.reason))
+	var material:=StandardMaterial3D.new()
+	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.cull_mode=BaseMaterial3D.CULL_DISABLED;material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.alpha_scissor_threshold=.24;material.texture_repeat=true;material.albedo_texture=ImageTexture.create_from_image(x.image)
+	var mi:=MeshInstance3D.new();mi.material_override=material;_stage.add_child(mi)
+	_parts.append({"instance":mi,"mesh":x.mesh,"src":x.source,"slot":x.slot,"node":"v_body","bones":x.bones,"material":material,"posed":PackedVector3Array(),"is_weapon":false})
+	_variant_tracks=x.tracks
+	if x.mode=="animated":
+		if not set_action("idle"):return false
+	else:
+		action="bind";_active={"tracks":[x.bind],"unique":{x.slot:x.bind},"frames":1,"src":x.source}
+	_apply_frame(0);_fit();_screen.show();playing=x.mode=="animated";last_error="";return true
+
 func set_action(next:String)->bool:
 	next= {"die":"ko","death":"ko","skill":"cast","move":"walk"}.get(next,next)
 	if not CODES.has(next):return _fail("Unknown action: "+next)
@@ -150,6 +181,12 @@ func has_source_action(code:int)->bool:
 	return ok
 
 func _prepare_code(next:String,code:int)->bool:
+	if _variant_file!="":
+		if not _variant_tracks.has(code):return _fail("该文件原绑定/动作未核实，未借用其他模型动作")
+		if not _clips.has(next):
+			var row=_variant_tracks[code];var m=row.motion
+			_clips[next]={"tracks":[m],"unique":{_parts[0].slot:m},"frames":m.frames,"src":row.path}
+		return true
 	if not _clips.has(next):
 		var src:=_anim_dir+"/%03d.c3"%code
 		var data:Dictionary=Reader.layout(_root_path.path_join(src))

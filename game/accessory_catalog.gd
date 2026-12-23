@@ -105,6 +105,15 @@ static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_r
 		var mod=modifiers(p,db)
 		for i in 3:totals[i]+=roundi(int(base[i])*int(mod[0][i])*.01)+int(mod[1][i])
 	return totals
+static func socket_effects(p:Dictionary,db:Dictionary)->Dictionary:
+	var out={"mana":0,"speed":0,"reduction":0,"experience":0,"power":0,"parts":[]}
+	for slot in SLOTS:
+		var id=worn(p,slot)
+		if not owned(p,id) or not db.has(id) or int(p.get("level",0))<int(db[id].usRequiredLevel) or not Addition.usable(p,id,db[id]):continue
+		var extra=Addition.gem_effects(Addition.record(p,id),db[id])
+		for k in ["mana","speed","reduction","experience","power"]:out[k]+=int(extra.get(k,0))
+		out.parts.append_array(extra.parts)
+	return out
 static func statline(row:Dictionary)->String:
 	var a=[]
 	for i in 3:

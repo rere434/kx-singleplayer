@@ -15,6 +15,20 @@
       "base": "sparring_policy.json", "file": "sparring.local.json",
       "fields": {"max_enemies":{"type":"int","min":2,"max":10,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
     },
+    "raw_collection": {
+      "base":"raw_collection.json","file":"raw_collection.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"启用挖矿/伐木","source":"本机独立副职开关"},
+        "allow_local_sites":{"type":"bool","label":"允许非原采集区的本机练习点","source":"原采集区及采集点位缺图时的明确本机补充"},
+        "price_divisor":{"type":"int","min":1,"max":10000,"label":"原金币折算单机银两","source":"原工具价格；本机货币折算"},
+        "work_scale":{"type":"int","min":1,"max":100,"label":"采集效率倍数","source":"原单人间隔、原工具效果与原材料HP；本机节奏缩放，1不缩放"},
+        "batch_units":{"type":"int","min":1,"max":10000,"label":"每次节点产原料量","source":"本机产量；不冒称原服采集量"},
+        "respawn_seconds":{"type":"int","min":1,"max":86400,"label":"本机采集点恢复秒数","source":"本机补充"},
+        "process_seconds":{"type":"int","min":1,"max":3600,"label":"加工等待秒数","source":"本机补充；移动离开则取消"},
+        "permit_units":{"type":"int","min":1,"max":10000,"label":"每种建造令所需成品数量","source":"官网品质1杉木及黄铜矿各1000；可独立调整单机"},
+        "permit_level":{"type":"int","min":1,"max":200,"label":"单机建造令开放人物等级","source":"采用官网首房屋30级门槛；单机兑换口径"}
+      }
+    },
     "cooking": {
       "base": "cooking.json",
       "file": "cooking.local.json",
@@ -81,9 +95,15 @@
     "equipment_socket": {
       "base":"socket_policy.json", "file":"equipment_socket.local.json",
       "fields":{
-        "enabled":{"type":"bool","label":"开放首孔与初级法力宝石","source":"本机开关；不撤除原来开孔或镶嵌记录。"},
+        "enabled":{"type":"bool","label":"开放饰品两孔与已核宝石","source":"本机开关；不撤除原来开孔或镶嵌记录。"},
         "drill_silver":{"type":"int","min":1,"max":1000000,"label":"开天宝锥本机采购银价","source":"本机补给，非原灵石兑换。"},
-        "gem_silver":{"type":"int","min":1,"max":1000000,"label":"初级法力宝石本机采购银价","source":"本机补给，原宝石法力属性不改。"}
+        "gem_silver":{"type":"int","min":1,"max":1000000,"label":"初级宝石本机采购银价","source":"本机补给，不改原属性。"},
+        "drill2_silver":{"type":"int","min":1,"max":1000000,"label":"辟地宝钻本机价","source":"本机补给，非原灵石兑换。"},
+        "mid_silver":{"type":"int","min":1,"max":1000000,"label":"中级宝石本机价","source":"本机补给，不改原属性。"},
+        "high_silver":{"type":"int","min":1,"max":1000000,"label":"高级宝石本机价","source":"本机补给，不改原属性。"},
+        "replace_silver":{"type":"int","min":1,"max":1000000,"label":"替换单孔银费","source":"本机金额，原替换要求同/更高品质且旧石销毁。"},
+        "reduction_cap":{"type":"int","min":1,"max":80,"label":"减伤上限百分比","source":"本机叠加保护，不改原石面值。"},
+        "reduction_stack":{"type":"enum","choices":["sum_percent","multiply_remaining"],"label":"减伤宝石叠加","source":"本机直接承伤计算方式，非已证原服顺序。"}
       }
     },
     "herb_forage": {
@@ -784,6 +804,25 @@
           "max": 100000,
           "label": "小丫头本机速度",
           "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
+        }
+      }
+    },
+    "robber_dialogue": {
+      "base": "robber_dialogue.json",
+      "file": "robber_dialogue.local.json",
+      "fields": {
+        "entry_policy": {
+          "type": "enum",
+          "choices": ["local_entry", "require_original_level", "require_original_level_and_3546"],
+          "label": "原3603当面对话的单机门槛",
+          "source": "本机适配；原3546及4979服务端旗标未复原。"
+        },
+        "hero_xp_divisor": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "原3603人物经验的本机折算除数",
+          "source": "本机适配；保留原表人数/元婴经验，实际只给一次人物经验。"
         }
       }
     },
@@ -1861,6 +1900,100 @@
           "type": "bool",
           "label": "修罗昏睡遭有效直接伤害即醒",
           "source": "单机约定，不改变祸及其他旧控制"
+        }
+      }
+    },
+    "trio_followup": {
+      "base": "trio_followup_policy.json",
+      "file": "trio_followup.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放后续烈风蚀骨、天雷返"
+        },
+        "fees.300054": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "烈风蚀骨本机传习银"
+        },
+        "fees.400020": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "天雷返本机传习银"
+        },
+        "thunder_damage_mode": {
+          "type": "enum",
+          "choices": [
+            "extra",
+            "total"
+          ],
+          "label": "天雷返释放伤害模式",
+          "source": "官网写额外130，原客户端文字写130；单机选择解释"
+        },
+        "thunder_cancel_on_control": {
+          "type": "bool",
+          "label": "蓄气后受控无法行动时取消",
+          "source": "原控制中断细节未证，单机可调"
+        }
+      }
+    },
+    "wangyue_opening": {
+      "base": "wangyue_opening_policy.json",
+      "file": "wangyue_opening.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放真实含沙射影开场被动"
+        },
+        "fee": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "含沙射影本机传习银"
+        },
+        "targets.0": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠0星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        },
+        "targets.10": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠10星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        },
+        "targets.20": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠20星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        },
+        "targets.40": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠40星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        },
+        "targets.60": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠60星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        },
+        "targets.80": {
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "label": "原生宠80星起命中数量",
+          "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
         }
       }
     }

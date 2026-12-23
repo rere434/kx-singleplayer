@@ -2,8 +2,15 @@ extends VBoxContainer
 ## Small source-quest tracker, suitable for world HUD. Independent of the authored four-region quest.
 signal hunt_start_requested(quest)
 var hunt
-const COLLECTION_IDS=["3557","3556","3560"]
-const HUNT_IDS=["3557","3556","3560","3606","3607"]
+const Registry=preload("res://quests/hunt3557/registry.gd")
+var collections:Array=[]
+var hunt_entries:Array=[]
+func hunt_ids()->Array:return hunt_entries.map(func(r):return r.id)
+func is_collection(id:String)->bool:return collections.any(func(r):return r.id==id)
+func hunt_title(id:String)->String:
+	for r in hunt_entries:
+		if r.id==id:return r.title
+	return id
 var hunt_id:="3557"
 var _hunts:Dictionary={}
 var local_routes
@@ -25,6 +32,11 @@ var _clock:=0.0
 var _warn:=""
 var story
 var story_page
+var dialogue
+var dialogue_page
+var story_kind="story"
+func _active_story():return dialogue if story_kind=="3603" else story
+func _active_story_page():return dialogue_page if story_kind=="3603" else story_page
 var overview
 var story_writer:Callable
 var depot_writer:Callable
@@ -34,6 +46,7 @@ var _track_story=false
 var _story_here={"map":"","npc":"","cell":Vector2i(-1,-1)}
 func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	world=w;skin.root=local_source;model.setup(local_source,p,clue)
+	collections=Registry.load_rows();hunt_entries=Registry.all_hunts(collections)
 	name="QuestJournalHost";mouse_filter=Control.MOUSE_FILTER_IGNORE;add_theme_constant_override("separation",0)
 	var row=HBoxContainer.new();row.mouse_filter=Control.MOUSE_FILTER_IGNORE;row.add_theme_constant_override("separation",4);add_child(row)
 	_title=Button.new();_title.name="OpenQuestJournal";_title.text="任务追踪";_title.tooltip_text="打开任务列表［Alt+Q］";_title.accessibility_name="打开任务列表";_title.flat=true
@@ -47,7 +60,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 		step_btn.text="";step_btn.icon=tx;step_btn.flat=true;step_btn.expand_icon=true
 	row.add_child(step_btn);step_btn.pressed.connect(func():
 		if _track_hunt:_hunt_go()
-		elif _track_story and story!=null:_story_go()
+		elif _track_story and _active_story()!=null:_story_go()
 		else:_route(model.current_id(),false))
 	track=Label.new();track.mouse_filter=Control.MOUSE_FILTER_IGNORE;track.add_theme_font_size_override("font_size",13);track.add_theme_constant_override("outline_size",3);track.add_theme_color_override("font_outline_color",Color("#281b15"));track.add_theme_color_override("font_color",Color("#fff3c3"));track.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;add_child(track)
 	page=Page.new();page.name="OriginalQuestJournal";page.visible=false;add_child(page);page.setup(model,skin,can_route)
@@ -60,8 +73,11 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	# Restore the rewarding trail's tracker on reload only when the player actually accepted it.
 	if model.profile.has("source_story_contract"):
 		_ensure_story();_track_story=true
-	var preferred=""
-	for id in ["3607","3606","3560","3556","3557"]:
+	var dlg=model.profile.get("native_dialogue_3603",{})
+	if dlg is Dictionary and dlg.get("phase")==1:
+		_ensure_dialogue();story_kind="3603";_track_story=true;story_routing=true
+	var preferred="";var restore=hunt_ids();restore.reverse()
+	for id in restore:
 		var saved=model.profile.get(("native_patrol_" if id in ["3606","3607"] else "native_hunt_")+id,{})
 		if saved is Dictionary and saved.get("accepted")==true:
 			hunt_id=id;_ensure_hunt()
@@ -69,7 +85,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 			if not hunt.src.data.is_empty():
 				var xy:Vector2i=hunt.src.data.target
 				if world.state().get("cell",[])==[xy.x,xy.y]:preferred=id;break
-	if not preferred.is_empty():hunt_id=preferred;_ensure_hunt();_track_hunt=true
+	if not preferred.is_empty() and not story_routing:hunt_id=preferred;_ensure_hunt();_track_hunt=true
 	_sync(true)
 func attach_task_overview(app)->void:
 	overview=preload("res://app/task_overview.gd").new();add_child(overview);overview.setup(self,app)
@@ -81,6 +97,7 @@ func open_main_journal()->void:
 	if overview.visible:overview.hide();return
 	if page.visible:page.hide()
 	if is_instance_valid(story_page):story_page.hide()
+	if is_instance_valid(dialogue_page):dialogue_page.hide()
 	overview.open()
 func open_clues()->void:
 	_track_hunt=false;_track_story=false;story_routing=false;_last=""
@@ -112,12 +129,12 @@ func _sync(force:bool=false)->void:
 	if not is_instance_valid(world):return
 	if _track_hunt and hunt!=null:
 		_hunt_sync();return
-	var f=int(model.phase());var can=can_route();var state:Dictionary=story.status(model.profile) if _track_story and story!=null else {}
-	var k=str([f,can,_warn,state.get("stage"),_track_story])
+	var f=int(model.phase());var can=can_route();var logic=_active_story();var state:Dictionary=logic.status(model.profile) if _track_story and logic!=null else {}
+	var k=str([f,can,_warn,state.get("stage"),_track_story,story_kind])
 	if not state.is_empty():
 		if not force and k==_last:return
 		_last=k;step_btn.disabled=not _story_can_route();var d:Dictionary=state.get("destination",{})
-		track.text="剧情 · %s（%d,%d）"%[d.name,d.cell[0],d.cell[1]] if not d.is_empty() else ("剧情 · 三项已结算" if state.get("done") else "剧情 · 原资料未就绪")
+		track.text=("强盗对话" if story_kind=="3603" else "剧情")+(" · 已结算" if state.get("done",false) else (" · %s（%d,%d）"%[d.name,d.cell[0],d.cell[1]] if not d.is_empty() else " · 原资料未就绪"))
 		track.tooltip_text=track.text;return
 	if not force and k==_last:return
 	_last=k;step_btn.disabled=not can
@@ -141,51 +158,82 @@ func _ensure_story()->void:
 	story_page.setup(story,model.profile,skin,_story_can_route,_story_at_npc)
 	var back=story_page._btn("任务总览",172,385,100,func():story_page.hide();open_main_journal());back.name="StoryBackOverview"
 	story_page.route.connect(_story_go);story_page.confirm.connect(_story_confirm)
-func open_story_journal()->void:
+func _ensure_dialogue()->void:
+	if dialogue!=null:
+		if not dialogue.current():dialogue.load_local(skin.root,story_level_step)
+		return
+	dialogue=preload("res://quests/dialogue/robber.gd").new();dialogue.load_local(skin.root,story_level_step)
+	dialogue_page=preload("res://app/story_contract_page.gd").new();dialogue_page.name="RewardingRobberDialogue";dialogue_page.visible=false;add_child(dialogue_page)
+	dialogue_page.setup(dialogue,model.profile,skin,_story_can_route,_story_at_npc)
+	var back=dialogue_page._btn("任务总览",172,385,100,func():dialogue_page.hide();open_main_journal());back.name="DialogueBackOverview"
+	dialogue_page.route.connect(_story_go);dialogue_page.confirm.connect(_story_confirm)
+func _choose_story(kind:String)->void:
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
-	_track_hunt=false;_ensure_story();_track_story=true;_sync(true);page.hide();story_page.open(false)
-func open_story_here(map_id:String,npc:String,cell:Vector2i)->void:
-	_track_hunt=false;_ensure_story();_track_story=true;_sync(true);_story_here={"map":map_id,"npc":npc,"cell":cell}
-	story_page.open(true)
+	_track_hunt=false;_track_story=true;story_kind=kind
+	_story_here={"map":"","npc":"","cell":Vector2i(-1,-1)}
+	if is_instance_valid(story_page):story_page.hide()
+	if is_instance_valid(dialogue_page):dialogue_page.hide()
+	if kind=="3603":_ensure_dialogue()
+	else:_ensure_story()
+	page.hide();_sync(true)
+func open_dialogue_journal()->void:
+	_choose_story("3603");story_routing=false;dialogue_page.open(false)
+func open_story_journal()->void:
+	_choose_story("story");story_routing=false;story_page.open(false)
+func open_story_here(map_id:String,npc:String,cell:Vector2i,kind:String="story")->void:
+	_choose_story(kind);_story_here={"map":map_id,"npc":npc,"cell":cell}
+	_active_story_page().open(true)
 func show_story_if_routed(map_id:String,npc:String,cell:Vector2i)->bool:
-	if not story_routing or story==null:return false
-	var st=story.status(model.profile)
+	var logic=_active_story()
+	if not story_routing or logic==null:return false
+	var st=logic.status(model.profile)
 	if not st.ok or st.done or st.destination.id!=npc or st.destination.map!=map_id or st.destination.cell!=[cell.x,cell.y]:return false
-	open_story_here(map_id,npc,cell);return true
+	open_story_here(map_id,npc,cell,story_kind);return true
 func _story_can_route()->bool:
-	if story==null or not is_instance_valid(world):return false
-	var s=story.status(model.profile);var w:Dictionary=world.state()
-	return s.ok and not s.done and not s.has("blocked") and w.get("external",false) and w.get("source","")==skin.root and w.get("map","")==story.PHYSICAL and not w.get("engaged",false)
+	var logic=_active_story()
+	if logic==null or not is_instance_valid(world):return false
+	var s=logic.status(model.profile);var w:Dictionary=world.state()
+	return s.ok and not s.done and not s.has("blocked") and w.get("external",false) and w.get("source","")==skin.root and w.get("map","")==logic.PHYSICAL and not w.get("engaged",false)
 func _story_at_npc()->bool:
 	if not _story_can_route() or not world.can_talk_source_quest():return false
-	var d:Dictionary=story.status(model.profile).destination;var w:Dictionary=world.state()
+	var d:Dictionary=_active_story().status(model.profile).destination;var w:Dictionary=world.state()
 	return _story_here.map==d.map and _story_here.npc==d.id and _story_here.cell==Vector2i(d.cell[0],d.cell[1]) and w.get("poi_domain","")==d.map and w.get("poi_npc_id","")==d.id and w.get("poi_cell",[])==d.cell
 func _story_go()->void:
 	if not _story_can_route():return
-	var d:Dictionary=story.status(model.profile).destination
+	var logic=_active_story();var pg=_active_story_page()
+	if story_kind=="3603" and not logic.current():
+		pg.toast="原资料或规则已变化；重新打开该委托核验。";pg.refresh();return
+	var d:Dictionary=logic.status(model.profile).destination
 	if not world.navigate_source_quest(d.map,d.id,Vector2i(d.cell[0],d.cell[1])):
-		story_page.toast="原图NPC路标不一致、未就绪或无可达路径，没有移动。";story_page.refresh();return
-	story_routing=true;story_page.hide()
+		pg.toast="原图NPC路标不一致、未就绪或无可达路径，没有移动。";pg.refresh();return
+	story_routing=true;pg.hide()
 func _story_confirm(phase:int)->void:
-	if not _story_at_npc():
-		story_page.toast="需要本人到达对应NPC身边。";story_page.refresh();return
-	var r=story.advance(model.profile,world.state(),_story_here.map,_story_here.npc,_story_here.cell,phase,story_writer)
-	story_page.toast=r.message;_sync(true)
-	# If pickup and hand-in do not share an NPC, a fresh walk+F is mandatory.
-	if r.ok:story_routing=false
-	story_page.refresh()
+	var logic=_active_story();var pg=_active_story_page()
+	if not is_instance_valid(pg) or not pg.visible or not _story_at_npc():
+		if is_instance_valid(pg):pg.toast="需要本人到达对应NPC身边。";pg.refresh()
+		return
+	var r=logic.advance(model.profile,world.state(),_story_here.map,_story_here.npc,_story_here.cell,phase,story_writer)
+	pg.toast=r.message;_sync(true)
+	if r.ok:
+		# Both halves of 3603 are independent visible F contacts, even at the same NPC.
+		story_routing=story_kind=="3603" and phase==0
+		if story_kind=="3603":
+			_story_here={"map":"","npc":"","cell":Vector2i(-1,-1)};pg.at_desk=false
+	pg.refresh()
 
 func hunt_for(id:String):
-	if id not in HUNT_IDS:return null
+	if id not in hunt_ids():return null
 	if not _hunts.has(id):
 		var q=preload("res://quests/cave_patrol/quest.gd").new(id) if id in ["3606","3607"] else preload("res://quests/hunt3557/quest.gd").new(id);q.load_local(skin.root,story_level_step);_hunts[id]=q
-	elif id=="3560" and not _hunts[id].current() and _hunts[id]._active==null:
+	elif is_collection(id) and not _hunts[id].current() and _hunts[id]._active==null:
 		_hunts[id].load_local(skin.root,story_level_step)
 	return _hunts[id]
 func _ensure_hunt()->void:
+	if hunt_id not in hunt_ids():
+		var ids=hunt_ids();hunt_id=ids[0] if not ids.is_empty() else ""
 	hunt=hunt_for(hunt_id)
 func _pick_hunt(id:String)->void:
-	if id not in HUNT_IDS:return
+	if id not in hunt_ids():return
 	hunt_id=id;_ensure_hunt();_hunt_msg="";_last="";_hunt_sync()
 func open_hunt_journal()->void:
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
@@ -201,14 +249,16 @@ func show_hunt_here(logical:String,npc:String,cell:Vector2i)->bool:
 		open_hunt_journal();return true
 	if logical!="10089" or npc!="4180" or not is_instance_valid(world) or not world.can_talk_source_quest():return false
 	var previous=hunt_id;var choices=[]
-	if previous in COLLECTION_IDS:choices.append(previous)
+	if is_collection(previous):choices.append(previous)
 	# Explicitly selected collection comes first. Otherwise present the player's
 	# already accepted collection, followed by ordinary available entries.
 	# Never treat an enemy at the shared (51,61) site as another contract.
-	for id in COLLECTION_IDS:
+	for item in collections:
+		var id=item.id
 		var st=model.profile.get("native_hunt_"+id,{})
 		if st is Dictionary and st.get("accepted")==true and id not in choices:choices.append(id)
-	for id in COLLECTION_IDS:
+	for item in collections:
+		var id=item.id
 		if id not in choices:choices.append(id)
 	for id in choices:
 		hunt_id=id;_ensure_hunt()

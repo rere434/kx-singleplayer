@@ -4,11 +4,7 @@ const Codec=preload("res://runtime/content_db.gd")
 const SQ=preload("res://game/source_quest.gd")
 const Images=preload("res://world/source_reader.gd")
 const Models=preload("res://game/source_encounters.gd")
-const CONTRACTS={
- "3557":{"id":"3557","item":"2011206","item_name":"鲶鱼卫的鱼鳞","short":"鱼鳞","enemy":"鲶鱼卫","type":"101000","species":"鲶鱼卫","look":"478"},
- "3556":{"id":"3556","item":"2011205","item_name":"荧光结晶","short":"结晶","enemy":"荧光猫","type":"425200","species":"蝴蝶宠","look":"468"},
- "3560":{"id":"3560","item":"2011207","item_name":"桃木梳子","short":"桃木梳","enemy":"小丫头","type":"221600","species":"五毒女","look":"481","template":"23846","face_rel":"data/eudemonface/10481.dds"}
-}
+const Registry=preload("res://quests/hunt3557/registry.gd")
 var contract:Dictionary={}
 var root:=""
 var error:=""
@@ -20,7 +16,7 @@ var _files=Images.new()
 # Exact original source files used by 3560. The older contracts keep their
 # save-compatible source records; the new one has no unstamped legacy state.
 var fingerprints={}
-func tracked()->bool:return contract.get("id","")=="3560"
+func tracked()->bool:return contract.get("legacy",true)==false
 func _remember(rel:String,sha:String)->bool:
 	if not tracked():return true
 	if sha.length()!=64 or (fingerprints.has(rel) and fingerprints[rel]!=sha):return false
@@ -90,27 +86,31 @@ func _item()->String:
 	f.close()
 	if tracked() and (FileAccess.get_sha256(n)!=old_sha or not _remember(rel,old_sha)):return ""
 	return name
+func unique_in_other(quest_id:String,primary:String="Questinfo.dat")->bool:
+	if primary not in ["Questinfo.dat","QuestInfo2.dat"]:error="未知原任务表。";return false
+	var rel="ini/QuestInfo2.dat" if primary=="Questinfo.dat" else "ini/Questinfo.dat";var path=_files.locate(rel)
+	var other=_raw(rel,8*1024*1024) if path!="" else PackedByteArray()
+	if path!="" and other.is_empty():error="第二原任务表不可核对。";return false
+	if tracked() and path=="":fingerprints[rel]=""
+	var at=0
+	while at<other.size():
+		var end=other.find(10,at);if end<0:end=other.size()
+		var line=other.slice(at+3 if at==0 and other.slice(0,3)==PackedByteArray([239,187,191]) else at,end);at=end+1
+		while not line.is_empty() and line[0] in [9,32]:line=line.slice(1)
+		if not line.is_empty() and line[0]==91 and line.size()<64 and line.get_string_from_ascii().strip_edges().to_lower()=="[quest_id:"+quest_id+"]":
+			error="两份原任务表重复"+quest_id+"，拒绝选择其一。";return false
+	return true
 func load_local(path:String,quest_id:String="3557")->bool:
-	contract=CONTRACTS.get(quest_id,{}).duplicate()
+	contract=Registry.find(quest_id)
 	if contract.is_empty():return _fail("未知狩猎委托；不会解释未支持的数据或脚本。")
 	root=path;data.clear();error="";face=null;item_icon=null;fingerprints.clear();_files=Images.new();_files.open(root);_codec.root_path=root
 	_codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	var q=_section("ini/Questinfo.dat","quest_id:"+quest_id,8*1024*1024)
+	var primary=str(contract.get("book","Questinfo.dat"));var q=_section("ini/"+primary,"quest_id:"+quest_id,8*1024*1024)
 	for field in SQ.FIELDS:
 		if str(q.get(field,"")).is_empty():return _fail("缺少%s原任务记录或关键字段。"%quest_id)
 	if tracked():
-		if q.get("type")!="31" or q.lv_min!="93" or q.lv_max!="300":return _fail("3560原修真循环类型或等级边界不符。")
-		var other_path=_files.locate("ini/QuestInfo2.dat")
-		var other=_raw("ini/QuestInfo2.dat",8*1024*1024) if other_path!="" else PackedByteArray()
-		if other_path!="" and other.is_empty():return _fail("第二原任务表不可核对。")
-		if other_path=="":fingerprints["ini/QuestInfo2.dat"]=""
-		var at=0
-		while at<other.size():
-			var end=other.find(10,at);if end<0:end=other.size()
-			var line=other.slice(at+3 if at==0 and other.slice(0,3)==PackedByteArray([239,187,191]) else at,end);at=end+1
-			# Only ASCII section headers; never coerce the original GBK story.
-			while not line.is_empty() and line[0] in [9,32]:line=line.slice(1)
-			if not line.is_empty() and line[0]==91 and line.size()<64 and line.get_string_from_ascii().strip_edges().to_lower()=="[quest_id:3560]":return _fail("两份原任务表重复3560，拒绝选择其一。")
+		if q.get("type")!="31" or q.lv_min!=str(int(contract.lv_min)) or q.lv_max!=str(int(contract.lv_max)) or q.get("canaccept")!="0" or q.get("auto")!="2" or q.get("first")!="1" or q.get("rank")!="1" or q.get("sex")!="0" or q.get("map")!="0":return _fail("原修真循环类型、额外条件或等级边界不符。")
+		if not unique_in_other(quest_id,primary):return _fail(error)
 	var sq=SQ.new();var a=sq._endpoint(q.beginnpcid);var b=sq._endpoint(q.finishnpcid)
 	if a.is_empty() or a!=b or a.id!="4180" or a.map!="10089" or a.name!="仙婆婆":return _fail("受领人与交付人或逻辑地图不能核对。")
 	var tags=sq._tags(q.intention0)
@@ -118,6 +118,7 @@ func load_local(path:String,quest_id:String="3557")->bool:
 	var pos=str(tags[0]).split(" ",false)
 	if pos.size()!=5 or pos[2]!=a.map or not pos[3].is_valid_int() or not pos[4].is_valid_int():return _fail("无法核验原收集目标坐标。")
 	var target=Vector2i(int(pos[3]),int(pos[4]));if target.x<0 or target.y<0 or target.x>8191 or target.y>8191:return _fail("原目标坐标异常。")
+	if tracked() and q.intention0!="收集[map %s %s %d %d][chk_item 1 %s 5]"%[pos[1],a.map,target.x,target.y,contract.item]:return _fail("原收集动作包含未支持的其他指令。")
 	var item=_item()
 	if item!=contract.item_name or pos[1]!=item or not str(q.intentiondesp).contains(str(contract.enemy)) or not str(q.intentiondesp).contains("5"):return _fail("原任务表和道具表不指向同一个目标。")
 	var maprow=_section("ini/GameMap.dat",a.map,8*1024*1024)
@@ -171,7 +172,7 @@ func _monster_identity()->Dictionary:
 	var pic=_section("ani/EudemonFace.ani","Face"+str(contract.look),4*1024*1024)
 	# Face481's ORIGINAL Frame0 is 10481.dds (not 00481.dds). Only the
 	# explicit declared path of this source species is eligible.
-	if str(pic.get("frame0","")).replace("\\","/").to_lower()==face_ref and (not tracked() or pic.get("frameamount")=="4"):
+	if str(pic.get("frame0","")).replace("\\","/").to_lower()==face_ref and (not tracked() or pic.get("frameamount")==str(int(contract.face_amount))):
 		var fp=_files.locate(face_ref);var initial=FileAccess.get_sha256(fp) if fp!="" and tracked() else ""
 		face=_files.texture(fp)
 		if face!=null and (face.get_width()<1 or not face.get_image().get_used_rect().has_area()):face=null

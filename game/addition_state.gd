@@ -5,6 +5,7 @@ const KEY="singleplayer_item_additions_v1"
 const PACK="2010030"
 const STONE="8003020"
 const DRILL="2001101"
+const DRILL2="2001102"
 const MANA_GEM="8001019"
 const SUPPLY="socket_supply"
 const GOLD_ORE="1040039"
@@ -20,7 +21,13 @@ static func inspect(p:Dictionary)->Dictionary:
 		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY]:return {}
 	if a.has(SUPPLY):
 		var supply=a[SUPPLY]
-		if not supply is Dictionary or supply.size()!=2 or not number(supply.get("drills"),0,999999) or not number(supply.get("gems"),0,999999):return {}
+		if not supply is Dictionary or supply.size() not in [2,3] or not number(supply.get("drills"),0,999999) or not number(supply.get("gems"),0,999999):return {}
+		for k in supply:
+			if k not in ["drills","gems","stock"]:return {}
+		if supply.has("stock"):
+			if not supply.stock is Dictionary:return {}
+			for k in supply.stock:
+				if k==DRILL or k==MANA_GEM or not (k==DRILL2 or gem_id(k)) or not number(supply.stock[k],1,999999):return {}
 	if a.has(REPAIR_SUPPLY) and not number(a[REPAIR_SUPPLY],0,999999):return {}
 	var used={}
 	for id in a.pieces:
@@ -32,7 +39,11 @@ static func inspect(p:Dictionary)->Dictionary:
 		if v.has("wear") and not number(v.wear,0,100000):return {}
 		if v.has("socket"):
 			var hole=v.socket
-			if not hole is Dictionary or hole.size()!=3 or not number(hole.get("holes"),1,1) or not number(hole.get("spirit"),6000,6000) or hole.get("gem") not in ["",MANA_GEM]:return {}
+			if not hole is Dictionary or not number(hole.get("holes"),1,2) or not gem_slot(hole.get("gem")):return {}
+			if int(hole.holes)==1:
+				if hole.size()!=3 or not number(hole.get("spirit"),6000,6000):return {}
+			else:
+				if hole.size()!=4 or not number(hole.get("spirit"),24000,24000) or not gem_slot(hole.get("gem2")):return {}
 		used[int(v.uid)]=true
 	return a
 static func record(p:Dictionary,id:String)->Dictionary:
@@ -40,7 +51,7 @@ static func record(p:Dictionary,id:String)->Dictionary:
 static func protected_id(p:Dictionary,id:String)->bool:
 	if not p.has(KEY):return false
 	var a=inspect(p)
-	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,MANA_GEM,GOLD_ORE]
+	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,DRILL2,GOLD_ORE] or gem_id(id)
 static func valid_material(p:Dictionary,a:Dictionary)->bool:
 	return not a.is_empty() and p.get("inventory") is Dictionary and number(p.inventory.get(PACK,0),int(a.packs),int(a.packs)) and number(p.inventory.get(STONE,0),int(a.stones),int(a.stones))
 static func socket_supply(a:Dictionary)->Dictionary:
@@ -48,7 +59,39 @@ static func socket_supply(a:Dictionary)->Dictionary:
 static func valid_socket_material(p:Dictionary,a:Dictionary)->bool:
 	if a.is_empty() or not p.get("inventory") is Dictionary:return false
 	var supply=socket_supply(a)
-	return number(p.inventory.get(DRILL,0),int(supply.drills),int(supply.drills)) and number(p.inventory.get(MANA_GEM,0),int(supply.gems),int(supply.gems))
+	for id in [DRILL,DRILL2]+gem_ids():
+		var qty=socket_quantity(supply,id)
+		if not number(p.inventory.get(id,0),qty,qty):return false
+	return true
+static func gem_ids()->Array:
+	var out=[]
+	for i in range(8001001,8001022):out.append(str(i))
+	return out
+static func gem_id(id)->bool:
+	return id is String and id.length()==7 and id.is_valid_int() and str(int(id))==id and int(id)>=8001001 and int(id)<=8001021
+static func gem_slot(id)->bool:return id is String and (id=="" or gem_id(id))
+static func gem_name(id:String)->String:
+	if not gem_id(id):return ""
+	var offset=int(id)-8001001
+	return ["初级","中级","高级"][offset%3]+["战斗力","加伤害","减伤害","经验","生命","敏捷","法力"][offset/3]+"宝石"
+static func socket_quantity(supply:Dictionary,id:String)->int:
+	if id==DRILL:return int(supply.drills)
+	if id==MANA_GEM:return int(supply.gems)
+	return int(supply.get("stock",{}).get(id,0))
+static func supply_set(supply:Dictionary,id:String,n:int)->void:
+	if id==DRILL:supply.drills=n
+	elif id==MANA_GEM:supply.gems=n
+	else:
+		if not supply.has("stock"):supply.stock={}
+		if n==0:supply.stock.erase(id)
+		else:supply.stock[id]=n
+		if supply.stock.is_empty():supply.erase("stock")
+static func socket_gems(piece:Dictionary)->Array:
+	var h=piece.get("socket",{});var ids=[]
+	for k in ["gem","gem2"]:
+		var id=h.get(k,"")
+		if id!="":ids.append(id)
+	return ids
 static func valid_repair_material(p:Dictionary,a:Dictionary)->bool:
 	if a.is_empty() or not p.get("inventory") is Dictionary:return false
 	var ore=int(a.get(REPAIR_SUPPLY,0))
@@ -86,7 +129,9 @@ static func display(p:Dictionary,id:String)->String:
 	if info.is_empty():return ""
 	var extra=""
 	if info.has("wear"):extra+="，磨损%.1f"%(int(info.wear)/10.0)
-	if info.has("socket"):extra+="，一孔："+("初级法力宝石" if info.socket.gem==MANA_GEM else "空孔")
+	if info.has("socket"):
+		extra+="，一孔："+(gem_name(info.socket.gem) if info.socket.gem!="" else "空孔")
+		if int(info.socket.holes)==2:extra+="，二孔："+(gem_name(info.socket.gem2) if info.socket.gem2!="" else "空孔")
 	return "　追加+%d（标记件 #%d%s%s）"%[int(info.rank),int(info.uid),"，未满进度%d"%int(info.points) if info.points>0 else "",extra]
 static func bonus(p:Dictionary,id:String,row:Dictionary)->Array:
 	var x=record(p,id)
@@ -95,5 +140,16 @@ static func bonus(p:Dictionary,id:String,row:Dictionary)->Array:
 	if int(x.rank)>0:
 		var g=row.get("addition_rows",{}).get(str(int(x.rank)),[])
 		if g is Array and g.size()==6:extra=g.duplicate()
-	if x.get("socket",{}).get("gem","")==MANA_GEM and row.get("socket_mana",0)==250:extra[4]+=250
+	extra[4]+=gem_effects(x,row).mana
 	return extra
+static func gem_effects(piece:Dictionary,row:Dictionary)->Dictionary:
+	var out={"mana":0,"speed":0,"reduction":0,"experience":0,"power":0,"parts":[]}
+	for id in socket_gems(piece):
+		var spec=row.get("socket_gems",{}).get(id,{})
+		if spec.is_empty() and id==MANA_GEM and row.get("socket_mana",0)==250:spec={"kind":"mana","value":250,"rank":1}
+		if spec.get("kind","") not in ["mana","speed","reduction"]:continue
+		out[spec.kind]+=int(spec.value)
+		if spec.kind=="reduction":out.parts.append(int(spec.value))
+		# Official high-tier bonus is recorded on the wearer. No invented power-to-damage formula.
+		if int(spec.rank)==3:out.power+=1
+	return out
