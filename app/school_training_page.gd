@@ -18,6 +18,7 @@ var btn:Button
 var yes:Button
 var no:Button
 var board:TextureRect
+var board_note:Label
 var skill_node:Button
 var tabs={}
 var tex_cache={}
@@ -55,7 +56,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 		var h=FileAccess.open(file,FileAccess.READ) if file!="" else null
 		if h and h.get_length()<3*1024*1024:
 			var ascii_lines=h.get_buffer(h.get_length()).get_string_from_ascii()
-			ini_layers.merge(model.sections(ascii_lines,keys if i==0 else Model.IDS))
+			ini_layers.merge(model.sections(ascii_lines,keys if i==0 else model.visible_ids()))
 	var sc=ScrollContainer.new();sc.size_flags_vertical=Control.SIZE_EXPAND_FILL;sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(sc)
 	var body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sc.add_child(body);who=label(body,"",15,Color("#deceb1"))
 	var row=HBoxContainer.new();row.add_theme_constant_override("separation",14);body.add_child(row)
@@ -69,12 +70,40 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 		var texture=skin_for("Skill_AssistantDepBtn" if key=="200005" else "Skill_CureDepBtn")
 		if texture:
 			b.add_theme_stylebox_override("normal",_style_tex(texture));b.add_theme_color_override("font_color",Color.TRANSPARENT)
+	board_note=label(l,"",12,Color("#d7c9ad"))
+	for id in model.visible_ids():
+		if id in Model.IDS:continue
+		var b=button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b
+	if not model.support.error.is_empty():label(l,model.support.error,12)
+	if not model.recovery.error.is_empty():label(l,model.recovery.error,12)
 	var rr=panel(row,"#393039");rr.get_parent().size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title=label(rr,"",25,Color("#ffe1a0"));desc=label(rr,"",18);source_line=label(rr,"",14,Color("#c2bda9"))
 	status=label(rr,"先选择法术，再确认学习。",15,Color("#c1e4ec"))
 	var buttons=HBoxContainer.new();rr.add_child(buttons);btn=button(buttons,"预览修习",preview);yes=button(buttons,"确认修习",commit);no=button(buttons,"取消",cancel)
 	label(body,"每阶独立核对原门槛、耗法和效果。来源不齐就在前一阶停止，不借用低阶演出。树底板为本机原图，其他格只是原背景，不代表已开放整棵技能树。",13)
 	lesson(pick);return approved
+func tree_position(row:Dictionary,key:String)->Vector2:
+	var pth=model.db._safe_file(["ini","SkillTreeUI.ini"])
+	var source=model.text(pth) if pth!="" else ""
+	var expected="[2-%d]"%int(row.page);var on=false;var pic=false;var bg=false;var entries=[]
+	for l in source.split("\n",false):
+		var s=l.strip_edges()
+		if s=="Pic=73,90,423,489":pic=true
+		if s.begins_with("["):
+			if on:break
+			on=s==expected;continue
+		if not on:continue
+		if s=="Bk=423,484,"+key:bg=true
+		if not s.begins_with("("):continue
+		for pair in s.split(" ",false):
+			if not pair.begins_with("(") or not pair.ends_with(")"):return Vector2(-1,-1)
+			var vals=pair.substr(1,pair.length()-2).split(",")
+			if vals.size()!=2 or not vals[0].is_valid_int() or not vals[1].is_valid_int():return Vector2(-1,-1)
+			entries.append(Vector2i(int(vals[0]),int(vals[1])))
+	if not pic or not bg or int(row.pos)<0 or int(row.pos)>=entries.size():return Vector2(-1,-1)
+	var q=Vector2(entries[int(row.pos)])
+	if q.x<73 or q.y<90 or q.x>436 or q.y>519:return Vector2(-1,-1)
+	return q
 func _style_tex(texture:Texture2D)->StyleBoxTexture:
 	var st=StyleBoxTexture.new();st.texture=texture;st.set_content_margin_all(2);return st
 func lesson(id:String):
@@ -83,10 +112,13 @@ func refresh():
 	var r:Dictionary=model.rows[pick];var known=model.read(p);var got:bool=known.ok and known.known.has(pick)
 	var ident=model.identity(p)
 	who.text=("蓬莱门人" if ident=="penglai" else ("旧档 · 本机旁听，不改门派" if ident=="auditor" else "其他门派 · 仅可查看"))+"　│　第一主角 Lv.%d　│　银两 %d"%[p.get("level",0),p.get("gold",0)]
-	board.texture=skin_for("Skill_2-1BG" if pick=="200005" else "Skill_2-2BG")
+	var board_key="Skill_2-%dBG"%int(r.page);board.texture=skin_for(board_key)
 	skill_node.icon=skin_for(pick);skill_node.text=r.name.left(1) if skill_node.icon==null else "";skill_node.tooltip_text=r.name;# SkillTreeUI Pic=(73,90,423,489); original 0-based Pos16/26 -> (93,306)/(295,509).
-	var screen_pos=Vector2(93,306) if pick=="200005" else Vector2(295,509)
-	skill_node.position=(screen_pos-Vector2(73,90))*Vector2(268./423.,306./489.)
+	var screen_pos=Vector2(93,306) if pick=="200005" else Vector2(295,509) if pick=="200022" else tree_position(r,board_key)
+	skill_node.visible=screen_pos!=Vector2(-1,-1) and board.texture!=null
+	if skill_node.visible:skill_node.position=(screen_pos-Vector2(73,90))*Vector2(268./423.,306./489.)
+	board_note.text="本机原法术树第%d页"%int(r.page) if skill_node.visible else "本术原槽未标定或底图缺失；从下方真实技能图标选取"
+
 	var tier=int(known.known.get(pick,0)) if known.ok else 0
 	var want=1 if not got else tier+1
 	var current=model.rank_row(pick,tier) if got else {}

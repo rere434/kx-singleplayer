@@ -21,6 +21,15 @@ var gem_button:Button
 var drill2_button:Button
 var open2_button:Button
 var replace_button:Button
+var blood_box:VBoxContainer
+var blood_frame:PanelContainer
+var buy3:Button
+var buy10:Button
+var unpack3:Button
+var unpack10:Button
+var weapon1:Button
+var weapon2:Button
+var blood_note:Label
 var gem_picker:OptionButton
 var catalog_note:Label
 var chosen_gem=State.MANA_GEM
@@ -87,6 +96,32 @@ func setup(p:Dictionary,source:String)->void:
 	wallet=words(bag,"",52,225,95,22,12)
 	var nav=HBoxContainer.new();bag.add_child(nav);place(nav,164,264,172,29)
 	prev=art.action(nav,"‹",turn.bind(-1));page_text=art.txt(nav,"",13,Color("#5e351d"));next=art.action(nav,"›",turn.bind(1))
+	blood_frame=PanelContainer.new();col.add_child(blood_frame)
+	var npc=preload("res://app/npc_dialog_art.gd").new();npc.setup(source)
+	var native_dialog=npc.tex("bg",1);var native_choice=npc.tex("choice")
+	art.diagnostics.WeaponDialog={"loaded":native_dialog!=null,"source":"NPCDialogBox_BG"}
+	var skin_:StyleBox
+	if native_dialog!=null:
+		var frame=StyleBoxTexture.new();frame.texture=native_dialog
+		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:frame.set_texture_margin(side,18);frame.set_content_margin(side,19)
+		skin_=frame
+	else:
+		var frame=StyleBoxFlat.new();frame.bg_color=Color("#f3e1c2");frame.border_color=Color("#cd9077");frame.set_border_width_all(2);frame.set_corner_radius_all(9);frame.set_content_margin_all(18);skin_=frame
+	blood_frame.add_theme_stylebox_override("panel",skin_)
+	blood_box=VBoxContainer.new();blood_frame.add_child(blood_box)
+	var native_title=art.txt(blood_box,"玲珑巧手仙齐大师 · 主手武器开洞",18,Color("#993b30"))
+	native_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	blood_note=art.txt(blood_box,"",14,Color("#773f29"));blood_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;blood_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var blood_actions=HFlowContainer.new();blood_box.add_child(blood_actions)
+	buy3=art.action(blood_actions,"采购三宝血脂石礼包",request.bind("buy_blood3"))
+	unpack3=art.action(blood_actions,"打开三宝礼包（3石）",request.bind("open_blood3"))
+	buy10=art.action(blood_actions,"采购至尊血脂石包",request.bind("buy_blood10"))
+	unpack10=art.action(blood_actions,"打开至尊包（10石）",request.bind("open_blood10"))
+	weapon1=art.action(blood_actions,"主手开第一个洞（3石）",request.bind("open_weapon"))
+	weapon2=art.action(blood_actions,"主手开第二个洞（10石）",request.bind("open_weapon2"))
+	for choice in [buy3,unpack3,buy10,unpack10,weapon1,weapon2]:
+		choice.flat=true;choice.icon=native_choice;choice.add_theme_color_override("font_color",Color("#833e32"));choice.add_theme_color_override("font_hover_color",Color("#b64436"));choice.add_theme_color_override("font_disabled_color",Color("#88735f"));choice.add_theme_constant_override("icon_max_width",19)
+	var left_note=art.txt(blood_box,"原版另有副手开洞；本机尚未接独立副手武器，不冒充主手。每洞原+1战斗力（记录）。",13,Color("#805846"));left_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var ops=HFlowContainer.new();col.add_child(ops)
 	drill_button=art.action(ops,"采购开天宝锥",request.bind("buy_drill"));drill2_button=art.action(ops,"采购辟地宝钻",request.bind("buy_drill2"))
 	gem_picker=OptionButton.new();ops.add_child(gem_picker)
@@ -128,7 +163,9 @@ func refresh():
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.row(chosen).get("name","放入装备"))
 	icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
-	var holes=int(socket.get("holes",0))
+	var holes=int(socket.get("holes",0));var is_weapon=f.weapon_items.has(chosen)
+	blood_frame.visible=is_weapon;blood_box.visible=is_weapon
+	for control in [drill_button,drill2_button,open_button,open2_button]:control.visible=not is_weapon
 	if selected_hole>maxi(1,holes):selected_hole=1
 	var first=str(socket.get("gem",""));var second=str(socket.get("gem2",""))
 	icon(socket_slot,first,State.gem_name(first) if first!="" else ("空孔" if holes>=1 else "未开启"))
@@ -141,14 +178,21 @@ func refresh():
 		desc.append("第%d孔：%s%s"%[n,State.gem_name(id) if id!="" else "空孔",("\n"+Service.effect_text(f.gem_catalog.get(id,{}))) if f.gem_catalog.has(id) else ""])
 	inset.text=("\n".join(desc)+"\n合计灵气凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品或腰带"))
 	stock_note.text="开天宝锥×%d  辟地宝钻×%d\n%s×%d"%[State.socket_quantity(supply,State.DRILL),State.socket_quantity(supply,State.DRILL2),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
+	if is_weapon:
+		inset.text=("\n".join(desc)+"\n血脂石开孔 · 已选%d孔"%selected_hole) if holes>0 else "原武器零孔\n首孔3枚血脂石\n二孔10枚血脂石"
+		stock_note.text="血脂石×%d\n%s×%d"%[State.socket_quantity(supply,State.BLOOD),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
+		blood_note.text="原血脂石×%d；三宝礼包×%d；至尊包×%d。需确实持有血脂石方可开孔。"%[State.socket_quantity(supply,State.BLOOD),State.socket_quantity(supply,State.BLOOD3),State.socket_quantity(supply,State.BLOOD10)]
+	for q in [[buy3,"buy_blood3"],[unpack3,"open_blood3"],[buy10,"buy_blood10"],[unpack10,"open_blood10"],[weapon1,"open_weapon"],[weapon2,"open_weapon2"]]:
+		var ready=system.preview(profile,q[1],chosen,chosen_gem,selected_hole);q[0].disabled=token!=0 or not ready.ok;q[0].tooltip_text=ready.message
+	buy3.text="采购三宝礼包 · %d银"%system.material_price(State.BLOOD3);buy10.text="采购至尊包 · %d银"%system.material_price(State.BLOOD10)
 	for b in [[drill_button,"buy_drill"],[drill2_button,"buy_drill2"],[gem_button,"buy_gem"],[open_button,"open"],[open2_button,"open2"],[inlay_button,"inlay"],[replace_button,"replace"]]:
 		var ready=system.preview(profile,b[1],chosen,chosen_gem,selected_hole);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
 	drill_button.text="采购宝锥 · %d银"%system.material_price(State.DRILL)
 	drill2_button.text="采购宝钻 · %d银"%system.material_price(State.DRILL2)
 	gem_button.text="采购%s · %d银"%[State.gem_name(chosen_gem),system.material_price(chosen_gem)]
 	confirm.visible=token!=0;cancel.visible=token!=0;gem_picker.disabled=token!=0
-	if token!=0:confirm.text={"buy_drill":"确认采购宝锥","buy_drill2":"确认采购宝钻","buy_gem":"确认采购宝石","open":"确认开启首孔","open2":"确认开启二孔","inlay":"确认镶嵌","replace":"确认销毁旧石并替换"}[system.pending.quote.op]
-	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (system.preview(profile,"inlay",chosen,chosen_gem,selected_hole).message+"\n"+system.preview(profile,"replace",chosen,chosen_gem,selected_hole).message if holes>0 else system.preview(profile,"open",chosen).message))+"\n不用装备时停止加成，原孔及宝石不移动。"
+	if token!=0:confirm.text={"buy_drill":"确认采购宝锥","buy_drill2":"确认采购宝钻","buy_gem":"确认采购宝石","open":"确认开启首孔","open2":"确认开启二孔","inlay":"确认镶嵌","replace":"确认销毁旧石并替换","buy_blood3":"确认采购三宝礼包","buy_blood10":"确认采购至尊包","open_blood3":"确认打开三宝礼包","open_blood10":"确认打开至尊包","open_weapon":"确认消耗3石开主手首孔","open_weapon2":"确认消耗10石开主手二孔"}[system.pending.quote.op]
+	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (system.preview(profile,"inlay",chosen,chosen_gem,selected_hole).message+"\n"+system.preview(profile,"replace",chosen,chosen_gem,selected_hole).message if holes>0 else system.preview(profile,"open_weapon" if is_weapon else "open",chosen).message))+"\n不用装备时停止加成，原孔及宝石不移动。"
 	var spec=f.gem_catalog.get(chosen_gem,{})
 	catalog_note.text=("原表已核 %d/21 种；本机当前 %d 种可采购镶嵌。%s · 适用：%s"%[f.gem_catalog.size(),f.gem_catalog.values().filter(func(v):return v.live).size(),Service.effect_text(spec),spec.get("where","未核")])
 func request(op:String):

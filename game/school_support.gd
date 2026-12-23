@@ -1,0 +1,118 @@
+extends "res://game/trio_branch_lessons.gd"
+## First source-confirmed healing/defensive/curse branches. New local
+## state duration is per recipient action, independent of old source states.
+const PENGLAI=["200020","200007"]
+const SHURA=["300067"]
+const FACT={
+	"200020":{"name":"灵血心诀","level":27,"mp":18,"page":2,"pos":25,"pre":"200022","t":"ally","targets":1,"percent":35,"uTarget":"2","using":"2","hits":"1","interval":"0","tokens":["恢复单体目标35%的生命","上限7000","75星时"],"description":"指定一名存活队友，恢复最大生命35%，上限7000、不溢出。原75星武官满血概率目前未核实，不额外触发。"},
+	"200007":{"name":"天风护体","level":33,"mp":23,"page":1,"pos":15,"pre":"200005","t":"allies","targets":2,"percent":10,"uTarget":"2","using":"2","hits":"1","interval":"800","tokens":["2名队友受到的伤害减少10%","持续2回合"],"description":"以选定队友为中心，至多两名存活队友直接伤害减少10%，持续各自2次行动。自伤、原持续流血不改。"},
+	"300067":{"name":"魔血化骨","level":33,"mp":15,"page":2,"pos":15,"pre":"300005","t":"enemy","targets":2,"percent":10,"uTarget":"4","using":"2","hits":"1","interval":"500","tokens":["2个目标所受到的伤害增加10%","持续2回合"],"description":"至多两名敌人受到符合条件的直接伤害增加10%，持续各自2次行动。原状态表限定物理，官网文字较宽；本机选项可切换。"}
+}
+const SKEY="school_support_status"
+const CONFIG="res://rules/school_support_policy.json"
+const LOCAL="user://school_support.local.json"
+const PHYSICAL=["attack","400028","400027","501001","501003","600008","600005"]
+const CHECK={
+	"200020":{"strStatusName":"灵血心诀","strStatusDesc":"恢复单体的HP","dwTurnAmount":"0","strAddEffect":"magic_200020","eIsGoodStatus":"1"},
+	"200007":{"strStatusName":"天风护体","strStatusDesc":"范围受到的伤害降低","dwTurnAmount":"2","strStatusEffect":"buff_607","strNameEffect":"bufftip_607","eIsGoodStatus":"1"},
+	"300067":{"strStatusName":"魔血化骨","strStatusDesc":"范围提高目标受到物理攻击的伤害","dwTurnAmount":"2","strStatusEffect":"buff507","strNameEffect":"bufftip_507","eIsGoodStatus":"0"}
+}
+static func settings()->Dictionary:
+	var p=JSON.parse_string(FileAccess.get_file_as_string(CONFIG))
+	if not p is Dictionary or p.size()!=5 or p.get("schema")!="kx.school-support/1" or not p.get("fees") is Dictionary:return {}
+	if FileAccess.file_exists(LOCAL):
+		var f=FileAccess.open(LOCAL,FileAccess.READ)
+		if not f or f.get_length()>8192:return {}
+		var add=JSON.parse_string(f.get_as_text())
+		if not add is Dictionary:return {}
+		for k in add:
+			if k=="fees" and add.fees is Dictionary:
+				for id in add.fees:
+					if not FACT.has(id):return {}
+					p.fees[id]=add.fees[id]
+			elif k in ["enabled","refresh","curse_scope"]:p[k]=add[k]
+			else:return {}
+	if not p.get("enabled") is bool or not p.get("refresh") is bool or p.get("curse_scope") not in ["physical","all_direct"] or p.fees.size()!=FACT.size():return {}
+	for id in FACT:
+		if not Base.uint(p.fees.get(id),1000000):return {}
+	return p
+func load_support(m)->Array:
+	error="";status_files=[];status_stamps=[]
+	var ids=PENGLAI if m.sid==2 else SHURA if m.sid==3 else []
+	if ids.is_empty():return []
+	var cfg=settings()
+	if cfg.is_empty() or not cfg.enabled:fail("辅助分支本机参数关闭/错误，保持旧术。");return []
+	var path=m.db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	if not f or f.get_length()>4*1024*1024:fail("缺原辅助状态表。");return []
+	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var rows={}
+	if cols.count("dwSkillID")!=1:fail("缺原状态ID");return []
+	while f.get_position()<f.get_length():
+		var line=f.get_line();if line.length()>32768:fail("原状态行异常。");return []
+		var a=line.split("\t");if a.size()<=cols.find("dwSkillID"):continue
+		var key=a[cols.find("dwSkillID")]
+		if not key.ends_with("01") or key.trim_suffix("01") not in ids:continue
+		rows[key]=a if not rows.has(key) and a.size()==cols.size() else []
+	var ok_rows=[];var errors=[]
+	for id in ids:
+		var d=FACT[id]
+		if not m.rows.has(d.pre):errors.append(id+" 原前置缺失");continue
+		var a=rows.get(id+"01",[]);var ok=a.size()==cols.size()
+		if not ok:errors.append(id+" 原状态行缺失");continue
+		for k in CHECK[id]:
+			if cols.count(k)!=1 or a[cols.find(k)]!=CHECK[id][k]:ok=false
+		if not ok:errors.append(id+" 原状态未符");continue
+		var r=load_entry(m,id,d,cfg)
+		if r.is_empty():errors.append(id+" "+error);continue
+		r.merge({"turns":0 if id=="200020" else 2,"heal_cap":7000 if id=="200020" else 0,"scope":cfg.curse_scope,"refresh":cfg.refresh})
+		ok_rows.append(r)
+	if not ok_rows.is_empty():status_files.append(path);status_stamps.append(m.stamp(path))
+	error="；".join(errors)
+	return ok_rows
+static func state(u:Dictionary,id:String)->Dictionary:
+	var ss=u.get(SKEY,{})
+	var r=ss.get(id,{}) if ss is Dictionary else {}
+	return r if r is Dictionary and int(r.get("turns",0))>0 else {}
+static func age(u:Dictionary):
+	var ss=u.get(SKEY,{})
+	if not ss is Dictionary:return
+	for id in ss.keys():
+		if id=="200024":continue # tick timing handled by Recovery only.
+		ss[id].turns=int(ss[id].turns)-1
+		if ss[id].turns<=0:ss.erase(id)
+	if ss.is_empty():u.erase(SKEY)
+static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary)->bool:
+	if id=="200020":
+		var v=sim.units[target]
+		var n=mini(v.max_hp-v.hp,mini(int(sk.heal_cap),roundi(v.max_hp*.01*int(sk.percent))))
+		v.hp+=n;sim._ev(e,"heal",u.id,target,id,n);return false
+	var picks=[target];var ordered=legal.duplicate()
+	if id=="200007":
+		var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(target)
+		ordered.sort_custom(func(a,b):
+			var ia=lineup.find(a);var ib=lineup.find(b)
+			return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
+	for uid in ordered:
+		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
+	var fresh_self=false
+	for uid in picks:
+		var v=sim.units[uid]
+		var old=state(v,id);var changed=old.is_empty() or sk.refresh
+		if changed:
+			if not v.has(SKEY):v[SKEY]={}
+			v[SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":sk.scope}
+			if uid==u.id:fresh_self=true
+		var r=state(v,id);sim._ev(e,"buff" if id=="200007" else "debuff",u.id,uid,id,int(r.turns))
+		e[-1].stat="incoming_reduction" if id=="200007" else "incoming_damage";e[-1].percent=int(r.percent);e[-1].refreshed=changed;e[-1].scope=str(r.scope)
+	return fresh_self
+static func incoming(v:Dictionary,id:String,n:int)->int:
+	# Existing independent original Firecloud vulnerability and new Shura
+	# status share only the strongest applicable incoming modifier.
+	var old=int(v.get("hg_pct",10)) if int(v.get("hg_turns",0))>0 else 0
+	var r=state(v,"300067");var curse=0
+	if not r.is_empty() and (r.scope=="all_direct" or id in PHYSICAL):curse=int(r.percent)
+	var rate=maxi(old,curse)
+	var value=roundi(float(n)*(1.+.01*rate)) if rate>0 else n
+	var cover=state(v,"200007")
+	if value>0 and not cover.is_empty():value=maxi(1,roundi(float(value)*(1.-.01*int(cover.percent))))
+	return value

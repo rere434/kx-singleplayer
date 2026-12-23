@@ -99,7 +99,7 @@ func load_local(base:String,p:Dictionary)->bool:
 		var visual=visual_proof(db,id,Link.index(t["ini/weaponadjustbylook.ini"]))
 		# A contradictory mapping is not equivalent to missing art.
 		if visual.code=="ambiguous":continue
-		rows[id]={"item_id":id,"name":a[h.szName],"price":int(a[h.uPrice]),"level":int(a[h.usRequiredLevel]),"required_skill":int(a[h.uReqWeaponSkillLev]),"pct":int(a[h.unAttrPercentAdd_2]),"flat":int(a[h.unAttrValueAdd_2]),"class":cls,"class_name":meta[1],"school":school,"look":look,"visual":str(visual.get("mode","")),"visual_reason":visual.message,"files":visual.get("files",[]),"verified":true}
+		rows[id]={"item_id":id,"name":a[h.szName],"price":int(a[h.uPrice]),"level":int(a[h.usRequiredLevel]),"required_skill":int(a[h.uReqWeaponSkillLev]),"pct":int(a[h.unAttrPercentAdd_2]),"flat":int(a[h.unAttrValueAdd_2]),"class":cls,"class_name":meta[1],"school":school,"look":look,"visual":str(visual.get("mode","")),"visual_reason":visual.message,"files":visual.get("files",[]),"verified":true,"uAmountLimit":a[h.uAmountLimit],"ucGem1":a[h.ucGem1],"ucGem2":a[h.ucGem2]}
 	if rows.is_empty() or not current(true):return reset("没有可核同门派白品武器，或本机表已变化。")
 	return true
 

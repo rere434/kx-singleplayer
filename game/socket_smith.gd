@@ -18,7 +18,7 @@ static func settings()->Dictionary:
 			if k not in a:return {}
 			a[k]=patch[k]
 	if not a.get("enabled") is bool or not State.number(a.get("reduction_cap"),1,80) or a.get("reduction_stack") not in ["sum_percent","multiply_remaining"]:return {}
-	for k in ["drill_silver","gem_silver","drill2_silver","mid_silver","high_silver","replace_silver"]:
+	for k in ["drill_silver","gem_silver","drill2_silver","mid_silver","high_silver","replace_silver","blood_pack3_silver","blood_pack10_silver"]:
 		if not State.number(a.get(k),1,1000000):return {}
 	return a
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
@@ -29,6 +29,8 @@ func cancel():
 func material_price(id:String)->int:
 	if id==State.DRILL:return int(policy.get("drill_silver",0))
 	if id==State.DRILL2:return int(policy.get("drill2_silver",0))
+	if id==State.BLOOD3:return int(policy.get("blood_pack3_silver",0))
+	if id==State.BLOOD10:return int(policy.get("blood_pack10_silver",0))
 	var rank=int(facts.gem_catalog.get(id,{}).get("rank",0))
 	return int(policy.get(["","gem_silver","mid_silver","high_silver"][rank],0)) if rank in [1,2,3] else 0
 func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictionary:
@@ -36,17 +38,27 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("须正式有效角色。","profile")
 	var a=State.inspect(p)
 	if not State.valid_socket_material(p,a):return no("原有孔/标记或材料来源账本无效，未自动修改库存。","stock")
-	var supply=State.socket_supply(a);var piece={};var msg="";var cost=0;var material="";var old_gem=""
+	var supply=State.socket_supply(a);var piece={};var msg="";var cost=0;var material="";var old_gem="";var consume=1;var produce=0
 	if gem=="":gem=State.MANA_GEM
-	if op in ["buy_drill","buy_drill2","buy_gem"]:
-		material=State.DRILL if op=="buy_drill" else (State.DRILL2 if op=="buy_drill2" else gem)
+	if op in ["buy_drill","buy_drill2","buy_gem","buy_blood3","buy_blood10"]:
+		material={"buy_drill":State.DRILL,"buy_drill2":State.DRILL2,"buy_gem":gem,"buy_blood3":State.BLOOD3,"buy_blood10":State.BLOOD10}[op]
+		if op=="buy_gem" and not State.gem_id(gem):return no("请选择实际宝石。","gem")
 		if not facts.material_current(material):return no("没有该材料已核原效果，不能购买。","source")
 		cost=material_price(material)
 		if cost<1 or int(p.gold)<cost or State.socket_quantity(supply,material)>=999999:return no("采购银两不足或已满。","funds")
 		msg="消耗%d本机银两，购得一件%s；不是原灵石价格。"%[cost,facts.materials[material].name]
-	elif op in ["open","open2","inlay","replace"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品或腰带。","item")
+	elif op in ["open_blood3","open_blood10"]:
+		material=State.BLOOD3 if op=="open_blood3" else State.BLOOD10
+		if not facts.material_current(material) or not facts.material_current(State.BLOOD) or State.socket_quantity(supply,material)<1:return no("需实际持有相应已核原血脂石礼包。","stock")
+		produce=int(facts.materials[material].quantity)
+		if State.socket_quantity(supply,State.BLOOD)>999999-produce:return no("血脂石库存过满。","stock")
+		msg="消耗一个%s，按原说明获得%d枚血脂石。"%[facts.materials[material].name,produce]
+	elif op in ["open","open2","inlay","replace","open_weapon","open_weapon2"]:
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品、腰带或本人主手武器。","item")
 		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽，先完成特修。","durability")
+		var weapon=facts.weapon_items.has(id)
+		if weapon and not facts.weapon_source.equipped(p,id):return no("武器必须是本人当前已核实主手；副手尚未接入。","weapon")
+		if (weapon and op in ["open","open2"]) or (not weapon and op in ["open_weapon","open_weapon2"]):return no("原武器开孔须血脂石，非武器才使用开天宝锥/辟地宝钻。","route")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):
 				var v=p[k]
@@ -63,6 +75,16 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 			if not facts.materials.has(material) or not piece.has("socket") or int(piece.socket.holes)!=1 or State.socket_quantity(supply,material)<1:return no("须有原首孔，真实持有辟地宝钻；不跳孔。","hole")
 			piece.socket.holes=2;piece.socket.spirit=int(piece.socket.spirit)+int(facts.materials[material].spirit);piece.socket.gem2=""
 			msg="消耗一枚辟地宝钻，标记件#%d开启第2孔，额外18000灵气（合计24000）；已镶宝石不变。"%piece.uid
+		elif op in ["open_weapon","open_weapon2"]:
+			material=State.BLOOD;consume=3 if op=="open_weapon" else 10
+			if not facts.material_current(material) or State.socket_quantity(supply,material)<consume:return no("武器需原血脂石%d枚。"%consume,"blood")
+			if op=="open_weapon":
+				if piece.has("socket") or (not a.pieces.has(id) and a.next>=1000000000):return no("已开启首孔或个体账本已满。","hole")
+				piece.socket={"holes":1,"spirit":0,"gem":"","method":"weapon_blood"}
+			else:
+				if not piece.has("socket") or int(piece.socket.holes)!=1:return no("必须先有武器首孔；每件仅两孔。","hole")
+				piece.socket.holes=2;piece.socket.gem2=""
+			msg="玲珑巧手仙：主手%s # %d消耗%d枚真实血脂石开启第%d孔。原每孔+1战斗力（记录，未推算原倍率）。"%[facts.row(id).name,piece.uid,consume,int(piece.socket.holes)]
 		else:
 			if not piece.has("socket") or hole not in [1,2] or int(piece.socket.holes)<hole:return no("必须先真实开启所选孔。","hole")
 			if not facts.compatible(id,gem):return no("该宝石未核实实战作用或原部位不匹配。","gem")
@@ -80,7 +102,7 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 			var description=effect_text(spec)
 			msg=("替换标记件#%d第%d孔：销毁原%s（不返还），消耗新%s及%d单机银两，%s。"%[piece.uid,hole,State.gem_name(old_gem),spec.name,cost,description] if op=="replace" else "消耗一颗%s，填入标记件#%d第%d孔，%s。"%[spec.name,piece.uid,hole,description])
 	else:return no("未开放拆孔、拆取或宝石返还。","route")
-	return {"ok":true,"op":op,"id":id,"gem":gem,"hole":hole,"piece":piece,"cost":cost,"material":material,"message":msg}
+	return {"ok":true,"op":op,"id":id,"gem":gem,"hole":hole,"piece":piece,"cost":cost,"material":material,"consume":consume,"produce":produce,"message":msg}
 static func reduction_pct(parts:Array,policy_:Dictionary)->float:
 	if policy_.is_empty():return 0.
 	var value=0.;var remaining=1.
@@ -89,7 +111,7 @@ static func reduction_pct(parts:Array,policy_:Dictionary)->float:
 	if policy_.reduction_stack=="multiply_remaining":value=100.*(1.-remaining)
 	return clampf(value,0.,float(policy_.reduction_cap))
 static func effect_text(spec:Dictionary)->String:
-	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"人物升级经验 +%d%%（待接入）","power":"战斗力 +%d（待接入）","damage":"附加伤害 +%d（武器）","life":"生命上限 +%d"}.get(spec.get("kind"),"")
+	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"人物升级经验 +%d%%（待接入）","power":"战斗力 +%d（待接入）","damage":"直接附加伤害 +%d","life":"生命上限 +%d"}.get(spec.get("kind"),"")
 	if label=="":return ""
 	return label%int(spec.value)+("，原高级另+1战斗力（仅记录）" if int(spec.rank)==3 else "")
 func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictionary:
@@ -100,16 +122,21 @@ func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictio
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("原确认已失效。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true):return no("资料、角色或原确认已变化；未支付。","stale")
+	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace","open_weapon","open_weapon2"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true):return no("资料、角色或原确认已变化；未支付。","stale")
+	if q.op in ["open_weapon","open_weapon2","inlay","replace"] and facts.weapon_items.has(q.id) and not facts.weapon_source.equipped(p,q.id,true):return no("武器或本人主手原资料已改变，不消耗。","source")
 	var fresh=preview(p,q.op,q.id,q.gem,q.hole)
 	if not fresh.ok or fresh!=q:return no("条件已变化；请重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var supply=State.socket_supply(a).duplicate(true)
 	var quantity=State.socket_quantity(supply,q.material)
-	if q.op in ["buy_drill","buy_drill2","buy_gem"]:quantity+=1
+	if q.op in ["buy_drill","buy_drill2","buy_gem","buy_blood3","buy_blood10"]:quantity+=1
 	else:
-		quantity-=1
-		if not a.pieces.has(q.id):a.next=int(a.next)+1
-		a.pieces[q.id]=q.piece
+		quantity-=int(q.consume)
+		if q.op in ["open_blood3","open_blood10"]:
+			var blood=State.socket_quantity(supply,State.BLOOD)+int(q.produce)
+			State.supply_set(supply,State.BLOOD,blood);c.inventory[State.BLOOD]=blood
+		else:
+			if not a.pieces.has(q.id):a.next=int(a.next)+1
+			a.pieces[q.id]=q.piece
 	c.gold=int(c.gold)-q.cost
 	State.supply_set(supply,q.material,quantity);a[State.SUPPLY]=supply;c[State.KEY]=a
 	if quantity==0:c.inventory.erase(q.material)

@@ -4,6 +4,7 @@ extends RefCounted
 const Role=preload("res://game/role_creation.gd")
 const Journal=preload("res://game/pet_journal.gd")
 const Home=preload("res://game/local_home.gd")
+const SourceRoute=preload("res://game/martial_ranks.gd")
 const LocalPath=preload("res://runtime/local_path.gd")
 const SCHEMA="kx.pet-core/1"
 const KEY="local_pet_core"
@@ -22,16 +23,16 @@ var source_error=""
 static func bad(s:String)->Dictionary:return {"ok":false,"message":s}
 static func policy()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not p is Dictionary or p.size()!=4 or p.get("schema")!=SCHEMA:return {}
+	if not p is Dictionary or p.size()!=6 or p.get("schema")!=SCHEMA:return {}
 	if FileAccess.file_exists(LOCAL):
 		var f=FileAccess.open(LOCAL,FileAccess.READ)
 		if not f or f.get_length()>8192:return {}
 		var patch=JSON.parse_string(f.get_as_text())
 		if not patch is Dictionary:return {}
 		for k in patch:
-			if k not in ["enabled","points_per_win","stat_percent"]:return {}
+			if k not in ["enabled","points_per_win","stat_percent","heal_cap_percent","auto_heal_below"]:return {}
 			p[k]=patch[k]
-	if not p.get("enabled") is bool or not Role._exact_int(p.get("points_per_win"),1,100000) or not Role._exact_int(p.get("stat_percent"),1,200):return {}
+	if not p.get("enabled") is bool or not Role._exact_int(p.get("points_per_win"),1,100000) or not Role._exact_int(p.get("stat_percent"),1,200) or not Role._exact_int(p.get("heal_cap_percent"),1,100) or not Role._exact_int(p.get("auto_heal_below"),0,100):return {}
 	p.points_per_win=int(p.points_per_win);p.stat_percent=int(p.stat_percent)
 	return p
 func hashes()->Dictionary:
@@ -96,20 +97,30 @@ func load_local(root:String,traits)->Dictionary:
 	var data=traits.blob("ini/sdb_tsv/MagicType.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false)
 	if data.is_empty():return bad("内丹法术原表缺失")
 	var head=data[0].strip_edges().split("\t",true)
-	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp"]
+	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp","uTarget","bHasAtk","uAtkAction","bHasHit","uHitCount","strHitEffect"]
 	for k in wanted:
 		if head.count(k)!=1:return bad("内丹法术原表字段不合法")
-	var actual={}
+	var actual={};var routes={}
 	for line in data:
 		var cells=line.strip_edges().split("\t",true)
 		if cells.size()!=head.size():continue
 		var key=cells[head.find("idType")]+cells[head.find("uLevel")].pad_zeros(2)
 		if not skills.has(key):continue
-		actual[key]=[] if actual.has(key) else [cells[head.find("uSort")],cells[head.find("strUsrOrPet")],cells[head.find("dwCostMp")],cells[head.find("dwCostHp")],cells[head.find("dwCostGp")]]
+		if actual.has(key):actual[key]=[];routes.erase(key);continue
+		actual[key]=[cells[head.find("uSort")],cells[head.find("strUsrOrPet")],cells[head.find("dwCostMp")],cells[head.find("dwCostHp")],cells[head.find("dwCostGp")]]
+		if key in ["619719201","629719201"] and [cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strHitEffect")].to_lower()]==["2","1","901","1","1","magic_200020"]:
+			routes[key]=SourceRoute.provenance(head,cells)
 	var matched=0
 	for code in skills:
 		var row=skills[code]
-		if actual.get(code)!=["1001","E","0","0","0"] or row.level!=1:continue
+		if row.level!=1:continue
+		if code in ["619719201","629719201"]:
+			var rank_=1 if code=="619719201" else 2
+			var mana=400 if rank_==1 else 500;var cap=6000 if rank_==1 else 8000
+			if actual.get(code)==["1002","E",str(mana),"0","0"] and row.name==str(rank_)+"级治疗" and row.desc=="主动：消耗%d点法力值，治疗友方单体，最高恢复%d点生命值"%[mana,cap] and not routes.get(code,{}).is_empty():
+				row.effect="heal";row.amount=cap;row.cost=mana;row.route_proof=routes[code];matched+=1
+			continue
+		if actual.get(code)!=["1001","E","0","0","0"]:continue
 		var id=str(row.id);var grade=id.substr(1,1).to_int()
 		var kind="";var amount=0;var explanation=""
 		if id.length()==7 and id.begins_with("6") and id.ends_with("97083") and grade>=1 and grade<=8:
@@ -118,6 +129,12 @@ func load_local(root:String,traits)->Dictionary:
 			kind="spd";amount=[200,300,400,500,600,900,1200][grade-1];explanation="被动：敏捷属性增加"+str(amount)
 		elif id.length()==7 and id.begins_with("6") and id.ends_with("98039") and grade>=1 and grade<=3:
 			kind="sleep";amount=[30,50,70][grade-1];explanation="被动：有"+str(amount)+"%几率抵抗昏睡状态"
+		elif id.length()==7 and id.begins_with("6") and id.ends_with("99304") and grade>=1 and grade<=4:
+			kind="atk";amount=[500,800,1000,1500][grade-1];explanation="被动：攻击力增加%d点"%amount
+		elif id=="6199306":
+			kind="def";amount=500;explanation="被动：防御属性提升500"
+		elif id=="6199307":
+			kind="mp";amount=1000;explanation="被动：法力值属性提升1000"
 		if kind!="" and row.desc==explanation:
 			row.effect=kind;row.amount=amount;matched+=1
 	if hashes()!=h:return bad("读入时原资料发生变化")
@@ -212,18 +229,30 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 	if not pet.has(KEY):return {}
 	var v=view(p,key)
 	if not v.ok or v.policy.is_empty() or v.rank==0 or not pet.has(KEY) or journal_record(p,key,pet).is_empty():return {}
-	var out={"hp":0,"spd":0,"sleep":0,"rank":v.rank,"points":v.points}
+	var out={"hp":0,"spd":0,"atk":0,"def":0,"mp":0,"sleep":0,"rank":v.rank,"points":v.points,"active":{},"auto_heal_below":int(v.policy.auto_heal_below)}
+	var strongest={}
 	for row in v.skills:
 		var kind=row.get("effect","")
-		if kind in ["hp","spd","sleep"]:out[kind]=maxi(out[kind],int(row.amount))
+		if kind in ["hp","spd","sleep","atk","def","mp"]:out[kind]=maxi(out[kind],int(row.amount))
+		elif kind=="heal" and (strongest.is_empty() or int(row.amount)>int(strongest.amount)):strongest=row
 	# Stats scale separate from raw reference values; never stacks same family.
-	for k in ["hp","spd"]:out[k]=roundi(out[k]*float(v.policy.stat_percent)/100.)
+	for k in ["hp","spd","atk","def","mp"]:out[k]=roundi(out[k]*float(v.policy.stat_percent)/100.)
+	if not strongest.is_empty():
+		var cap=roundi(int(strongest.amount)*float(v.policy.heal_cap_percent)/100.)
+		out.active[strongest.id]={"id":strongest.id,"name":strongest.name,"kind":"core_heal","rank":1,"target_kind":"ally","targets":1,"level":1,"cost":int(strongest.cost),"heal_cap":cap,"description":strongest.desc+"。本机实际治疗为缺失生命与折算上限的较小值。","route_proof":strongest.route_proof.duplicate(true)}
 	return out
-func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary):
+func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 	var e=effects(p,key,pet)
-	if e.is_empty():return
-	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd)
-	unit.core_sleep_resist=e.sleep;unit.core_rank=e.rank
+	if e.is_empty():return {}
+	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
+	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
+	unit.core_sleep_resist=e.sleep;unit.core_rank=e.rank;unit.core_auto_heal=int(e.auto_heal_below)
+	return e.active.duplicate(true)
+static func heal(sim,events:Array,actor:Dictionary,patient:Dictionary,row:Dictionary):
+	# The source gives a maximum, not a lower amount equation; this is the
+	# disclosed local full-missing-heal up to the configured original cap.
+	var got=mini(int(patient.max_hp)-int(patient.hp),int(row.heal_cap))
+	patient.hp+=maxi(0,got);sim._ev(events,"heal",actor.id,patient.id,row.id,maxi(0,got))
 static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary,spell:String)->bool:
 	var pct=int(target.get("core_sleep_resist",0))
 	if pct<=0 or sim.rng.randf()>=pct*.01:return false

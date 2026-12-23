@@ -1,0 +1,127 @@
+extends "res://game/trio_branch_lessons.gd"
+## Three independent original recovery techniques. Only living field
+## allies can receive HoT/cleanse; the actual same dead body for revive.
+const Mechanism=preload("res://game/school_support.gd")
+const RECOVERY_IDS=["200032","200024","200012"]
+const FACT={
+	"200032":{"name":"召魂术","level":51,"mp":34,"page":2,"pos":15,"pre":"200020","t":"dead_ally","targets":1,"percent":5,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["复活单体目标","生命总值的5%","20星"],"description":"复活当前战场上仍存在的一名阵亡队友，恢复最大生命5%，不恢复MP、不生成新单位。官员星级额外收益未核实，不假定。"},
+	"200024":{"name":"玉清心诀","level":73,"mp":62,"page":2,"pos":24,"pre":"200020","t":"ally","targets":1,"percent":18,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["单体目标每回合恢复生命总值的18%","上限1500","持续2回合"],"description":"指定一名活友，随后其自己两次回合各恢复最大生命18%，每次上限1500，不复活。"},
+	"200012":{"name":"祛邪术","level":128,"mp":141,"page":1,"pos":4,"pre":"200007","t":"ally","targets":1,"percent":0,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["解除单体的不良状态"],"description":"解除一名活友已支持的负面状态。保留正面效果、装备和主动自付代价；尚未证实的免疫/后续净化不虚构。"}
+}
+const EXPECT={
+	"200032":{"strStatusName":"召魂术","strStatusDesc":"消耗法力，复活单体目标。","dwTurnAmount":"0","eIsGoodStatus":"1","strStatusEffect":"NULL"},
+	"200024":{"strStatusName":"玉清心诀","strStatusDesc":"使单体在一定回合持续恢复HP","dwTurnAmount":"2","eIsGoodStatus":"1","strStatusEffect":"buff_624","strEventEffect":"magic_200024"},
+	"200012":{"strStatusName":"祛邪术","strStatusDesc":"解除单体状态","dwTurnAmount":"2","eIsGoodStatus":"1","strStatusEffect":"NULL","dwCard":"10030"}
+}
+const CONFIG="res://rules/school_recovery_policy.json"
+const LOCAL="user://school_recovery.local.json"
+const HOT="200024"
+static func settings()->Dictionary:
+	var p=JSON.parse_string(FileAccess.get_file_as_string(CONFIG))
+	if not p is Dictionary or p.size()!=6 or p.get("schema")!="kx.school-recovery/1" or not p.get("fees") is Dictionary:return {}
+	if FileAccess.file_exists(LOCAL):
+		var f=FileAccess.open(LOCAL,FileAccess.READ)
+		if not f or f.get_length()>8192:return {}
+		var a=JSON.parse_string(f.get_as_text())
+		if not a is Dictionary:return {}
+		for k in a:
+			if k=="fees" and a.fees is Dictionary:
+				for id in a.fees:
+					if id not in RECOVERY_IDS:return {}
+					p.fees[id]=a.fees[id]
+			elif k in ["enabled","hot_refresh","revive_clear_temp","cleanse_bleed"]:p[k]=a[k]
+			else:return {}
+	if p.fees.size()!=RECOVERY_IDS.size():return {}
+	for k in ["enabled","hot_refresh","revive_clear_temp","cleanse_bleed"]:
+		if not p.get(k) is bool:return {}
+	for id in RECOVERY_IDS:
+		if not Base.uint(p.fees.get(id),1000000):return {}
+	return p
+func load_recovery(m)->Array:
+	error="";status_files=[];status_stamps=[]
+	var p=settings()
+	if p.is_empty() or not p.enabled:fail("后续恢复术独立配置关闭/错误。");return []
+	var path=m.db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	if not f or f.get_length()>4*1024*1024:fail("缺原恢复术状态表。");return []
+	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var rs={}
+	if cols.count("dwSkillID")!=1:fail("缺原恢复状态ID。");return []
+	while f.get_position()<f.get_length():
+		var line=f.get_line();if line.length()>32768:fail("原恢复状态行异常。");return []
+		var a=line.split("\t");if a.size()<=cols.find("dwSkillID"):continue
+		var key=a[cols.find("dwSkillID")]
+		if key.ends_with("01") and key.trim_suffix("01") in RECOVERY_IDS:rs[key]=a if not rs.has(key) and a.size()==cols.size() else []
+	var proved=[];var problems=[]
+	for id in RECOVERY_IDS:
+		var d=FACT[id]
+		if not m.rows.has(d.pre):problems.append(id+" 前置原课未证");continue
+		var a=rs.get(id+"01",[]);var ok=a.size()==cols.size()
+		if not ok:problems.append(id+" 原状态缺失");continue
+		for k in EXPECT[id]:
+			if cols.count(k)!=1 or a[cols.find(k)]!=EXPECT[id][k]:ok=false
+		if not ok:problems.append(id+" 原状态不符");continue
+		var r=load_entry(m,id,d,p)
+		if r.is_empty():problems.append(id+" "+error);continue
+		r.merge({"turns":2 if id==HOT else 0,"cap":1500 if id==HOT else 0,"hot_refresh":p.hot_refresh,"revive_clear_temp":p.revive_clear_temp,"cleanse_bleed":p.cleanse_bleed})
+		proved.append(r)
+	if not proved.is_empty():status_files.append(path);status_stamps.append(m.stamp(path))
+	error="；".join(problems);return proved
+
+static func dead_eligible(u:Dictionary)->bool:
+	var id=str(u.get("id",""))
+	# Only same present corpse; no storage, replacement, capture, summon
+	# placeholder or alternate body from outside the active field.
+	if int(u.get("hp",1))!=0 or u.get("side")!="ally" or id not in ["hero2","pet1","pet2"] or str(u.get("source_appearance",""))=="":return false
+	return id=="hero2" or str(u.get("source_pet_id",""))!=""
+static func removable(u:Dictionary,include_bleed:bool)->Array:
+	var out=[]
+	for k in ["sleep","bind","pet_stun","weak","huabing","shura_sleep","hg_turns"]:
+		if int(u.get(k,0))>0:out.append(k)
+	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
+	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
+	return out
+static func cleanse(u:Dictionary,include_bleed:bool)->Array:
+	var removed=removable(u,include_bleed)
+	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
+	for k in removed:
+		if k=="300067":
+			u[Mechanism.SKEY].erase(k)
+			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
+			continue
+		if k in ["sleep","bind","weak","bleed"]:u[k]=0
+		else:u.erase(k)
+		if k=="bleed":u.bleed_power=0;u.erase("bleed_from")
+		else:
+			for suffix in extras.get(k,[]):u.erase(suffix)
+	return removed
+static func clear_on_revive(u:Dictionary):
+	cleanse(u,true)
+	# Loss of battle-only statuses is a configurable local revive rule,
+	# never loses equipment, body identity, bound XP history, mana or skills.
+	u.guard=false;u.formation=0;u.sleep=0;u.bind=0;u.weak=0;u.bleed=0;u.bleed_power=0
+	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","hg_turns","hg_pct","bleed_from"]:u.erase(k)
+static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
+	match id:
+		"200032":
+			if sk.revive_clear_temp:clear_on_revive(v)
+			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
+			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp)
+		"200024":
+			var old=Mechanism.state(v,id);var update=old.is_empty() or sk.hot_refresh
+			if update:
+				if not v.has(Mechanism.SKEY):v[Mechanism.SKEY]={}
+				v[Mechanism.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":"personal_turn","cap":int(sk.cap),"source_id":str(u.id)}
+			var actual=Mechanism.state(v,id)
+			sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update
+		"200012":
+			var removed=cleanse(v,sk.cleanse_bleed);sim._ev(e,"cleanse",u.id,v.id,id,removed.size());e[-1].removed=removed
+static func tick(sim,e:Array,v:Dictionary):
+	if int(v.hp)<=0:return
+	var r=Mechanism.state(v,HOT)
+	if r.is_empty():return
+	var n=mini(v.max_hp-v.hp,mini(int(r.cap),roundi(v.max_hp*.01*int(r.percent))))
+	v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,HOT,n);e[-1].phase="tick";e[-1].percent=int(r.percent)
+	r.turns=int(r.turns)-1
+	if r.turns<=0:
+		v[Mechanism.SKEY].erase(HOT)
+		if v[Mechanism.SKEY].is_empty():v.erase(Mechanism.SKEY)

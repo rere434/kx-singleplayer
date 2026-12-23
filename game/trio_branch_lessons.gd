@@ -67,7 +67,7 @@ func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary)->Dictionary:
 	var f=FileAccess.open(m.files[2],FileAccess.READ)
 	if not f or f.get_length()>8*1024*1024:return fail("原法术表不可读。")
 	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
-	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":fact.get("area","0"),"dwCostHp":"0","dwCostGp":"0","nUsingType":"1","uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
+	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":fact.get("area","0"),"dwCostHp":"0","dwCostGp":"0","nUsingType":fact.get("using","1"),"uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
 	for key in keys:
 		if cols.count(key)!=1:return fail("原法术缺列："+key)
 	var matched=[]

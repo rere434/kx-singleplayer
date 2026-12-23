@@ -4,6 +4,7 @@ const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
 const Armor=preload("res://game/local_armor.gd")
+const Weapon=preload("res://game/weapon_socket_source.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
 var root=""
@@ -11,11 +12,13 @@ var files=[]
 var items={}
 var belt_items={}
 var belt_source=Armor.new()
+var weapon_source=Weapon.new()
+var weapon_items={}
 var quality=Quality.new()
 var ore={}
 var error=""
 func fail(why:String)->bool:
-	error=why;files=[];items={};belt_items={};ore={};return false
+	error=why;files=[];items={};belt_items={};weapon_items={};ore={};return false
 func current(deep:=false)->bool:
 	if files.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -24,7 +27,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];items={};belt_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new()
+	root=path;files=[];items={};belt_items={};weapon_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("缺本机展开原表。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -67,11 +70,15 @@ func load_local(path:String)->bool:
 			var belt=belt_source.rows[id];var cap=State.wear_cap(belt)
 			if belt.slot=="belt" and belt.reason=="" and belt.get("ucGem1")=="0" and belt.get("ucGem2")=="0" and cap>0:
 				belt_items[id]={"name":belt.name,"level":int(belt.usRequiredLevel),"uAmountLimit":belt.uAmountLimit,"max":cap}
+	if weapon_source.load_local(root):
+		for id in weapon_source.rows:
+			var r=weapon_source.rows[id];weapon_items[id]={"name":r.name,"level":r.level,"uAmountLimit":r.uAmountLimit,"max":State.wear_cap(r)}
 	if items.is_empty() or not current(true):return fail("无可靠耐久装备谱。")
 	return true
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,{}))
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,weapon_items.get(id,{})))
 func item_current(id:String,deep:=false)->bool:
 	if belt_items.has(id):return belt_source.current(deep)
+	if weapon_items.has(id):return weapon_source.current(deep)
 	return items.has(id) and (id in Gear.IDS or quality.current(deep))
 func has(id:String)->bool:return item_current(id)
 func transfer_issue(src:String,dest:String,lost:int)->String:

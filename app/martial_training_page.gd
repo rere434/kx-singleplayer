@@ -52,6 +52,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if faction in [3,4,5] and not model.branches.error.is_empty():label(stack,model.branches.error,12)
 	if faction in [3,4] and not model.followup.error.is_empty():label(stack,model.followup.error,12)
 	if faction==5 and not model.opening.error.is_empty():label(stack,model.opening.error,12)
+	if faction==3 and not model.support.error.is_empty():label(stack,model.support.error,12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)
@@ -72,6 +73,7 @@ func refresh():
 		auxiliary_line.text=("原生宠%d星 · 本机至多%d个目标 · 每名最多%d点" %[stars,opening.target_count(r.opening_targets,stars),int(actual.get("opening_cap",r.opening_cap))] if stars>=0 else "无可核原生宠，战前不触发")+"；每场仅一次，不在主动技能栏。"
 		if v.ok and v.known.has(pick) and actual.is_empty():auxiliary_line.text="当前保存阶位缺原版核实，记录保留，本场不触发。"
 	if pick=="400020":auxiliary_line.text="原蓄气证据；次回合%s，%s。"%["普攻+130额外点" if r.charge_mode=="extra" else "130基础合计","受控取消" if r.charge_cancel_on_control else "受控延至下一次行动"]
+	if pick=="300067":auxiliary_line.text="本机伤害范围：%s；与火云易伤取较高者，不相乘。"%("物理直接攻击" if r.scope=="physical" else "全直接攻击")
 	if pick=="300526":auxiliary_line.text="本机：每次行动前%d%%可挣脱；%s；%s。"%[r.sleep_escape_pct,"重施刷新" if r.sleep_refresh else "重施不刷新","有效直接受伤惊醒" if r.sleep_wake_on_damage else "受伤不立即惊醒"]
 	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
 	if model.supports_rank(pick) and known:

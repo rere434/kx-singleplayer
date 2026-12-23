@@ -1,6 +1,15 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "pet_care": {
+      "base": "pet_care.json", "file": "pet_care.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"开启幻兽忠诚丹单机补给与服用","source":"原丹药增量固定，本机开关。"},
+        "prices.1100014": {"type":"int","min":1,"max":1000000,"label":"三清丸单机银费","source":"本机费用，非原服价。"},
+        "prices.1100015": {"type":"int","min":1,"max":1000000,"label":"三阳丸单机银费","source":"本机费用，非原服价。"},
+        "prices.1100016": {"type":"int","min":1,"max":1000000,"label":"三花玉露丸单机银费","source":"本机费用，非原服价。"}
+      }
+    },
     "equipment_durability": {
       "base":"durability_policy.json", "file":"equipment_durability.local.json",
       "fields":{
@@ -34,7 +43,9 @@
       "fields":{
         "enabled":{"type":"bool","label":"开启本机内丹实战修为领取","source":"本机独立修为渠道；非原服红宠/水晶"},
         "points_per_win":{"type":"int","min":1,"max":100000,"label":"每次本人未领取胜场的修为","source":"本机节奏；原15阶阈值不改"},
-        "stat_percent":{"type":"int","min":1,"max":200,"label":"内丹原生命/敏捷效果战斗折算百分比","source":"原技能明文数值；默认100%逐值实现"}
+        "stat_percent":{"type":"int","min":1,"max":200,"label":"内丹原五维强化效果战斗折算百分比","source":"原技能明文数值；默认100%逐值实现"},
+        "heal_cap_percent":{"type":"int","min":1,"max":100,"label":"原治疗上限的本机折算百分比","source":"原等级6000/8000上限；实际恢复为缺失生命和此上限的较小值"},
+        "auto_heal_below":{"type":"int","min":0,"max":100,"label":"自动战斗治疗活友生命低于百分比","source":"本机自动战斗优先策略；0关闭"}
       }
     },
     "raw_collection": {
@@ -125,7 +136,9 @@
         "high_silver":{"type":"int","min":1,"max":1000000,"label":"高级宝石本机价","source":"本机补给，不改原属性。"},
         "replace_silver":{"type":"int","min":1,"max":1000000,"label":"替换单孔银费","source":"本机金额，原替换要求同/更高品质且旧石销毁。"},
         "reduction_cap":{"type":"int","min":1,"max":80,"label":"减伤上限百分比","source":"本机叠加保护，不改原石面值。"},
-        "reduction_stack":{"type":"enum","choices":["sum_percent","multiply_remaining"],"label":"减伤宝石叠加","source":"本机直接承伤计算方式，非已证原服顺序。"}
+        "reduction_stack":{"type":"enum","choices":["sum_percent","multiply_remaining"],"label":"减伤宝石叠加","source":"本机直接承伤计算方式，非已证原服顺序。"},
+        "blood_pack3_silver":{"type":"int","min":1,"max":1000000,"label":"三宝血脂石礼包本机银价","source":"本机取得方式，原礼包3枚、武器第一孔3石。"},
+        "blood_pack10_silver":{"type":"int","min":1,"max":1000000,"label":"至尊血脂石包本机银价","source":"本机取得方式，原礼包10枚、武器第二孔10石。"}
       }
     },
     "herb_forage": {
@@ -2060,6 +2073,91 @@
           "max": 50000,
           "label": "含沙射影进修 [二阶售价、逐阶增价]",
           "source": "单机设计，原始等级和单敌伤害上限仍按5670与官网相符部分"
+        }
+      }
+    },
+    "school_support": {
+      "base": "school_support_policy.json",
+      "file": "school_support.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用原辅助三术"
+        },
+        "refresh": {
+          "type": "bool",
+          "label": "重施刷新个人状态回合",
+          "source": "单机补充，原版是否刷新未证"
+        },
+        "curse_scope": {
+          "type": "enum",
+          "choices": [
+            "physical",
+            "all_direct"
+          ],
+          "label": "魔血化骨适用伤害",
+          "source": "原状态表物理限定，官方描述全伤害；本机可选择直接伤害解释"
+        },
+        "fees.200020": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "灵血心诀本机传习银"
+        },
+        "fees.200007": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "天风护体本机传习银"
+        },
+        "fees.300067": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "魔血化骨本机传习银"
+        }
+      }
+    },
+    "school_recovery": {
+      "base": "school_recovery_policy.json",
+      "file": "school_recovery.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放后续召魂/玉清/祛邪"
+        },
+        "hot_refresh": {
+          "type": "bool",
+          "label": "持续治疗重施刷新次数",
+          "source": "原刷新不明，单机选择"
+        },
+        "revive_clear_temp": {
+          "type": "bool",
+          "label": "复活清临时状态（不改装备法力）",
+          "source": "单机选择，原死亡状态保留未证"
+        },
+        "cleanse_bleed": {
+          "type": "bool",
+          "label": "祛邪可解除已支持的流血",
+          "source": "原不良状态清单未证，单机选择"
+        },
+        "fees.200032": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "召魂术本机传习银"
+        },
+        "fees.200024": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "玉清心诀本机传习银"
+        },
+        "fees.200012": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "祛邪术本机传习银"
         }
       }
     }

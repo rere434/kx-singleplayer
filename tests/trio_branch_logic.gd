@@ -80,7 +80,7 @@ func go():
 	ck(m.load_source(src).ok and m.visible_ids()==["400028"] and m.granted(saved[4])==["400028"] and not m.quote(saved[4],"400027").ok and saved[4].martial_lessons.known.has("400027"),"disabled branch leaves old learned skill and preserves branch record")
 	f=FileAccess.open(Branch.Override,FileAccess.WRITE);f.store_string('{"sleep_escape_pct":101}');f.close()
 	m=School.new().setup_school(3)
-	ck(m.load_source(src).ok and m.visible_ids()==["300005"] and m.branches.error!="","invalid branch policy cannot remove old original source")
+	ck(m.load_source(src).ok and m.visible_ids()==["300005","300067"] and m.branches.error!="","invalid old branch policy preserves base and independent later curse without unavailable sleep/wind")
 	f=FileAccess.open(Branch.Override,FileAccess.WRITE);f.store_string('{"sleep_escape_pct":0,"sleep_refresh":false,"sleep_wake_on_damage":true}');f.close()
 	m=School.new().setup_school(3)
 	ck(m.load_source(src).ok and m.rows["300526"].sleep_escape_pct==0 and not m.rows["300526"].sleep_refresh and m.rows["300526"].sleep_wake_on_damage,"valid local policy actually reaches independent row")

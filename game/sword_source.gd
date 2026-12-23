@@ -72,9 +72,9 @@ static func catalog(base:String)->Dictionary:
 		for k in amounts:
 			if not uint(fields[idx[k]],amounts[k][0],amounts[k][1]):why="不可靠的数值："+k;break
 		if int(fields[idx.unAttrPercentAdd_2])+int(fields[idx.unAttrValueAdd_2])==0:why="无已支持攻击属性。"
-		rows[id]={"item_id":id,"name":fields[idx.szName],"price":int(fields[idx.uPrice]),"level":int(fields[idx.usRequiredLevel]),"required_skill":int(fields[idx.uReqWeaponSkillLev]),"pct":int(fields[idx.unAttrPercentAdd_2]),"flat":int(fields[idx.unAttrValueAdd_2]),"reason":why}
+		rows[id]={"item_id":id,"name":fields[idx.szName],"price":int(fields[idx.uPrice]),"level":int(fields[idx.usRequiredLevel]),"required_skill":int(fields[idx.uReqWeaponSkillLev]),"pct":int(fields[idx.unAttrPercentAdd_2]),"flat":int(fields[idx.unAttrValueAdd_2]),"reason":why,"uAmountLimit":fields[idx.uAmountLimit],"ucGem1":fields[idx.ucGem1],"ucGem2":fields[idx.ucGem2]}
 	if rows.size()!=swords.size():return failure("原剑类货架条目不齐全。")
-	return {"ok":true,"rows":rows,"ids":swords,"files":files,"message":""}
+	return {"ok":true,"rows":rows,"ids":swords,"all_goods":ids,"files":files,"message":""}
 static func review(base:String,look:int,item:String,cat:Dictionary)->Dictionary:
 	if not sword(item) or item=="420000" or not look in [1,3] or not cat.get("ok",false) or not cat.rows.has(item):return failure("未找到可核的进阶剑。")
 	var rec:Dictionary=cat.rows[item].duplicate(true)

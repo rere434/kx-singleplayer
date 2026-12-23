@@ -46,6 +46,8 @@ var first_slots:Array[Button]=[]
 var deputy_slots:Array[Button]=[]
 var formation_caption:Label
 var art_button:Button
+var care_button:Button
+var care_popup:Window
 var art_confirm:ConfirmationDialog
 var art_quote={}
 var traits
@@ -219,6 +221,7 @@ func choose_cage_frame(state:int=0)->void:
 func build_roster():
 	var p=panels[2]
 	var line=hbox(p);var title=lbl("出征阵列",19,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;line.add_child(title);line.add_child(lbl("单机双席　／　队伍编排",13))
+	care_button=button("照料本宠",_open_care,line);care_button.tooltip_text="对已选随身幻兽购买或服用原忠诚丹"
 	var seats=hbox(p)
 	for i in 2:
 		var wrap=card(seats);var h=hbox(wrap);var heading=lbl(["主将","副将"][i],19,GOLD);h.add_child(heading)
@@ -568,6 +571,7 @@ func render_details():
 	first_button.tooltip_text="可手动召唤替换主战位；不自动接替阵亡主将。不占两个常驻席。先撤下副将或常驻出阵。"
 	deputy_button.text="撤下第%d副将"%(picked_vice+1) if picked_vice>=0 else "登记为候补副将"
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
+	care_button.disabled=p.is_empty() or not persist_profile.is_valid()
 	core_btn.visible=pet_core!=null and not p.is_empty() and pet_core.plans.has(p.get("type_id",""))
 	if core_btn.visible:
 		var dao=pet_core.view(user_profile,picked_pet)
@@ -589,6 +593,13 @@ func render_details():
 	if p.deployed and p.get("origin")=="local_egg_hatch" and (egg_catalog==null or egg_catalog.combat_pet(p).is_empty()):pet_reason.text+=" 原件暂不能核验：本次不入战；可召回或重新扫描，个体不删除。"
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
+
+func _open_care()->void:
+	if not attached or not persist_profile.is_valid() or not user_profile.pets.has(picked_pet):return
+	if is_instance_valid(care_popup):return
+	var popup=preload("res://app/pet_care_window.gd").new();care_popup=popup;add_child(popup)
+	popup.updated.connect(func(msg):refresh();status.text=msg)
+	popup.open(user_profile,picked_pet,root_path,persist_profile,face_for(user_profile.pets[picked_pet]))
 
 # Local history is intentionally distinct from the official atlas.
 func build_journal()->void:

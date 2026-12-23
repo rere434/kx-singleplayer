@@ -1,6 +1,61 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术"}
+const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse"}
+const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time"}
+
+static func support_result(id:String,e:Dictionary)->bool:
+	if not SUPPORT_KINDS.has(id) or e.get("kind")!=SUPPORT_KINDS[id]:return false
+	if id=="200020":return int(e.get("amount",-1))>=0 # a paid full-life heal is still a true receiver
+	if id=="200032":return int(e.get("amount",0))>0
+	if id=="200012":
+		var removed=e.get("removed",null)
+		return removed is Array and int(e.get("amount",-1))>=0 and int(e.amount)==removed.size() and removed.all(func(x):return x is String and not x.is_empty())
+	return e.get("stat")==SUPPORT_STATS[id] and int(e.get("percent",0))>0 and int(e.get("amount",0))>0
+
+static func support_label(e:Dictionary)->String:
+	var id=str(e.get("skill",""))
+	if not support_result(id,e):return ""
+	if id=="200020":return "生命已满" if int(e.amount)==0 else "+%d"%int(e.amount)
+	if id=="200032":return "复起 +%d"%int(e.amount)
+	if id=="200012":return "解除%d项不良状态"%int(e.amount) if int(e.amount)>0 else "无不良状态"
+	if id=="200024":return "玉清 · %d%% · %s%d回合"%[int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
+	var stat="减伤" if id=="200007" else {"physical":"物理承伤","all_direct":"直接承伤"}.get(str(e.get("scope","")),"易伤")
+	var sign="−" if id=="200007" else "+"
+	return "%s %s%d%% · %s%d回合"%[stat,sign,int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
+
+static func support_status(unit:Dictionary)->Array:
+	var out:Array=[];var values=unit.get("school_support_status",{})
+	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
+	for id in ["200007","300067","200024"]:
+		var status=values.get(id,{})
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d"}[id]%int(status.turns))
+	return out
+
+# SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
+static func hot_tick_ref(source:String)->Dictionary:
+	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
+	var path=db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
+	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
+	if f==null or f.get_length()>8388608:return {}
+	var head=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var cols={}
+	for key in ["dwSkillID","strStatusEffect","strEventEffect","dwTurnAmount"]:
+		if head.count(key)!=1:return {}
+		cols[key]=head.find(key)
+	var result={};var seen=0
+	while f.get_position()<f.get_length():
+		var line=f.get_line()
+		if line.length()>32768:return {}
+		if line.get_slice("\t",cols.dwSkillID)!="20002401":continue
+		seen+=1;var row=line.split("\t",true)
+		if row.size()!=head.size():return {}
+		if row[cols.strStatusEffect].to_lower()!="buff_624" or row[cols.strEventEffect].to_lower()!="magic_200024" or row[cols.dwTurnAmount]!="2":return {}
+		result={"name":"magic_200024","field":"strEventEffect","anchor":"target"}
+	return result if seen==1 else {}
+
+static func hot_tick(e:Dictionary)->bool:
+	return e.get("kind")=="heal" and str(e.get("skill",""))=="200024" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
+
 static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable)->Dictionary:
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
@@ -24,7 +79,9 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		var dst:=str(e.get("target",""));if dst=="":continue
 		if e.get("kind")=="defeat":dead[dst]=true
 		elif not got.has(dst):
-			if id=="300005":
+			if SUPPORT_KINDS.has(id):
+				if not support_result(id,e):continue
+			elif id=="300005":
 				if e.get("kind")!="debuff" or e.get("stat")!="outgoing_damage" or int(e.get("percent",0))<=0 or int(e.get("amount",0))<=0:continue
 			elif id=="300526":
 				# Only committed sleep creates an original impact. A resisted attempt,

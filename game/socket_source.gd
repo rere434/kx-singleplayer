@@ -14,6 +14,7 @@ const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
 const Armor=preload("res://game/local_armor.gd")
+const Weapon=preload("res://game/weapon_socket_source.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
 var root=""
@@ -22,11 +23,13 @@ var quality=Quality.new()
 var items={}
 var belt_items={}
 var belt_source=Armor.new()
+var weapon_source=Weapon.new()
+var weapon_items={}
 var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};belt_items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};belt_items={};weapon_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -35,7 +38,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};belt_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new()
+	root=path;snapshots=[];items={};belt_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -46,7 +49,8 @@ func load_local(path:String)->bool:
 	var base=Gear.read_external(root)
 	if not base.ok:return fail("原普通饰品类别或原属性不符。")
 	var grades=quality.load_local(root,base.items)
-	var raw_belts={}
+	var raw_belts={};var raw_weapons={}
+	if weapon_source.load_local(root):raw_weapons=weapon_source.rows
 	if belt_source.load_local(root):
 		for id in belt_source.ids:
 			var r=belt_source.rows[id]
@@ -67,7 +71,7 @@ func load_local(path:String)->bool:
 	var found={}
 	for i in range(1,lines.size()):
 		var ln=lines[i].trim_suffix("\r");var id=ln.get_slice("\t",h.uID)
-		if id not in [State.DRILL,State.DRILL2] and not State.gem_id(id):continue
+		if id not in [State.DRILL,State.DRILL2,State.BLOOD,State.BLOOD3,State.BLOOD10] and not State.gem_id(id):continue
 		var a=ln.split("\t")
 		if found.has(id) or a.size()!=columns.size():return fail("开孔材料或宝石原记录重复/不完整。")
 		var r={};for k in h:r[k]=a[h[k]]
@@ -78,6 +82,13 @@ func load_local(path:String)->bool:
 		if row.get("szName")!=proof.name or row.get("uIDAction")!=proof.action or row.get("unMonopoly")!="96" or row.get("uAmountLimit")!="1" or not str(row.get("strDesc","")).contains("除武器外的任何装备增加%d点灵气"%proof.spirit) or not str(row.get("strDesc","")).contains(proof.hole):continue
 		materials[proof.id]={"name":proof.name,"spirit":proof.spirit}
 	if not materials.has(State.DRILL):return fail("开天宝锥原用途无明确首孔证据。")
+	var blood=found.get(State.BLOOD,{})
+	if blood.get("szName")=="血脂石" and blood.get("strTypeDesc")=="宝石" and blood.get("uIDAction")=="0" and blood.get("unMonopoly")=="0" and blood.get("uAmountLimit")=="1" and str(blood.get("strDesc","")).contains("提升装备品质"):
+		materials[State.BLOOD]={"name":blood.szName}
+		for pack in [[State.BLOOD3,"三宝血脂石礼包","96","内含3颗",3],[State.BLOOD10,"至尊血脂石包","64","内装10个",10]]:
+			var r=found.get(pack[0],{})
+			if r.get("szName")==pack[1] and r.get("unMonopoly")==pack[2] and r.get("uIDAction")=="9200000" and r.get("uAmountLimit")=="1" and str(r.get("strDesc","")).contains(pack[3]+"血脂石"):
+				materials[pack[0]]={"name":pack[1],"quantity":pack[4]}
 	for id in State.gem_ids():
 		var r=found.get(id,{});var offset=int(id)-8001001;var group=GROUPS[offset/3];var rank=offset%3;var amount=group.values[rank]
 		if r.get("szName")!=State.gem_name(id) or r.get("ucGem1")!=group.mask or r.get("ucGem2")!="0" or r.get("uAmountLimit")!="1" or r.get("ucUseRule")!="0" or r.get("unMonopoly")!="0" or r.get("uIDAction")!="0":continue
@@ -89,7 +100,7 @@ func load_local(path:String)->bool:
 		for i in 8:
 			if r["unAttrValueAdd_"+str(i)]!=(str(amount) if i==int(group.attr) else "0"):valid=false
 		if not valid:continue
-		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and not raw_belts.is_empty()),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
+		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and not raw_belts.is_empty()) or (group.kind=="damage" and not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10)),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
 		gem_catalog[id]=spec
 		if spec.live:materials[id]=spec
 	if not materials.has(State.MANA_GEM):return fail("初级法力宝石原用途无明确法力证据。")
@@ -102,29 +113,42 @@ func load_local(path:String)->bool:
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
 				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
 	for id in raw_belts:belt_items[id]=equipment(id,raw_belts[id],true)
+	if not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10):
+		for id in raw_weapons:weapon_items[id]=equipment(id,raw_weapons[id],false,true)
+	else:
+		for id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:materials.erase(id)
 	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿装备。")
 	return true
-func equipment(id:String,row:Dictionary,belt:=false)->Dictionary:
+func equipment(id:String,row:Dictionary,belt:=false,weapon:=false)->Dictionary:
 	var live={}
 	for gem in gem_catalog:
 		var spec=gem_catalog[gem]
 		if not spec.live:continue
 		if spec.kind=="life" and not belt:continue
-		if spec.kind=="reduction" and (belt or Gear.slot_for(id) not in ["charm","ear"]):continue
+		if spec.kind=="damage" and not weapon:continue
+		if spec.kind=="reduction" and (belt or weapon or Gear.slot_for(id) not in ["charm","ear"]):continue
 		live[gem]=spec.duplicate(true)
-	return {"id":id,"name":row.get("name","") if belt else row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt}
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,{}))
+	return {"id":id,"name":row.get("name","") if (belt or weapon) else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon}
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,weapon_items.get(id,{})))
 func item_current(id:String,deep:=false)->bool:
 	if belt_items.has(id):return belt_source.current(deep)
+	if weapon_items.has(id):return weapon_source.current(deep)
 	return items.has(id) and (id in Gear.IDS or quality.current(deep))
 func material_current(id:String,deep:=false)->bool:
 	if not materials.has(id):return false
-	return materials[id].get("kind","")!="life" or (not belt_items.is_empty() and belt_source.current(deep))
+	var kind=materials[id].get("kind","")
+	if kind=="life":return not belt_items.is_empty() and belt_source.current(deep)
+	if kind=="damage" or id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:return not weapon_items.is_empty() and weapon_source.current(deep)
+	return true
 func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(gem)
 func piece_ok(id:String,piece:Dictionary)->bool:
 	if not has(id):return false
 	if not piece.has("socket"):return true
-	if int(piece.socket.holes)==2 and not materials.has(State.DRILL2):return false
+	var weapon=weapon_items.has(id)
+	if weapon!=(piece.socket.get("method","")=="weapon_blood"):return false
+	if weapon:
+		if not material_current(State.BLOOD):return false
+	elif int(piece.socket.holes)==2 and not materials.has(State.DRILL2):return false
 	for gem in State.socket_gems(piece):
 		if not compatible(id,gem):return false
 	return true

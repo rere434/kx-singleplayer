@@ -6,6 +6,9 @@ const PACK="2010030"
 const STONE="8003020"
 const DRILL="2001101"
 const DRILL2="2001102"
+const BLOOD="8003010"
+const BLOOD3="2006270"
+const BLOOD10="2001686"
 const MANA_GEM="8001019"
 const SUPPLY="socket_supply"
 const GOLD_ORE="1040039"
@@ -27,7 +30,7 @@ static func inspect(p:Dictionary)->Dictionary:
 		if supply.has("stock"):
 			if not supply.stock is Dictionary:return {}
 			for k in supply.stock:
-				if k==DRILL or k==MANA_GEM or not (k==DRILL2 or gem_id(k)) or not number(supply.stock[k],1,999999):return {}
+				if k==DRILL or k==MANA_GEM or not (k in [DRILL2,BLOOD,BLOOD3,BLOOD10] or gem_id(k)) or not number(supply.stock[k],1,999999):return {}
 	if a.has(REPAIR_SUPPLY) and not number(a[REPAIR_SUPPLY],0,999999):return {}
 	var used={}
 	for id in a.pieces:
@@ -40,10 +43,13 @@ static func inspect(p:Dictionary)->Dictionary:
 		if v.has("socket"):
 			var hole=v.socket
 			if not hole is Dictionary or not number(hole.get("holes"),1,2) or not gem_slot(hole.get("gem")):return {}
+			var weapon=hole.get("method","")=="weapon_blood"
 			if int(hole.holes)==1:
-				if hole.size()!=3 or not number(hole.get("spirit"),6000,6000):return {}
+				if hole.size()!=(4 if weapon else 3) or not number(hole.get("spirit"),0 if weapon else 6000,0 if weapon else 6000):return {}
 			else:
-				if hole.size()!=4 or not number(hole.get("spirit"),24000,24000) or not gem_slot(hole.get("gem2")):return {}
+				if hole.size()!=(5 if weapon else 4) or not number(hole.get("spirit"),0 if weapon else 24000,0 if weapon else 24000) or not gem_slot(hole.get("gem2")):return {}
+			for k in hole:
+				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
 		used[int(v.uid)]=true
 	return a
 static func record(p:Dictionary,id:String)->Dictionary:
@@ -51,7 +57,7 @@ static func record(p:Dictionary,id:String)->Dictionary:
 static func protected_id(p:Dictionary,id:String)->bool:
 	if not p.has(KEY):return false
 	var a=inspect(p)
-	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,DRILL2,GOLD_ORE] or gem_id(id)
+	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,DRILL2,GOLD_ORE,BLOOD,BLOOD3,BLOOD10] or gem_id(id)
 static func valid_material(p:Dictionary,a:Dictionary)->bool:
 	return not a.is_empty() and p.get("inventory") is Dictionary and number(p.inventory.get(PACK,0),int(a.packs),int(a.packs)) and number(p.inventory.get(STONE,0),int(a.stones),int(a.stones))
 static func socket_supply(a:Dictionary)->Dictionary:
@@ -59,7 +65,7 @@ static func socket_supply(a:Dictionary)->Dictionary:
 static func valid_socket_material(p:Dictionary,a:Dictionary)->bool:
 	if a.is_empty() or not p.get("inventory") is Dictionary:return false
 	var supply=socket_supply(a)
-	for id in [DRILL,DRILL2]+gem_ids():
+	for id in [DRILL,DRILL2,BLOOD,BLOOD3,BLOOD10]+gem_ids():
 		var qty=socket_quantity(supply,id)
 		if not number(p.inventory.get(id,0),qty,qty):return false
 	return true
@@ -143,11 +149,12 @@ static func bonus(p:Dictionary,id:String,row:Dictionary)->Array:
 	extra[4]+=gem_effects(x,row).mana
 	return extra
 static func gem_effects(piece:Dictionary,row:Dictionary)->Dictionary:
-	var out={"mana":0,"speed":0,"life":0,"reduction":0,"experience":0,"power":0,"parts":[]}
+	var out={"mana":0,"speed":0,"life":0,"damage":0,"reduction":0,"experience":0,"power":0,"parts":[]}
+	if piece.get("socket",{}).get("method","")=="weapon_blood":out.power+=int(piece.socket.holes)
 	for id in socket_gems(piece):
 		var spec=row.get("socket_gems",{}).get(id,{})
 		if spec.is_empty() and id==MANA_GEM and row.get("socket_mana",0)==250:spec={"kind":"mana","value":250,"rank":1}
-		if spec.get("kind","") not in ["mana","speed","reduction","life"]:continue
+		if spec.get("kind","") not in ["mana","speed","reduction","life","damage"]:continue
 		out[spec.kind]+=int(spec.value)
 		if spec.kind=="reduction":out.parts.append(int(spec.value))
 		# Official high-tier bonus is recorded on the wearer. No invented power-to-damage formula.

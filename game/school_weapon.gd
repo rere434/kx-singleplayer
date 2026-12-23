@@ -91,6 +91,7 @@ func check_for(p:Dictionary,id:String,op:String)->Dictionary:
 	if op=="buy":
 		if not integer(p.inventory.get(id,0),0,0) or not p.get(RECEIPTS,{}) is Dictionary or p.get(RECEIPTS,{}).has(id):return reply(false,"每种武器仅可合法购一把。")
 		return reply(p.gold>=f.price,"售价%d两。"%f.price if p.gold>=f.price else "银两不足。")
+	if not preload("res://game/addition_state.gd").usable(p,id,f):return reply(false,"武器耐久为零或来源未核，需先修复。")
 	return reply(available(p,id) and hand(p)!=id,"佩戴只改变本人右手。")
 func check(p:Dictionary,op:String,_unused=null)->Dictionary:return check_for(p,item_id,op)
 func training_offer(p:Dictionary)->Dictionary:

@@ -50,6 +50,7 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var source_cues=SourceCues.new()
+var hot_event_ref:Dictionary={}
 var selected:String=""
 var hover_target:=""
 var legal: Array=[]
@@ -166,6 +167,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(PartyCast.OUTCOME)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
+	hot_event_ref=SecondarySchool.hot_tick_ref(root_path)
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
 		scenery.music_ref=Scenery.music(root_path,str(scenery.get("id","")),bool(scenery.get("paired",false)))
 		if not scenery.music_ref.is_empty():_music_ok=sk_fx.audio.music(scenery.music_ref)
@@ -296,10 +298,14 @@ func _target_mode()->String:
 	return str(hud.get("modes")) if hud!=null else ""
 func _target_at(point:Vector2)->String:
 	var aiming:=not legal.is_empty() and _target_mode() in ["aim","catch"]
+	var hud:=get_node_or_null("BattleHUD")
+	var reviving:=hud!=null and _target_mode()=="aim" and str(hud.get("chosen"))=="200032"
 	var best:="";var near:=INF
 	for u in source_state.get("units",[]):
 		var id:=str(u.id)
-		if u.hp<=0 or (aiming and not id in legal):continue
+		if reviving:
+			if u.get("side")!="ally" or u.hp>0 or not id in legal:continue
+		elif u.hp<=0 or (aiming and not id in legal):continue
 		var h:=_height(id);var dist:=point.distance_to(_chest(id))
 		# The lit ring is an actual click target, including its perimeter.
 		var foot_delta:=(point-_foot(id))/Vector2(h*.38+4.,h*.12+4.)
@@ -331,10 +337,18 @@ func update_state(snap:Dictionary)->void:
 			var id:String=u.id
 			# Allow a last impact before the fall. Subsequent redraws do not restart the clip.
 			_after(.24,func():_action(id,"ko",false),[id])
+		elif int(u.hp)>0 and flags[u.id].has("ko"):
+			# Same original actor, a new life. Retire old scheduled KO/hit/restore
+			# callbacks without cancelling the newly queued true revive route.
+			var id:String=u.id;flags[id].erase("ko");_seat_generation[id]=int(_seat_generation.get(id,0))+1
+			clips[id]=int(clips.get(id,0))+1;tips=tips.filter(func(q):return q.id!=id)
+			if loaded.get(id,false):actors[id].show();_action(id,"idle",false)
 	_repaint()
-func _after(t:float,fn:Callable,seats:Array=[])->void:
+func _after(t:float,fn:Callable,seats:Array=[],renewed_seat:String="")->void:
 	var stamp={}
-	for id in seats:stamp[id]=_seat_generation.get(id,0)
+	# A true revival result is scheduled before the next authoritative snapshot,
+	# which alone makes the occupant alive and advances that seat generation.
+	for id in seats:stamp[id]=int(_seat_generation.get(id,0))+(1 if id==renewed_seat else 0)
 	var tw=create_tween();tw.tween_interval(t);tw.tween_callback(func():
 		for id in stamp:
 			if stamp[id]!=_seat_generation.get(id,0):return
@@ -380,7 +394,7 @@ func play_events(events:Array)->void:
 	if not events.is_empty():finish_entry()
 	var elapsed:=.15
 	var cnts={}
-	var effect_time:Dictionary={}
+	var effect_time:Dictionary={};var core_results:Dictionary={}
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
@@ -389,6 +403,14 @@ func play_events(events:Array)->void:
 			_pop(dst,"已入笼" if k=="ordinary_catch" else "挣脱",JADE);continue
 		if k=="pet_swap":
 			if a=="hero1" and dst in ["pet1","pet2"] and e.get("reason","") in ["manual","defeat"]:_swap_events[dst]=e.duplicate(true)
+			continue
+		if SecondarySchool.hot_tick(e):
+			if not actors.has(dst):continue
+			var tick_target:String=dst;var text:="玉清 +%d"%amount if amount>0 else "玉清 · 生命已满"
+			_after(.15,func():
+				if flags[tick_target].has("ko"):return
+				if not hot_event_ref.is_empty():sk_fx._push_layer("200024",hot_event_ref,_chest(tick_target))
+				_pop(tick_target,text,Color("#dbbaff")),[tick_target])
 			continue
 		if NativePetPresentation.NAMES.has(s):
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
@@ -417,7 +439,11 @@ func play_events(events:Array)->void:
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
 				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
-			if SecondarySchool.NAMES.has(s) and int(e.get("rank",1))>1 and not e.has("source_route"):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s)) and not e.has("source_route"):missing_rank=true
+			var own_core=not PartyCast.CORE_HEALS.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
+			if PartyCast.CORE_HEALS.has(s):
+				missing_rank=missing_rank or not own_core or not e.has("source_route")
+				core_results.merge(PartyCast.core_results(events,event_i),true)
 			if PartyCast.OUTCOME.has(s):
 				# These offline assignments only know rank I; don't downgrade newer data.
 				missing_rank=missing_rank or NativePetPresentation.rank(e)!=1
@@ -471,15 +497,25 @@ func play_events(events:Array)->void:
 					for absent in more_motions:details.append("缺动作%d"%absent)
 					if source_motion>0:details.append("缺动作%d"%source_motion)
 					if sk_fx.missing_audio_refs(s,fx_rank).size()>0:details.append("缺原音")
+					if s=="300067" and not missing_rank and int(sk_fx.describe(s,fx_rank).get("actions",{}).get("bHasFly",0))==1:details.append("原飞行组未接")
+					if s=="200032":details.append("原复起动作未证；恢复原待机")
+					if not own_core:details.append("内丹原个体或外观不匹配")
+					if s=="200024":details.append("持续状态以真实回合显示")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse"]:
 			if not actors.has(dst):continue
-			if k=="debuff" and s!="300005":continue
+			if k=="revive" and (s!="200032" or not flags[dst].has("ko")):continue
+			if k=="cleanse" and s!="200012":continue
+			if k=="heal" and s=="200024":continue # periodic recovery uses only its verified status event group
+			if PartyCast.CORE_HEALS.has(s) and k=="heal" and not core_results.has(event_i):continue
+			if k=="debuff" and s not in ["300005","300067"]:continue
+			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除"}[k]
-			if s=="200022" and k=="heal" and amount==0:label="生命已满"
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪"}[k]
+			if (s=="200022" or PartyCast.CORE_HEALS.has(s)) and k=="heal" and amount==0:label="生命已满"
+			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s]:label=SecondarySchool.support_label(e)
 			if s=="300526":
 				if k=="sleep":label="睡眠 · %d回合"%amount
 				elif k=="resist" and str(e.get("reason","")) in ["挣脱","受伤惊醒"]:label=str(e.reason)
@@ -487,14 +523,16 @@ func play_events(events:Array)->void:
 			if s=="400020":
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
-			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
+			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
+				if kk=="revive" and flags[target_id].has("ko"):return
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
-				_pop(target_id,label,c,float(n%3)*13.),[a,dst])
+				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	_repaint()
 func _skill_name(id:String)->String:
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
+	if PartyCast.CORE_HEALS.has(id):return str(PartyCast.CORE_HEALS[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])
 	if SchoolPresentation.NAMES.has(id):return str(SchoolPresentation.NAMES[id])
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
@@ -582,6 +620,7 @@ func paint(c:Node2D,front:bool):
 		var state_labels=[]
 		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
+		state_labels.append_array(SecondarySchool.support_status(u))
 		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
 		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(11 if dense else 12,roundi((12. if dense else 14.)*z))

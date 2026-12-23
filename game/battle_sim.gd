@@ -5,6 +5,8 @@ extends RefCounted
 const Core=preload("res://game/pet_core.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
+const Support=preload("res://game/school_support.gd")
+const Recovery=preload("res://game/school_recovery.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const PetArt=preload("res://game/pet_arts.gd")
@@ -108,14 +110,23 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 			var protected=book.armor.stats(profile,d,s);d=protected[0];s=protected[1]
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
 			var belt_fx=book.armor.socket_effects(profile,book.socket_source);h+=int(belt_fx.life);mp+=int(belt_fx.mana);s+=int(belt_fx.speed);gem_fx.power+=int(belt_fx.power)
+			var hand=Iron.hand(profile);var mark=preload("res://game/addition_state.gd")
+			if book.socket_source.weapon_items.has(hand) and Iron.mode(profile,book.iron_weapon_facts)==hand and mark.usable(profile,hand,book.iron_weapon_facts):
+				var wf=mark.gem_effects(mark.record(profile,hand),{"socket_gems":book.socket_source.row(hand).gems})
+				mp+=int(wf.mana);s+=int(wf.speed);gem_fx.power+=int(wf.power);gem_fx.weapon_damage=int(wf.damage)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
-			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0))
+			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0));u.socket_weapon_damage=int(gem_fx.get("weapon_damage",0))
 		if id in ["pet1","pet2"] and not active.is_empty():
-			book.pet_core.apply_start(u,profile,ref_id,active)
+			var source_core=book.pet_core.apply_start(u,profile,ref_id,active)
+			if not source_core.is_empty():
+				_pet_rows[ref_id]=source_core
+				for code in source_core:
+					if not code in u.skills:u.skills.append(code)
 			var art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
-				_pet_rows[ref_id]={art.id:art}
+				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
+				_pet_rows[ref_id][art.id]=art
 				if not art.id in u.skills:u.skills.append(art.id)
 		if u.side=="enemy" and visual.begins_with("monster_") and book.pet_arts.monster_types.has(source_type):u.original_monster_target=true
 		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
@@ -173,6 +184,7 @@ func targets(id:String)->Array:
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
 	if cast_obstacle(id,units[actor],sk)!="":return []
 	if sk.target_kind=="self":return [actor]
+	if sk.target_kind=="dead_ally":return units.keys().filter(func(id_):return id_!=actor and Recovery.dead_eligible(units[id_])) if units[actor].side=="ally" else []
 	var friendly:bool=sk.target_kind in ["ally","allies"]
 	var arr=[]
 	for uid in units:
@@ -190,10 +202,14 @@ func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 func wood_guard_active()->bool:
 	return local_boss_armor_pct>0 and units.has("enemy1") and units.has("enemy2") and units.enemy1.hp>0 and units.enemy2.hp>0
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
+	# Native weapon damage gems are flat additional damage, not base attack and
+	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
+	# before the existing defender reductions and hit segmentation.
+	if total>0 and u.get("side")!=v.get("side"):total+=int(u.get("socket_weapon_damage",0))
 	if int(u.get("huabing",0))>0:total=roundi(total*(1.-.01*int(u.get("huabing_pct",10))))
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
-	total=PetArt.incoming(v,total)
+	total=Support.incoming(v,id,total)
 	# Original reduction values are explicitly verified. Local ordering: sum the owner's
 	# direct-hit reductions once here, before the existing hit split/guardian diversion.
 	if total>0 and float(v.get("socket_reduce_pct",0))>0:
@@ -308,6 +324,7 @@ func _advance(e:Array):
 				_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360")
 				if relief!=null:relief.promote(self,e)
 				_check_end();continue
+		Recovery.tick(self,e,u)
 		var shura_sleeping=TrioBranch.on_turn(self,e,u)
 		var stunned=int(u.get("pet_stun",0))>0
 		if stunned:u.pet_stun=int(u.pet_stun)-1
@@ -331,6 +348,7 @@ func _advance(e:Array):
 func _age(u):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
+	Support.age(u)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -344,17 +362,20 @@ func act(id:String,target:String)->Dictionary:
 	if u.mp<sk.cost:return _err("法力不足。")
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
+	var fresh_support=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
+		if sk.get("kind")=="core_heal":e[-1].core_source_type=u.source_type;e[-1].core_actor_appearance=u.source_appearance
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=int(sk.get("level",1))
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 		if e[-1].rank>=3:
 			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
 	match id:
+		"6197192","6297192":Core.heal(self,e,u,v,sk)
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
@@ -376,6 +397,8 @@ func act(id:String,target:String)->Dictionary:
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
 		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
+		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
+		"200032","200024","200012":Recovery.cast(self,e,u,v,id,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
 			else:Followup.begin(self,e,u,sk)
@@ -445,6 +468,9 @@ func act(id:String,target:String)->Dictionary:
 	_age(u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
+	if fresh_support and id=="200007":
+		var status=Support.state(u,id)
+		if not status.is_empty():status.turns=int(sk.turns)
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
 		if effect.kind=="local_wood_guard":last_message+=" · 单机木甲抵消"+str(effect.amount)+"点"
@@ -471,6 +497,7 @@ func auto_step()->Dictionary:
 		priority=[]
 		if fresh:priority.append("300005")
 		if sleep_fresh:priority.append("300526")
+		if targets("300067").any(func(x):return Support.state(units[x],"300067").is_empty()):priority.append("300067")
 		if targets("300054").size()>1:priority.append("300054")
 		priority.append("attack")
 	elif actor=="hero1" and "400028" in _school_rows:
@@ -481,10 +508,28 @@ func auto_step()->Dictionary:
 			if foe.hp>foe.max_hp*.5:priority.push_front("400020")
 	elif actor=="hero1" and "501001" in _school_rows:
 		priority=["501001","501003","attack"] if targets("501001").size()>1 else ["501003","501001","attack"]
+	if actor=="hero1" and "200007" in _school_rows and targets("200007").any(func(x):return Support.state(units[x],"200007").is_empty()):
+		priority=["200007"]+priority
+	if actor=="hero1" and "200020" in _school_rows and targets("200020").any(func(x):return units[x].hp<.65*units[x].max_hp):
+		priority=["200020"]+priority
+	if actor=="hero1" and "200024" in _school_rows and targets("200024").any(func(x):return units[x].hp<.60*units[x].max_hp and Support.state(units[x],"200024").is_empty()):
+		priority=["200024"]+priority
+	if actor=="hero1" and "200012" in _school_rows and targets("200012").any(func(x):return not Recovery.removable(units[x],_school_rows["200012"].cleanse_bleed).is_empty()):
+		priority=["200012"]+priority
+	if actor=="hero1" and not targets("200032").is_empty():priority=["200032"]+priority
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
+	var heal_threshold=int(u.get("core_auto_heal",0))
+	if heal_threshold>0:
+		for code in ["6197192","6297192"]:
+			var pool=targets(code)
+			if not pool.is_empty() and int(_skill(code).cost)<=int(u.mp):
+				pool.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
+				if float(units[pool[0]].hp)/units[pool[0]].max_hp<heal_threshold*.01:return act(code,pool[0])
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
+		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())
+		if id=="200012":pool=pool.filter(func(x):return not Recovery.removable(units[x],sk.cleanse_bleed).is_empty())
 		if pool.is_empty() or sk.cost>u.mp:continue
 		pool.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
 		if id=="6101364" and float(units[pool[0]].hp)/units[pool[0]].max_hp>.80:continue

@@ -11,6 +11,7 @@ const Train=preload("res://game/sword_training.gd")
 const RECEIPTS="singleplayer_sword_receipts_v1"
 const KEY="singleplayer_right_hand"
 const Policy=preload("res://game/iron_weapon_policy.gd")
+const Mark=preload("res://game/addition_state.gd")
 const LOCAL=Policy.LOCAL
 var root=""
 var record={}
@@ -81,7 +82,8 @@ func checked_appearance(base:String,p:Dictionary)->Dictionary:
 	for id in Role.AVATARS:modes[id]=actor_visual(p,facts,id)
 	return {"modes":modes,"ok":state.ok,"message":"" if state.ok else state.message}
 static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
-	if mode(p,facts) in ["","demo"]:return a
+	var active=mode(p,facts)
+	if active in ["","demo"] or not Mark.usable(p,active,facts):return a
 	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)
 func fault(s:String)->bool:record={};files.clear();quoted={};owner_profile={};why=s;return false
 func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
@@ -129,7 +131,9 @@ func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
 	for k in must:
 		if header.count(k)!=1:return fault("武器物品列缺失或重复："+k)
 		col[k]=header.find(k)
-	var found=0
+	var found=0;var durability={}
+	for k in ["uAmountLimit","ucGem1","ucGem2"]:
+		if header.count(k)==1:col[k]=header.find(k)
 	while f.get_position()<f.get_length():
 		var ln=f.get_line()
 		if ln.length()>32000:return fault("物品行超长。")
@@ -138,13 +142,15 @@ func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
 		if row.size()!=header.size():return fault("铁剑条目不完整。")
 		for k in must:
 			if row[col[k]]!=must[k]:return fault("铁剑字段版本不同，未强用旧值："+k)
+		for k in ["uAmountLimit","ucGem1","ucGem2"]:
+			if col.has(k):durability[k]=row[col[k]]
 	if found!=1:return fault("铁剑条目非唯一。")
 	var mesh=Reader.layout(files[3][0]);var body=Reader.layout(files[5][0]);var idle=Reader.layout(files[6][0]);var atk=Reader.layout(files[7][0]);var slot=body.get("names",PackedStringArray()).find("v_r_weapon")
 	if mesh.get("body",{}).is_empty() or slot<0:return fault("兵器实体或原右手挂点不可读。")
 	var own=mesh.names.find("v_body");var bind=Reader.block_for(mesh,"v_body",own,0) if own>=0 else {}
 	if bind.is_empty() or Reader.block_for(idle,"v_r_weapon",slot,bind.nb).is_empty() or Reader.block_for(atk,"v_r_weapon",slot,bind.nb).is_empty():return fault("待机/攻击的右手骨骼与来源不符。")
 	var tex=Image.new();var bytes=FileAccess.get_file_as_bytes(files[4][0]);if bytes.size()<128 or bytes.slice(0,4).get_string_from_ascii()!="DDS " or bytes.decode_u32(12)>4096 or bytes.decode_u32(16)>4096 or tex.load_dds_from_buffer(bytes)!=OK:return fault("铁剑原贴图缺失或错误。")
-	record={"item_id":ID,"verified":true,"look":look,"visual_id":visual,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};return true
+	record={"item_id":ID,"verified":true,"look":look,"visual_id":visual,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};record.merge(durability,true);return true
 func current(deep:=false)->bool:
 	if record.is_empty() or root=="":return false
 	if Policy.signature()!=policy_fingerprint:return false
@@ -208,6 +214,7 @@ func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
 		elif hand(p)!="":return blocked("当前已持有；请先卸下右手。")
 		if p.gold<record.price:return blocked("银两不足，普通斗法可赚取。")
 	elif op=="wear":
+		if not Mark.usable(p,item_id,record):return blocked("武器耐久为零或来源未核，需先修复。")
 		if not available_item(p,item_id) or hand(p)==item_id or not number(p.get("level",0),record.level,9999) or Train.rank(p,record.local_rules)<record.required_skill:return blocked("持有、等级、剑术熟练或当前佩戴条件不符。")
 		if hand(p)!="" and not (equipped_state(p).ok if active_ok==null else active_ok):return blocked("旧右手记录失效，先恢复或确认清槽，不覆盖。")
 	elif op=="remove":

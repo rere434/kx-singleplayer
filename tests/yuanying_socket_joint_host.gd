@@ -68,9 +68,24 @@ func run():
 	if not ck(stats.mp==bare.mp+roundi(bare.mp*.04)+8 and stats.mp<bare.mp+250 and stats.atk==bare.atk,"only charm original 4percent+8 mana applies, no main socket/attack inherited"):finish();return
 	if not ck(click("返回人物") and click("返回探索") and await reload_host() and click("进入斗法"),"cold reload genuine combat with two independently equipped bodies"):finish();return
 	var actual_owner=ui.sim.units.hero1.max_mp;var actual_yuan=ui.sim.yuan_reserve.max_mp
+	# Controlled marked main-hand field tests independent Yuan construction;
+	# actual weapon gem source/purchase is separately verified by main-hand host.
+	var marked=ui.sim.units.hero1.duplicate(true);marked.socket_weapon_damage=500
+	var other=Yuan.hero_body(marked,Yuan.combat_record(ui.profile,external))
+	ck(not other.has("socket_weapon_damage") and marked.socket_weapon_damage==500,"independent Yuan excludes main-hand socket damage")
 	if not ck(actual_owner==old_mp+250 and actual_yuan==stats.mp and ui.sim.yuan_reserve.atk==stats.atk,"true owner+250 and independent Yuan actual stats"):finish();return
 	if not ck(await hero_turn_yuan() and click("辅助") and click("元婴参战") and ui.sim.units.hero1.max_mp==stats.mp and ui.sim.yuan_reserve.max_mp==actual_owner,"actual tactical body swap does not copy owner's gem"):finish();return
-	if not ck(await auto_win() and click("返回地图") and open_bag() and click("元婴"),"actual subsequent combat victory and return"):finish();return
+	if not ck(await auto_win(),"actual subsequent combat victory"):finish();return
+	# Yuan may genuinely fall and the owner may replace it before victory.
+	# In that case ordinary wear is expected, unlike a Yuan-active finish.
+	var finished_as_hero=ui.sim.yuan_active=="hero"
+	if not ck(click("返回地图") and open_bag() and click("元婴"),"actual return and re-open own Yuan"):finish();return
+	var post_battle_ledger=disk().profile[State.KEY].duplicate(true)
+	var expected_after_battle=ledger.duplicate(true)
+	if finished_as_hero:
+		var step=int(preload("res://game/durability_smith.gd").settings().wear_per_victory_raw)
+		expected_after_battle.pieces[base].wear=mini(int(ui.book.wear_source.row(base).max),int(ledger.pieces[base].get("wear",0))+step)
+	if not ck(Compare.same_data(post_battle_ledger,expected_after_battle),"only expected actual owner-active victory wear; every socket and UID unchanged"):finish();return
 	pg=yuan_panel();before=FileAccess.get_file_as_bytes(SLOT)
 	var corrupt=ui.profile.duplicate(true);corrupt[State.KEY].pieces[base].socket.holes=2
 	ck(not Yuan.development_request(corrupt,external,"gear",{"slot":"charm","id":""}).ok and before==FileAccess.get_file_as_bytes(SLOT),"malformed shared ledger fails closed without touching real profile")
@@ -82,6 +97,6 @@ func run():
 	if not ck(select_gear(pg,"charm","") and not pg.gear_choice.get_ok_button().disabled,"unrelated item return allowed under valid gem ledger"):finish();return
 	pg.gear_choice.get_ok_button().pressed.emit();await process_frame;pg.confirm.get_ok_button().pressed.emit();await process_frame
 	var final=disk().profile
-	ck(Compare.same_data(final[State.KEY],ledger) and State.record(final,base).uid==uid and int(final.inventory[base])==2 and int(final.inventory[charm])==n+1 and Yuan.status(final).data[Dev.KEY].slots.is_empty(),"ordinary return conserves inventory, unique main socket intact")
+	ck(Compare.same_data(final[State.KEY],post_battle_ledger) and State.record(final,base).uid==uid and int(final.inventory[base])==2 and int(final.inventory[charm])==n+1 and Yuan.status(final).data[Dev.KEY].slots.is_empty(),"ordinary return conserves inventory, unique main socket intact")
 	measures={"uid":uid,"main_mp_before_socket":old_mp,"main_mp_with_socket":actual_owner,"yuan_plain_mp":bare.mp,"yuan_charm_mp":actual_yuan,"ordinary_twin_count":int(final.inventory[base]),"charm_returned":int(final.inventory[charm]),"gem":State.record(final,base).socket.gem}
 	finish()

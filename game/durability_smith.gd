@@ -3,6 +3,7 @@ const Src=preload("res://game/durability_source.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
+const Iron=preload("res://game/iron_weapon.gd")
 const BASE="res://rules/durability_policy.json"
 const LOCAL="user://equipment_durability.local.json"
 var facts=Src.new()
@@ -38,6 +39,8 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		if id!="" and Gear.owned(p,id) and b.catalog.items.has(id):worn.append(id)
 	var belt_id=b.armor.worn(p,"belt")
 	if belt_id!="" and Gear.owned(p,belt_id):worn.append(belt_id)
+	var hand=Iron.hand(p)
+	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_items.has(hand):worn.append(hand)
 	if worn.is_empty():return ""
 	if not source.current(true):return " · 耐久原谱暂缺，本次不扣耐久。"
 	var a=State.inspect(p).duplicate(true)
@@ -73,7 +76,8 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if int(a.get(State.REPAIR_SUPPLY,0))>=999999 or int(p.gold)<cost:return no("银两不足或金矿库存已满。","funds")
 		msg="采购一块品质10的金矿，扣%d单机银两，非原灵石价。"%cost
 	elif op in ["normal","special"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品或腰带。","item")
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品、腰带或武器。","item")
+		if facts.weapon_items.has(id) and (not Iron.available_item(p,id) or int(Role.get_role(p).school_id)!=int(facts.weapon_source.rows[id].school)):return no("未核本人已持武器。","weapon")
 		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.row(id).max)
 		if lost<=0 or lost>cap:return no("该标记件未磨损或耐久状态异常。","durability")
 		if op=="normal" and lost>=cap:return no("耐久为零，普通修理无效；需要品质10的金矿进行特修。","broken")

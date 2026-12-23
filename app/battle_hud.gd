@@ -177,7 +177,7 @@ func open_mode(next:String):
 		var spell_name:="招式"
 		for a in actions:
 			if str(a.id)==chosen:spell_name=str(a.name);break
-		menu.add_child(tag(spell_name+"  ·  点击角色或脚下的圈",13,PALE))
+		menu.add_child(tag(spell_name+("  ·  点击倒下友方的亮圈" if chosen=="200032" else "  ·  点击角色或脚下的圈"),13,PALE))
 		var alt=menu_button("用列表选目标",func():open_mode("list"));alt.tooltip_text="键盘操作或目标重叠时可用"
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)
