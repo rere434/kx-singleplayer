@@ -1,0 +1,215 @@
+extends RefCounted
+## Local original-title immortal currency. All actual issuance comes from the runtime clock
+## or genuine field victory. No server/real money, login events, cherry/unknown gifts.
+const Reader=preload("res://world/source_reader.gd")
+const DB=preload("res://runtime/content_db.gd")
+const Guide=preload("res://game/daily_guide.gd")
+const Role=preload("res://game/role_creation.gd")
+const Rest=preload("res://game/local_rest.gd")
+const XP=preload("res://game/experience_progression.gd")
+const Yuan=preload("res://game/yuan_ying.gd")
+const Breeder=preload("res://game/breeder_policy.gd")
+const Potion=preload("res://game/double_experience_potion.gd")
+const KEY="local_immortal_vessel"
+const BASE="res://rules/immortal_vessel.json"
+const LOCAL="user://immortal_vessel.local.json"
+const BOTTLE="2013560"
+const CRYSTAL="2013561"
+const LARGE="2010015"
+const PRICE=3
+const POTION_PRICE=12
+const VESSEL_LEVEL=130
+const DAILY_LIMIT=5
+const CAP=1000000000
+const NAMES={BOTTLE:"炼妖瓶",CRYSTAL:"妖晶",LARGE:"双倍经验药水"}
+const ICONS={BOTTLE:"data/itemminicon/2010175.dds",CRYSTAL:"data/itemminicon/2020094.dds"}
+const CURRENCY_ICON="data/interface/pack/immortalpic.dds"
+const FIELDS=["uID","szName","strDesc","uIDAction","uAmountLimit","ucPackNumLimit","unMonopoly","uGodBillPrice","uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]
+var reader=Reader.new()
+var root=""
+var settings={}
+var files=[]
+var sig=""
+var why=""
+var pot
+var catalog={}
+static var cache
+static func n(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
+static func no(s:String)->Dictionary:return {"ok":false,"message":s}
+static func config()->Dictionary:
+	var c=JSON.parse_string(FileAccess.get_file_as_string(BASE))
+	if not c is Dictionary or c.get("schema")!="kx.immortal-vessel/1":return {}
+	var d=DirAccess.open("user://")
+	if d==null or d.is_link(LOCAL.get_file()) or d.dir_exists(LOCAL.get_file()):return {}
+	if FileAccess.file_exists(LOCAL):
+		var f=FileAccess.open(LOCAL,FileAccess.READ)
+		if f==null or f.get_length()>8192:return {}
+		var o=JSON.parse_string(f.get_as_text())
+		if not o is Dictionary:return {}
+		for k in o:
+			if not c.has(k) or k=="schema":return {}
+			c[k]=o[k]
+	for k in ["enabled","focus_only","vessel_enabled","allow_yuan_local"]:
+		if not c.get(k) is bool:return {}
+	for a in [["minimum_level",35,250],["seconds_per_point",1,3600],["pending_cap",1,144],["crystals_required",1,5],["crystal_chance_pct",0,100],["reward_permille",1,10000]]:
+		if not n(c.get(a[0]),a[1],a[2]):return {}
+		c[a[0]]=int(c[a[0]])
+	return c
+func fail(s:String)->bool:why=s;sig="";files=[];return false
+func bytes(rel:String,cap:int)->PackedByteArray:
+	var p=reader.locate(rel);var b=reader._bytes(rel,cap)
+	if b.is_empty() or b.has(0):return PackedByteArray()
+	files.append({"p":p,"size":b.size(),"mtime":FileAccess.get_modified_time(p),"sha":FileAccess.get_sha256(p)});return b
+func prepare(path:String)->bool:
+	root=path;reader.open(path);sig="";files=[];catalog={};settings=config()
+	if settings.is_empty() or not settings.enabled:return fail("本机仙元规则无效或关闭。")
+	if bytes("version.dat",64).get_string_from_ascii().strip_edges()!="5670":return fail("原5670版本未核。")
+	var codec=DB.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	var b=bytes("ini/TodayTaskInfo.ini",1048576)
+	var d=Guide.sections(codec._decode(b,codec._utf8_probe(b)),["t14","t15","p17","W1"])
+	if d.size()!=4 or d.t14.get("Task_id")!="9694" or not d.t14.get("Tipshow","").contains("游灵仙气") or d.W1.get("Name")!="仙元大作战" or d.p17.get("Level")!="130" or d.t15.get("Task_id")!="9296" or not d.t15.get("Tipshow","").contains("炼妖瓶"):return fail("原仙元与炼妖瓶活动身份不吻合。")
+	b=bytes("ini/StrRes.ini",8388608)
+	var text=codec._decode(b,codec._utf8_probe(b))
+	if not text.contains("110184=仙元："):return fail("原仙元货币文本缺。")
+	var art=bytes("ani/ItemMinIcon.Ani",8388608);var control=bytes("ani/Control.Ani",8388608)
+	var icons=reader._ani("ani/ItemMinIcon.Ani");var ctr=reader._ani("ani/Control.Ani")
+	if art.is_empty() or control.is_empty() or ctr.get("pack_immortalpic")!=CURRENCY_ICON:return fail("原仙元图标映射不符。")
+	for id in ICONS:
+		if icons.get("item"+id)!=ICONS[id]:return fail("原瓶/妖晶映射不符。")
+	var item_path=reader.locate("ini/sdb_tsv/ItemType.tsv");var f=FileAccess.open(item_path,FileAccess.READ)
+	if f==null or f.get_length()>64*1024*1024:return fail("缺原真实物品。")
+	var hd=f.get_line().trim_prefix("\uFEFF").split("\t",true);var ix={}
+	for k in FIELDS:
+		if hd.count(k)!=1:return fail("原物品字段异常。")
+		ix[k]=hd.find(k)
+	var rows={}
+	while f.get_position()<f.get_length():
+		var ln=f.get_line();var id=ln.get_slice("\t",ix.uID)
+		var price=ln.get_slice("\t",ix.uGodBillPrice)
+		if price.is_valid_int() and int(price)>0:
+			if catalog.has(id) or not id.is_valid_int() or int(price)>CAP:return fail("原仙元价格重号或异常。")
+			catalog[id]={"name":ln.get_slice("\t",ix.szName),"price":int(price)}
+		if not NAMES.has(id):continue
+		var cols=ln.split("\t",true);var r={}
+		if rows.has(id) or cols.size()!=hd.size():return fail("原物品重号或异常。")
+		for k in ix:r[k]=cols[ix[k]]
+		if r.szName!=NAMES[id] or r.uAmountLimit!="1" or r.ucPackNumLimit!=("99" if id==LARGE else "5"):return fail("原物品名称/堆叠异常。")
+		if id!=LARGE and (r.unMonopoly!="87" or r.uPrice!="0" or r.uEmoneyPrice!="0" or r.uGodBillPrice!="0"):return fail("瓶/妖晶原限制不符。")
+		if id==BOTTLE and (r.uIDAction!="9200000" or not r.strDesc.contains("击败任何幻兽来获得足够妖晶")):return fail("原炼妖瓶右键与收集说明不符。")
+		if id==CRYSTAL and (r.uIDAction!="0" or not r.strDesc.contains("除非有炼妖瓶相助")):return fail("原妖晶用途不符。")
+		if id==LARGE and r.uGodBillPrice!=str(POTION_PRICE):return fail("原同一大药水仙元价格不符。")
+		rows[id]=r
+	if rows.size()!=3:return fail("原三项实物未齐。")
+	files.append({"p":item_path,"size":f.get_length(),"mtime":FileAccess.get_modified_time(item_path),"sha":FileAccess.get_sha256(item_path)})
+	pot=Potion.new()
+	if not pot.prepare(root,LARGE):return fail("现有原大双倍消费者未核。")
+	sig=JSON.stringify([d,rows,ICONS,CURRENCY_ICON]).sha256_text();why="原仙元、原瓶/妖晶及原双倍药水价格已核。";return true
+func fresh(deep:bool=false)->bool:
+	if sig=="" or files.size()!=6 or settings!=config():return false
+	for r in files:
+		if FileAccess.get_size(r.p)!=r.size or FileAccess.get_modified_time(r.p)!=r.mtime or (deep and FileAccess.get_sha256(r.p)!=r.sha):return false
+	return true
+static func cached(source:String):
+	if cache==null or cache.root!=source or not cache.fresh():
+		cache=load("res://game/immortal_vessel.gd").new()
+		if not cache.prepare(source):return null
+	return cache
+static func day(t:int)->int:return floori(float(t+86400/3)/86400.)
+func ledger(p:Dictionary,t:int)->Dictionary:
+	var who=Rest.owner(p)
+	if who=="" or not n(t,1,Rest.MAX_TIME) or sig=="" or not p.get("inventory") is Dictionary:return {}
+	var d=p.get(KEY,{"schema":1,"owner":who,"source":sig,"balance":0,"earned":0,"spent":0,"bought":0,"potions":0,"used":0,"buy_day":-1,"buy_count":0,"last":0,"active":{},"last_battle":"","last_claim":{}})
+	if not d is Dictionary or d.size()!=15 or d.get("schema")!=1 or d.get("owner")!=who or d.get("source")!=sig or not d.get("active") is Dictionary or not d.get("last_claim") is Dictionary or not d.get("last_battle") is String or d.last_battle.length()>128:return {}
+	for k in ["balance","earned","spent","bought","potions","used"]:
+		if not n(d.get(k),0,CAP):return {}
+	if not n(d.get("buy_day"),-1,50000) or not n(d.get("buy_count"),0,DAILY_LIMIT) or not n(d.get("last"),0,t) or d.buy_day>day(t) or d.balance!=d.earned-d.spent or d.spent!=int(d.bought)*PRICE+int(d.potions)*POTION_PRICE or d.used>d.bought:return {}
+	if not n(p.inventory.get(BOTTLE,0),0,5) or p.inventory.get(BOTTLE,0)!=d.bought-d.used or not n(p.inventory.get(CRYSTAL,0),0,5):return {}
+	var a=d.active
+	if not a.is_empty():
+		if a.size()!=5 or not a.get("uid") is String or a.uid.length()!=64 or not a.uid.is_valid_hex_number() or not n(a.get("required"),1,5) or not n(a.get("crystals"),0,int(a.required)) or not n(a.get("reward_permille"),1,10000) or not n(a.get("opened"),1,int(d.last)) or a.crystals!=p.inventory.get(CRYSTAL,0) or d.bought==d.used:return {}
+	elif p.inventory.get(CRYSTAL,0)!=0:return {}
+	if d.used==0:
+		if not d.last_claim.is_empty():return {}
+	else:
+		var c=d.last_claim
+		if c.size()!=4 or not c.get("uid") is String or c.uid.length()!=64 or not c.uid.is_valid_hex_number() or c.get("target") not in ["hero","yuan"] or not n(c.get("xp"),1,CAP) or not n(c.get("time"),1,int(d.last)) or (not a.is_empty() and a.uid==c.uid):return {}
+	return d.duplicate(true)
+func eligible(p:Dictionary)->bool:return n(p.get("level"),int(settings.get("minimum_level",250)),250) and Rest.owner(p)!=""
+func exchange(p:Dictionary,t:int,quantity:int)->Dictionary:
+	if not fresh(true) or not eligible(p) or not n(quantity,1,int(settings.pending_cap)):return no("实际仙气、等级或来源不符。")
+	var d=ledger(p,t)
+	if d.is_empty() or d.earned+quantity>CAP:return no("仙元账本异常或已满。")
+	d.earned+=quantity;d.balance+=quantity;d.last=t
+	var c=p.duplicate(true);c[KEY]=d
+	return {"ok":true,"profile":c,"amount":quantity,"message":"已兑换实际运行积累的仙元 +%d。"%quantity}
+func can_buy(p:Dictionary,t:int,id:String)->Dictionary:
+	if not fresh() or not eligible(p):return no("原仙元等级或资料未核。")
+	var d=ledger(p,t)
+	if d.is_empty():return no("仙元账本不合。")
+	if id==BOTTLE:
+		if not settings.vessel_enabled or int(p.level)<VESSEL_LEVEL:return no("原炼妖瓶要求 Lv130+。")
+		if d.buy_count>=DAILY_LIMIT and d.buy_day==day(t):return no("今日5个已兑换。")
+		if p.inventory.get(BOTTLE,0)>=5:return no("原瓶堆叠已5个。")
+		if d.balance<PRICE:return no("需3仙元。")
+	elif id==LARGE:
+		if not pot.fresh() or not n(p.inventory.get(LARGE,0),0,98):return no("原双倍药水原资料变化或99堆已满。")
+		if d.balance<POTION_PRICE:return no("需12仙元。")
+	else:return no("未接原实物。")
+	return {"ok":true,"record":d,"message":"确认兑换原"+NAMES[id]}
+func buy(p:Dictionary,t:int,id:String)->Dictionary:
+	if not fresh(true):return no("原来源或规则变动。")
+	var q=can_buy(p,t,id)
+	if not q.ok:return q
+	var d=q.record;var c=p.duplicate(true);var price=PRICE if id==BOTTLE else POTION_PRICE
+	if id==BOTTLE:
+		if d.buy_day!=day(t):d.buy_day=day(t);d.buy_count=0
+		d.bought+=1;d.buy_count+=1
+	else:d.potions+=1
+	d.balance-=price;d.spent+=price;d.last=t;c.inventory[id]=int(c.inventory.get(id,0))+1;c[KEY]=d
+	return {"ok":true,"profile":c,"message":"已扣%d仙元、取得原%s×1。"%[price,NAMES[id]]}
+func open_bottle(p:Dictionary,t:int)->Dictionary:
+	if not fresh(true) or not settings.vessel_enabled or not eligible(p) or int(p.level)<VESSEL_LEVEL:return no("原130级或本机规则未满足。")
+	var d=ledger(p,t)
+	if d.is_empty() or not d.active.is_empty() or p.inventory.get(BOTTLE,0)<1:return no("已有一只开启的瓶、无实物或账本异常。")
+	d.active={"uid":Crypto.new().generate_random_bytes(32).hex_encode(),"required":int(settings.crystals_required),"crystals":0,"reward_permille":int(settings.reward_permille),"opened":t}
+	d.last=t;var c=p.duplicate(true);c[KEY]=d
+	return {"ok":true,"profile":c,"message":"开启一只原瓶，需%d妖晶。本机数量设定，不是原服公式。"%d.active.required}
+static func stage_win(before:Dictionary,candidate:Dictionary,res:Dictionary,source:String,ordinary:bool,t:int)->int:
+	if not ordinary or not before.has(KEY) or res.get("result")!="win" or int(before.get("level",0))<VESSEL_LEVEL:return 0
+	var id=str(res.get("battle_id",""))
+	if id=="" or id.length()>128 or not before.get("claimed") is Array or not candidate.get("claimed") is Array or id in before.claimed or not id in candidate.claimed or candidate.get("wins")!=before.get("wins",0)+1:return 0
+	if not res.get("units") is Array or not res.units.any(func(u):return u is Dictionary and u.get("side")=="enemy"):return 0
+	var m=cached(source)
+	if m==null or not m.settings.vessel_enabled:return 0
+	var d=m.ledger(before,t)
+	if d.is_empty() or d.active.is_empty() or d.active.crystals>=d.active.required or d.last_battle==id:return 0
+	var roll=(id.sha256_text().left(7).hex_to_int()%100)
+	if roll>=m.settings.crystal_chance_pct:return 0
+	d.active.crystals+=1;d.last=t;d.last_battle=id
+	candidate.inventory[CRYSTAL]=int(d.active.crystals);candidate[KEY]=d
+	return 1
+func refine(p:Dictionary,t:int,target:String,growth)->Dictionary:
+	if not fresh(true) or not eligible(p) or not settings.vessel_enabled or int(p.level)<VESSEL_LEVEL or Breeder.active(p) or growth==null:return no("原级别／本机规则／当前人物模式不符。")
+	var d=ledger(p,t)
+	if d.is_empty() or d.active.is_empty() or d.active.crystals!=d.active.required or p.inventory.get(BOTTLE,0)<1:return no("本次妖晶尚未齐，或无真实瓶。")
+	var step=int(growth.book.values.level_xp);var c=p.duplicate(true);var gain=0
+	if target=="hero":
+		var need=XP.threshold(p,"hero",int(p.level),step)
+		var result=XP.apply_hero(c,mini(CAP,maxi(1,ceili(float(need)*d.active.reward_permille/1000.))),step,250)
+		if not result.ok:return result
+		gain=result.accepted
+	elif target=="yuan":
+		var y=Yuan.status(p)
+		# Original jade comes from unimplemented high-level仙展奇缘 quest; never grant a fake jade.
+		if (not settings.allow_yuan_local and int(p.inventory.get("2013395",0))<1) or not y.ok or not y.get("exists",false) or not Yuan.source_ok(root) or not Yuan.policy().get("enabled",false):return no("须真实元婴；本机选择关闭时还须持有已换成元婴模式的原历练玉佩。")
+		var a=y.data
+		gain=mini((130-int(a.level))*int(a.basis)-int(a.xp),maxi(1,ceili(float(a.basis)*d.active.reward_permille/1000.)))
+		if gain<1:return no("元婴已满。")
+		Yuan.apply(c,{"hero":0,"yuan":gain,"bound":true},step)
+		if c.level!=p.level or c.xp!=p.xp or not Yuan.status(c).ok:return no("元婴经验未核。")
+	else:return no("未知经验对象。")
+	if gain<1:return no("目标经验已满，不消耗瓶。")
+	c.inventory[BOTTLE]=int(c.inventory[BOTTLE])-1
+	if c.inventory[BOTTLE]==0:c.inventory.erase(BOTTLE)
+	c.inventory.erase(CRYSTAL);d.used+=1;d.last_claim={"uid":d.active.uid,"xp":gain,"target":target,"time":t};d.active={};d.last=t;c[KEY]=d
+	return {"ok":true,"profile":c,"xp":gain,"message":"炼化本次原瓶和妖晶；本机%s经验 +%d，不发未证宝石。"%["人物" if target=="hero" else "元婴",gain]}

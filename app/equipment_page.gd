@@ -73,6 +73,8 @@ var return_scroll_open:Callable
 var incense_open:Callable
 var potion_open:Callable
 var bless_open:Callable
+var vessel_open:Callable
+const Immortal=preload("res://game/immortal_vessel.gd")
 const Practice=preload("res://game/online_practice.gd")
 const DoublePotion=preload("res://game/double_experience_potion.gd")
 const Incense=preload("res://game/avoid_incense.gd")
@@ -361,6 +363,7 @@ func _name(id:String)->String:
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
 	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
+	if id in [Immortal.BOTTLE,Immortal.CRYSTAL]:return Immortal.NAMES[id]
 	if Practice.FACTS.has(id):return str(Practice.FACTS[id][0])+"（在线练功）"
 	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
 	if id==DoublePotion.LARGE_ID:return "双倍经验药水（待源核）"
@@ -437,6 +440,9 @@ func apply_wear()->void:
 	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
+	if selected==Immortal.BOTTLE:
+		if vessel_open.is_valid() and selected in _inventory():vessel_open.call()
+		return
 	if Practice.FACTS.has(selected):
 		if bless_open.is_valid() and selected in _inventory():bless_open.call(selected)
 		return
@@ -545,7 +551,7 @@ func refresh()->void:
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) else "佩戴"
+	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected==Immortal.BOTTLE else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
 	if ExperienceDraught.FACTS.has(selected):
 		var mode=experience_model.cfg.get("mode","guide");wear.disabled=not iron_save.is_valid() or not experience_model.available_item(selected);wear.tooltip_text="战外选择该经验丹实际拥有的个体。";clear_wear.disabled=true
@@ -555,6 +561,11 @@ func refresh()->void:
 		detail.text="%s ×%d · 永久自由属性点+1 · %s\n每种每身体一次；确认后到人物或元婴配点。%s"%[fact[0],int(profile.inventory.get(selected,0)),"限人物" if fact[2]=="hero" else "人物／元婴","" if permanent_model.available_item(selected) else "原表或规则不符，未开放。"]
 	elif Permanent.PAUSED_PET.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 原物品写暂停使用。保留实物，不改幻兽出生值或成长。"%[Permanent.PAUSED_PET[selected],int(profile.inventory.get(selected,0))]
+	elif selected==Immortal.BOTTLE:
+		wear.disabled=not vessel_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="到地图确认使用原炼妖瓶；不自动消费。"
+		detail.text="炼妖瓶 ×%d · 右键开启，普通实战收集妖晶；再确认炼化。"%int(profile.inventory.get(selected,0))
+	elif selected==Immortal.CRYSTAL:
+		wear.disabled=true;clear_wear.disabled=true;detail.text="妖晶 ×%d · 仅当前炼妖瓶收据使用。"%int(profile.inventory.get(selected,0))
 	elif Practice.FACTS.has(selected):
 		wear.disabled=not bless_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="原祝福，只在地图确认实物消耗。"
 		detail.text="%s ×%d · 原%d天期限，本机在线练功部分权益。"%[Practice.FACTS[selected][0],int(profile.inventory.get(selected,0)),int(Practice.FACTS[selected][1])]
@@ -614,7 +625,8 @@ func refresh()->void:
 				var spec=growth.book.socket_source.gem_catalog.get(g,{})
 				desc.append(Addition.gem_name(g)+"："+preload("res://game/socket_smith.gd").effect_text(spec))
 			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
-	elif Addition.dragon_rank(selected)>0:detail.text=_name(selected)+"；独立龙魂槽原物，不可作为普通宝石或出售。12阶及以上当前仅保存真实原物。"
+	elif Addition.dragon_rank(selected)>0:
+		var ds=preload("res://game/equipment_dragon_smith.gd");detail.text=_name(selected)+"；独立龙魂槽原物，不可作为普通宝石或出售。"+ds.protection_text(Addition.inspect(profile),Addition.dragon_rank(selected),ds.now())
 	elif selected==Addition.REFINE_STONE:detail.text=_name(selected)+"；千锤百炼精炼原材料，不能佩戴。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"

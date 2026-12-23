@@ -131,7 +131,8 @@ func _today():
 	spirit_note=txt(body,"",474,156,234,100,14)
 	btn(body,"本机灵石商店",484,265,214,32,_launch_mall,"GuideSpiritMall")
 	btn(body,"已接任务手册",484,305,214,32,_launch_journal,"GuideJournal")
-	txt(body,"原今日列表 48 项（不代表服务器已开放）。当前回报只读实际存档；未接日常不发奖。",476,345,231,76,13,WINE)
+	btn(body,"仙元大作战／仙缘奇瓶",484,345,214,32,_launch_immortal,"GuideImmortal")
+	txt(body,"原日历只查阅，未接不发奖。",476,386,231,36,13,WINE)
 	_refresh()
 func _make_list(x:int,y:int,ww:int,hh:int):
 	list=ItemList.new();list.name="DailySourceList";list.add_theme_font_size_override("font_size",14);list.add_theme_color_override("font_color",INK);list.add_theme_color_override("font_selected_color",WINE)
@@ -151,10 +152,10 @@ func _current():
 		var matches=model.eligible(r,app.profile)
 		if not matches:continue
 		var kind={"Taskprogress":"日常","Flashgame":"小游戏","Well-being":"福利"}[r.group]
-		add_row(key,"%s  /  %s Lv%s%s"%[r.Name,kind,r.Level," · 本机可玩" if key=="F1" else " · 待接"])
+		add_row(key,"%s  /  %s Lv%s%s"%[r.Name,kind,r.Level," · 本机可玩" if key in ["F1","W1","p17"] else " · 待接"])
 	if source_keys.is_empty():txt(body,"原表未列当前门槛项目。",18,45,396,27)
 	detail=txt(body,"点击左侧原任务。",454,33,264,331,14)
-	list_action=btn(body,"未接入",463,386,242,33,_launch_balloon,"GuideListAction");list_action.disabled=true
+	list_action=btn(body,"未接入",463,386,242,33,_launch_current,"GuideListAction");list_action.disabled=true
 	if not source_keys.is_empty():list.select(0);_selected(0)
 func _events():
 	var dt=Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_system())+8*3600)
@@ -182,9 +183,9 @@ func _selected(index:int):
 		else:
 			var task_num=str(r.get("Tasknum",""))
 			var count_note="原次数：未列" if task_num in ["","0","99999"] else "原次数： "+task_num
-			detail.text="%s\n等级 %s · %s\n原位置：地图%s (%d,%d)\n%s\n\n%s\n\n%s"%[r.Name,r.Level,count_note,r.map,r.cell.x,r.cell.y,key,r.Tipshow,"本机真实小游戏入口；原仙隐城缺图时不假传送。" if key=="F1" else "原位置不是本机可用任务证明。尚未接入，不导航或发奖。"]
+			detail.text="%s\n等级 %s · %s\n原位置：地图%s (%d,%d)\n%s\n\n%s\n\n%s"%[r.Name,r.Level,count_note,r.map,r.cell.x,r.cell.y,key,r.Tipshow,"本机真实小游戏入口；原仙隐城缺图时不假传送。" if key=="F1" else ("正式仙元活动／炼妖瓶本机真实消费者；不假传送仙隐城。" if key in ["W1","p17"] else "原位置不是本机可用任务证明。尚未接入，不导航或发奖。")]
 		if is_instance_valid(list_action):
-			list_action.text="打开打气球" if key=="F1" else "尚未接入";list_action.disabled=key!="F1"
+			list_action.text="打开打气球" if key=="F1" else ("打开仙元活动" if key in ["W1","p17"] else "尚未接入");list_action.disabled=key not in ["F1","W1","p17"]
 	else:
 		for r in model.activities:
 			if r.key==key:
@@ -219,6 +220,14 @@ func _launch_balloon():
 	var b=h.balloon_host
 	if not is_instance_valid(b) or b.opened:return
 	close();b.toggle()
+func _launch_current():
+	if selected_key=="F1":_launch_balloon()
+	elif selected_key in ["W1","p17"]:_launch_immortal()
+func _launch_immortal():
+	if not _route_ok():return
+	var h_=w.find_child("ImmortalVesselHost",true,false)
+	if h_==null or h_.opened:return
+	close();h_.open()
 func _launch_practice():
 	if not _route_ok():return
 	var p=w.find_child("OnlinePracticeHost",true,false)

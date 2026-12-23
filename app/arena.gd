@@ -412,7 +412,7 @@ func update_state(snap:Dictionary)->void:
 func _exact_status_ref(id:String,rank_:int,periodic:bool=false)->Dictionary:
 	if SecondarySchool.GRADED_STATUS.has(id):
 		if rank_==1:
-			return (hot_event_ref if id=="200024" else dew_event_ref if id=="200083" else {}) if periodic else control_refs.get(id,{})
+			return (hot_event_ref if id=="200024" else dew_event_ref if id=="200083" else injury_event_ref if id=="400001" else {}) if periodic else control_refs.get(id,{})
 		return graded_status.get(id+":"+str(rank_),{}).get("event" if periodic else "state",{})
 	return control_refs.get(id,{}) if rank_==1 and not periodic else {}
 
@@ -749,15 +749,15 @@ func play_events(events:Array)->void:
 				var same:String=dst;_after(maxf(.15,float(effect_time.get(event_i,elapsed))),func():_pop(same,"闪避",JADE),[same])
 			continue
 		if SecondarySchool.dot_tick(e):
-			if not actors.has(dst) or (s in SecondarySchool.ADVANCED_DOT and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
-			var victim:String=dst;var note=str(SecondarySchool.DOT_NAMES[s])+" −%d"%amount;var event_ref=injury_event_ref if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
+			if not actors.has(dst) or ((s in SecondarySchool.ADVANCED_DOT or (s=="400001" and e.has("rank"))) and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
+			var victim:String=dst;var note=str(SecondarySchool.DOT_NAMES[s])+" −%d"%amount;var event_ref=_exact_status_ref(s,NativePetPresentation.rank(e),true) if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
 			# This periodic effect belongs only to the actual victim, not to
 			# the possibly removed/dead caster or its current replacement.
 			_after(t,func():
 				if not event_ref.is_empty():sk_fx._push_layer("400001",event_ref,_chest(victim))
 				_pop(victim,note,Color("#ffde59")),[victim])
 			continue
-		if s in SecondarySchool.ADVANCED_DOT and k=="damage" and e.get("phase")=="tick":continue
+		if s in SecondarySchool.GRADED_WOUNDS and k=="damage" and e.get("phase")=="tick":continue
 		if k=="hot_suppressed" and s in ["200024","200083"]:
 			if not actors.has(dst):continue
 			var suppressed_target:String=dst;var suppressed_label:String=("玉清" if s=="200024" else "甘露")+" · 本回合未叠加"
@@ -831,7 +831,7 @@ func play_events(events:Array)->void:
 				elapsed=delay+.55
 			continue
 		if k=="cast":
-			if s in ["200082","200041","300053","100709","500021"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
+			if s in ["100708","600001","200082","200041","300053","100709","500021"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
 			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
@@ -858,9 +858,9 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
-			if s=="200640" and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
+			if s in ["200640","400027","400001"] and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
 			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
-			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400027","400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
 			var own_core=not PartyCast.CORE_ACTIVE.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
@@ -972,8 +972,8 @@ func play_events(events:Array)->void:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 						details.append("原周期事件组空；仅实际损血")
 					if s=="400001":
-						if injury_event_ref.is_empty() or not sk_fx.groups.get(injury_event_ref.get("name",""),{}).has("src"):details.append("原内伤周期组缺；周期只显示实际结果")
-						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("持续原组缺；按实际伤势回合显示")
+						var exact_injury=_exact_status_ref(s,fx_rank,true)
+						if exact_injury.is_empty() or not sk_fx.groups.get(exact_injury.get("name",""),{}).has("src"):details.append("原内伤周期组缺；周期只显示实际结果")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
 		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion","sleep_resist_buff","control_resist_buff"]:

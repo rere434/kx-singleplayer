@@ -64,6 +64,14 @@ func go():
 		var mirror=RandomNumberGenerator.new();mirror.state=s.rng.state;mirror.randf();e=[]
 		ck(Bridge.resists(s,e,v,u,"300076" if group=="stone" else "300075" if group=="confusion" else "300026",group) and s.rng.state==mirror.state and e[0].school_resist_pct==95 and e[0].core_resist_pct==5 and e[0].combined_resist_pct==100,"single actual shared roll "+group)
 		u.erase("core_"+group+"_resist")
+	# Combined poison previously exposed an incompatible helper signature.
+	var poison_count=0;var poison_exact=true
+	for j in range(100):
+		var mirror=RandomNumberGenerator.new();mirror.state=s.rng.state;var expected=mirror.randf()<.95;e=[]
+		var caught=Bridge.resists_poison(s,e,v,u,"300043")
+		if caught:poison_count+=1
+		if caught!=expected or s.rng.state!=mirror.state or (caught and (e.size()!=1 or e[0].get("school_resist_pct")!=95 or e[0].get("combined_resist_pct")!=95)):poison_exact=false
+	ck(poison_exact and poison_count>0 and poison_count<100,"golden body real shared poison helper has one actual draw, not failed dynamic call")
 	var raw=u.duplicate(true);Counter.strip_alternate(raw);ck(Bridge.school_pct(raw)==0 and not raw.has(Power.KEY),"alternate body no copied passive score")
 	var original=u[Power.KEY].total;u.counter_immune_threshold=201;ck(Counter.immune(u)=="","unknown threshold not authorized")
 	evidence.resistance={"successes":successes,"attempts":128,"score":original}

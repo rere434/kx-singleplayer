@@ -84,6 +84,7 @@ const AutoOrders=preload("res://game/auto_orders.gd")
 var local_auto_patrol
 var local_boss_session:Dictionary={}
 var practice_clock=preload("res://game/practice_clock.gd").new()
+var immortal_clock=preload("res://game/immortal_clock.gd").new()
 var person_achievement_service
 var person_achievement_writing=false
 var person_achievement_pending=false
@@ -250,6 +251,7 @@ func _scan_joined(result:Variant)->void:
 	if play_pending:_resolve_play_entry()
 func _process(_dt:float)->void:
 	practice_clock.tick(self)
+	immortal_clock.tick(self)
 	if screen=="world" and is_instance_valid(world_view) and not training:
 		quest_tick+=_dt
 		if quest_tick>=0.18:
@@ -525,6 +527,7 @@ func enter_world(exact_resume:bool=false)->void:
 		var potion_host=preload("res://world/double_experience_host.gd").new();hud.add_child(potion_host);potion_host.setup(hud,world_view,self)
 		var local_boss_host=preload("res://world/local_world_boss_host.gd").new();hud.add_child(local_boss_host);local_boss_host.setup(hud,world_view,self)
 		var online_practice=preload("res://world/online_practice_host.gd").new();hud.add_child(online_practice);online_practice.setup(hud,world_view,self)
+		var immortal_vessel=preload("res://world/immortal_vessel_host.gd").new();hud.add_child(immortal_vessel);immortal_vessel.setup(hud,world_view,self)
 		var achievement_host=preload("res://world/person_achievements_host.gd").new();hud.add_child(achievement_host);achievement_host.setup(hud,world_view,self)
 		_record_achievements_here.call_deferred()
 	if not training and not block_save:
@@ -1292,6 +1295,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
 	var boss_offer=preload("res://game/local_world_boss.gd").offer(profile,candidate,snap,source,battle_map_id,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),field_catalog)
 	var spirit_award=preload("res://game/local_spirit_shop.gd").stage_win(profile,candidate,snap,source,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),int(field_previous.get("rest_finished_at",-1)))
+	var crystal_award=preload("res://game/immortal_vessel.gd").stage_win(profile,candidate,snap,source,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),preload("res://game/local_rest.gd").now())
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -1308,7 +1312,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		if tex!=null:
 			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
 		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
-	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else "")+(" · 本机灵石 +%d"%spirit_award if spirit_award>0 else ""))
+	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else "")+(" · 本机灵石 +%d"%spirit_award if spirit_award>0 else "")+(" · 炼妖瓶妖晶 +%d"%crystal_award if crystal_award>0 else ""))
 func _finish_herb_win(snap:Dictionary,hud:Control)->void:
 	var plan=field_previous.herb_plan
 	if plan.settled:tell("本场采药已保存，不重复领取。");return
@@ -1464,7 +1468,7 @@ func equipment_page(purchased_id:String="")->void:
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless;page.vessel_open=_use_immortal_vessel
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.binding_requested.connect(binding_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -1507,6 +1511,12 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func _use_immortal_vessel()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var h=world_view.find_child("ImmortalVesselHost",true,false)
+	if h!=null:h.open(true)
 func _open_practice()->void:
 	if screen!="world" or not is_instance_valid(world_view):return
 	var h=world_view.find_child("OnlinePracticeHost",true,false)

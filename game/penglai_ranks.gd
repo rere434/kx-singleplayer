@@ -6,12 +6,14 @@ const Support=preload("res://game/school_support.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
 const Family=preload("res://game/school_family_passives.gd")
+const RewardTiger=preload("res://game/school_reward_tiger_ranks.gd")
 const RowLessons=preload("res://game/school_row_reaction_lessons.gd")
 const Offense=preload("res://game/school_penglai_offense.gd")
 const Recovery=preload("res://game/school_recovery.gd")
 var recovery=Recovery.new()
 var offense=Offense.new()
 var row_lessons=RowLessons.new()
+var reward_tiger=RewardTiger.new()
 var family=Family.new()
 var accuracy_skills=AccuracySkills.new()
 var limits=Limits.new()
@@ -50,7 +52,7 @@ func text(path:String)->String:
 func load_source(path:String,override_path:String=LOCAL)->Dictionary:
 	read_once={};var result=_load_ranks(path,override_path);read_once=null;return result
 func _load_ranks(path:String,override_path:String)->Dictionary:
-	upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();row_lessons=RowLessons.new();family=Family.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();second={};second_status="未核实二阶资料。";fees2={}
+	upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new();family=Family.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();second={};second_status="未核实二阶资料。";fees2={}
 	var r=super.load_source(path,override_path)
 	if not r.ok:return r
 	for id in IDS:
@@ -103,6 +105,7 @@ func _load_ranks(path:String,override_path:String)->Dictionary:
 	for extra in accuracy_skills.load_accuracy(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	healing.parse_healing(self)
 	for extra in row_lessons.parse_all(self,rows.get(Offense.FLAME,{})):rows[extra.id]=extra
+	reward_tiger.parse_ranks(self)
 	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();r.ranks_verified.merge(healing.limit);return r
 func course_ids()->Array:return IDS+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
@@ -117,7 +120,7 @@ func read(p:Dictionary)->Dictionary:
 	if not s is Dictionary or not s.get("known") is Dictionary:return fail("术修存档损坏，原档不变。")
 	var safe=p.duplicate(false);var sc=s.duplicate(false);sc.known={};safe[KEY]=sc
 	for id in s.known:
-		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS or id==Offense.FLAME else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
+		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS or id in [Offense.FLAME,Offense.XP] else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
 		if (int(s.known[id])>=2 or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2] or id in AccuracySkills.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
 		sc.known[id]=1
 	var r=super.read(safe)
@@ -131,7 +134,9 @@ func rank_row(id:String,rk:int)->Dictionary:
 	if id in Limits.COURSE_IDS[2] and not limits.unchanged(self):return {}
 	if id in AccuracySkills.COURSE_IDS[2] and not accuracy_skills.unchanged(self):return {}
 	if id==Family.SEA and rk==1:return family.current_row(self,rows.get(id,{}))
-	if id==Offense.XP and not offense.unchanged(self):return {}
+	if id==Offense.XP:
+		if not offense.unchanged(self):return {}
+		if rk>1:return reward_tiger.levels.get(id,{}).get(rk,{}) if reward_tiger.unchanged(self) else {}
 	if id==Offense.FLAME:
 		var r=rows.get(id,{}).duplicate(true) if rk==1 else row_lessons.levels.get(id,{}).get(rk,{}).duplicate(true) if row_lessons.unchanged(self) else {}
 		if not r.is_empty():r.ghost_reviewed=offense.current_ghosts(self)
@@ -142,9 +147,10 @@ func rank_row(id:String,rk:int)->Dictionary:
 	if id in Healing.HEAL_IDS:return healing.levels.get(id,{}).get(rk,{}) if healing.unchanged(self) else {}
 	if rk==2:return second.get(id,{})
 	return upper.levels.get(id,{}).get(rk,{})
-func rank_limit(id:String)->int:return int(row_lessons.limit.get(id,1) if row_lessons.unchanged(self) else 1) if id==Offense.FLAME else int(healing.limit.get(id,1) if id in Healing.HEAL_IDS else upper.limit.get(id,1))
-func rank_problem(id:String)->String:return str(row_lessons.gap.get(id,"缺资料")) if id==Offense.FLAME else str(healing.gaps.get(id,"缺资料") if id in Healing.HEAL_IDS else upper.problems.get(id,"缺资料"))
+func rank_limit(id:String)->int:return int(reward_tiger.limit.get(id,1) if reward_tiger.unchanged(self) else 1) if id==Offense.XP else int(row_lessons.limit.get(id,1) if row_lessons.unchanged(self) else 1) if id==Offense.FLAME else int(healing.limit.get(id,1) if id in Healing.HEAL_IDS else upper.limit.get(id,1))
+func rank_problem(id:String)->String:return str(reward_tiger.gap.get(id,"缺资料")) if id==Offense.XP else str(row_lessons.gap.get(id,"缺资料")) if id==Offense.FLAME else str(healing.gaps.get(id,"缺资料") if id in Healing.HEAL_IDS else upper.problems.get(id,"缺资料"))
 func tuition(id:String,rk:int)->int:
+	if rk>1 and id==Offense.XP:return reward_tiger.fee(id,rk)
 	if rk>1 and id==Offense.FLAME:return row_lessons.fee(id,rk)
 	if rk>1 and id in Healing.HEAL_IDS:return healing.fee(id,rk)
 	return int(cfg.fees.get(id,-1)) if rk==1 else (int(fees2.get(id,-1)) if rk==2 else upper.fee(id,rk))
@@ -164,7 +170,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if not s.ok:return s
 	if id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]:
 		if identity(p)!="penglai" or (id!=Offense.FLAME and not (support.unchanged(self) if id in Support.PENGLAI else recovery.unchanged(self) if id in Recovery.RECOVERY_IDS else offense.unchanged(self) if id in Offense.LESSONS else limits.unchanged(self) if id in Limits.COURSE_IDS[2] else accuracy_skills.unchanged(self) if id in AccuracySkills.COURSE_IDS[2] else family.unchanged(self))):return fail("仅真实蓬莱门人且原状态表当前核实，才能修习。")
-		if s.known.has(id) and id not in Healing.HEAL_IDS and id!=Offense.FLAME:return fail("已达当前原表核实一级；不重复收费。")
+		if s.known.has(id) and id not in Healing.HEAL_IDS and id not in [Offense.FLAME,Offense.XP]:return fail("已达当前原表核实一级；不重复收费。")
 		var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else AccuracySkills.FACT[id].pre if id in AccuracySkills.COURSE_IDS[2] else Family.FACT[id].pre
 		if not s.known.has(prior):return fail("须先学习"+str(rows[prior].name)+" I。")
 	if not s.known.has(id):return super.check(p,id)

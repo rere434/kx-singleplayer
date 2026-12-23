@@ -3,5 +3,8 @@
   "max_purchase_rank": 3,
   "local_silver_multiplier": 1,
   "failure_one_lost_bp": 5000,
-  "success_weights": [1, 1, 1, 1]
+  "success_weights": [1, 1, 1, 1],
+  "protection_12_13_seconds": 259200,
+  "protection_14_15_seconds": 432000,
+  "protection_16_18_seconds": 604800
 }

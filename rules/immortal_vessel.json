@@ -1,0 +1,13 @@
+{
+  "schema":"kx.immortal-vessel/1",
+  "enabled":true,
+  "minimum_level":35,
+  "seconds_per_point":600,
+  "focus_only":true,
+  "pending_cap":144,
+  "vessel_enabled":true,
+  "crystals_required":3,
+  "crystal_chance_pct":65,
+  "reward_permille":1500,
+  "allow_yuan_local":true
+}

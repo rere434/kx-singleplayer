@@ -104,18 +104,25 @@ static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->D
 	if not ordinary or not res.has(REWARD_KEY):return out
 	var proof=res[REWARD_KEY]
 	var r=Role.get_role(p)
-	if not proof is Dictionary or proof.size() not in [5,8] or proof.get("schema")!="kx.school-reward/1" or proof.get("battle_id")!=res.get("battle_id") or not proof.get("formation_used") is bool or proof.get("rounding") not in ["nearest","floor","ceil"] or proof.get("skill") not in PASSIVE or r.is_empty():return {"ok":false,"message":"门派战后被动战票不符；没有发奖。"}
+	if not proof is Dictionary or proof.get("schema")!="kx.school-reward/1" or proof.get("battle_id")!=res.get("battle_id") or not proof.get("formation_used") is bool or proof.get("rounding") not in ["nearest","floor","ceil"] or proof.get("skill") not in PASSIVE or r.is_empty():return {"ok":false,"message":"门派战后被动战票不符；没有发奖。"}
+	var expected=["schema","battle_id","skill","formation_used","rounding"]
+	if proof.has("reward_rank"):
+		if not Role._exact_int(proof.reward_rank,2,12):return {"ok":false,"message":"未知门派奖励阶位，未发普通奖。"}
+		expected.append("reward_rank")
+	if proof.has("money_skill"):expected.append_array(["money_skill","money_rank","money_rounding"])
+	if proof.size()!=expected.size() or not expected.all(func(k):return proof.has(k)):return {"ok":false,"message":"门派奖励票字段不符，未发普通奖。"}
 	var skill=str(proof.skill);var sid=int(r.school_id)
 	var m=book.school_training if sid==2 else book.combat_school_advanced.get(sid)
 	if m==null or not skill in m.granted(p) or (skill=="100708" and (sid!=1 or not proof.formation_used)) or (skill=="600001" and (sid!=6 or proof.formation_used)) or (skill=="200082" and (sid!=2 or proof.formation_used)):return {"ok":false,"message":"门派战后被动来源或实际剑阵使用记录不符；没有发奖。"}
 	var row=m.current_row(p,skill)
+	if int(row.get("rank",1))!=int(proof.get("reward_rank",1)):return {"ok":false,"message":"门派奖励实际阶位发生变化，未发普通奖。"}
 	if row.get("rounding")!=proof.rounding:return {"ok":false,"message":"门派奖励规则在战斗途中变化；没有重复发奖。"}
 	out.bonus_skill=skill
 	if skill in ["100708","200082"]:
 		out.bonus_xp=add_percent(xp,int(row.percent),proof.rounding);out.xp+=out.bonus_xp
 	else:
 		out.bonus_gold=add_percent(gold,int(row.percent),proof.rounding);out.gold+=out.bonus_gold
-	if proof.size()==8:
+	if proof.has("money_skill"):
 		if proof.skill!="100708" or sid!=1 or not proof.formation_used or proof.get("money_skill")!="100709" or not Role._exact_int(proof.get("money_rank"),1,12) or proof.get("money_rounding") not in ["nearest","floor","ceil"]:return {"ok":false,"message":"千金聚散真实剑阵战票不符，没有发奖。"}
 		var money=m.current_row(p,"100709")
 		if money.is_empty() or money.rank!=int(proof.money_rank) or money.rounding!=proof.money_rounding:return {"ok":false,"message":"千金聚散原阶或当前规则已不符，没有发奖。"}

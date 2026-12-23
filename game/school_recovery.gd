@@ -6,6 +6,7 @@ const Accuracy=preload("res://game/school_accuracy.gd")
 const CapLayer=preload("res://game/school_vital_layers.gd")
 const Mechanism=preload("res://game/school_support.gd")
 const RECOVERY_IDS=["200032","200024","200012","200083"]
+const OfficeGen=preload("res://game/pet_office_civil_effects.gd")
 const FACT={
 	"200032":{"name":"召魂术","level":51,"mp":34,"page":2,"pos":15,"pre":"200020","t":"dead_ally","targets":1,"percent":5,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["复活单体目标","生命总值的5%","20星"],"description":"复活当前战场上仍存在的一名阵亡队友，恢复最大生命5%，不恢复MP、不生成新单位。官员星级额外收益未核实，不假定。"},
 	"200024":{"name":"玉清心诀","level":73,"mp":62,"page":2,"pos":24,"pre":"200020","t":"ally","targets":1,"percent":18,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["单体目标每回合恢复生命总值的18%","上限1500","持续2回合"],"description":"指定一名活友，随后其自己两次回合各恢复最大生命18%，每次上限1500，不复活。"},
@@ -146,8 +147,10 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 				if wounds is Dictionary:
 					for id_ in ["400001","300072","300042","300043","500006"]:wounds.erase(id_)
 					if wounds.is_empty():v.erase(Mechanism.SKEY)
-			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
+			var raw=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
+			var hp=OfficeGen.heal_amount(u,v,raw,0,true)
 			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp);e[-1].merge(Mechanism.actor_proof(u,int(sk.get("rank",1))))
+			if hp>raw:e[-1].office_heal_bonus=hp-raw;e[-1].office_role="112"
 		"200024","200083":
 			var patients=[v.id]
 			if id==GROUP_HOT:
@@ -171,11 +174,15 @@ static func apply_hot(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Diction
 		if not v.has(Mechanism.SKEY):v[Mechanism.SKEY]={}
 		v[Mechanism.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":"personal_turn","cap":int(sk.cap),"source_id":str(u.id),"hot_stack":str(sk.get("hot_stack","strongest"))}
 		v[Mechanism.SKEY][id].merge(Mechanism.actor_proof(u,int(sk.get("rank",1))))
+		var extra=OfficeGen.extra_heal(u,false,true)
+		if extra>0:v[Mechanism.SKEY][id].office_heal_flat=extra;v[Mechanism.SKEY][id].office_allow_over_cap=bool(u.local_pet_office.heal_above_cap)
 	var actual=Mechanism.state(v,id)
 	sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update;e[-1].merge(Mechanism.stored_proof(actual))
 static func potential(v:Dictionary,r:Dictionary)->int:
 	var amount=roundi(v.max_hp*.01*int(r.percent))
-	return mini(amount,int(r.cap)) if int(r.cap)>0 else amount
+	var raw=mini(amount,int(r.cap)) if int(r.cap)>0 else amount
+	var total=raw+int(r.get("office_heal_flat",0))
+	return mini(total,int(r.cap)) if int(r.cap)>0 and not r.get("office_allow_over_cap",false) else total
 static func tick(sim,e:Array,v:Dictionary):
 	if int(v.hp)<=0:return
 	var active=[];var strongest="";var best=-1;var independent=true

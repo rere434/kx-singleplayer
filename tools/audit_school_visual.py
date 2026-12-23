@@ -10,7 +10,7 @@ A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay
 GATE={"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 SCHOOL={1:"蜀山",2:"蓬莱",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 STATE={"300026":("Magic300526_StatusLast","NULL","2"),"300075":("magic_300028_sta","NULL","3"),"300076":("NULL","NULL","3"),"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3"),"300043":("magic_300043_sta","NULL","2"),"500006":("magic_406_ground","NULL","2"),"501224":("buff504","NULL","1"),"501225":("magic_406_ground","trample_mine1","3")}
-GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011","300043","500006"}
+GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011","300043","500006","400001"}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
 TRAP_IDS={"501224","501225"}
 def route(r):
@@ -120,7 +120,7 @@ def main():
             proved=[];unproved=[]
             for rnk in expected:
                 r=status.get(id+f"{rnk:02d}",{})
-                turns=str(((2,2,2,2,2,2,3,3,3,3,3,3) if id=="500006" else GRADE_TURNS)[rnk-1]) if id in GRADED_STATE else spec[2]
+                turns="3" if id=="400001" else str(((2,2,2,2,2,2,3,3,3,3,3,3) if id=="500006" else GRADE_TURNS)[rnk-1]) if id in GRADED_STATE else spec[2]
                 found=(r.get("strStatusEffect","").lower(),r.get("strEventEffect","").lower(),r.get("dwTurnAmount"))
                 if found==(spec[0].lower(),spec[1].lower(),turns):proved.append(rnk)
                 else:unproved.append(rnk)

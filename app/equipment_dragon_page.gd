@@ -63,7 +63,7 @@ func setup(p:Dictionary,source:String,book):
 	art.txt(content,"选择真实装备／散龙魂等级",16)
 	gear_pick=OptionButton.new();content.add_child(gear_pick);gear_pick.item_selected.connect(pick_gear)
 	rank_pick=OptionButton.new();content.add_child(rank_pick);rank_pick.item_selected.connect(pick_rank)
-	var row=HBoxContainer.new();content.add_child(row);buy=art.action(row,"本机采购此阶龙魂",request.bind("buy"))
+	var row=HBoxContainer.new();content.add_child(row);buy=art.action(row,"本机采购此阶龙魂",request.bind("buy"));art.action(row,"刷新保护时间",refresh)
 	tabs=TabContainer.new();content.add_child(tabs);tabs.custom_minimum_size=Vector2(475,350);tabs.size_flags_horizontal=SIZE_EXPAND_FILL
 	var board=pane("镶嵌","DragonAnima_DragonAnimaBG2")
 	gear_pic=icon(board,"1930-5630");soul_pic=icon(board,"1930-5629")
@@ -79,7 +79,7 @@ func setup(p:Dictionary,source:String,book):
 	var clear=art.action(fusion,"取消",func():system.cancel();token=0;status.text="取消；散龙魂及银两未变化。";refresh());native_pos(clear,"1931-5638")
 	status=art.txt(content,"",15);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var buttons=HBoxContainer.new();content.add_child(buttons);confirm=art.action(buttons,"确认",accept);cancel=art.action(buttons,"取消确认",func():system.cancel();token=0;status.text="取消；原装备及道具未变。";refresh())
-	art.txt(content,"原装备只一龙魂位，取下后真实返还，另有原普通孔。原高阶12+涉及自动绑定和3/5/7日摘除保护，当前只保留获得的高阶实物，不可镶嵌或融合。五维原值生效；原战力字段仅记录。原图缺件显示文字，不借普通宝石。",13).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	art.txt(content,"原一龙魂位，普通孔另立。12+镶嵌原自动绑定，摘除后单颗原3/5/7日保护（新摘除可调），其间可再镶嵌、不可融合/交易/丢弃；到期可刷新。13阶及以上融合原100%至下一阶。五维原值生效，战力只记录；原图缺件显示文字。",13).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	refresh()
 func pick_gear(i:int):
 	chosen=ids[i] if i>=0 and i<ids.size() else "";token=0;system.cancel();refresh()
@@ -96,16 +96,17 @@ func refresh():
 	rank_pick.clear();var a=State.inspect(profile)
 	for n in range(1,19):
 		var x=system.source.rows.get(n,{})
-		rank_pick.add_item("%d阶原龙魂 · 散物%d件%s"%[n,Smith.count(a,n)," · 高阶暂保留" if n>=12 else ""]);rank_pick.set_item_metadata(n-1,n)
+		var locked=Smith.protected_count(a,n,Smith.now())
+		rank_pick.add_item("%d阶原龙魂 · 散物%d件%s"%[n,Smith.count(a,n)," · 保护"+str(locked)+"件" if locked>0 else ""]);rank_pick.set_item_metadata(n-1,n)
 	rank_pick.select(clampi(rank-1,0,17))
-	wallet.text="本机银两余额：%d　散%d阶龙魂实际数量 %d"%[profile.get("gold",0),rank,Smith.count(a,rank)]
+	wallet.text="本机银两余额：%d　散%d阶龙魂实际数量 %d｜%s"%[profile.get("gold",0),rank,Smith.count(a,rank),Smith.protection_text(a,rank,Smith.now())]
 	var src=system.source.record(rank);var d=State.record(profile,chosen).get("dragon",{})
 	var icon_id=Source.id(rank)
 	gear_pic.texture=art.icon(chosen) if chosen!="" else null;soul_pic.texture=art.icon(icon_id);first_pic.texture=soul_pic.texture;second_pic.texture=soul_pic.texture
 	result_pic.texture=null
 	var gi=system.preview(profile,"inlay",rank,chosen);var ex=system.preview(profile,"extract",rank,chosen);var fu=system.preview(profile,"fuse",rank);var bu=system.preview(profile,"buy",rank)
 	gear_info.text=("现镶嵌%d阶｜%s"%( [d.rank,Smith.stat_text(d)] ) if not d.is_empty() else "当前无独立龙魂。")+("\n原装备图缺件" if chosen!="" and gear_pic.texture==null else "")
-	soul_info.text=Smith.stat_text(src)+("\n原石图缺件 · "+icon_id if soul_pic.texture==null else "")+"\n"+(gi.message if gi.ok else gi.message)
+	soul_info.text=Smith.stat_text(src)+("\n原石图缺件 · "+icon_id if soul_pic.texture==null else "")+"\n"+("可镶嵌；高阶将自动绑定。" if gi.ok and rank>=12 else ("可镶嵌；其余属性不变。" if gi.ok else gi.message))
 	fusion_info.text=fu.message
 	buy.disabled=not bu.ok or token!=0;inlay.disabled=not gi.ok or token!=0;extract.disabled=not ex.ok or token!=0;fuse.disabled=not fu.ok or token!=0;confirm.visible=token>0;cancel.visible=token>0
 func request(op:String):

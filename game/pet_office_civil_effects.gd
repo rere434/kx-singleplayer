@@ -12,14 +12,25 @@ const DEFINITIONS={
 	"7":{"name":"益战军师","species":{"401800":"酋长","111300":"伏水麒麟"},"hero":70,"pet":65,"side":"Civil","anchors":{5:1,10:2,15:3,20:4,25:5,30:6}},
 	"8":{"name":"高战军师","species":{"101300":"小龙女","211300":"孙悟空"},"hero":100,"pet":95,"side":"Civil","anchors":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11}},
 	"9":{"name":"总军师","species":{"211700":"诸葛亮"},"hero":0,"pet":0,"side":"Civil","anchors":{1:100,10:300,20:600,30:1000,40:1400}},
-	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS}
+	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"112":{"name":"回春将军","species":{"402600":"仙人球"},"hero":30,"pet":25,"school":2,"side":"Arm","anchors":{0:2,1:5,10:50,20:150,40:500,60:1050,70:1400}},
+	"114":{"name":"斗战将军","species":{"402500":"罗汉熊"},"hero":30,"pet":25,"school":4,"side":"Arm","anchors":PERCENT_ANCHORS},
+	"116":{"name":"督战将军","species":{"312000":"忍者猫"},"hero":30,"pet":25,"school":6,"side":"Arm","anchors":{1:0,10:1,20:2,40:4,50:5,60:5,80:5,90:5}}
 }
 const POWER_GUIDE={"6":{1:1,6:2,10:3},"7":{5:1,10:2,15:3,20:4,25:5,30:6},"8":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11,95:12,100:13}}
 static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 	if not DEFINITIONS.has(id):return false
 	for n in DEFINITIONS[id].anchors:
 		if ranks.get(n,[]).is_empty() or int(ranks[n][0])!=int(DEFINITIONS[id].anchors[n]):return false
-	if id=="9":
+	if id=="112":
+		for n in ranks:
+			if ranks[n].size()!=3:return false
+		if ranks[20]!=[150,100,100] or ranks[70]!=[1400,1100,350]:return false
+	elif id=="116":
+		for n in ranks:
+			if ranks[n].size()!=2:return false
+		if ranks[20]!=[2,4] or ranks[90]!=[5,25]:return false
+	elif id=="9":
 		# Independent named TypeInfo help lines identify all five raw columns.
 		for n in ranks:
 			if ranks[n].size()!=5:return false
@@ -44,9 +55,10 @@ static func high_bonus(n:int,brackets:Array,mode:String)->int:
 static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)->Dictionary:
 	if r.is_empty() or not DEFINITIONS.has(id) or ranks.is_empty():return {}
 	var stars=int(r.stars)
-	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0}
+	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0}
 	var use_stars=stars
-	if id in ["2","3","10"] or (id in ["1","4","5"] and not settings.percent_extended_source):use_stars=mini(stars,70)
+	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
+	if id=="112" and not settings.general_extended_source:use_stars=mini(stars,70)
 	var best=lower_rank(ranks,use_stars)
 	var vals=ranks.get(best,[])
 	out.rank=best
@@ -67,20 +79,27 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 			if vals.size()==5:out.hp_flat=vals[0];out.mana_flat=vals[1];out.atk=vals[2];out.def=vals[3];out.spd_flat=vals[4]
 		"10":
 			out.spd_bp=first*10;out.spd_flat=high_bonus(stars,[[70,10],[90,20]],settings.mana_high_mode)
+		"112":
+			if vals.size()==3:
+				out.heal_flat=1050 if best>=70 and not settings.general_extended_source else vals[0];out.revive_flat=vals[1];out.xp_bp=vals[2]*10
+		"114":out.damage_out_bp=first*10
+		"116":
+			if vals.size()==2:out.damage_out_bp=vals[0]*100;out.opposite_bp=vals[1]*100 if settings.opposite_mode=="closest_lane" else 0
 	return out
 static func describe(e:Dictionary)->String:
 	if e.is_empty():return "未核加成"
 	var s=[]
-	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"]]:
+	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"]]:
 		if e.get(a[0],0)>0:s.append("%s +%.1f%%"%[a[1],float(e[a[0]])/100.])
-	for a in [["hp_flat","生命"],["mana_flat","法力"],["spd_flat","敏捷"],["atk","攻击"],["def","防御"],["power","本机战斗力"]]:
+	for a in [["hp_flat","生命"],["mana_flat","法力"],["spd_flat","敏捷"],["atk","攻击"],["def","防御"],["power","本机战斗力"],["heal_flat","直接治疗"],["revive_flat","复活生命"]]:
 		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
 	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
-static func direct_damage(u:Dictionary,v:Dictionary,amount:int)->int:
+static func direct_damage(u:Dictionary,v:Dictionary,amount:int,units:Dictionary={})->int:
 	if amount<=0 or u.get("side")==v.get("side"):return amount
 	var attacker=u.get("local_pet_office",{});var defender=v.get("local_pet_office",{})
 	var plus=int(attacker.get("damage_out_bp",0)) if owner(u) else 0
 	var minus=int(defender.get("damage_in_bp",0)) if owner(v) else 0
+	if owner(u) and int(attacker.get("opposite_bp",0))>0 and opposite(units,str(u.id))==str(v.id):plus+=int(attacker.opposite_bp)
 	# No alteration for HP costs, periodic damage, ally damage, another real body or pet.
 	# Only one application's original single total, prior to hit splitting and native guardian diversion.
 	var n=amount
@@ -89,3 +108,29 @@ static func direct_damage(u:Dictionary,v:Dictionary,amount:int)->int:
 	return maxi(0,n)
 static func owner(u:Dictionary)->bool:
 	return u.get("id")=="hero1" and u.get("side")=="ally" and u.get("source_type")!="yuan"
+
+# Current game uses a shared local isometric projection for real battle positions.
+# Original opposite-seat server mapping is absent. Choose one closest lateral
+# lane by the actual feet-derived 12x10 cells, then depth, then stable ID.
+static func opposite(units:Dictionary,actor:String)->String:
+	if not units.has(actor) or units[actor].hp<=0:return ""
+	var grid=preload("res://game/trap_grid.gd")
+	var cells=grid.occupied(units)
+	if not cells.has(actor):return ""
+	var start=cells[actor];var pick="";var best=Vector2i(100000,100000)
+	for id in units:
+		if not cells.has(id) or units[id].hp<=0 or units[id].side==units[actor].side:continue
+		var q=cells[id];var score=Vector2i(absi((start.x-start.y)-(q.x-q.y)),grid.distance(start,q))
+		if score.x<best.x or (score.x==best.x and (score.y<best.y or (score.y==best.y and (pick.is_empty() or str(id)<pick)))):
+			best=score;pick=str(id)
+	return pick
+static func extra_heal(u:Dictionary,revive:bool=false,hot:bool=false)->int:
+	if not owner(u):return 0
+	var r=u.get("local_pet_office",{})
+	if hot and not r.get("hot_heal_ticks",false):return 0
+	return maxi(0,int(r.get("revive_flat" if revive else "heal_flat",0)))
+static func heal_amount(u:Dictionary,v:Dictionary,base:int,cap:int=0,revive:bool=false)->int:
+	var extra=extra_heal(u,revive)
+	var val=base+extra
+	if cap>0 and not u.get("local_pet_office",{}).get("heal_above_cap",true):val=mini(val,cap)
+	return clampi(val,0,maxi(0,int(v.max_hp)-(0 if revive else int(v.hp))))

@@ -174,7 +174,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if rest_bonus>0:msg+=" · 精神焕发人物额外 +%d"%rest_bonus
 	if int(bless_xp.bless)>0:msg+=" · 原祝福人物额外 +%d"%int(bless_xp.bless)
 	if int(bless_xp.daily)>0:msg+=" · 今日祝福双倍额外 +%d"%int(bless_xp.daily)
-	if int(office_xp.bonus)>0:msg+=" · 易道军师本人人物经验额外 +%d"%int(office_xp.bonus)
+	if int(office_xp.bonus)>0:msg+=" · 官职本人人物经验额外 +%d"%int(office_xp.bonus)
 	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
 	if int(award.bonus_gold)>0:msg+=" · "+("千金聚散" if award.get("bonus_gold_skill")=="100709" else "探云手")+"额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan

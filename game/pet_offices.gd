@@ -32,7 +32,7 @@ static func cfg()->Dictionary:
 		for k in q:
 			if not p.has(k):return {}
 			p[k]=q[k]
-	if p.size()!=7 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
+	if p.size()!=11 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or not p.get("general_extended_source") is bool or p.get("opposite_mode") not in ["closest_lane","off"] or not p.get("hot_heal_ticks") is bool or not p.get("heal_above_cap") is bool or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
 	return p
 func fail(msg:String)->bool:
 	issue=msg;admitted.clear();return false
@@ -78,7 +78,7 @@ func load_original(path:String,ledger)->bool:
 	for id in VERIFIED:
 		var f=VERIFIED[id]
 		if names.get(id)!=f.name or not rows.has(id):continue
-		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.get("gui_hero",f.hero) and x.pet==f.get("gui_pet",f.pet) and x.school==0)
+		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.get("gui_hero",f.hero) and x.pet==f.get("gui_pet",f.pet) and x.school==f.get("school",0))
 		if pos.size()!=1:continue
 		var valid_species={}
 		for sid in f.species:
@@ -106,13 +106,16 @@ static func records(p:Dictionary)->Dictionary:
 func candidate(p:Dictionary,id:String,key:String,projection:Dictionary={}) -> Dictionary:
 	var settings=cfg()
 	if settings.is_empty() or not settings.enabled or not admitted.has(id) or Role.get_role(p).is_empty() or records(p).is_empty() or not exact(p.get("level"),maxi(1,VERIFIED[id].hero),9999):return {}
+	if int(VERIFIED[id].get("school",0))!=0 and int(Role.get_role(p).school_id)!=int(VERIFIED[id].school):return {}
 	if not p.get("pets") is Dictionary or not p.pets.has(key):return {}
 	var pet=p.pets[key]
 	if not pet is Dictionary or not admitted[id].has(pet.get("type_id")) or not exact(pet.get("level"),maxi(1,VERIFIED[id].pet),9999):return {}
 	var uid=births.inspect(pet)
 	if not uid.get("ok",false):return {}
 	var proof=Journal.proof(pet)
-	if proof.get("route") not in ["ordinary_local","bamboo_field_contract","contract","local_egg_hatch"]:return {}
+	var native=Role.unit_pet(pet)
+	var created=not native.is_empty() and key=="starter" and Role.get_role(p).starter_type==pet.type_id and int(VERIFIED[id].get("school",0))==int(Role.get_role(p).school_id)
+	if not created and proof.get("route") not in ["ordinary_local","bamboo_field_contract","contract","local_egg_hatch"]:return {}
 	var projected=Journal.project(p,births) if projection.is_empty() else projection
 	if not projected.get("intact",false):return {}
 	var individuals=projected.get("individuals",[])
@@ -128,10 +131,10 @@ func candidate(p:Dictionary,id:String,key:String,projection:Dictionary={}) -> Di
 func effect(id:String,r:Dictionary,settings:Dictionary)->Dictionary:
 	return Civil.effect(id,r,rows.get(id,{}).get(r.get("type"),{}),settings)
 func bonuses(p:Dictionary,base_mp:int,base_hp:int=0,base_spd:int=0)->Dictionary:
-	var out={"mp":0,"hp":0,"atk":0,"def":0,"spd":0,"damage_out_bp":0,"damage_in_bp":0,"xp_bp":0,"power":0,"parts":[],"rounding":"nearest"}
+	var out={"mp":0,"hp":0,"atk":0,"def":0,"spd":0,"damage_out_bp":0,"damage_in_bp":0,"xp_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"parts":[],"rounding":"nearest","hot_heal_ticks":false,"heal_above_cap":true}
 	var state=records(p);var settings=cfg()
 	if state.is_empty() or settings.is_empty() or not settings.enabled or state.roles.is_empty() or not fresh():return out
-	out.rounding=settings.mana_rounding
+	out.rounding=settings.mana_rounding;out.hot_heal_ticks=settings.hot_heal_ticks;out.heal_above_cap=settings.heal_above_cap
 	var j=Journal.project(p,births)
 	for id in state.roles:
 		var r=state.roles[id];var active=candidate(p,id,r.key,j)
@@ -142,23 +145,32 @@ func bonuses(p:Dictionary,base_mp:int,base_hp:int=0,base_spd:int=0)->Dictionary:
 		var life=int(e.hp_flat)+Civil.rounded(float(base_hp)*float(e.hp_bp)/10000.0,settings.mana_rounding)
 		var speed=int(e.spd_flat)+Civil.rounded(float(base_spd)*float(e.spd_bp)/10000.0,settings.mana_rounding)
 		out.mp+=gain;out.hp+=life;out.spd+=speed
-		for k in ["atk","def","power","damage_out_bp","damage_in_bp","xp_bp"]:out[k]+=int(e[k])
+		for k in ["atk","def","power","damage_out_bp","damage_in_bp","xp_bp","heal_flat","revive_flat","opposite_bp"]:out[k]+=int(e[k])
 		e.merge(active);e.role=id;e.actual_mp=gain;e.actual_hp=life;e.actual_spd=speed
-		if id=="1":e.xp_rounding=settings.xp_rounding
+		if id in ["1","112"]:e.xp_rounding=settings.xp_rounding
 		out.parts.append(e)
 	return out
 const XP_RECEIPT="local_civil_office_xp"
 func reward_receipt(bonus:Dictionary,battle_id:String)->Dictionary:
+	var parts=[]
 	for part in bonus.get("parts",[]):
-		if part.role=="1" and part.xp_bp>0:return {"schema":"kx.civil-office-xp/1","battle_id":battle_id,"key":part.key,"uid":part.uid,"type":part.type,"stars":part.stars,"bp":part.xp_bp,"rounding":part.xp_rounding}
-	return {}
+		if part.role in ["1","112"] and part.xp_bp>0:parts.append({"role":part.role,"key":part.key,"uid":part.uid,"type":part.type,"stars":part.stars,"bp":part.xp_bp,"rounding":part.xp_rounding})
+	parts.sort_custom(func(a,b):return a.role<b.role)
+	return {} if parts.is_empty() else {"schema":"kx.civil-office-xp/2","battle_id":battle_id,"parts":parts}
 func reward(p:Dictionary,res:Dictionary,ordinary:bool,base:int,diverted:bool)->Dictionary:
 	if not ordinary or not res.has(XP_RECEIPT):return {"ok":true,"bonus":0}
 	var body=res[XP_RECEIPT]
-	if not body is Dictionary or body.size()!=8 or body.get("schema")!="kx.civil-office-xp/1" or body.get("battle_id")!=res.get("battle_id"):return {"ok":false,"message":"官职原战票异常，未发奖励。"}
+	if not body is Dictionary or body.get("battle_id")!=res.get("battle_id"):return {"ok":false,"message":"官职原战票异常，未发奖励。"}
 	var now=reward_receipt(bonuses(p,0),str(res.battle_id))
-	if body!=now:return {"ok":false,"message":"易道任职个体、等级、规则或源表已变化，未发奖励。"}
-	return {"ok":true,"bonus":0 if diverted else Civil.rounded(float(base)*float(body.bp)/10000.,str(body.rounding))}
+	# Prior active source builds have one-role receipts only; normalize without
+	# adding an unearned newer role. Ordinary battles do not survive cold restart.
+	if body.get("schema")=="kx.civil-office-xp/1" and body.size()==8:
+		body={"schema":"kx.civil-office-xp/2","battle_id":body.battle_id,"parts":[{"role":"1","key":body.get("key"),"uid":body.get("uid"),"type":body.get("type"),"stars":body.get("stars"),"bp":body.get("bp"),"rounding":body.get("rounding")}]}
+	if body.get("schema")!="kx.civil-office-xp/2" or body!=now or now.is_empty():return {"ok":false,"message":"官职个体、等级、规则或源表已变化，未发奖励。"}
+	var xp=0
+	if not diverted:
+		for part in now.parts:xp+=Civil.rounded(float(base)*float(part.bp)/10000.,str(part.rounding))
+	return {"ok":true,"bonus":xp}
 func plan(p:Dictionary,id:String,key:String)->Dictionary:
 	var state=records(p)
 	if state.is_empty() or not VERIFIED.has(id) or not fresh() or Role.get_role(p).is_empty():return {}

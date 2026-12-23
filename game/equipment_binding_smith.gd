@@ -64,12 +64,14 @@ func preview(p:Dictionary,op:String,id:String,t:int)->Dictionary:
 		if binding.is_empty():return no("当前物件未绑定。","absent")
 		if int(binding.release_at)>0:return no("已进入解除审核，不能重复消耗解除符。","pending")
 		if piece.has("seal"):return no("原规则：装备有封印效果，须先在天工仙子处释魂，不能直接解绑。","seal")
+		if int(piece.get("dragon",{}).get("rank",0))>=12:return no("本机保守保护：已装12阶及以上自动绑定的龙魂，须先摘除，再开始普通解绑审核。","dragon")
 		if t<int(binding.bound_at) or t+int(cfg.review_seconds)>4102444800:return no("本机时间回退或超范围，原档保留。","time")
 		token=UNBIND;delay=int(cfg.review_seconds)
 		msg="确认消耗一枚解封之符，为%s #%d 开始解除审核（本机%d秒）。审核未到期仍完全受绑定保护；到期且无封印后才能解除。"%[row.name,piece.uid,delay]
 	elif op=="complete":
 		if binding.is_empty() or int(binding.release_at)==0 or t<int(binding.release_at):return no("未到解除审核日期，绑定保护继续。","time")
 		if piece.has("seal"):return no("到期装备仍有封印；先释魂后解除，不消费新符。","seal")
+		if int(piece.get("dragon",{}).get("rank",0))>=12:return no("已装高阶龙魂，保护继续。","dragon")
 		msg="审核已经到期，确认解除本机绑定；原UID、品质、孔、追加、灵气和耐久不变。"
 	else:return no("未知绑定操作。")
 	if token!="" and not State.number(p.inventory.get(token),1,999999):return no("请先在真实杂货商购买"+("永恒之符" if token==BIND else "解封之符")+"（原物品号"+token+"）。","symbol")

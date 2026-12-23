@@ -51,6 +51,13 @@ def main():
   assert status_dependencies(root,set())=={'300043':['magic_300043_sta'],'300043:12':['magic_300043_sta']}
   put(dots+[dots[3]])
   assert '500006:7' not in status_dependencies(root,set())
+  tigers=['40000102\tbuff_542\tbeat_300\t3\n','40000112\tbuff_542\tbeat_300\t3\n']
+  put(ROWS+tigers)
+  assert status_dependencies(root,{'400001'})=={'400001':['buff_542','beat_300'],'400001:2':['buff_542','beat_300'],'400001:12':['buff_542','beat_300']}
+  put(ROWS+[tigers[1].replace('beat_300','beat_301_5')])
+  assert status_dependencies(root,{'400001'})=={'400001':['buff_542','beat_300']}
+  put(ROWS+tigers+[tigers[1]])
+  assert '400001:12' not in status_dependencies(root,set())
   put(ROWS+[ROWS[1]])
   assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])

@@ -76,9 +76,12 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	# Real target-damage receipts, not final HP (may include automatic revive).
 	# Guardian-diverted damage to an entirely different body never enters this amount.
 	var actual=0;var defeated=false
+	var provenance={"rank":int(sk.get("rank",1)),"source_id":str(u.id),"source_body":str(u.get("source_appearance","")),"source_appearance":str(u.get("source_appearance","")),"source_pet_key":str(u.get("source_pet_id","")),"source_pet_uid":str(u.get("assist_uid",""))}
 	for event in e.slice(first):
 		if event.skill!=id or event.target!=v.id:continue
-		if event.kind=="damage" and event.actor==u.id:actual+=int(event.amount)
+		if event.kind=="damage" and event.actor==u.id:
+			actual+=int(event.amount)
+			if id==TIGER:event.merge(provenance,true);event.target_body=str(v.get("source_appearance",""));event.phase="initial"
 		if event.kind=="defeat":defeated=true
 	if id==DRAIN:
 		var gain=mini(u.max_hp-u.hp,percent_loss(actual,int(sk.secondary_pct),sk.rounding))
@@ -90,11 +93,14 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	if added and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):return
 	if added:
 		if not v.has(Support.SKEY):v[Support.SKEY]={}
-		v[Support.SKEY][TIGER]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":mini(int(sk.cap),percent_loss(actual,int(sk.secondary_pct),sk.rounding)),"initial_damage":actual,"source_id":str(u.id),"source_body":str(u.get("source_appearance",""))}
+		v[Support.SKEY][TIGER]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":mini(int(sk.cap),percent_loss(actual,int(sk.secondary_pct),sk.rounding)),"initial_damage":actual,"status_group":str(sk.status_group),"tick_group":str(sk.tick_group)}
+		v[Support.SKEY][TIGER].merge(provenance,true)
 	var now=Support.state(v,TIGER)
 	sim._ev(e,"debuff",u.id,v.id,TIGER,int(now.turns));e[-1].stat="internal_injury";e[-1].damage_per_turn=int(now.power);e[-1].refreshed=added
+	for key in provenance:e[-1][key]=now.get(key,provenance[key])
+	e[-1].target_body=str(v.get("source_appearance",""));e[-1].source_status_group=str(now.get("status_group","buff_542"));e[-1].source_event_group=str(now.get("tick_group","beat_300"))
 static func tick(sim,e:Array,v:Dictionary)->bool:
-	# Original fixed 5% of actual first HP loss, capped50. Each later real
+	# Stored source rank percentage/cap of actual first HP loss. Each later real
 	# loss applies only the victim's independent Dao and family damage reductions.
 	# No repeated outgoing, physical, gem, guard or vulnerability calculation.
 	if int(v.hp)<=0:return false
@@ -103,6 +109,8 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 	var source_id=str(r.source_id);var source_body=str(r.source_body)
 	var loss=mini(int(v.hp),sim.core_reduce_damage(v,int(r.power)));v.hp-=loss
 	sim._ev(e,"damage",source_id,v.id,TIGER,loss);e[-1].phase="tick";e[-1].source_body=source_body
+	for key in ["rank","source_id","source_body","source_appearance","source_pet_key","source_pet_uid"]:e[-1][key]=r.get(key,1 if key=="rank" else str(r.get("source_body","")) if key=="source_appearance" else "")
+	e[-1].target_body=str(v.get("source_appearance",""));e[-1].source_status_group=str(r.get("status_group","buff_542"));e[-1].source_event_group=str(r.get("tick_group","beat_300"))
 	r.turns=int(r.turns)-1
 	if v.hp<=0:
 		sim._defeat(e,source_id,v,TIGER,{"phase":"tick","source_body":source_body})

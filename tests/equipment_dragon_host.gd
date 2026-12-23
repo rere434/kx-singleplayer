@@ -76,7 +76,7 @@ func run():
 	var ok_buys=ok and clone_order(alt,c,"buy",4).ok and clone_order(alt,c,"buy",4).ok
 	var seed=seed_result(alt.cfg,4,true,12);alt.rng.seed=seed
 	var res=clone_order(alt,c,"fuse",4) if ok_buys else {}
-	ck(res.get("ok",false) and stock(c,12)==1 and stock(c,4)==0 and State.protected_id(c,"5000012") and alt.preview(c,"inlay",12,main).code=="high" and alt.preview(c,"fuse",12).code=="high" and stock(ui.profile,12)==0,"detached original high candidate retained but no unsupported protection path; actual real profile not altered")
+	ck(res.get("ok",false) and stock(c,12)==1 and stock(c,4)==0 and State.protected_id(c,"5000012") and alt.preview(c,"inlay",12,main).ok and alt.preview(c,"fuse",12).code=="stock" and stock(ui.profile,12)==0,"detached original high candidate retained and enabled with M51 protection; second actual loose item required")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Dragon.OVER))
 	pg.tabs.current_tab=0;pick_n(pg,2)
 	if not ck(action(pg,pg.inlay) and State.record(ui.profile,main).dragon.rank==2 and stock(ui.profile,2)==0,"actual produced rank2 inlaid on original refined nimbus UID4"):finish();return

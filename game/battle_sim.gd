@@ -239,6 +239,7 @@ func snapshot()->Dictionary:
 		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
 		if key!="":
 			var receipt={"schema":"kx.school-reward/1","battle_id":battle_id,"skill":key,"formation_used":key=="100708","rounding":_school_rows[key].rounding}
+			if int(_school_rows[key].get("rank",1))>1:receipt.reward_rank=int(_school_rows[key].rank)
 			if key=="100708" and money_formation_used and _school_rows.has(AdvancedLessons.MONEY):
 				var m=_school_rows[AdvancedLessons.MONEY];receipt.merge({"money_skill":AdvancedLessons.MONEY,"money_rank":int(m.rank),"money_rounding":m.rounding})
 			info[Assist.REWARD_KEY]=receipt
@@ -320,7 +321,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	total=Core.reduce_damage(v,Support.incoming(v,id,total,bool(u.get("conditional_physical",true))))
 	# Apply the native direct-damage draught once before socket/wood reduction and final cap.
 	total=Vital.direct_damage(u,v,total)
-	total=CivilOffice.direct_damage(u,v,total)
+	total=CivilOffice.direct_damage(u,v,total,units)
 	# Original reduction values are explicitly verified. Local ordering: sum the owner's
 	# direct-hit reductions once here, before the existing hit split/guardian diversion.
 	if total>0 and float(v.get("socket_reduce_pct",0))>0:
@@ -541,6 +542,7 @@ func act(id:String,target:String)->Dictionary:
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
 		if sk.get("kind") in ["core_heal","core_revive_active","core_cleanse"]:e[-1].core_source_type=u.source_type;e[-1].core_actor_appearance=u.source_appearance
+		if id in ["400027","400001"]:e[-1].source_body=str(u.source_appearance)
 	if id==Sword.ID and sk.get("learned_sword",false):e[-1].learned_sword=true;e[-1].source_camera=sk.source_camera.duplicate(true)
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=int(sk.get("level",1))
 	if id in ["200022","200005"]:
@@ -561,8 +563,11 @@ func act(id:String,target:String)->Dictionary:
 			for uid in legal.slice(0,mini(legal.size(),int(sk.targets))):
 				var patient:Dictionary=units[uid]
 				if id=="200022":
-					var restored=mini(int(patient.max_hp)-int(patient.hp),roundi(int(patient.max_hp)*float(sk.percent)*.01))
+					var raw=roundi(int(patient.max_hp)*float(sk.percent)*.01)
+					var restored=CivilOffice.heal_amount(u,patient,raw)
+					var added=maxi(0,restored-mini(int(patient.max_hp)-int(patient.hp),raw))
 					patient.hp+=restored;_ev(e,"heal",u.id,uid,id,restored)
+					if added>0:e[-1].office_heal_bonus=added;e[-1].office_role="112"
 				else:
 					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
 		"100001":
@@ -591,8 +596,9 @@ func act(id:String,target:String)->Dictionary:
 		"400306","400304":ControlFollowups.strike(self,e,u,v,id,sk)
 		"400027","501003":
 			# One full source percentage, not the original animation beat count.
-			var raw=_damage(u,v,1.)
+			var raw=_damage(u,v,1.);var start_hit=e.size()
 			_apply(e,u,v,id,maxi(1,roundi(raw*int(sk.percent)*.01)))
+			if id=="400027":RowSkills.annotate(e,start_hit,u,v,id,sk)
 		"100701","600005","400028","501001","300005","300054":
 			var picks=[target]
 			for uid in legal:

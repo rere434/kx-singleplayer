@@ -208,14 +208,16 @@ static func resists_school(sim,e:Array,attacker:Dictionary,target:Dictionary,spe
 # Only source-backed actual poison admission may call this, after successful
 # initial HP loss and before creating/refreshing a true poison state.
 # Group injury (300072), ongoing ticks and ordinary direct hits never use it.
-static func resists_poison(sim,e:Array,attacker:Dictionary,target:Dictionary,spell:String)->bool:
+static func resists_poison(sim,e:Array,attacker:Dictionary,target:Dictionary,spell:String,other_pct:int=0)->bool:
 	if spell not in ["300042","300043"]:return false
-	var extra=bonus_pct(target,sim.round_no,POISON)
-	if extra<=0:return false
+	var extra=bonus_pct(target,sim.round_no,POISON);var total=clampi(extra+clampi(other_pct,0,100),0,100)
+	if total<=0:return false
 	var roll=sim.rng.randf()
-	if extra<100 and roll>=extra*.01:return false
+	if total<100 and roll>=total*.01:return false
 	sim._ev(e,"resist",attacker.id,target.id,spell,0)
-	e[-1].reason="抗毒丹抵抗新毒状态";e[-1].poison_draught_pct=extra;e[-1].poison_resist_pct=extra
+	e[-1].reason="抗毒丹抵抗新毒状态" if other_pct<=0 else "联合抵抗新毒状态"
+	if extra>0:e[-1].poison_draught_pct=extra
+	e[-1].poison_resist_pct=total
 	return true
 # M48 verified ice trap already tested its original step/contact and hit
 # chance. This hook is the ONLY post-hit resistance draw, replacing the

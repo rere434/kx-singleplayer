@@ -6,6 +6,7 @@ const PACK="2010030"
 const STONE="8003020"
 const GRADE_SUPPLY="addition_grade_supply"
 const DRAGON_SUPPLY="dragon_stock"
+const DRAGON_PROTECTION="dragon_protection"
 const REFINE_SUPPLY="refine_stones"
 const REFINE_STONE="8003070"
 const NORMAL_MAX=12
@@ -28,9 +29,9 @@ static func number(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func inspect(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return initial()
 	var a=p[KEY]
-	if not a is Dictionary or a.size() not in [5,6,7,8,9,10] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
+	if not a is Dictionary or a.size() not in [5,6,7,8,9,10,11] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
 	for k in a:
-		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY,GRADE_SUPPLY,REFINE_SUPPLY,DRAGON_SUPPLY]:return {}
+		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY,GRADE_SUPPLY,REFINE_SUPPLY,DRAGON_SUPPLY,DRAGON_PROTECTION]:return {}
 	if a.has(GRADE_SUPPLY):
 		var grade=a[GRADE_SUPPLY]
 		if not grade is Dictionary or grade.size()!=2 or not grade.get("packs") is Dictionary or not grade.get("stones") is Dictionary:return {}
@@ -70,9 +71,12 @@ static func inspect(p:Dictionary)->Dictionary:
 				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
 		if v.has("dragon"):
 			var d=v.dragon
-			if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or not number(d.get("rank"),1,11) or d.get("id")!=str(5000000+int(d.get("rank",0))) or not d.get("stats") is Array or d.stats.size()!=5 or not number(d.get("battle_power"),1,1000) or not d.get("row_sha") is String or d.row_sha.length()!=64:return {}
+			if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or not number(d.get("rank"),1,18) or d.get("id")!=str(5000000+int(d.get("rank",0))) or not d.get("stats") is Array or d.stats.size()!=5 or not number(d.get("battle_power"),1,1000) or not d.get("row_sha") is String or d.row_sha.length()!=64:return {}
 			for value in d.stats:
 				if not number(value,1,1000000):return {}
+			if int(d.rank)>=12:
+				var lock=v.get("binding",{})
+				if not lock is Dictionary or lock.get("request_at")!=0 or lock.get("release_at")!=0:return {}
 		if v.has("refine"):
 			var r=v.refine
 			if not r is Dictionary or r.size()!=6 or r.get("schema")!=1 or not number(r.get("rank"),1,120) or r.get("stat") not in ["atk","def","hp","mp","spd"] or not number(r.get("column"),1,5) or (r.stat=="atk")!=(int(r.column)==3) or not number(r.get("value"),1,1000000) or not r.get("row_sha") is String or r.row_sha.length()!=64:return {}
@@ -193,6 +197,12 @@ static func valid_dragon_material(p:Dictionary,a:Dictionary)->bool:
 	if not stock is Dictionary or not p.get("inventory",{}) is Dictionary:return false
 	for key in stock:
 		if not key is String or dragon_rank(key)==0 or not number(stock[key],1,9999):return false
+	var protected=a.get(DRAGON_PROTECTION,{})
+	if not protected is Dictionary:return false
+	for id in protected:
+		if not id is String or dragon_rank(id)<12 or not protected[id] is Array or protected[id].is_empty() or protected[id].size()>int(stock.get(id,0)):return false
+		for r in protected[id]:
+			if not r is Dictionary or r.size()!=3 or not number(r.get("issued"),1,4102444800) or not number(r.get("until"),1,4102444800) or not number(r.get("duration"),1,2592000) or int(r.until)-int(r.issued)!=int(r.duration):return false
 	for rank in range(1,19):
 		var id=str(5000000+rank)
 		if not number(p.get("inventory",{}).get(id,0),0,9999) or int(p.get("inventory",{}).get(id,0))!=int(stock.get(id,0)):return false

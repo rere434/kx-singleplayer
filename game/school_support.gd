@@ -8,6 +8,7 @@ const FACT={
 	"200007":{"name":"天风护体","level":33,"mp":23,"page":1,"pos":15,"pre":"200005","t":"allies","targets":2,"percent":10,"uTarget":"2","using":"2","hits":"1","interval":"800","tokens":["2名队友受到的伤害减少10%","持续2回合"],"description":"以选定队友为中心，至多两名存活队友直接伤害减少10%，持续各自2次行动。自伤、原持续流血不改。"},
 	"300067":{"name":"魔血化骨","level":33,"mp":15,"page":2,"pos":15,"pre":"300005","t":"enemy","targets":2,"percent":10,"uTarget":"4","using":"2","hits":"1","interval":"500","tokens":["2个目标所受到的伤害增加10%","持续2回合"],"description":"至多两名敌人受到符合条件的直接伤害增加10%，持续各自2次行动。原状态表限定物理，官网文字较宽；本机选项可切换。"}
 }
+const OfficeGen=preload("res://game/pet_office_civil_effects.gd")
 const SKEY="school_support_status"
 const CONFIG="res://rules/school_support_policy.json"
 const LOCAL="user://school_support.local.json"
@@ -88,8 +89,11 @@ static func stored_proof(r:Dictionary)->Dictionary:
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary)->bool:
 	if id=="200020":
 		var v=sim.units[target]
-		var n=mini(v.max_hp-v.hp,mini(int(sk.heal_cap),roundi(v.max_hp*.01*int(sk.percent))))
-		v.hp+=n;sim._ev(e,"heal",u.id,target,id,n);e[-1].merge(actor_proof(u,int(sk.get("rank",1))));return false
+		var raw=mini(int(sk.heal_cap),roundi(v.max_hp*.01*int(sk.percent)))
+		var n=OfficeGen.heal_amount(u,v,raw,int(sk.heal_cap));var added=maxi(0,n-mini(v.max_hp-v.hp,raw))
+		v.hp+=n;sim._ev(e,"heal",u.id,target,id,n);e[-1].merge(actor_proof(u,int(sk.get("rank",1))))
+		if added>0:e[-1].office_heal_bonus=added;e[-1].office_role="112"
+		return false
 	var picks=[target];var ordered=legal.duplicate()
 	if id=="200007":
 		var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(target)

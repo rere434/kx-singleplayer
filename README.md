@@ -258,10 +258,19 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 
 **普通装备物品追加扩展：**[89族低阶+1/+2/+3](docs/equipment-full-gear-addition.md)，真实鞋衣腰带主手与饰品加成、同实物UID/品质/宝石与耐久，未核匕首限制不给假系数。
 
-**进一步原玩法：**[原14方炼丹](docs/alchemy.md)和真实药品、[原回城卷](docs/return-scroll.md)须具备正确原域与可走落点、[原风格自动跑位](docs/local-autopatrol.md)、[海洋/野鬼独立种族被动](docs/school-family.md)、[修罗群魔袭与血毒](docs/school-poison.md)。[合法原门派阶/原表视听覆盖审计](docs/school-native-visual-coverage-m41.md)分开已核机制、实际原资源和缺件。
+**进一步原玩法：**[原14方炼丹](docs/alchemy.md)和真实药品、[原回城卷](docs/return-scroll.md)须具备正确原域与可走落点、[原风格自动跑位](docs/local-autopatrol.md)、[海洋/野鬼独立种族被动](docs/school-family.md)、[修罗群魔袭与血毒](docs/school-poison.md)。[合法原门派阶/原表视听覆盖审计](docs/school-native-visual-coverage-m51.md)分开已核机制、实际原资源和缺件。
 
 **原宝石同种融合：**[10初级→1中级、30中级→1高级](docs/equipment-gem-fusion.md)，未镶嵌实物消耗与独立孔位保持原身份。
 
 **原上限丹、避魔香和高阶法术：**[24方炼丹与临时HP/MP绝对量](docs/vital-draughts.md)、[原避魔香与自动暗雷限制](docs/avoid-incense.md)、[驭兽、百影、饮血合法逐阶 XII](docs/school-coop-ranks.md)，明确个体、持续时间和实际源模型，不借其他技能或身体资源。
 
 **原经验宝石：**[初中高5/8/10%](docs/equipment-experience-gems.md)，实际佩戴本人、原UID、双孔、源与耐久确认后，普通战人物份额一次计算，不转入保育员或元婴。
+
+### M51 可玩阶段更新
+
+- [原龙魂12–18高阶与真实摘除保护](docs/equipment-dragon-high.md)：真实同实物14阶、自动绑定、3/5/7日保护。
+- [幻兽官职十圣使](docs/pet-office-civil.md)及[三门派原生灵将](docs/pet-office-native-generals.md)、[真实益战成长和任免](docs/pet-offices.md)，本人实际HP/MP/战力/伤害/治疗/普通经验拆分。
+- [原仙元与炼妖瓶](docs/immortal-vessel.md)：真实运行时间、兑换、每日购买、实际战斗获得妖晶、人物/元婴转换；不是原联机服务。
+- [五术原XII](docs/school-reward-tiger-ranks.md)、[原演出审计](docs/school-native-visual-coverage-m51.md)：62根411阶已合法准入。325主动阶中38阶全原组已可绘、98阶至少一组可绘、其余227阶所需组全不可绘；不能把机制完成等同原全媒体完成。
+
+上述Linux隔离实际流程、冷存档与原素材验证详见相应文档；未作Win11终验。
