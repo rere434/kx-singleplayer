@@ -1,8 +1,8 @@
 extends RefCounted
 # Read-only live index. External files are data, never loaded as Godot Resource/Script.
 # scan() can be run on a worker Thread; do not call once per frame.
-const SCHEMA := "kx-local-runtime/1.1"
-const DOMAINS := ["ani", "map", "c3", "ini", "data", "music", "sound"]
+const SCHEMA := "kx-local-runtime/1.2"
+const DOMAINS := ["ani", "map", "c3", "ini", "data", "music", "sound", "ec"]
 const KINDS := {
  "image": ["dds", "tga", "png", "jpeg", "jpg", "webp"],
  "audio": ["wav", "ogg"], "model": ["c3"], "table": ["ani", "ini", "csv", "tsv", "json"],
@@ -10,6 +10,8 @@ const KINDS := {
 }
 
 static func _kind(basename: String) -> String:
+ var rel := basename.replace("\\","/").to_lower()
+ if rel.begins_with("ec/") and rel.count("/")==1 and rel.ends_with(".ec"):return "camera"
  var ext := basename.get_extension().to_lower()
  for group: String in KINDS:
   if ext in KINDS[group]:
@@ -75,7 +77,7 @@ static func scan(path: String) -> Dictionary:
    elif d.current_is_dir():
     stack.append(sub)
    else:
-    var k := _kind(name)
+    var k := _kind(sub)
     var low := sub.to_lower()
     if r.paths.has(low):
      if not r.collisions.has(low):
@@ -85,7 +87,7 @@ static func scan(path: String) -> Dictionary:
      r.paths[low] = sub
     r.counts.files += 1
     r.counts.categories[k] = r.counts.categories.get(k,0)+1
-    if k != "opaque":
+    if k not in ["opaque","camera"]:
      recognized[k] = true
     if not r.sample_paths.has(k):
      r.sample_paths[k] = []

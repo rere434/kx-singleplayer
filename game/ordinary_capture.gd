@@ -96,6 +96,7 @@ func attempt(id:String,mark:String)->Dictionary:
 		var receipt="ordinary:"+map_id+":"+battle_id+":"+id+":"+str(spec.type_id)
 		if not issuer.issue(p,spec,new_key,"ordinary_local",receipt):rng.state=rr;return no("无法验证实际新生个体；未消耗。")
 		p.capture.cages[new_key]={"pet":spec,"battle_id":receipt};p.capture.serial=serial;p[REC]={"v":1,"at_win":int(p.wins),"receipt":receipt,"individual":new_key}
+		preload("res://game/pet_journal.gd").captured(p,sim.snapshot(),new_key,issuer.ledger)
 		var w=writer.call(p.duplicate(true))
 		if not w is Dictionary or w.get("ok")!=true:rng.state=rr;return no("保存失败：敌人、回合、资格及笼位都保留，可以重试。","disk")
 		caught=true;profile.clear();profile.merge(p,true)

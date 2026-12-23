@@ -506,7 +506,7 @@ func _gui_input(ev:InputEvent)->void:
 		elif ev.button_index==MOUSE_BUTTON_LEFT:
 			grab_focus()
 			var wp:Vector2=_camera+(p-size*0.5)/_camera_scale()
-			if _mini and _mini_rect().has_point(p):wp=(p-_mini_rect().position)/_mini_rect().size*Vector2(_m.picture)
+			if _mini and not _full_hud and _mini_rect().has_point(p):wp=(p-_mini_rect().position)/_mini_rect().size*Vector2(_m.picture)
 			if has_local_encounter() and wp.distance_to(_xy(_entry))<26:approach_encounter()
 			else:
 				var g:=_inverse(wp)
@@ -605,6 +605,7 @@ func use_source_gate()->bool:
 func can_talk_source_quest(include_singleplayer:bool=true)->bool:
 	if include_singleplayer and not _tour and not _poi_npc.is_empty():
 		var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.can_talk_here():return true
+		var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.nearby():return true
 	if _arrival_domain!="" and _arrival_domain!=_poi_domain:return false
 	if _occupied or not _route.is_empty() or _poi_npc.is_empty() or _poi_domain.is_empty():return false
 	if not _m.get("external",false) or not is_instance_valid(_poi_dialog) or not _poi_dialog.db.maps.has(_poi_domain):return false
@@ -617,6 +618,7 @@ func request_source_quest()->bool:
 	if _tour:return false
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	if is_instance_valid(_merchant) and _merchant.offer():return true
+	var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.offer():return true
 	return _request_original_dialogue()
 func source_shop_dialogue(logical:String,npc_id:String,cell:Vector2i)->bool:
 	if _occupied or _tour or (_arrival_domain!="" and _arrival_domain!=logical):return false

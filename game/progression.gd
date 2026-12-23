@@ -42,10 +42,12 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 		if divided.is_empty():return {"ok":false,"message":"候补参战记录不符，没有发奖。"}
 	p.claimed.append(receipt);p.wins+=1;p.gold+=v.reward_gold;p.xp+=v.reward_xp
 	while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
+	var journal_awards={}
 	for key in p.pets:
 		var pet=p.pets[key]
 		var earned=int(divided.get(key,v.pet_xp if pet.deployed else 0))
 		if earned<=0:continue
+		journal_awards[key]=earned
 		pet.xp+=earned
 		while pet.xp>=v.pet_level_xp:
 			pet.xp-=v.pet_level_xp;pet.level+=1;pet.attrs.atk+=v.pet_growth_atk;pet.attrs.hp+=v.pet_growth_hp
@@ -56,6 +58,7 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 		if p.get("pet_individual_schema")==initials.SCHEMA:initials.assign_new(p.pets.feed1,"feed1")
 	if fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
+	preload("res://game/pet_journal.gd").settled(p,res,initials,journal_awards)
 	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵位经验池%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}

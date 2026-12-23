@@ -8,6 +8,7 @@ var _session:Dictionary={}
 var _bound:Dictionary={}
 var _rng:=RandomNumberGenerator.new()
 var _issued:=0
+var _defer_empty:=false
 func _init(path:String=PATH):
 	var f=FileAccess.open(path,FileAccess.READ)
 	var c=JSON.parse_string(f.get_as_text()) if f!=null else null
@@ -36,9 +37,9 @@ func _config_ok(c)->bool:
 func _r(ok:bool,code:String,text:String,changed:bool=false)->Dictionary:
 	return {"ok":ok,"code":code,"message":text,"changed":changed}
 func _valid(p:Dictionary)->bool:
-	if cfg.is_empty() or not p.get("capture") is Dictionary or not p.get("pets") is Dictionary:return false
+	if cfg.is_empty() or not p.get("pets") is Dictionary or (p.has("capture") and not p.capture is Dictionary) or (not p.has("capture") and not _defer_empty):return false
 	if not _uint(p.get("gold")) or not _uint(p.get("level")) or p.get("level")<1:return false
-	var s:Dictionary=p.capture
+	var s:Dictionary=ledger(p)
 	if s.get("version")!=1 or not _uint(s.get("serial")) or not s.get("cages") is Dictionary:return false
 	for k in s.cages:
 		var cage=s.cages[k]
@@ -55,16 +56,18 @@ func _valid(p:Dictionary)->bool:
 		if not pet is Dictionary or not pet.get("deployed") is bool or not _uint(pet.get("level")) or pet.level<1:return false
 		if pet.has("loyalty") and not _uint(pet.loyalty,100):return false
 	return true
-func attach_profile(p:Dictionary)->Dictionary:
-	_session={};_bound={}
+func ledger(p:Dictionary)->Dictionary:
+	return p.get("capture",{"version":1,"serial":0,"cages":{}})
+func attach_profile(p:Dictionary,initialize:bool=true)->Dictionary:
+	_session={};_bound={};_defer_empty=not initialize
 	if cfg.is_empty():return _r(false,"config",error)
 	var fresh:=not p.has("capture")
 	var copy:Dictionary=p.duplicate(true)
 	if fresh:copy.capture={"version":1,"serial":0,"cages":{}}
 	if not _valid(copy):return _r(false,"save","捕兽档或原角色数据异常，未覆盖。")
-	if fresh:p.capture=copy.capture
+	if fresh and initialize:p.capture=copy.capture
 	_bound=p
-	return _r(true,"attached","已接入本地捕兽档。",fresh)
+	return _r(true,"attached","已接入本地捕兽档。",fresh and initialize)
 func _ok(p:Dictionary)->bool:return is_same(p,_bound) and _valid(p)
 func _not_ready()->Dictionary:return _r(false,"profile","角色未接入，或捕兽数据不兼容。")
 
@@ -84,7 +87,7 @@ func capture_preview(p:Dictionary,snapshot:Dictionary,target_id:String)->Diction
 	if target_id!="wild":return _r(false,"target","所选目标不是本地演练的许可目标；不可捕捉。")
 	if int(p.level)<int(cfg.local.min_hero_level):return _r(false,"level","等级不足。")
 	if int(p.gold)<int(cfg.local.fee_silver):return _r(false,"fee","银两不足，未计次。")
-	if p.capture.cages.size()>=cfg.local.cage_capacity:return _r(false,"cage_full","牢笼已满，先使用笼中的幻兽。")
+	if ledger(p).cages.size()>=cfg.local.cage_capacity:return _r(false,"cage_full","牢笼已满，先使用笼中的幻兽。")
 	var r:=_r(true,"eligible","仅此原创演练允许捕捉。")
 	r.chance_bp=mini(10000,int(cfg.local.base_bp)+int(_session.weakens)*int(cfg.local.weaken_bonus_bp));r.fee=int(cfg.local.fee_silver);r.type_id=cfg.local.pet.type_id
 	return r
@@ -98,6 +101,7 @@ func attempt(p:Dictionary,snapshot:Dictionary,target_id:String,roll:int=-1)->Dic
 	if sample>=int(v.chance_bp):
 		var miss:=_r(true,"miss","幻兽挣脱了，可再尝试。",int(v.fee)>0)
 		miss.success=false;miss.chance_bp=v.chance_bp;miss.spent=v.fee;return miss
+	if not p.has("capture"):p.capture=ledger(p)
 	var n:int=int(p.capture.serial)
 	var id:=""
 	while true:
@@ -125,12 +129,13 @@ func training_turn(p:Dictionary,action:String,roll:int=-1)->Dictionary:
 func cages(p:Dictionary)->Array:
 	var out:Array=[]
 	if _ok(p):
-		for id in p.capture.cages:
-			var a:Dictionary=p.capture.cages[id].pet.duplicate(true);a.id=id;out.append(a)
+		var rows=ledger(p).cages
+		for id in rows:
+			var a:Dictionary=rows[id].pet.duplicate(true);a.id=id;out.append(a)
 	return out
 func release_cage(p:Dictionary,id:String)->Dictionary:
 	if not _ok(p):return _not_ready()
-	if not p.capture.cages.has(id):return _r(false,"no_cage","此牢笼不存在或已经取出。")
+	if not ledger(p).cages.has(id):return _r(false,"no_cage","此牢笼不存在或已经取出。")
 	if p.pets.size()>=cfg.local.pet_capacity:return _r(false,"party_full","幻兽名单已满，笼中幻兽保留。")
 	if p.pets.has(id):return _r(false,"collision","已有同编号幻兽，未消耗牢笼。")
 	var pet:Dictionary=p.capture.cages[id].pet.duplicate(true)
@@ -140,6 +145,7 @@ func release_cage(p:Dictionary,id:String)->Dictionary:
 	if not born_wild and (pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract"):
 		if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
 	p.pets[id]=pet;p.capture.cages.erase(id)
+	if birth_issuer!=null:preload("res://game/pet_journal.gd").released(p,id,birth_issuer.ledger)
 	var r:=_r(true,"released","已从笼中取出"+pet.name+"，当前未出征。",true);r.pet_id=id
 	return r
 

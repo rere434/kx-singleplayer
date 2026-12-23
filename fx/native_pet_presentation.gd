@@ -9,7 +9,7 @@ const S={"strIntoneSound":"intone","strAtkSound":"attack","strHitSound":"hit","s
 static func rank(cast:Dictionary)->int:
 	var n=cast.get("rank",1)
 	return int(n) if typeof(n) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(n)) and float(n)==floor(float(n)) and n>=1 and n<=99 else -1
-static func routes_from_source(root:String)->Dictionary:
+static func routes_from_source(root:String,requested:Dictionary=NAMES)->Dictionary:
 	var db=DB.new();db.root_path=root
 	var path:String=db._safe_file(["ini","sdb_tsv","MagicType.tsv"])
 	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
@@ -24,7 +24,7 @@ static func routes_from_source(root:String)->Dictionary:
 		var raw=f.get_line()
 		if raw.length()>32768:return {}
 		var id=raw.get_slice("\t",col.idType)
-		if not NAMES.has(id):continue
+		if not requested.has(id):continue
 		var r=raw.split("\t");var rank_text=raw.get_slice("\t",col.uLevel)
 		if not rank_text.is_valid_int() or rank_text!=str(int(rank_text)) or int(rank_text)<1 or int(rank_text)>99:continue
 		var key=id+":"+rank_text
@@ -48,11 +48,12 @@ static func routes_from_source(root:String)->Dictionary:
 			sounds[S[field]]=value
 		if good:rows[key]={"actions":acts,"sounds":sounds,"groups":groups}
 	return rows
-static func install(fx,source:String)->void:
+static func install(fx,source:String,extra:Dictionary={})->void:
+	var requested=NAMES.duplicate();requested.merge(extra)
 	# Cached art is allowed; source timing and links must be for this exact rank and root.
 	for key in fx.routes.keys():
-		if NAMES.has(str(key).get_slice(":",0)):fx.routes.erase(key)
-	fx.routes.merge(routes_from_source(source))
+		if requested.has(str(key).get_slice(":",0)):fx.routes.erase(key)
+	fx.routes.merge(routes_from_source(source,requested))
 static func present(a,events:Array,start:int)->void:
 	var c:Dictionary=events[start];var id=str(c.get("skill",""));var who=str(c.get("actor",""));var target=str(c.get("target",""));var level=rank(c)
 	if not a.actors.has(who) or not a.actors.has(target):return

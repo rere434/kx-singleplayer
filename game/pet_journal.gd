@@ -1,0 +1,183 @@
+extends RefCounted
+## Optional, read-only-to-gameplay records. Append inside already-permitted writes only.
+## Never unlock a pet or award anything. Older/malformed records are not backfilled or rewritten.
+const KEY="local_pet_journal"
+const Role=preload("res://game/role_creation.gd")
+const Birth=preload("res://game/pet_birth_stats.gd")
+const LIMIT=512
+const SPEC={"100110":["10033","monster_400"],"401800":["10007","monster_480"],"200110":["10022","monster_101"]}
+const MAPS={"southgate":"南门","hou-pk01":"演武场"}
+static func text_ok(v,max_n:int=160)->bool:return v is String and not v.is_empty() and v.length()<=max_n
+static func proof(pet:Dictionary)->Dictionary:
+	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
+	if not a is Dictionary or not text_ok(a.get("receipt"),256) or not SPEC.has(pet.get("type_id")):return {}
+	var sid:String=pet.type_id;var check:Array=SPEC[sid]
+	if a.get("type_id")!=sid or a.get("monster_id")!=check[0] or a.get("avatar")!=check[1] or pet.get("avatar")!=check[1]:return {}
+	var route=a.get("route");var receipt:String=a.receipt;var where=""
+	match route:
+		"ordinary_local":
+			var f=receipt.split(":",true)
+			if f.size()!=5 or f[0]!="ordinary" or f[2].is_empty() or f[3] not in ["enemy1","enemy2"] or f[4]!=sid or ((sid=="200110" and f[1]!="hou-pk01") or (sid!="200110" and f[1]!="southgate")) or pet.get("origin")!="ordinary_local":return {}
+			where=MAPS[f[1]]
+		"training":
+			if sid!="200110" or not receipt.begins_with("cap-"):return {}
+		"bamboo_field_contract":
+			if sid!="200110" or receipt!="kx-field:202:10022:v1":return {}
+			where="竹林"
+		"contract":
+			if sid not in ["100110","401800"] or not receipt.begins_with("tame-"+sid+"-"):return {}
+		_:return {}
+	return {"route":route,"monster":check[0],"receipt":receipt,"where":where}
+static func fresh()->Dictionary:return {"version":1,"seen":{},"individuals":{}}
+static func valid(j)->bool:
+	if not j is Dictionary or j.size()!=3 or j.get("version")!=1 or not j.get("seen") is Dictionary or not j.get("individuals") is Dictionary or j.seen.size()>LIMIT or j.individuals.size()>LIMIT:return false
+	for sid in j.seen:
+		var s=j.seen[sid]
+		if not text_ok(sid,12) or not sid.is_valid_int() or not s is Dictionary or s.size()!=4 or not text_ok(s.get("name"),80) or not text_ok(s.get("avatar"),32) or not text_ok(s.get("fp"),64) or s.get("source") not in ["settled","captured"]:return false
+	for uid in j.individuals:
+		var r=j.individuals[uid]
+		if not text_ok(uid) or not r is Dictionary or r.size()!=11 or not text_ok(r.get("key")) or not text_ok(r.get("type"),12) or not text_ok(r.get("name"),80) or not text_ok(r.get("fp"),64) or not r.get("born") is Dictionary or r.born.size()!=6 or not r.get("released") is bool or not r.get("entered") is bool or not Role._exact_int(r.get("wins"),0,100000000) or not Role._exact_int(r.get("earned"),0,2100000000) or not r.get("acq") is Dictionary or not r.get("created") is bool:return false
+		for k in Birth.Keys:
+			if not Role._exact_int(r.born.get(k),0,100000):return false
+		var a=r.acq
+		if not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
+		if r.created!=a.is_empty():return false
+		if not a.is_empty():
+			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.monster,"receipt":a.receipt}}}
+			if proof(fake)!=a:return false
+	return true
+static func copy_for_write(p:Dictionary,ledger)->Dictionary:
+	if Role.get_role(p).is_empty() or ledger==null or ledger.version!="5670" or ledger.rows.is_empty():return {}
+	var j=p.get(KEY,fresh())
+	return j.duplicate(true) if valid(j) else {}
+static func individual(pet:Dictionary,key:String,ledger,released:bool)->Dictionary:
+	if ledger==null:return {}
+	var b=ledger.inspect(pet)
+	if not b.get("ok",false):return {}
+	var a=proof(pet)
+	return {"uid":b.uid,"record":{"key":key,"type":pet.type_id,"name":str(pet.get("name","")),"fp":pet.birth6.row_sha256,"born":b.born,"acq":a,"released":released,"entered":false,"wins":0,"earned":0,"created":a.is_empty()}}
+static func put(j:Dictionary,pet:Dictionary,key:String,ledger,released:bool)->Dictionary:
+	var item=individual(pet,key,ledger,released)
+	if item.is_empty():return {}
+	var uid=item.uid;var r=item.record
+	if j.individuals.has(uid):
+		var old=j.individuals[uid]
+		if old.type!=r.type or old.fp!=r.fp or old.born!=r.born or old.acq!=r.acq:return {}
+		old.key=key;old.released=old.released or released
+		return old
+	if j.individuals.size()>=LIMIT:return {}
+	j.individuals[uid]=r
+	return j.individuals[uid]
+static func see(j:Dictionary,u:Dictionary,ledger,kind:String)->void:
+	var sid=u.get("source_type");var row=ledger.rows.get(sid,{})
+	if row.is_empty() or u.get("side")!="enemy" or u.get("source_pet_id")!="" or not u.get("original_monster_target",false) or row.name!=u.get("name") or not str(u.get("source_appearance","")).begins_with("monster_"):return
+	if j.seen.has(sid) or j.seen.size()>=LIMIT:return
+	j.seen[sid]={"name":row.name,"avatar":u.source_appearance,"fp":row.fingerprint,"source":kind}
+static func participants(p:Dictionary,snap:Dictionary)->Array:
+	var keys=[]
+	for u in snap.get("units",[]):
+		if not u is Dictionary or u.get("side")!="ally" or not u.get("id") in ["pet1","pet2"]:continue
+		var k=u.get("source_pet_id")
+		if p.pets.has(k) and p.pets[k].get("type_id")==u.get("source_type") and not k in keys:keys.append(k)
+	# M17 validated relief participants include pets actually entered, even returned or fallen.
+	for k in snap.get("relief_participants",[]):
+		if p.pets.has(k) and not k in keys:keys.append(k)
+	return keys
+static func record_encounter(j:Dictionary,p:Dictionary,snap:Dictionary,ledger,kind:String,awards:Dictionary={}) -> void:
+	for u in snap.get("units",[]):
+		if u is Dictionary:see(j,u,ledger,kind)
+	for key in participants(p,snap):
+		var r=put(j,p.pets[key],str(key),ledger,true)
+		if r.is_empty():continue
+		r.entered=true
+		if kind=="settled":r.wins=mini(100000000,int(r.wins)+1);r.earned=mini(2100000000,int(r.earned)+maxi(0,int(awards.get(key,0))))
+static func captured(p:Dictionary,snap:Dictionary,key:String,ledger)->void:
+	var j=copy_for_write(p,ledger)
+	if j.is_empty():return
+	var pet=p.get("capture",{}).get("cages",{}).get(key,{}).get("pet",{})
+	if not put(j,pet,key,ledger,false).is_empty():
+		record_encounter(j,p,snap,ledger,"captured")
+		if valid(j):p[KEY]=j
+static func released(p:Dictionary,key:String,ledger)->void:
+	var j=copy_for_write(p,ledger)
+	if j.is_empty() or not p.pets.has(key):return
+	var r=put(j,p.pets[key],key,ledger,true)
+	if not r.is_empty() and valid(j):p[KEY]=j
+static func settled(p:Dictionary,snap:Dictionary,ledger,awards:Dictionary)->void:
+	var j=copy_for_write(p,ledger)
+	if j.is_empty() or snap.get("result")!="win" or not snap.get("battle_id") in p.get("claimed",[]):return
+	record_encounter(j,p,snap,ledger,"settled",awards)
+	if valid(j):p[KEY]=j
+static func authority(rec:Dictionary,ledger)->bool:
+	if ledger==null or ledger.version!="5670" or not ledger.rows.has(rec.get("type")) or ledger.rows[rec.type].fingerprint!=rec.get("fp"):return false
+	var bounds:Dictionary=ledger.rows[rec.type].bounds
+	if rec.has("born"):
+		for k in Birth.Keys:
+			if not Role._exact_int(rec.born.get(k),bounds[k][0],bounds[k][1]):return false
+	return true
+static func project(p:Dictionary,ledger)->Dictionary:
+	var raw=p.get(KEY,fresh());var intact=valid(raw);var j=raw if intact else fresh()
+	var out=[];var used={};var seen=[]
+	for sid in j.seen:
+		var r=j.seen[sid].duplicate(true);r.type=sid;r.verified=authority(r,ledger);seen.append(r)
+	for sid in ["cage","roster"]:
+		var pets=p.get("capture",{}).get("cages",{}) if sid=="cage" else p.get("pets",{})
+		if not pets is Dictionary:continue
+		for k in pets:
+			var q=pets[k]
+			if sid=="cage":q=q.get("pet",{}) if q is Dictionary else {}
+			if not q is Dictionary:continue
+			var x=individual(q,str(k),ledger,sid=="roster")
+			var r={"key":str(k),"type":str(q.get("type_id","")),"name":str(q.get("name","未命名")),"born":{},"acq":{},"released":sid=="roster","entered":false,"wins":0,"earned":0}
+			var uid="unverified:"+sid+":"+str(k);var ok=not x.is_empty()
+			if ok:
+				uid=x.uid;r.merge(x.record,true)
+				var stored=j.individuals.get(uid,{})
+				if not stored.is_empty() and stored.type==r.type and stored.born==r.born and stored.acq==r.acq and stored.fp==r.fp:r.merge(stored,true)
+				r.released=sid=="roster";r.current=q.birth6.current.duplicate(true)
+			if used.has(uid):
+				var first=out[used[uid]]
+				first.verified=false;first.entered=false;first.wins=0;first.earned=0;first.acq={}
+				r.entered=false;r.wins=0;r.earned=0;r.acq={};ok=false;uid="duplicate:"+sid+":"+str(k)
+			used[uid]=out.size();r.key=str(k);r.uid=uid;r.verified=ok;r.location=sid;r.level=int(q.get("level",0));r.xp=int(q.get("xp",0));r.deployed=q.get("deployed",false);r.deputy=int(q.get("relief_deputy",0));out.append(r)
+	for uid in j.individuals:
+		if used.has(uid):continue
+		var r=j.individuals[uid].duplicate(true);r.uid=uid;r.verified=authority(r,ledger);r.location="archive";r.deployed=false;r.deputy=0;out.append(r)
+	# Only source-validated ordinary acquisitions prove an actual wild sighting. An own/loaned pet doesn't.
+	for r in out:
+		if r.verified and r.acq.get("route")=="ordinary_local" and not seen.any(func(s):return s.type==r.type and s.verified):
+			seen.append({"type":r.type,"name":r.name,"source":"captured","verified":true,"avatar":SPEC[r.type][1]})
+	seen.sort_custom(func(a,b):return a.type<b.type);out.sort_custom(func(a,b):return (a.location+a.key)<(b.location+b.key))
+	return {"seen":seen,"individuals":out,"intact":intact,"full":j.individuals.size()>=LIMIT or j.seen.size()>=LIMIT}
+static func tag(r:Dictionary)->String:
+	if r.location=="cage":return "笼中"
+	if r.location=="archive":return "已不在当前名册" if r.released else "曾入笼"
+	if r.deployed:return "当前出征"
+	if r.deputy>0:return "第%d候补"%r.deputy
+	return "储备"
+static func route_text(r:Dictionary)->String:
+	if not r.verified:return "来源待核验（旧档或资料缺失／冲突）"
+	match r.acq.get("route",""):
+		"ordinary_local":return "实抓 · "+r.acq.where+"普通战"
+		"training":return "捕兽演练所得"
+		"bamboo_field_contract":return "竹林安抚委托所得"
+		"contract":return "驯兽委托所得"
+	return "本机出生；没有捕捉收据"
+static func six(r:Dictionary)->String:
+	if not r.verified:return "出生六维未获核验，不反推"
+	var a=[]
+	for k in Birth.Keys:
+		var v=int(r.born[k]);var c=int(r.get("current",r.born).get(k,v))
+		a.append(Birth.Titles[k]+" "+str(v)+("→"+str(c) if c!=v else ""))
+	return " · ".join(a.slice(0,3))+"\n"+" · ".join(a.slice(3,6))
+static func detail(r:Dictionary)->String:
+	if r.is_empty():return "没有选中个体"
+	var s=str(r.name)+"　"+tag(r)+"\n"+route_text(r)
+	if r.verified and not r.acq.is_empty():s+="　｜　怪物 "+r.acq.monster
+	s+="\n物种 "+r.type+" · 个体 "+r.key
+	if r.verified:s+=" · "+str(r.uid).sha256_text().left(8)
+	s+="\n"+six(r)
+	if r.location=="roster":s+="\nLv.%d · 当前经验 %d"%[r.level,r.xp]
+	s+="\n"+("有实战出阵记录 · 已结算胜场 %d · 记录经验 +%d"%[r.wins,r.earned] if r.verified and r.entered else "尚无存档实战收据（旧档历史未知）")
+	if r.acq.get("route")=="ordinary_local":s+="\n来源是本机可收服配置，非官服刷新/可捕证明"
+	return s

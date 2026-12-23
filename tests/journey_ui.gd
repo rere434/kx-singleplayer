@@ -56,7 +56,7 @@ func start_host()->bool:
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<until:await process_frame
 	if not ui.scan_result.get("ok",false) or ui.sim==null or ui.block_save:return false
 	for b in ui.body.find_children("*","Button",true,false):
-		if b.text.begins_with("进入地图") and not b.disabled and b.is_visible_in_tree():
+		if (b.text.begins_with("进入地图") or b.text.begins_with("以示范队进图")) and not b.disabled and b.is_visible_in_tree():
 			b.pressed.emit();await process_frame;await process_frame
 			return ui.screen=="world" and is_instance_valid(ui.map_picker)
 	return false

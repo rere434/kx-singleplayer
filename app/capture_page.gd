@@ -4,6 +4,7 @@ signal profile_changed()
 signal back_requested()
 signal taming_requested()
 const Capture=preload("res://game/capture_system.gd")
+const Journal=preload("res://game/pet_journal.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const GOLD=Color("#edd49b")
 const JADE=Color("#abe8cc")
@@ -93,6 +94,14 @@ var face_cache:Dictionary={}
 var control_faces:Dictionary={}
 var control_textures:Dictionary={}
 var _layout_done=false
+var journal_view={}
+var journal_header:Label
+var journal_seen:ItemList
+var journal_pets:ItemList
+var journal_detail:Label
+var journal_jump:Button
+var journal_choice={}
+var journal_focus=""
 
 func lbl(s:String,pt:int=15,col:Color=MIST)->Label:
 	var v=Label.new();v.text=s;v.autowrap_mode=TextServer.AUTOWRAP_OFF;v.add_theme_font_size_override("font_size",pt);v.add_theme_color_override("font_color",col)
@@ -126,15 +135,15 @@ func ui_layout():
 	meta=lbl("",13,Color("#f2d7b3"));top.add_child(meta);back=button("返回探索",func():back_requested.emit(),top)
 	var body=hbox(inset);body.size_flags_vertical=SIZE_EXPAND_FILL
 	var rail=VBoxContainer.new();rail.custom_minimum_size.x=64;rail.add_theme_constant_override("separation",4);body.add_child(rail)
-	tabs.resize(3)
-	for idx in [2,1,0]:
-		var t=button(["捕兽演练","牢笼","出征"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
+	tabs.resize(4)
+	for idx in [2,1,3,0]:
+		var t=button(["捕兽演练","牢笼","出征","行历"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
 	var commission=button("本机驯兽委托",func():taming_requested.emit(),rail);commission.tooltip_text="专门的单机胜后收服任务，不是普通野外掉落"
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	page_stack=VBoxContainer.new();page_stack.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(page_stack)
-	for i in 3:
+	for i in 4:
 		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
-	build_training();build_cages();build_roster()
+	build_training();build_cages();build_roster();build_journal()
 	status=prose("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]
@@ -304,7 +313,7 @@ func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
 	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
 	issuer.setup(asset_root,birth_ledger);system.birth_issuer=issuer
-	var result=system.attach_profile(p)
+	var result=system.attach_profile(p,false) # Read-only layout must not initialize/save a missing legacy cage ledger.
 	attached=result.ok;response={};tab_idx=0;picked_pet="";picked_cage="";confirm_recall=""
 	model_evidence={};avatar.hide();model_note.text=""
 	if not attached:
@@ -319,12 +328,12 @@ func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	else:model_note.text="未载入此幻兽的原模型；演练仍可进行。"
 	on_result(result,false)
 	select_tab(2)
-	status.text="点击主将、副将或下方宠物头像选定；选左边「捕兽演练」可捕捉新宠。"
+	status.text="点击主将、副将或宠物头像选定；行历可查看真正捕获和已同战的个体。"
 	return result
 func select_tab(idx:int):
-	if idx<0 or idx>2 or not attached:return
+	if idx<0 or idx>3 or not attached:return
 	tab_idx=idx;confirm_recall=""
-	for i in 3:
+	for i in 4:
 		panels[i].visible=i==idx;tabs[i].disabled=false;tabs[i].set_pressed_no_signal(i==idx)
 	refresh()
 func on_result(result:Dictionary,show:bool=true):
@@ -403,7 +412,7 @@ func refresh():
 		deployed_slots[str(entry.id)]={"pet1":"出征①","pet2":"出征②"}.get(str(entry.get("field_slot","")),"出征")
 	meta.text="笼 %d/%d　·　出征 %d/%d"%[cage_rows.size(),cfg.cage_capacity,party.size(),cfg.field_slots]
 	fill_cage_slots();picked_pet=fill_list(pet_picker,roster_rows,picked_pet,false)
-	redraw_seats(party);render_details()
+	redraw_seats(party);journal_view=Journal.project(user_profile,birth_ledger);render_journal();render_details()
 func pct(bp)->String:
 	var val=int(bp)
 	return str(int(val/100.)) if val%100==0 else "%.2f"%(val/100.)
@@ -417,14 +426,21 @@ func render_details():
 	cage_stats.text="牢笼里还没有幻兽。回演练页捕捉一只。" if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
 	var desc=issuer.describe(c)
 	if not desc.is_empty():cage_stats.text+="\n"+desc
+	var jc=find_journal("cage",picked_cage)
+	if not jc.is_empty():cage_stats.text+="\n"+Journal.route_text(jc)
 	var full=roster_rows.size()>=int(system.cfg.local.pet_capacity)
 	btn_open.disabled=c.is_empty() or full
 	cage_button_skin()
 	if full and not c.is_empty():cage_stats.text+="\n名册已满，本笼保留。"
 	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n编号："+str(p.id)
 	var cur=issuer.describe(p)
-	if not cur.is_empty():pet_stats.tooltip_text=cur
+	pet_stats.tooltip_text=cur
 	if not p.is_empty() and not cur.is_empty():pet_stats.text+="\n"+cur.get_slice("\n",1)
+	var jp=find_journal("roster",picked_pet)
+	if not jp.is_empty():
+		pet_stats.text+="\n"+Journal.route_text(jp)+" · "+Journal.tag(jp)
+		pet_stats.text+="\n当前经验 %d · "%jp.xp+("参与已结算 %d 胜"%jp.wins if jp.entered else "尚无实战收据")
+		if jp.verified:pet_stats.tooltip_text=Journal.detail(jp)
 	var r=preload("res://game/pet_relief.gd")
 	var rk=r.ranked(user_profile)
 	deputy_button.visible=not p.is_empty() and (not p.get("deployed",false) or p.has(r.KEY))
@@ -444,3 +460,60 @@ func render_details():
 	pet_reason.text=("当前出征中。"+str(deployed_slots.get(str(p.id),""))) if p.deployed else str(v.message)
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
+
+# Local history is intentionally distinct from the official atlas.
+func build_journal()->void:
+	var p=panels[3]
+	p.add_child(lbl("本机幻兽行历",20,GOLD))
+	p.add_child(prose("本机收据：普通捕捉／有奖战等已保存事件。未留下收据不等于未见过。",13))
+	journal_header=prose("",15,JADE);p.add_child(journal_header)
+	var pair=hbox(p)
+	var left=card(pair);left.add_child(lbl("已存档敌方目击",15,GOLD))
+	journal_seen=ItemList.new();journal_seen.custom_minimum_size=Vector2(210,142);journal_seen.fixed_icon_size=Vector2i(31,31);journal_seen.add_theme_font_size_override("font_size",13);left.add_child(journal_seen)
+	journal_seen.item_selected.connect(show_sighting)
+	var right=card(pair);right.add_child(lbl("我的个体 · 当前与历史",15,GOLD))
+	journal_pets=ItemList.new();journal_pets.custom_minimum_size=Vector2(250,142);journal_pets.fixed_icon_size=Vector2i(31,31);journal_pets.add_theme_font_size_override("font_size",13);right.add_child(journal_pets)
+	journal_pets.item_selected.connect(show_journal_pet)
+	var detail_card=card(p)
+	journal_detail=prose("选择一项查看收据证据。",15);journal_detail.name="LocalPetSourceCard";detail_card.add_child(journal_detail)
+	journal_jump=button("在牢笼 / 出征页定位该个体",jump_journal,detail_card);journal_jump.disabled=true
+	p.add_child(prose("只记录本机角色实际获得或参与的个体与已保存的敌方目击，不读取宝典124条作为收集进度。演武、未保存败/退不计入；胜场经验仍以原有结算为准。",12))
+func find_journal(location:String,k:String)->Dictionary:
+	for r in journal_view.get("individuals",[]):
+		if r.location==location and r.key==k:return r
+	return {}
+func render_journal()->void:
+	if journal_header==null:return
+	journal_seen.clear();journal_pets.clear();journal_choice={}
+	var seen_count=0;var caught=0;var own_count=0;var used=0;var n=-1
+	for m in journal_view.get("seen",[]):
+		if m.verified:seen_count+=1
+		var j=journal_seen.add_item(m.name+("　已见" if m.verified else "　待核"),face_for({"type_id":m.type}));journal_seen.set_item_metadata(j,m)
+	for r in journal_view.get("individuals",[]):
+		if r.verified and r.acq.get("route")=="ordinary_local":caught+=1
+		if r.location=="roster":own_count+=1
+		if r.verified and r.entered:used+=1
+		var j=journal_pets.add_item(r.name+"　"+Journal.tag(r),face_for({"type_id":r.type}));journal_pets.set_item_metadata(j,r)
+		journal_pets.set_item_tooltip(j,"%s · %s · %s"%[r.key,Journal.route_text(r),Journal.tag(r)])
+		if r.uid==journal_focus:n=j
+	journal_header.text="已见 %d 种 ｜ 普通实抓 %d 只 ｜ 随身 %d 只 ｜ 有实战收据 %d 只"%[seen_count,caught,own_count,used]
+	if not journal_view.get("intact",true):journal_header.text+="\n历史字段异常：保留原档不覆盖；仅显示当前有据个体。"
+	elif journal_view.get("full",false):journal_header.text+="\n历史收据达本机上限，不影响战斗或养成；仍显示当前个体。"
+	journal_detail.text="选左侧物种或右侧个体。";journal_jump.disabled=true
+	if journal_pets.item_count>0:
+		if n<0:n=0
+		journal_pets.select(n);show_journal_pet(n)
+func show_sighting(i:int)->void:
+	if i<0 or i>=journal_seen.item_count:return
+	journal_pets.deselect_all();var r:Dictionary=journal_seen.get_item_metadata(i);journal_choice={};journal_jump.disabled=true
+	journal_detail.text=r.name+"　物种 "+r.type+"\n"+("已存档目击 · "+("成功捕捉时见到" if r.source=="captured" else "有奖斗法结算时见到") if r.verified else "当前资料待复核")
+	journal_detail.text+="\n不会因此自动判定可捕、持有、宝典 PID 或真正原服所在地图。"
+func show_journal_pet(i:int)->void:
+	if i<0 or i>=journal_pets.item_count:return
+	journal_seen.deselect_all();journal_choice=journal_pets.get_item_metadata(i);journal_focus=journal_choice.uid
+	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location=="archive"
+func jump_journal()->void:
+	if journal_choice.is_empty() or journal_choice.location=="archive":return
+	var key=journal_choice.key
+	if journal_choice.location=="cage":picked_cage=key;select_tab(1);pick_cage_card(key);return
+	picked_pet=key;select_tab(2)

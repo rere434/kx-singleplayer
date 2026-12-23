@@ -1,16 +1,33 @@
 #!/usr/bin/env python3
 """Read-only, offline asset catalog. Never execute inputs; not an unpacker or a server-data reader."""
-import argparse, collections, hashlib, json, os, re, stat, struct, sys, tempfile, time, unicodedata, zlib
+import argparse, math, collections, hashlib, json, os, re, stat, struct, sys, tempfile, time, unicodedata, zlib
 from pathlib import Path, PurePosixPath
-SCHEMA = "kx-local-catalog/1.1"
-ROOT_DIRS = {"ani","map","c3","ini","data","music","sound"}
+SCHEMA = "kx-local-catalog/1.2"
+ROOT_DIRS = {"ani","map","c3","ini","data","music","sound","ec"}
 EXT = {**dict.fromkeys([".png",".jpg",".jpeg",".webp",".tga",".dds"],"image"),
        **dict.fromkeys([".wav",".ogg"],"audio"), **dict.fromkeys([".ini",".ani",".tsv",".csv",".json"],"table"),
        **dict.fromkeys([".dmap",".bmap",".pul",".scene",".rgn"],"map"),".c3":"model"}
 SAFE_PATH = re.compile(r"^[^\x00-\x1f:<>|\"?*]+\.(?:dds|png|tga|jpg|jpeg|webp|wav|ogg|c3|ani|ini|dmap|pul|scene|bmap|rgn)$",re.I)
 ALLOWED_TEXT=8*1024*1024
 def fold(s): return unicodedata.normalize("NFC",s).casefold()
-def cat(p):return EXT.get(PurePosixPath(p).suffix.lower(),"opaque")
+def camera_path(p):
+ parts=PurePosixPath(p).parts
+ return len(parts)==2 and parts[0].lower()=='ec' and parts[1].lower().endswith('.ec')
+def cat(p):return "camera" if camera_path(p) else EXT.get(PurePosixPath(p).suffix.lower(),"opaque")
+def camera_probe(path,st):
+ # EC is typed only for the actual ec/ directory. Other similarly named formats stay opaque.
+ result={'parse':'invalid_camera','preview':'not_checked','gameplay':'unknown'}
+ if st.st_size<36 or st.st_size>4+32*4096:return result
+ with path.open('rb') as f:raw=f.read(4+32*4096+1)
+ if len(raw)!=st.st_size:return result
+ count=struct.unpack_from('<I',raw)[0]
+ if not 1<=count<=4096 or len(raw)!=4+32*count:return result
+ prev=-1
+ for ms,lens,x,y,z,fx,fy,fz in struct.iter_unpack('<I7f',raw[4:]):
+  if not (prev<ms<=180000 and (prev!=-1 or ms==0) and 1<=lens<=165 and all(math.isfinite(v) for v in (x,y,z,fx,fy,fz))):return result
+  if x*x+y*y+z*z>100000**2 or fx*fx+fy*fy+fz*fz>100000**2 or (x-fx)**2+(y-fy)**2+(z-fz)**2<0.0001:return result
+  prev=ms
+ return {**result,'parse':'camera_keys','camera':{'key_count':count,'duration_ms':prev},'sha256':hashlib.sha256(raw).hexdigest()}
 def wanted_dir(s):return fold(s) in ROOT_DIRS
 def safe_dep(s):
  s=s.strip().strip('"').replace('\\','/')
@@ -129,7 +146,7 @@ def scan(root,out,force=False):
     if not dirty and old.get('bytes')==s.st_size and old.get('mtime_ns')==s.st_mtime_ns:rows[rel]=old;cache['reused']+=1
     else:
      try:
-      record=parse_bytes(Path(ent.path),s)
+      record=camera_probe(Path(ent.path),s) if meta["kind"]=="camera" else parse_bytes(Path(ent.path),s)
       end=os.stat(ent.path,follow_symlinks=False)
       if end.st_size!=s.st_size or end.st_mtime_ns!=s.st_mtime_ns:record={'parse':'source_changed','preview':'not_checked','gameplay':'unknown'}
      except OSError as e:record={'parse':'read_error','preview':'not_checked','gameplay':'unknown','message':type(e).__name__}
@@ -154,7 +171,7 @@ def scan(root,out,force=False):
     row[result]+=1
     if result!='available':logs.append([k,ref,result])
    totals.update(row);v['dependency_counts']=dict(row)
- types={v['kind'] for v in rows.values() if v['kind']!='opaque'}
+ types={v['kind'] for v in rows.values() if v['kind'] not in ('opaque','camera')}
  if status=='ok':
   if not rows and (not root_count or rootdirs):status='empty_root'
   elif len(rootdirs)<2 or not (rootdirs & {'map','c3','ani'}) or len(types)<2:status='wrong_root'

@@ -54,7 +54,7 @@ func _policy(more:String)->bool:
 		if not uint(c.fees.get(i),1000000):return false
 	cfg=c;return true
 func load_source(path:String,override_path:String=":auto:")->Dictionary:
-	rank_catalog=preload("res://game/martial_ranks.gd").new();cfg={};rows={};files=[];stamps=[];pending={};root_dir=path;db.root_path=path
+	rank_catalog=preload("res://game/trio_ranks.gd").new() if sid in [3,4] else preload("res://game/martial_ranks.gd").new();cfg={};rows={};files=[];stamps=[];pending={};root_dir=path;db.root_path=path
 	var trio= sid in [3,4,5]
 	var policy_path=override_path if override_path!=":auto:" else (LOCAL_TRIO if trio else LOCAL_MARTIAL)
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
@@ -67,7 +67,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 		files.append(absolute);stamps.append(stamp(absolute))
 	var descs=sections(text(files[0]),ids);var tree_data=text(files[1]);var trees={}
 	var high={};var high_keys=[]
-	if sid in [1,6]:
+	if sid in [1,3,4,6]:
 		for id in ids:
 			for rk in range(2,13):high_keys.append(id+"%02d"%rk)
 	var all_nodes=preload("res://game/penglai_upper.gd").tracked_sections(tree_data,tree_keys+high_keys)
@@ -86,7 +86,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 		var r=line.split("\t")
 		if r.size()<=maxi(ix.idType,ix.uLevel) or r[ix.idType] not in ids:continue
 		if r[ix.uLevel]!="1":
-			if sid in [1,6] and r[ix.uLevel].is_valid_int() and int(r[ix.uLevel]) in range(2,13):
+			if sid in [1,3,4,6] and r[ix.uLevel].is_valid_int() and int(r[ix.uLevel]) in range(2,13):
 				var k=r[ix.idType]+"/"+r[ix.uLevel];high[k]=[] if high.has(k) else r
 			continue
 		if raw.has(r[ix.idType]) or r.size()!=cols.size():return invalid("有重复或不齐的一级记录。")
@@ -110,7 +110,6 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 			if not cfg.refresh_curse:rows[i].description="让两名敌人的直接伤害降低10%，各持续两个个人行动回合。已有诅咒保留剩余回合，不刷新。"
 		if i=="600008":
 			rows[i].life_basis=cfg.life_basis;rows[i].fatigue_extra_pct=int(cfg.fatigue_extra_pct)
-	if sid in [1,6]:rank_catalog.parse(self,descs,all_nodes,high,cols,raw)
 	if sid==3:
 		var path_status=db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
 		var fs=FileAccess.open(path_status,FileAccess.READ) if path_status!="" else null
@@ -124,11 +123,19 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 			var ln=fs.get_line()
 			if ln.length()>32768:return invalid("无效的原状态表行。")
 			var entry=ln.split("\t")
-			if entry.size()<=keys.dwSkillID or entry[keys.dwSkillID]!="30000501":continue
+			if entry.size()<=keys.dwSkillID:continue
+			var key=entry[keys.dwSkillID]
+			if key.begins_with("300005") and key!="30000501":
+				var known=rank_catalog.status_turns.has(key)
+				if known or entry.size()!=hdr.size() or entry[keys.strStatusName]!="化兵咒" or not entry[keys.dwTurnAmount].is_valid_int():rank_catalog.status_turns[key]=-1
+				else:rank_catalog.status_turns[key]=int(entry[keys.dwTurnAmount])
+				continue
+			if key!="30000501":continue
 			if entry.size()!=hdr.size() or entry[keys.dwTurnAmount]!="2" or entry[keys.strStatusName]!="化兵咒":return invalid("原化兵咒状态不符。")
 			count+=1
 		if count!=1:return invalid("失去唯一的化兵咒状态行。")
 		files.append(path_status);stamps.append(stamp(path_status))
+	if sid in [1,3,4,6]:rank_catalog.parse(self,descs,all_nodes,high,cols,raw)
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],ids.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.size()!=course_ids().size() or rows.is_empty() or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size():return false
@@ -142,7 +149,7 @@ func read(p:Dictionary)->Dictionary:
 		known=p[store_key()].known
 		sample=p.duplicate(false);sample[store_key()]=p[store_key()].duplicate(false);sample[store_key()].known={}
 		for id in known:
-			if not uint(known[id],12 if (sid in [1,6] and id in course_ids()) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
+			if not uint(known[id],12 if (sid in [1,3,4,6] and id in course_ids()) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
 			sample[store_key()].known[id]=1
 	var v=super.read(sample)
 	if not v.ok:return v
@@ -164,7 +171,7 @@ func granted(p:Dictionary)->Array:
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
 	var r=read(p);if not r.ok:return r
-	if not r.known.has(id) or sid not in [1,6]:
+	if not r.known.has(id) or sid not in [1,3,4,6]:
 		var result=super.check(p,id)
 		if not result.ok:return result
 		var pre=SKILL[id].pre
@@ -172,7 +179,9 @@ func check(p:Dictionary,id:String)->Dictionary:
 		return result
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")
 	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_catalog.fee(id,tier)
-	if row.is_empty():return fail("已到本机可核实的最高阶，没有扣银。")
+	if row.is_empty():
+		var reason=str(rank_catalog.gap.get(id,"")) if sid in [3,4] else ""
+		return fail("已到本机可核实的最高阶，没有扣银。"+reason)
 	if fee<0:return fail("升阶费用未启用。")
 	if int(p.level)<row.level:return fail("升至%d阶需人物%d级，当前%d级。"%[tier,row.level,p.level])
 	if int(p.gold)<fee:return fail("升阶需%d两，现有%d两。"%[fee,p.gold])

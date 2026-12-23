@@ -836,6 +836,31 @@
       "complete_nested": [
         "pricing"
       ]
+    },
+    "trio_ranks": {
+      "base": "trio_rank_policy.json",
+      "file": "trio_ranks.local.json",
+      "complete_nested": [
+        "pricing"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放已核对原表的禅宗、修罗进阶"
+        },
+        "pricing.300005": {
+          "type": "int_pair",
+          "label": "化兵咒进修 [二阶售价、每阶增价]",
+          "min": 0,
+          "max": 50000
+        },
+        "pricing.400028": {
+          "type": "int_pair",
+          "label": "横扫千军进修 [二阶售价、每阶增价]",
+          "min": 0,
+          "max": 50000
+        }
+      }
     }
   }
 }

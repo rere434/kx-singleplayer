@@ -62,6 +62,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(mod.main(["preview","--section","martial_ranks","--set","pricing.600005=[3,5]"])["overlay"]["pricing"],{"600005":[3,5],"100001":[18,9],"100701":[25,12],"600008":[22,11]})
         for g,x in [("ordinary_capture","base_bp=10001"),("ordinary_capture","allow.bamboo=1"),("martial_ranks","pricing.600008=[2,-3]"),("fieldlog","hero_xp=0")]:
             with self.assertRaises(ValueError): mod.make(mod.groups()[g],[x])
+    def test_trio_rank_price(self):
+        data=mod.main(["preview","--section","trio_ranks","--set","pricing.300005=[7,8]"])
+        self.assertEqual(data["overlay"],{"pricing":{"300005":[7,8],"400028":[20,10]}})
+        self.assertEqual(data["file"],"trio_ranks.local.json")
+        for spec in ["pricing.300005=[0,-1]","pricing.501001=[2,6]","enabled=3"]:
+            with self.assertRaises(ValueError):mod.make(mod.groups()["trio_ranks"],[spec])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:

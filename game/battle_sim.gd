@@ -133,7 +133,7 @@ func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
-	if int(u.get("huabing",0))>0:total=roundi(total*.90)
+	if int(u.get("huabing",0))>0:total=roundi(total*(1.-.01*int(u.get("huabing_pct",10))))
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	total=PetArt.incoming(v,total)
@@ -247,8 +247,9 @@ func act(id:String,target:String)->Dictionary:
 			for uid in picks:
 				var foe:Dictionary=units[uid]
 				if id=="300005":
-					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:foe.huabing=2
-					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=10
+					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:
+						foe.huabing=int(sk.get("turns",2));foe.huabing_pct=int(sk.get("percent",10))
+					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=int(foe.get("huabing_pct",10))
 				else:
 					var ratio=.01*int(sk.percent) if sk.has("percent") else (.55 if id=="400028" else .50)
 					_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))

@@ -9,6 +9,7 @@ const Fx=preload("res://fx/skill_fx.gd")
 const Penglai=preload("res://fx/penglai_presentation.gd")
 const SecondarySchool=preload("res://fx/secondary_school.gd")
 const SchoolPresentation=preload("res://fx/school_presentation.gd")
+const JianqiMotion=preload("res://fx/jianqi_motion.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
@@ -109,7 +110,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fx-cache="):fx_cache=a.trim_prefix("--fx-cache=")
 	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
-	NativePetPresentation.install(sk_fx,root_path)
+	NativePetPresentation.install(sk_fx,root_path,{JianqiMotion.ID:true})
 	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
 	resized.connect(_layout);_layout();update_state(snap)
@@ -295,7 +296,7 @@ func play_events(events:Array)->void:
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			var source_motion=-1;var more_motions:Array=[]
-			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) else 1
+			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
 			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
@@ -307,10 +308,14 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if missing_rank:fx_rank=-1 # Never use even a mislabelled I/II cache in place of this grade.
 			flags[a].last_order=int(flags[a].get("last_order",0))+1
-			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			if s!=JianqiMotion.ID and not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,fx_rank)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
+				if s==JianqiMotion.ID and int(e.get("rank",1))==1:
+					# Never replace an absent sword motion with the general cast/attack.
+					if actor_sources.get(a,"") in ["player_0001","player_0003"]:
+						more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
 				if Penglai.KINDS.has(s):
 					var actions:Dictionary=r.get("actions",{})
 					p=Penglai.plan(events,event_i,actions,_chest,_foot)
@@ -332,7 +337,7 @@ func play_events(events:Array)->void:
 			if (Penglai.KINDS.has(s) or e.has("source_route")) and int(e.get("rank",1))>1:toast+=" %d阶"%int(e.rank)
 			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 				var note="本阶缓存缺失或不匹配；未播低阶演出" if missing_rank else sk_fx.material_notice(s,fx_rank)
-				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
+				if s==JianqiMotion.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
 					for absent in more_motions:details.append("缺动作%d"%absent)

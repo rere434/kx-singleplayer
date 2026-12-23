@@ -14,6 +14,7 @@ var picker:=OptionButton.new()
 var qtext:=Label.new()
 var qbutton:Button
 var track:=Control.new()
+var atlas
 var drawer:=Control.new()
 var native_track:=VBoxContainer.new()
 var shelf:=Control.new()
@@ -99,7 +100,7 @@ func setup(app,world)->void:
 	if not host.training:
 		var identity=preload("res://game/role_creation.gd").get_role(host.profile)
 		if not identity.is_empty() and not host.block_save:
-			rows.append(["本门修习","直接查看本门一级法术、学习条件和银两；仅确认后扣款","Main_SkillTreeBtn","术",host.school_page])
+			rows.append(["本门修习","查看本门已学、可学阶数和银两；仅确认后扣款","Main_SkillTreeBtn","术",host.school_page])
 		rows.append(["捕兽与出征","查看幻兽、捕兽、设置出征","","捕",host.capture_page])
 		rows.append(["幻兽宝典","查询本机导入的幻兽宝典","Main_MonsterhandbookBtn","典",host.codex])
 		rows.append(["任务","打开任务手册 [Alt+Q]","Main_TaskBtn","笺",func():quest_journal_requested.emit();w.quest_journal_requested.emit()])
@@ -149,9 +150,11 @@ func setup(app,world)->void:
 		avatar=AVATAR.new();portrait_clip.add_child(avatar);avatar.position=Vector2(21,65);avatar.set_height_px(68)
 	w.notice.connect(_notice);if not w._notice.is_empty():_notice(w._notice)
 	dock_toggle.move_to_front()
+	atlas=preload("res://world/native_map_atlas.gd").new();add_child(atlas);atlas.setup(self,w)
 	resized.connect(_layout);_layout();_refresh()
 func _layout()->void:
 	if not is_instance_valid(w):return
+	if is_instance_valid(atlas):atlas.place_in(size)
 	var compact=size.x<1040
 	dock_width=clampf(size.x*.136,123,180) if dock_open else 0.
 	_bounds(dock_block,0,0,maxf(1,dock_width),size.y-55);dock_block.visible=dock_open
@@ -173,6 +176,7 @@ func _layout()->void:
 	queue_redraw()
 func _refresh()->void:
 	if w._m.is_empty():return
+	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
 	if last_map!=w._current_id:
 		last_map=w._current_id;mini_tex=w._s.texture(str(w._m.minimap));map_title.text=str(w.LABELS.get(last_map,"练习庭" if last_map==w.FIXTURE else last_map)).split(" ·")[0]
 	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]
@@ -218,7 +222,10 @@ func _toggle_dock()->void:
 	dock_open=not dock_open;_layout()
 
 func toggle_map()->void:
-	drawer.visible=not drawer.visible;w._mini=drawer.visible;w._update_view();queue_redraw()
+	drawer.visible=not drawer.visible;w._mini=drawer.visible
+	if drawer.visible:atlas.popup()
+	else:atlas.hide()
+	w._update_view();queue_redraw()
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
 	if w==null or w._occupied:return
@@ -241,7 +248,7 @@ func _text(at:Vector2,t:String,px:int=12,c:Color=TEXT)->void:
 	draw_string(get_theme_default_font(),at,t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,c)
 func _draw()->void:
 	if w==null or not is_instance_valid(w) or w._m.is_empty():return
-	if w._mini:
+	if w._mini and not is_instance_valid(atlas):
 		var big:Rect2=w._mini_rect()
 		_frame(big.grow_individual(5,27,5,24),Color("#322723f5"))
 		w.draw_overview_on(self,big)
