@@ -12,6 +12,7 @@ var verified_tables:Dictionary={}
 var verified_monsters:Dictionary={}
 var examined:int
 var serial:int
+var enemy_count:=2
 static func rules()->Dictionary:
 	var d=JSON.parse_string(FileAccess.get_file_as_string(LAW))
 	if not d is Dictionary:return {}
@@ -23,9 +24,9 @@ static func rules()->Dictionary:
 		var v=JSON.parse_string(f.get_as_text())
 		if not v is Dictionary:return {}
 		for k in v:
-			if k not in ["enabled","allow_local_point","local_walk_steps","candidate_limit"]:return {}
+			if k not in ["enabled","allow_local_point","local_walk_steps","candidate_limit","allow_three_enemies"]:return {}
 			d[k]=v[k]
-	if d.get("schema")!="kx.local-wild-drill/1" or not d.get("enabled") is bool or not d.get("allow_local_point") is bool:return {}
+	if d.get("schema")!="kx.local-wild-drill/1" or not d.get("enabled") is bool or not d.get("allow_local_point") is bool or not d.get("allow_three_enemies") is bool:return {}
 	for k in ["local_walk_steps","candidate_limit"]:
 		var v=d.get(k)
 		if not (v is int or v is float) or float(int(v))!=float(v) or int(v)<(2 if k=="candidate_limit" else 1) or int(v)>(96 if k=="candidate_limit" else 16):return {}
@@ -45,11 +46,13 @@ func _fallback(w,start_:Vector2i)->Vector2i:
 			if not seen.has(p) and w.is_reachable_cell(p):
 				q.append(p);seen[p]=seen[c]+1
 	return best if best!=start_ else Vector2i(-1,-1)
-func begin_walk(src:String,extra:String,w,lv:int,ordinary_wins:int)->bool:
+func begin_walk(src:String,extra:String,w,lv:int,ordinary_wins:int,count:int=2)->bool:
 	map_id=w.state().map;root_path=src;extra_path=extra;bound_domain=w.state().get("known_travel_domain","")
 	serial=ordinary_wins
 	policy=rules()
 	if policy.is_empty() or not policy.enabled:return stop("本图练功已关闭，或本机规则无效。")
+	if count not in [2,3] or (count==3 and not policy.allow_three_enemies):return stop("本机规则没有开放此编队人数。")
+	enemy_count=count
 	var r=Reader.new();r.open(src,extra)
 	if not r.valid_stem(map_id) or map_id not in r.ids() or not w.state().external or w.state().tour:return stop("仅在正式角色所在的实体原图练功。")
 	probe=Audit.new();probe.begin(r,map_id)
@@ -109,15 +112,15 @@ func step():
 		_index_monsters();_order_candidates();phase="models";return
 	if phase!="models":return
 	if pool.phase=="verify":pool.step(4);return
-	if examined>0 and ids.size()<2:
+	if examined>0 and ids.size()<enemy_count:
 		var item=order[examined-1]
 		if not item.id in ids and pool.rows.has(item.id):ids.append(item.id);looks.append(item.look)
-	if ids.size()==2:phase="ready";return
-	if examined>=mini(order.size(),policy.candidate_limit):stop("此地图队伍的核验名额内没有两种具备完整贴图和七项动作、且实例同名同物种的不同原身体。没有开战。");return
+	if ids.size()==enemy_count:phase="ready";return
+	if examined>=mini(order.size(),policy.candidate_limit):stop("此地图队伍的核验名额内没有%d种具备完整贴图和七项动作、且实例同名同物种的不同原身体。没有开战。"%enemy_count);return
 	var next=order[examined];examined+=1
 	if not pool.enqueue(next.look):stop("该原模型无法重新核验。")
 func current(src:String,extra:String,id:String)->bool:
-	if phase!="ready" or src!=root_path or extra!=extra_path or id!=map_id:return stop("已离开原地点，请重新寻敌。")
+	if phase!="ready" or ids.size()!=enemy_count or looks.size()!=enemy_count or src!=root_path or extra!=extra_path or id!=map_id:return stop("地点或编队已改变，请重新寻敌。")
 	if rules()!=policy or not sites.unchanged(src):return stop("练功规则或原地图导航资料已经变化。")
 	if not probe.unchanged():return stop("原地表已变化。")
 	var r=Reader.new();r.open(src,extra)
@@ -130,5 +133,5 @@ func current(src:String,extra:String,id:String)->bool:
 
 func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String)->Dictionary:
 	var r=super.make_battle(book,profile,sim,seed_,src,extra,id)
-	if r.ok:r.label="本机练功 · "+str(site.name)+"　"+" / ".join(r.names)
+	if r.ok:r.label=("本机三敌挑战" if enemy_count==3 else "本机练功")+" · "+str(site.name)+"　"+" / ".join(r.names)
 	return r

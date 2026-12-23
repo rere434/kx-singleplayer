@@ -2,6 +2,7 @@
   "schema": "kx.local-wild-drill/1",
   "enabled": true,
   "allow_local_point": true,
+  "allow_three_enemies": true,
   "local_walk_steps": 4,
   "candidate_limit": 32
 }

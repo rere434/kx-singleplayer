@@ -158,6 +158,12 @@ func open_mode(next:String):
 		var usable=relief_available()
 		var relief=button(row,"召唤",open_relief,"replace","主角回合，召唤一只可出战的储备幻兽；先选择、再确认。" if usable else "仅限有可出战储备的普通战、主角手动回合；演武不动真实编队。",not usable)
 		relief.name="SummonPet";relief.custom_minimum_size=Vector2(76,28)
+		if snap.has("yuanying") and yuan_swap.is_valid():
+			var ya=bool(snap.get("yuan_reserve_alive",false)) and snap.get("actor")=="hero1" and not cast_lock and not auto_on
+			var back=snap.yuanying.active=="yuan"
+			var swap=button(row,"人物参战" if back else "元婴参战",yuan_swap,"chafibtn" if back else "nebornfibtn","切换不消耗回合；各自保留生命、法力和状态",not ya)
+			swap.name="YuanYingSwitch";swap.custom_minimum_size=Vector2(76,28)
+
 		row.add_child(tag(("替换主将　Alt+C" if source_summon_hotkey else "替换主将") if usable else "当前不可召唤",13,PALE))
 		if is_instance_valid(medicine) and medicine.authorized():
 			var item_cmd=menu_button("道具　·　随身药囊",medicine.open,"复核持有数量并选择药品；取消不扣药");item_cmd.name="MedicineCommand"
@@ -176,6 +182,7 @@ func open_mode(next:String):
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)
 	layout();paint_mode()
+var yuan_swap:Callable
 func open_camera_replay():
 	if art_root=="" or modes!="assist" or cast_lock or auto_on:return
 	if not is_instance_valid(camera_replay):

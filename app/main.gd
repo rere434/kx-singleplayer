@@ -762,6 +762,7 @@ func _start_configured_field(plan,drill:bool)->bool:
 	if drill:
 		field_previous.slot_sha=gate.slot_sha;field_previous.source=source;field_previous.slot=SLOT
 	avatar_ids=result.avatars;field_label=result.label
+	if drill:sim.enable_yuanying(profile,source)
 	shell("battle");battle_layout();header_tag.text=("本机练功" if drill else "玩家自编遭遇")+"  /  "+battle_map_id;tell(field_label+" · 普通战奖励，不是原服配置。")
 	return true
 # Ignore walk coordinates: the initial formal save predates the default empty journey being attached in memory.
@@ -802,6 +803,7 @@ func enter_battle(as_quest:bool=false)->void:
 			var bound=journey.begin_battle(battle_map_id,r.sim.snapshot())
 			if not bound.ok:sim.setup(previous_book);tell(str(bound.message));return
 		field_previous={"book":previous_book,"avatars":avatar_ids};avatar_ids=r.avatars;field_label=str(r.label)
+		if not as_quest:sim.enable_yuanying(profile,source)
 	shell("battle");battle_layout()
 	if not field_label.is_empty():header_tag.text=("单机委托试炼" if as_quest else "本机普通遭遇")+"  /  "+str(field_catalog.MAPS.get(battle_map_id,""))
 	tell((field_label+" · " if not field_label.is_empty() else "")+"选择技能，再选择目标。普通结算用本地规则。")
@@ -849,13 +851,14 @@ func battle_layout()->void:
 	if not hunt_session.is_empty() and hunt_session.portrait is Texture2D:stage.set_meta("hunt_portrait",hunt_session.portrait)
 	# Only the ordinary field battle uses the optional, interruptible source-entry transition.
 	stage.set_meta("source_entry",not training and not field_previous.is_empty() and not field_previous.get("custom",false) and hunt_session.is_empty() and sparring_backup.is_empty() and not journey.summary().battle_bound)
-	# Only attach the selected overworld to a real standard/quest encounter; a
-	# no-map exercise, custom encounter, exhibition or hunt does not inherit a stale map.
-	if not training and not field_previous.is_empty() and not field_previous.get("custom",false) and hunt_session.is_empty() and sparring_backup.is_empty():
+	# Use the actual map for standard encounters and verified walk-to-point drills.
+	# No-map exercise, author custom encounter, exhibition or hunt does not inherit stale maps.
+	if not training and not field_previous.is_empty() and (not field_previous.get("custom",false) or field_previous.get("drill",false)) and hunt_session.is_empty() and sparring_backup.is_empty():
 		stage.set_meta("battle_scenery_world",battle_map_id)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	hud.yuan_swap=swap_yuanying
 	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
 	if not training and not block_save and not field_previous.is_empty() and not field_previous.get("custom",false) and sparring_backup.is_empty() and hunt_session.is_empty() and not journey.summary().battle_bound and field_catalog!=null:
 		var wild=preload("res://game/ordinary_capture.gd").new()
@@ -888,6 +891,12 @@ func pick_battle_command(id:String)->void:
 			if id=="defend":take_turn();return
 			var hud=stage.get_node("BattleHUD");hud.arm(id);stage.show_legal_targets(sim.targets(id));stage.highlight_target("")
 			tell("点击有亮框的合法目标，或取消。");return
+func swap_yuanying()->void:
+	if screen!="battle" or training or block_save or automated or not is_instance_valid(stage) or sim==null:return
+	var hud=stage.get_node("BattleHUD")
+	if hud.cast_lock or not sim.switch_yuanying():return
+	refresh_battle();tell(sim.last_message+" · 不消耗行动回合。")
+
 func refresh_battle()->void:
 	var snap:Dictionary=sim.snapshot()
 	var hud=stage.get_node("BattleHUD");hud.sync(snap,sim.actions(),automated);stage.show_legal_targets([])
@@ -1015,6 +1024,10 @@ func equipment_page(purchased_id:String="")->void:
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
+	if not training and not block_save and scan_result.get("ok",false):
+		page.yuan_open=yuanying_page
+		page.attach_yuanying_tab()
+
 	if purchased_id!="":page.show_purchase(purchased_id)
 	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
@@ -1055,6 +1068,11 @@ func request_breeder_exit()->void:
 	)
 	d.canceled.connect(d.queue_free);d.close_requested.connect(d.queue_free)
 	d.popup_centered(Vector2i(410,170))
+func yuanying_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("yuanying");header_tag.text="元婴 · 修真"
+	var pg=preload("res://app/yuanying_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(equipment_page);pg.setup(profile,source,_commit_mode_candidate.bind("yuanying",source))
 func school_page()->void:
 	if screen not in ["equipment","world"] or training or block_save or book==null or not scan_result.get("ok",false):return
 	var from_world=screen=="world"

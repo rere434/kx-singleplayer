@@ -402,3 +402,14 @@ func refresh()->void:
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]
+
+# A source tab on the actual equipment page. The new pane retains the same 399px old UI scale.
+var yuan_open:Callable
+func attach_yuanying_tab()->void:
+	if not yuan_open.is_valid() or not is_instance_valid(equip_view) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var b=Button.new();b.name="YuanYingTab";b.text="元婴";_place(b,equip_view,Vector2(3,94),Vector2(28,58))
+	b.tooltip_text="元婴装备与独立等级/经验"
+	var tx=_texture("data/interface/equip/newbornpagebtnnormal.dds",true)
+	if tx!=null:
+		var sb=StyleBoxTexture.new();sb.texture=tx;b.add_theme_stylebox_override("normal",sb);b.add_theme_color_override("font_color",Color.TRANSPARENT)
+	b.pressed.connect(yuan_open)

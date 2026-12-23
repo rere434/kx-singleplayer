@@ -106,12 +106,16 @@ func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,supplement:Str
 	if not current(src,supplement,id):return {"ok":false,"message":why}
 	if book==null or book.encounter.is_empty() or not profile.get("pets") is Dictionary:return {"ok":false,"message":"普通战角色与规则不可用。"}
 	var next=preload("res://rules/rule_book.gd").new();book.snapshot_for_battle(next)
-	for i in 2:
+	if ids.size() not in [2,3] or next.encounter.units.size()!=6:return {"ok":false,"message":"不受支持的本机编队。"}
+	if ids.size()==3:
+		# Third foe uses the existing second foe's *offline* stats template, not a claim of its source statistics.
+		var added=next.encounter.units[5].duplicate(true);added.id="enemy3";next.encounter.units.append(added)
+	for i in ids.size():
 		var row=pool.rows[ids[i]];var foe=next.encounter.units[4+i]
 		foe.name=row.name;foe.source_type=row.type_id;foe.source_appearance=row.avatar;foe.skills=[]
 		if row.practice_skill!="" and next.catalog.skills.has(row.practice_skill):foe.skills=[row.practice_skill]
 		next.encounter.enemy_auto[foe.id]=foe.skills+["attack"]
-	var err=next._validate_encounter(next.encounter,next.catalog)
+	var err=next._validate_encounter(next.encounter,next.catalog,ids.size())
 	if not err.is_empty():return {"ok":false,"message":"普通战规则不兼容："+str(err)}
 	sim.setup(next);sim.start(profile.duplicate(true),seed_)
 	var avatars={};for who in sim.units:avatars[who]=sim.units[who].source_appearance

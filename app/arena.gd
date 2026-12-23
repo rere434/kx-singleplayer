@@ -21,6 +21,9 @@ var stage_focus:=FINAL_FOCUS
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
 const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
+# Only the explicit three-enemy encounter uses this spacious local formation.
+# The original 30-slot role-to-coordinate mapping is still unproven.
+const TRIO_FEET={"enemy1":Vector2(.166,.38),"enemy2":Vector2(.365,.425),"enemy3":Vector2(.26,.65)}
 const HEIGHT={"hero1":.203,"hero2":.177,"pet1":.164,"pet2":.174,"enemy1":.236,"enemy2":.189}
 const GOLD=Color("#f5db9e")
 const JADE=Color("#a9ecbd")
@@ -29,6 +32,7 @@ const INK=Color("#122422")
 var source_state:Dictionary={}
 var actors:Dictionary={}
 var _appearance_root := ""
+var _seat_feet:Dictionary={}
 var _avatar_fallbacks:Dictionary={}
 var _swap_events:Dictionary={}
 var _seat_generation:Dictionary={}
@@ -136,6 +140,8 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		update_state(snap);return
 	graph_ready=true
 	source_state=snap.duplicate(true)
+	_seat_feet=FEET.duplicate()
+	if snap.get("units",[]).any(func(u):return u.id=="enemy3" and u.side=="enemy"):_seat_feet.merge(TRIO_FEET,true)
 	if not _make_geo(root_path):tex_flags.fallback=true
 	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=1;add_child(shadows)
 	_appearance_root=root_path;_avatar_fallbacks=avatar_ids.duplicate()
@@ -181,6 +187,10 @@ func _bind_avatar(u:Dictionary)->void:
 		av.hide();var tex=preload("res://game/role_creation.gd").png_face(root_path,starter_tag)
 		if tex!=null:starter_faces[uid]=tex
 		else:missing_units+=1
+	elif source_id=="yuanying_face_92" and uid=="hero1" and u.get("source_type")=="yuan":
+		av.hide();var tex=preload("res://game/yuan_ying.gd").texture(root_path,"data/playerface/92.dds")
+		if tex!=null:starter_faces[uid]=tex
+		else:missing_units+=1
 	elif face_only:
 		av.hide();hunt_faces[uid]=get_meta("hunt_portrait");hunt_face_count+=1
 	else:
@@ -202,7 +212,7 @@ func _rebind_pet(old:Dictionary,u:Dictionary,reported:Dictionary)->void:
 	if is_instance_valid(sk_fx):sk_fx.retire_seat(id,_chest(id),_foot(id))
 	var retired=actors[id];actors.erase(id);retired.hide();retired.free()
 	_bind_avatar(u)
-	var av=actors[id];av.position=_foot(id);av.z_index=roundi(FEET[id].y*7)
+	var av=actors[id];av.position=_foot(id);av.z_index=roundi(_seat_feet[id].y*7)
 	if loaded[id]:av.set_height_px(_height(id))
 	if selected==id:selected=""
 	if hover_target==id:_clear_hover()
@@ -242,7 +252,7 @@ func _input(ev:InputEvent):
 		finish_entry()
 func _place_actors():
 	for uid in actors:
-		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(FEET[uid].y*7)
+		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(_seat_feet[uid].y*7)
 		if loaded[uid]:av.set_height_px(_height(uid))
 func _layout():
 	if not graph_ready:return
@@ -258,10 +268,11 @@ func _repaint():
 	queue_redraw()
 func _foot(id:String)->Vector2:
 	if entry_seats.has(id):return entry_seats[id].foot
-	return size*Vector2(FEET.get(id,Vector2(.5,.5)))
+	return size*Vector2(_seat_feet.get(id,Vector2(.5,.5)))
 func _height(id:String)->float:
 	if entry_seats.has(id):return entry_seats[id].height
-	return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
+	var fraction=.18 if _seat_feet.has("enemy3") and id in TRIO_FEET else float(HEIGHT.get(id,.18))
+	return maxf(30.,minf(size.y*fraction,size.x*.19))
 func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
 func _clear_hover()->void:
 	if hover_target=="" and mouse_default_cursor_shape==Control.CURSOR_ARROW:return
@@ -297,7 +308,7 @@ func update_state(snap:Dictionary)->void:
 	var last_result=str(source_state.get("result",""))
 	var previous={}
 	for old in source_state.get("units",[]):
-		if old.get("id","") in ["pet1","pet2"] and old.get("side","")=="ally":previous[old.id]=old
+		if old.get("id","") in ["hero1","pet1","pet2"] and old.get("side","")=="ally":previous[old.id]=old
 	source_state=snap.duplicate(true)
 	if last_result=="" and snap.get("result","")=="win" and is_instance_valid(sk_fx):sk_fx.audio.play("sound/bor_eas_win.wav",-15)
 	for u in snap.get("units",[]):

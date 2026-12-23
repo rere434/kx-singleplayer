@@ -81,10 +81,12 @@ func load_override_file(path:String) -> Dictionary:
 	return setup(content)
 
 
-func _validate_encounter(enc:Variant,c:Dictionary)->Array:
-	if not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=6:return ["演示编队必须为六单位。"]
+func _validate_encounter(enc:Variant,c:Dictionary,enemy_count:int=2)->Array:
+	# Base roster stays six. Only explicitly prepared private three-enemy encounters request seven.
+	if enemy_count not in [2,3] or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的两或三个敌方模板。"]
 	if not enc.get("player_auto") is Dictionary or not enc.get("enemy_auto") is Dictionary:return ["缺少自动行动优先级"]
 	var ids=["hero1","hero2","pet1","pet2","enemy1","enemy2"]
+	if enemy_count==3:ids.append("enemy3")
 	var errors=[]
 	for i in ids.size():
 		var u=enc.units[i]

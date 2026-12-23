@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const Yuan=preload("res://game/yuan_ying.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -19,6 +20,9 @@ var round_no:int=0
 var battle_id:String=""
 var pos:int=0
 var relief
+var yuan_context:Dictionary={}
+var yuan_reserve:Dictionary={}
+var yuan_active="hero"
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
@@ -27,7 +31,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
-	relief=null;local_boss_armor_pct=0;_school_rows={};_pet_rows={}
+	relief=null;local_boss_armor_pct=0;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero"
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -111,6 +115,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 func snapshot()->Dictionary:
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
+	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
@@ -178,7 +183,30 @@ func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
 	if v.formation>0:core*=1.+v.get("formation_rate",_v.formation_bonus)
 	if v.guard:core*=_v.guard_factor
 	return maxi(1,roundi(core))
+# Host enables only on actual ordinary fights; no trial, borrowed roster or quest seed.
+func enable_yuanying(profile:Dictionary,source:String)->bool:
+	if not yuan_context.is_empty() or not units.has("hero1") or not result.is_empty() or battle_id.is_empty():return false
+	# Interface shared with breeder integration: their active mode keeps exclusive XP.
+	var training=preload("res://game/breeder_policy.gd").state(profile)
+	if training.is_empty() or training.get("active",false):return false
+	var q=Yuan.combat_record(profile,source)
+	if q.is_empty():return false
+	yuan_context=q;yuan_reserve=Yuan.hero_body(units.hero1,q)
+	return true
+func _swap_yuan()->bool:
+	if yuan_context.is_empty() or int(yuan_reserve.get("hp",0))<=0:return false
+	var recalled=units.hero1
+	units.hero1=yuan_reserve;yuan_reserve=recalled;yuan_active="hero" if yuan_active=="yuan" else "yuan"
+	return true
+func switch_yuanying()->bool:
+	# Free change on own actionable turn. Status/life/mana stay with the recalled body.
+	if actor!="hero1" or result!="" or int(units.hero1.hp)<=0:return false
+	if not _swap_yuan():return false
+	last_message="元婴参战" if yuan_active=="yuan" else "人物参战"
+	return true
 func _check_end():
+	# Only one reserve, no repeated resurrection. The existing initiative slot remains.
+	if not yuan_context.is_empty() and units.has("hero1") and int(units.hero1.hp)<=0:_swap_yuan()
 	var alive_a:=false;var alive_e:=false
 	for u in units.values():
 		if u.hp<=0:continue

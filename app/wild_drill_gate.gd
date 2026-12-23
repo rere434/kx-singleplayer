@@ -6,6 +6,7 @@ var host;var world;var plan
 var id:String;var role:Dictionary;var slot_sha:String
 var order_walk:=false
 var ready_caption:=""
+var formation:=OptionButton.new()
 var status:=Label.new();var where:=Label.new();var walk:=Button.new();var fight:=Button.new()
 func setup(h,w):
 	name="WildDrillGate";host=h;world=w;id=w.state().map;role=Role.get_role(h.profile).duplicate(true);slot_sha=h._wild_slot_sha()
@@ -21,13 +22,22 @@ func setup(h,w):
 	var title=Label.new();title.text="山河图 · 本图练功";title.add_theme_color_override("font_color",Color("#f6d98c"));title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
 	var x=Button.new();x.text="×";x.tooltip_text="收起练功地点";x.pressed.connect(close);top.add_child(x)
 	where.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;where.custom_minimum_size.x=218;box.add_child(where)
+	formation.add_item("普通练功 · 双敌",2);formation.add_item("进阶挑战 · 三敌",3);box.add_child(formation)
+	formation.tooltip_text="三种不同原身体，沿用普通战单份奖励。并非原服刷怪配置。"
+	formation.set_item_disabled(1,not Drill.rules().get("allow_three_enemies",false));formation.item_selected.connect(_select_formation)
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",13);box.add_child(status)
 	walk.text="走到练功点";walk.pressed.connect(_go);box.add_child(walk)
 	fight.text="开始本图斗法";fight.pressed.connect(_fight);box.add_child(fight)
 	position=Vector2(maxf(4,w.size.x-245),maxf(12,w.size.y*.32));custom_minimum_size.x=234
+	_prepare(2)
+func _select_formation(i:int):
+	if plan==null or not _alive() or i<0 or i>=formation.item_count or formation.is_item_disabled(i):return
+	_prepare(formation.get_item_id(i))
+func _prepare(count:int):
+	set_process(true);order_walk=false;ready_caption=""
 	walk.disabled=true;fight.disabled=true;where.text="查找本图可达地点…";status.text="正在读取本机资源。"
 	plan=Drill.new()
-	if not plan.begin_walk(h.source,h.supplement,w,int(h.profile.get("level",1)),int(h.profile.get("wins",0))):_failed();return
+	if not plan.begin_walk(host.source,host.supplement,world,int(host.profile.get("level",1)),int(host.profile.get("wins",0)),count):_failed();return
 	var p:Dictionary=plan.site;var c:Vector2i=p.cell
 	where.text="%s　(%d, %d)"%[p.name,c.x,c.y]
 	status.text="正在核对原图与可出场的幻兽。"
