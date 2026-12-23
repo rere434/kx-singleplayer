@@ -20,3 +20,5 @@
 1. Linux Godot **4.6 Standard** + 原料根/FX缓存：`GODOT=/path/to/godot sh tests/full_loop.sh --asset-root=/absolute/assets --fx-cache=/absolute/fx-cache`。会开临时空档。检查地图入战、真六单位、外置指令皮、法术按钮、取消选敌、点选敌人、确实扣MP且另一敌人不受单攻、两组原技能特效及原声事件、自动胜利、发奖/读档和回图。
 2. 纯训练场：在以 `kx-hud-` 开头的临时 HOME 设置 XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME，运行 `godot --headless --path . --script res://tests/test_battle_hud.gd`。分别用 890×570、1280×760 真实 Godot Viewport 的鼠标/键盘事件，核对控件可点、候选/拒绝、Esc取消、点场地施法、回图。不是调用假UI。
 3. 无头测试不证明 Win11 的显示、视觉对齐、GPU混合和扬声器效果，仍需实际桌面验收。建议截图同一站位下的「指令→选中→放招」三帧和官网图对照，不把官网图片当作引擎实机截图。
+
+900×570的小窗实机对照发现：原先身体可点，脚下青圈边缘却不触发。现在身体和脚圈都能选中，移到合法目标时显示金色光圈、目标名；两名重叠仍可选择列表。不改变技能目标、基础伤害与MP。

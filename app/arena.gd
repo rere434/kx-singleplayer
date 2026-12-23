@@ -29,6 +29,7 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var selected:String=""
+var hover_target:=""
 var legal: Array=[]
 var flags:Dictionary={}
 var tips:Array=[]
@@ -84,6 +85,7 @@ func _make_geo(root_path:String)->bool:
 
 func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	clip_contents=true;mouse_filter=Control.MOUSE_FILTER_STOP
+	if not mouse_exited.is_connected(_clear_hover):mouse_exited.connect(_clear_hover)
 	if graph_ready:
 		update_state(snap);return
 	graph_ready=true
@@ -95,7 +97,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
 		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
 		actor_sources[uid]=source_id
-		var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+		var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
 		var starter_tag=str(u.get("starter_portrait_look",""))
 		var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
 		var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
@@ -141,14 +143,34 @@ func _repaint():
 func _foot(id:String)->Vector2:return size*Vector2(FEET.get(id,Vector2(.5,.5)))
 func _height(id:String)->float:return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
 func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
-func show_legal_targets(ids:Array)->void:legal=ids.duplicate();_repaint()
+func _clear_hover()->void:
+	if hover_target=="" and mouse_default_cursor_shape==Control.CURSOR_ARROW:return
+	hover_target="";mouse_default_cursor_shape=Control.CURSOR_ARROW;_repaint()
+func show_legal_targets(ids:Array)->void:
+	legal=ids.duplicate();_clear_hover();_repaint()
 func highlight_target(id:String)->void:selected=id;_repaint()
+func _target_mode()->String:
+	var hud:=get_node_or_null("BattleHUD")
+	return str(hud.get("modes")) if hud!=null else ""
+func _target_at(point:Vector2)->String:
+	var aiming:=not legal.is_empty() and _target_mode()=="aim"
+	var best:="";var near:=INF
+	for u in source_state.get("units",[]):
+		var id:=str(u.id)
+		if u.hp<=0 or (aiming and not id in legal):continue
+		var h:=_height(id);var dist:=point.distance_to(_chest(id))
+		# The lit ring is an actual click target, including its perimeter.
+		var foot_delta:=(point-_foot(id))/Vector2(h*.38+4.,h*.12+4.)
+		var in_ring:=aiming and foot_delta.length_squared()<=1.
+		if (dist<minf(h*.60,55.) or in_ring) and dist<near:near=dist;best=id
+	return best
 func _gui_input(ev:InputEvent):
-	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
-		var best:="";var near:=INF
-		for u in source_state.get("units",[]):
-			var h:=_height(u.id);var dist:float=ev.position.distance_to(_chest(u.id))
-			if u.hp>0 and dist<minf(h*.60,55) and dist<near:near=dist;best=u.id
+	if ev is InputEventMouseMotion and not legal.is_empty() and _target_mode()=="aim":
+		var under:=_target_at(ev.position)
+		if under!=hover_target:
+			hover_target=under;mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if under!="" else Control.CURSOR_ARROW;_repaint()
+	elif ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
+		var best:=_target_at(ev.position)
 		if not best.is_empty():target_picked.emit(best);accept_event()
 func update_state(snap:Dictionary)->void:
 	var last_result=str(source_state.get("result",""))
@@ -211,10 +233,13 @@ func play_events(events:Array)->void:
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			var source_motion=-1;var more_motions:Array=[]
+			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) else 1
+			# Only the approved source ranks can request equivalence when no exact cache route exists.
+			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			flags[a].last_order=int(flags[a].get("last_order",0))+1
 			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
-				var r:Dictionary=sk_fx.describe(s,1)
+				var r:Dictionary=sk_fx.describe(s,fx_rank)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
 				if Penglai.KINDS.has(s):
 					var actions:Dictionary=r.get("actions",{})
@@ -229,19 +254,20 @@ func play_events(events:Array)->void:
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot)
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 				effect_time.merge(p.get("effect_time",{}),true)
-				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1,p.get("pulses",[]))
+				sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
+			if Penglai.KINDS.has(s) and int(e.get("rank",1))==2:toast+=" Ⅱ"
 			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
-				var note=sk_fx.material_notice(s)
+				var note=sk_fx.material_notice(s,fx_rank)
 				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
 					for absent in more_motions:details.append("缺动作%d"%absent)
 					if source_motion>0:details.append("缺动作%d"%source_motion)
-					if sk_fx.missing_audio_refs(s).size()>0:details.append("缺原音")
+					if sk_fx.missing_audio_refs(s,fx_rank).size()>0:details.append("缺原音")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
 		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip"]:
@@ -263,6 +289,7 @@ func _skill_name(id:String)->String:
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
 	if not graph_ready:return
+	if hover_target!="" and _target_mode()!="aim":_clear_hover()
 	var dirty:=false
 	if title_time>0:title_time-=dt;dirty=true
 	for i in range(tips.size()-1,-1,-1):
@@ -289,7 +316,7 @@ func _text(c:Node2D,p:Vector2,txt:String,sz:int,col:Color,center:bool=false):
 	c.draw_string_outline(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,3,Color(.025,.07,.055,.76))
 	c.draw_string(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
 func paint(c:Node2D,front:bool):
-	var w:=size.x;var h:=size.y
+	var w:=size.x;var h:=size.y;var mode:=_target_mode();var aiming:=mode=="aim" and not legal.is_empty()
 	if w<40 or h<40:return
 	if front:
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
@@ -303,11 +330,17 @@ func paint(c:Node2D,front:bool):
 			var f=ThemeDB.fallback_font;var sw=f.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 			c.draw_rect(Rect2(w*.5-sw*.5-12,53,sw+24,25),Color(.06,.15,.14,.87));_text(c,Vector2(w*.5,72),toast,16,GOLD,true)
 	for u in source_state.get("units",[]):
-		var id:String=u.id;var p:=_foot(id);var hh:=_height(id);var is_turn:bool=id==source_state.get("actor","");var is_sel:bool=id==selected
+		var id:String=u.id;var p:=_foot(id);var hh:=_height(id);var is_turn:bool=id==source_state.get("actor","");var is_sel:bool=id==hover_target if aiming else (id==selected and mode=="list")
 		var color:=JADE if u.side=="ally" else ROSE
 		if not front:
 			_oval(c,p+Vector2(0,2),hh*.30,hh*.086,Color(0,.08,.06,.38))
-			if is_sel or id in legal:_oval(c,p,hh*.38,hh*.12,(GOLD if is_sel else Color("#98ebec")),true)
+			if is_sel or (aiming and id in legal):
+				_oval(c,p,hh*.38,hh*.12,GOLD if is_sel else Color("#98ebec"),true)
+				if is_sel:
+					_oval(c,p,hh*.43,hh*.15,GOLD,true)
+					for side in [-1.,1.]:
+						var q:=p+Vector2(float(side)*(hh*.43+3.),0)
+						c.draw_colored_polygon(PackedVector2Array([q,q+Vector2(side*7.,-4),q+Vector2(side*7.,4)]),GOLD)
 			continue
 		if hunt_faces.has(id) or starter_faces.has(id):
 			var tex=hunt_faces.get(id,starter_faces.get(id))
@@ -326,7 +359,13 @@ func paint(c:Node2D,front:bool):
 		var life:=clampf(float(u.hp)/maxf(u.max_hp,1),0,1)
 		c.draw_rect(Rect2(bar.position,Vector2(bw*life,bar.size.y)),Color("#ff586b"))
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
-		_text(c,Vector2(p.x,p.y+maxf(14,h*.025)),str(u.name) if u.hp>0 else str(u.name)+" · 倒",maxi(12,roundi(14*z)),color if u.hp>0 else Color.LIGHT_GRAY,true)
+		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
+		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(12,roundi(14*z))
+		if is_sel and aiming:
+			nm="目标 · "+nm
+			var tw:=ThemeDB.fallback_font.get_string_size(nm,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+			c.draw_rect(Rect2(base-Vector2(tw*.5+5,fs),Vector2(tw+10,fs+5)),Color(.13,.09,.055,.94))
+		_text(c,base,nm,fs,GOLD if is_sel else (color if u.hp>0 else Color.LIGHT_GRAY),true)
 		if is_turn and u.hp>0 and str(source_state.get("result","")).is_empty():
 			var tip=Vector2(p.x,y-7)
 			c.draw_colored_polygon(PackedVector2Array([tip+Vector2(-6,-16),tip+Vector2(6,-16),tip+Vector2(6,-10),tip+Vector2(11,-10),tip,tip+Vector2(-11,-10),tip+Vector2(-6,-10)]),Color("#ff7073"))

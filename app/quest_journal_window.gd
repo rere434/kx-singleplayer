@@ -151,7 +151,7 @@ func show_hunt_data(st:Dictionary,source,w:Dictionary,here:bool,target:bool,can_
 	continue_go.hide();accept_go.hide();hunt_go.show();hunt_action.show()
 	hunt_go.disabled=not can_walk;hunt_action.disabled=true
 	var selected_id=str(source.contract.get("id",""));var short_=str(source.contract.get("short","任务材料"))
-	for v in [["3557","鱼鳞 · 鲶鱼卫"],["3556","结晶 · 荧光猫"]]:
+	for v in [["3557","鱼鳞 · 鲶鱼卫"],["3556","结晶 · 荧光猫"],["3606","① 击退荧光猫"],["3607","② 击退保镖鸡"]]:
 		var ix=listing.add_item(v[1],source.item_icon if selected_id==v[0] else null)
 		listing.set_item_metadata(ix,v[0]);if selected_id==v[0]:listing.select(ix)
 	code.text="原图战斗委托";footer.text="无双古洞 · 任务 "+selected_id
@@ -162,8 +162,32 @@ func show_hunt_data(st:Dictionary,source,w:Dictionary,here:bool,target:bool,can_
 	quest_name.text="◆  "+str(r.name)
 	info.text=str(r.intentiondesp)+"\n"+("使用外观%s原模型。"%d.look if d.presentation=="model" else "战斗用原表外观%s的头像；本样本缺该模型和动作。"%d.look)
 	if str(source.contract.species)!=str(d.enemy):info.text+="\n本地怪物名「%s」→物种表名「%s」（%s）。"%[d.enemy,source.contract.species,d.type]
+	if selected_id in ["3606","3607"]:
+		_patrol_view(st,d,here,target,can_start,msg);return
 	if str(st.mode)=="offer":goal.text="到%s（%d,%d）身边受领。"%[d.npc.name,int(d.npc.cell[0]),int(d.npc.cell[1])];hunt_action.text="受领委托";hunt_action.disabled=not here or not str(st.blocked).is_empty()
 	elif str(st.mode)=="turnin":goal.text="%s 5/5；回%s（%d,%d）当面交付。"%[short_,d.npc.name,int(d.npc.cell[0]),int(d.npc.cell[1])];hunt_action.text="交付5份"+short_;hunt_action.disabled=not here or not str(st.blocked).is_empty()
 	else:goal.text="%s %d/5。走到原目标格（%d,%d）后点「挑战%s」。"%[short_,int(st.quantity),int(d.target.x),int(d.target.y),d.enemy];hunt_action.text="挑战"+str(d.enemy);hunt_action.disabled=not target or not can_start
 	prize.text="每次交付人物经验 +%d。已完成 %d 次。\n原表经验 %d、元婴经验 %d；本机缩放人物经验，不发元婴。"%[int(st.award),int(st.completed),int(d.hero_xp),int(d.yuan_xp)]
 	status_note.text=msg if not msg.is_empty() else (str(st.blocked) if not str(st.blocked).is_empty() else "原前置 %s、等级 %s～%s。%s；双敌、难度和每胜%d份是单机规则。"%[r.prequest,r.lv_min,r.lv_max,"离线可直接受领" if st.policy=="local_entry" else "按配置检查门槛",int(st.scales_per_victory)])
+
+
+func _patrol_view(st:Dictionary,d:Dictionary,here:bool,target:bool,can_start:bool,msg:String)->void:
+	var n:Dictionary=d.npc;var qty=int(st.quantity)
+	match st.mode:
+		"offer":
+			goal.text="到%s（%d,%d）身边受领。"%[n.name,int(n.cell[0]),int(n.cell[1])]
+			hunt_action.text="受领本段";hunt_action.disabled=not here or not str(st.blocked).is_empty()
+		"hunt":
+			goal.text="击退%s %d/24 · 前往（%d,%d），再挑战。"%[d.enemy,qty,d.target.x,d.target.y]
+			hunt_action.text="挑战"+str(d.enemy);hunt_action.disabled=not target or not can_start or not str(st.blocked).is_empty()
+		"turnin":
+			goal.text="已击退24只；回%s（%d,%d）复命。"%[n.name,int(n.cell[0]),int(n.cell[1])]
+			hunt_action.text="当面复命";hunt_action.disabled=not here or not str(st.blocked).is_empty()
+		"done":
+			goal.text="已当面复命，不可重复领取。"+(" 左栏可选②保镖鸡。" if d.quest_id=="3606" else " 两段均已完成。")
+			hunt_action.text="已完成";hunt_action.disabled=true
+	prize.text="本机交付 +%d 人物经验，不发元婴。\n原表：经验 %d，元婴 %d。"%[int(st.award),int(d.hero_xp),int(d.yuan_xp)]
+	var note="原93～300级；本地试玩首段放宽3605/等级，第二段必须先交付第一段。" if st.policy=="local_demo" else "严格按原等级；未核实的3605前置不开放。"
+	var visible_msg=msg if msg!="" else str(st.blocked)
+	status_note.text=visible_msg if visible_msg!="" else note+" 胜利按实际本体计数；撤退/落败不计。"
+	status_note.tooltip_text=note+" 双敌和难度是本机配置；不共享供应、捕捉或普通奖励。"

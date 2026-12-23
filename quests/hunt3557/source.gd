@@ -83,34 +83,42 @@ func load_local(path:String,quest_id:String="3557")->bool:
 	if str(maprow.get("file","")).replace("\\","/").to_lower()!="map/map/5topure05-01.dmap" or _files.locate("map/map/5topure05-01.dmap").is_empty():return _fail("本机缺少对应的原物理地图。")
 	var npc=_section("ini/MapFlagNPC.ini",a.id,8*1024*1024)
 	if npc.get("mapid")!=a.map or str(npc.get("pos","")).replace(" ","")!="%d,%d"%[int(a.cell[0]),int(a.cell[1])] or npc.get("tips")!=a.name:return _fail("原NPC图标身份、地图或坐标不符。")
+	var identity=_monster_identity();if identity.is_empty():return _fail(error)
+	var ids=identity.ids;var native:bool=identity.native
+	var icon=_section("ani/ItemMinIcon.Ani","Item"+str(contract.item),8*1024*1024)
+	if str(icon.get("frame0","")).replace("\\","/").to_lower().begins_with("data/itemminicon/"):item_icon=_files.texture(_files.locate(icon.frame0))
+	var p=_prize(q.prize)
+	if p.is_empty() or not str(q.lv_min).is_valid_int() or not str(q.lv_max).is_valid_int() or int(q.lv_min)<1 or int(q.lv_min)>int(q.lv_max):return _fail("原报酬或等级字段不符。")
+	data={"row":q,"npc":a,"target":target,"type":contract.type,"look":contract.look,"enemy":contract.enemy,"item":contract.item,"short":contract.short,"quest_id":quest_id,"item_name":item,"needed":5,"physical":"5topure05-01","monster_ids":ids,"presentation":"model" if native else "portrait","hero_xp":p[0],"yuan_xp":p[1]}
+	return true
+
+## Shared original monster template → species → appearance and asset proof.
+func _monster_gap(why:String)->Dictionary:
+	error=why;return {}
+func _monster_identity()->Dictionary:
 	var ids=[];var all_ids={}
 	for l in _text("ini/monstertype.ini",4*1024*1024).split("\n",false):
 		var c=l.strip_edges().replace("\t"," ").split(" ",false)
 		if c.size()<3 or not c[0].is_valid_int():continue
 		all_ids[c[0]]=1+int(all_ids.get(c[0],0))
 		if c[1]!=contract.enemy:continue
-		if not c[0].is_valid_int() or c[2]!=contract.type or c[0] in ids:return _fail("原目标怪物有歧义或重复ID。")
+		if not c[0].is_valid_int() or c[2]!=contract.type or c[0] in ids:return _monster_gap("怪物模板重名、类型冲突或编号重复。")
 		ids.append(c[0])
-	if ids.is_empty():return _fail("本机没有可核验的目标怪物记录。")
+	if ids.is_empty():return _monster_gap("本机怪物表没有该名称的原模板。")
 	for id in ids:
-		if all_ids[id]!=1:return _fail("目标怪物ID还被另一行重复使用。")
+		if all_ids[id]!=1:return _monster_gap("原目标模板编号也被另一行使用。")
 	var seen=false
 	for l in _text("ini/EudemonType.ini",3*1024*1024).split("\n",false):
 		var c=l.strip_edges().split("\t",true)
 		if c[0]!=contract.type:continue
-		if seen or c.size()<81 or c[1]!=contract.species or c[79]!=contract.look or c[80]!=contract.look:return _fail("原物种的名称、两项外观编号或记录唯一性不符。")
+		if seen or c.size()<81 or c[1]!=contract.species or c[79]!=contract.look or c[80]!=contract.look:return _monster_gap("原物种名称、外观字段或唯一性不符。")
 		seen=true
-	if not seen:return _fail("幻兽类型表缺少目标物种。")
+	if not seen:return _monster_gap("幻兽类型表缺少该物种。")
 	var pic=_section("ani/EudemonFace.ani","Face"+str(contract.look),4*1024*1024)
 	if str(pic.get("frame0","")).replace("\\","/").to_lower()=="data/eudemonface/%05d.dds"%int(contract.look):
 		face=_files.texture(_files.locate(pic.frame0))
 		if face!=null and (face.get_width()<1 or not face.get_image().get_used_rect().has_area()):face=null
-	var icon=_section("ani/ItemMinIcon.Ani","Item"+str(contract.item),8*1024*1024)
-	if str(icon.get("frame0","")).replace("\\","/").to_lower().begins_with("data/itemminicon/"):item_icon=_files.texture(_files.locate(icon.frame0))
 	var mm=Models.new();mm._codec=_codec
 	var native:bool=bool(mm._check_model(str(contract.look)).get("ok",false))
-	if not native and face==null:return _fail("原模型/动作不全，也没有已核实的同外观头像，不借用其他单位。")
-	var p=_prize(q.prize)
-	if p.is_empty() or not str(q.lv_min).is_valid_int() or not str(q.lv_max).is_valid_int() or int(q.lv_min)<1 or int(q.lv_min)>int(q.lv_max):return _fail("原报酬或等级字段不符。")
-	data={"row":q,"npc":a,"target":target,"type":contract.type,"look":contract.look,"enemy":contract.enemy,"item":contract.item,"short":contract.short,"quest_id":quest_id,"item_name":item,"needed":5,"physical":"5topure05-01","monster_ids":ids,"presentation":"model" if native else "portrait","hero_xp":p[0],"yuan_xp":p[1]}
-	return true
+	if not native and face==null:return _monster_gap("缺原动作模型且同外观的源头像未能读取，不借其他单位。")
+	return {"ids":ids,"native":native}

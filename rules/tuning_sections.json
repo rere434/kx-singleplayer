@@ -577,6 +577,122 @@
           "source": "单机设计；只调普通敌方基础数值，不改原物种表、委托与奖励。"
         }
       }
+    },
+    "field_taming": {
+      "base": "field_taming.json",
+      "file": "field_taming.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用竹林可选驯宠",
+          "source": "单机设计，不改变已经入笼的个体。"
+        },
+        "chance_bp": {
+          "type": "int",
+          "min": 1,
+          "max": 10000,
+          "label": "出手基础捕捉机会（100基点=1%）",
+          "source": "单机委托调校，不是官方捕捉概率；普通怪和首领资格不受此表控制。"
+        },
+        "pacify_bonus_bp": {
+          "type": "int",
+          "min": 0,
+          "max": 10000,
+          "label": "每次安抚增加多少基点，最终不超过100%",
+          "source": "单机委托调校，不是官方捕捉概率；普通怪和首领资格不受此表控制。"
+        },
+        "max_pacify": {
+          "type": "int",
+          "min": 0,
+          "max": 8,
+          "label": "每次遇见最多安抚几次",
+          "source": "单机委托调校，不是官方捕捉概率；普通怪和首领资格不受此表控制。"
+        }
+      }
+    },
+    "cave_patrol": {
+      "base": "cave_patrol.json",
+      "file": "cave_patrol.local.json",
+      "fields": {
+        "entry_policy": {
+          "type": "enum",
+          "choices": [
+            "local_demo",
+            "strict"
+          ],
+          "label": "首次受领条件",
+          "source": "原任务3605前置/等级有资料，样本缺前序地图；local_demo仅放宽首次入场，绝不跳第二段前置。"
+        },
+        "hero_xp_divisor": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "原人物27200经验折算到本机的除数",
+          "source": "单机经验缩放，不冒发元婴。"
+        },
+        "enemy_stats.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "仅本地敌人生命",
+          "source": "仅调单机对战强度；原模板编号、目标24只和击退收据不变。"
+        },
+        "enemy_stats.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "仅本地敌人法力",
+          "source": "仅调单机对战强度；原模板编号、目标24只和击退收据不变。"
+        },
+        "enemy_stats.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "仅本地敌人攻击",
+          "source": "仅调单机对战强度；原模板编号、目标24只和击退收据不变。"
+        },
+        "enemy_stats.def": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "仅本地敌人防御",
+          "source": "仅调单机对战强度；原模板编号、目标24只和击退收据不变。"
+        },
+        "enemy_stats.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "仅本地敌人速度",
+          "source": "仅调单机对战强度；原模板编号、目标24只和击退收据不变。"
+        }
+      }
+    },
+    "penglai_rank": {
+      "base": "penglai_rank_policy.json",
+      "file": "penglai_rank.local.json",
+      "complete_nested": [
+        "fees"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "可在本机向蓬莱二阶研习付费；不删除已学记录"
+        },
+        "fees.200022": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "先天愈伤术的二阶学费（银两）",
+          "source": "单机教学成本，不替换官方技能强度、人物等级与前置。"
+        },
+        "fees.200005": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "神兵护法的二阶学费（银两）",
+          "source": "单机教学成本，不替换官方技能强度、人物等级与前置。"
+        }
+      }
     }
   }
 }

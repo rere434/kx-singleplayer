@@ -6,7 +6,7 @@ var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var native_traits=preload("res://game/native_pet_traits.gd").new()
 var legacy_items: Dictionary={}
 var combat_school_advanced:Dictionary={}
-var school_training=preload("res://game/school_training.gd").new()
+var school_training=preload("res://game/penglai_ranks.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var iron_weapon_facts:Dictionary={} # Checked source facts only; not saved with the character.
@@ -59,7 +59,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
 		combat_school_advanced={}
-		school_training=preload("res://game/school_training.gd").new()
+		school_training=preload("res://game/penglai_ranks.gd").new()
 		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}
 func load_override_file(path:String) -> Dictionary:
@@ -99,10 +99,15 @@ func load_accessories(source:String)->Dictionary:
 	return accessory_status.duplicate()
 
 func load_school_training(source:String)->Dictionary:
+	var batch={}
+	school_training.batch_text=batch
 	var base=school_training.load_source(source)
+	school_training.batch_text=null
 	combat_school_advanced={}
 	for faction in [1,3,4,5,6]:
 		var model=preload("res://game/martial_school.gd").new().setup_school(faction)
+		model.batch_text=batch
 		model.load_source(source)
+		model.batch_text=null
 		combat_school_advanced[faction]=model
 	return base

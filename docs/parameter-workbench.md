@@ -30,3 +30,7 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 
 
 **装备／普通地图**：`iron_weapon` 仅开放单机起始熟练、计算顺序与舍入，铁剑原价和属性不能改；`ordinary_field` 可对四张图分别设75–150%的普通敌方数值，指定委托不受影响。额外地图的[玩家自编遭遇](custom-field.md)另用手工配置，默认关闭。
+
+**竹林驯宠／洞窟清剿**：例如 `py -3 tools/tune_rules.py preview --section field_taming --set chance_bp=5000` 将这次单机相遇的基础机会调为50%；`py -3 tools/tune_rules.py preview --section cave_patrol --set entry_policy=strict` 恢复清剿的严格入场条件。它们不改变官方证实的怪物、坐标、击退数量，亦不把样本没有的前置3605补记为完成。
+
+蓬莱一级学费继续用 `school`；二阶单独用 `penglai_rank`，例如 `py -3 tools/tune_rules.py preview --section penglai_rank --set fees.200005=30`。另一招的二阶费用自动补齐。

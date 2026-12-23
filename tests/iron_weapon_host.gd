@@ -13,6 +13,10 @@ func actual_parts(info:Dictionary)->Array:
 func run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not ck(h.get_file().begins_with("kx-iron-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT),"isolated slot for created character"):done();return
+	var separate="--iron-look3-authorized-fixture" in OS.get_cmdline_user_args()
+	var denied="--iron-look3-without-override" in OS.get_cmdline_user_args()
+	var from_local="--iron-look3-from-local" in OS.get_cmdline_user_args()
+	var other=separate or denied or from_local
 	var alternate="--iron-alt-rounding" in OS.get_cmdline_user_args()
 	if alternate:
 		var file=FileAccess.open(Iron.LOCAL,FileAccess.WRITE)
@@ -23,8 +27,8 @@ func run():
 	if not ck(ui.scan_result.get("ok",false) and click("创建人物 · 选择原生幻兽"),"creation reachable"):done();return
 	var frm=form(ui.body)
 	if not ck(frm!=null and frm.service.schools.has(1),"Shushan in actual local table"):done();return
-	frm.school_buttons[1].pressed.emit();frm.body_buttons[0].pressed.emit();frm.name_input.text="试剑";frm.name_input.text_changed.emit("试剑")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and Iron.eligible(ui.profile) and ui.screen=="world","saved real Shushan body1"):done();return
+	frm.school_buttons[1].pressed.emit();frm.body_buttons[1 if other else 0].pressed.emit();frm.name_input.text="试剑";frm.name_input.text_changed.emit("试剑")
+	if not ck(click("核对创建信息") and click("确认新建并保存") and Iron.eligible(ui.profile) and ui.screen=="world","saved selected Shushan body"):done();return
 	if not ck(click("进入斗法"),"first ordinary battle"):done();return
 	var stage=ui.stage;var actor=stage.actors.hero1;var base=int(ui.sim.units.hero1.atk);var companion=int(ui.sim.units.hero2.atk)
 	if not ck(stage.loaded.hero1 and actual_parts(actor.info()).is_empty() and ui.sim.units.hero1.right_hand=="","visibly unarmed before purchase"):done();return
@@ -33,7 +37,11 @@ func run():
 		var z=ui.sim.auto_step();if not z.ok:break
 		ui.handle_turn(z);n+=1
 	if not ck(ui.sim.result=="win" and ui.profile.gold==72 and click("返回地图") and click("幻兽与装备") and click("装备与战利品"),"earned 72 and reached real equipment panel"):done();return
-	var pg=bag_view();var ctl=counter();if not ck(ctl!=null and not ctl.data.record.is_empty() and not ctl.order.disabled,"exact price, item, visual mapping, slots, DDS all verified: "+(ctl.data.why if ctl!=null else "")):done();return
+	var pg=bag_view();var ctl=counter();if denied:
+		ck(ctl!=null and ctl.data.record.is_empty() and ctl.order.disabled and ctl.data.why.contains("420000.3") and ui.profile.gold==72,"unchanged sample lacks explicit override and cannot debit")
+		ck(actual_parts(pg.model_evidence).is_empty() and Iron.hand(ui.profile)=="" and not ui.profile.inventory.has(Iron.ID),"no substituted mesh or issued item for this role")
+		done();return
+	if not ck(ctl!=null and not ctl.data.record.is_empty() and not ctl.order.disabled,"exact price, item, visual mapping, slots, DDS all verified: "+(ctl.data.why if ctl!=null else "")):done();return
 	if not ck(actual_parts(pg.model_evidence).is_empty() and int(pg.stat_values[2].text)==base,"paper doll and ATK both start unarmed"):done();return
 	var raw=FileAccess.get_file_as_string(SLOT);var cache=ctl.save_to
 	ctl.order.pressed.emit();ctl.save_to=func(_v):return {"ok":false}
@@ -42,13 +50,13 @@ func run():
 	ck(ui.profile.gold==41 and disk().profile.inventory.get(Iron.ID)==1 and not disk().profile.has(Iron.KEY) and actual_parts(pg.model_evidence).is_empty(),"31 silver, one tangible inventory item, not equipped automatically")
 	ctl.change.pressed.emit()
 	var acquired:Dictionary=pg.model_evidence;var weapon_parts=actual_parts(acquired);var observed=int(pg.stat_values[2].text)
-	if not ck(weapon_parts.size()==1 and weapon_parts[0][0]=="c3/weapon/420000" and weapon_parts[0][1]>2 and weapon_parts[0][2]>0 and disk().profile[Iron.KEY]==Iron.ID,"paper doll has exact original mesh & persisted slot"):done();return
+	if not ck(weapon_parts.size()==1 and weapon_parts[0][0]==("c3/weapon/420010" if separate else "c3/weapon/"+str(ctl.data.record.visual_id)) and weapon_parts[0][1]>2 and weapon_parts[0][2]>0 and disk().profile[Iron.KEY]==Iron.ID,"paper doll has exact original mesh & persisted slot"):done();return
 	ck(observed==(base+6+ceili((base+6)*.02) if alternate else base+roundi(base*.02)+6),"paper doll reflects source weapon modifiers with selected local rules")
 	if alternate:ck(pg.detail.text.contains("向上取整") and pg.detail.text.contains("先固定后百分比"),"UI explains active rounding and base")
 	var was=ui.profile.duplicate(true);var e=ctl.data;var wrong=was.duplicate(true);wrong.created_role.school_id=2
 	ck(not Iron.eligible(wrong) and not e.quote(wrong,"buy").ok and Iron.mode(wrong,e.record)=="demo","no cross-school issue or display mapping")
-	wrong=was.duplicate(true);wrong.created_role.leader=1;wrong.created_role.avatar="player_0003"
-	ck(not Iron.eligible(wrong) and Iron.mode(wrong,e.record)=="demo","male look not claimed")
+	wrong=was.duplicate(true);wrong.created_role.leader=(0 if other else 1);wrong.created_role.avatar=("player_0001" if other else "player_0003")
+	ck(Iron.eligible(wrong) and Iron.mode(wrong,e.record)=="" and not e.check(wrong,"wear").ok,"separate look must not use facts verified for other wearer")
 	ck(Iron.mode(ui.growth.new_profile(),e.record)=="demo","demonstration team keeps previous display")
 	if not ck(click("返回探索") and await reload_host() and ui.profile.gold==41 and ui.profile[Iron.KEY]==Iron.ID and click("进入斗法"),"restored actual equipped weapon and original bag"):done();return
 	stage=ui.stage;actor=stage.actors.hero1

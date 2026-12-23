@@ -57,8 +57,8 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	if model.profile.has("source_story_contract"):
 		_ensure_story();_track_story=true
 	var preferred=""
-	for id in ["3556","3557"]:
-		var saved=model.profile.get("native_hunt_"+id,{})
+	for id in ["3607","3606","3556","3557"]:
+		var saved=model.profile.get(("native_patrol_" if id in ["3606","3607"] else "native_hunt_")+id,{})
 		if saved is Dictionary and saved.get("accepted")==true:
 			hunt_id=id;_ensure_hunt()
 			if preferred.is_empty():preferred=id
@@ -158,10 +158,10 @@ func _story_confirm(phase:int)->void:
 
 func _ensure_hunt()->void:
 	if not _hunts.has(hunt_id):
-		var q=preload("res://quests/hunt3557/quest.gd").new(hunt_id);q.load_local(skin.root,story_level_step);_hunts[hunt_id]=q
+		var q=preload("res://quests/cave_patrol/quest.gd").new(hunt_id) if hunt_id in ["3606","3607"] else preload("res://quests/hunt3557/quest.gd").new(hunt_id);q.load_local(skin.root,story_level_step);_hunts[hunt_id]=q
 	hunt=_hunts[hunt_id]
 func _pick_hunt(id:String)->void:
-	if id not in ["3557","3556"]:return
+	if id not in ["3557","3556","3606","3607"]:return
 	hunt_id=id;_ensure_hunt();_hunt_msg="";_last="";_hunt_sync()
 func open_hunt_journal()->void:
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
@@ -169,6 +169,12 @@ func open_hunt_journal()->void:
 	if not page.visible:page.show_journal()
 	page.tab="hunt";_hunt_msg="";_last="";_hunt_sync()
 func show_hunt_here(logical:String,npc:String,cell:Vector2i)->bool:
+	if logical=="10089" and npc=="4176":
+		# This NPC also serves the pearl story. Only handle F when a patrol route is selected.
+		if story_routing or not _track_hunt or hunt_id not in ["3606","3607"] or not is_instance_valid(world) or not world.can_talk_source_quest():return false
+		_ensure_hunt()
+		if hunt.src.data.is_empty() or not hunt.at_npc(world.state()) or hunt.src.data.npc.cell!=[cell.x,cell.y]:return false
+		open_hunt_journal();return true
 	if logical!="10089" or npc!="4180" or not is_instance_valid(world) or not world.can_talk_source_quest():return false
 	var previous=hunt_id
 	for id in [previous,("3556" if previous=="3557" else "3557")]:
@@ -179,9 +185,9 @@ func show_hunt_here(logical:String,npc:String,cell:Vector2i)->bool:
 func _hunt_sync()->void:
 	if hunt==null or not is_instance_valid(world):return
 	var w:Dictionary=world.state();var st:Dictionary=hunt.status(model.profile)
-	var can_walk=st.ok and hunt._world_ok(w) and world.is_reachable_cell(hunt.src.data.target)
+	var can_walk=st.ok and st.mode!="done" and str(st.get("blocked","")).is_empty() and hunt._world_ok(w) and world.is_reachable_cell(hunt.src.data.target)
 	var atnpc=hunt.at_npc(w) and world.can_talk_source_quest();var atsite=hunt.at_target(w)
-	track.text=("%s · %d/5 · %s"%[hunt._short(),int(st.quantity),hunt.src.data.npc.name if st.mode!="hunt" else hunt.src.data.enemy]) if st.ok else "洞窟任务 · 原资料缺失"
+	track.text=("%s · %d/%d · %s"%[hunt._short(),int(st.quantity),int(hunt.src.data.needed),hunt.src.data.npc.name if st.mode!="hunt" else hunt.src.data.enemy]) if st.ok else "洞窟任务 · 原资料缺失"
 	track.tooltip_text=track.text;step_btn.disabled=not can_walk
 	if page.visible and page.tab=="hunt":
 		var key=str([hunt_id,st,w.map,can_walk,atnpc,atsite,_hunt_msg,hunt_start_requested.has_connections()])
@@ -194,6 +200,7 @@ func _hunt_act()->void:
 	if hunt==null or not is_instance_valid(world) or not page.visible or page.tab!="hunt" or page.hunt_action.disabled:return
 	var w:Dictionary=world.state();var st:Dictionary=hunt.status(model.profile)
 	if not st.ok:return
+	if st.mode=="done" or not str(st.get("blocked","")).is_empty():return
 	if st.mode=="hunt":
 		if hunt.at_target(w) and hunt_start_requested.has_connections():
 			page.hide();hunt_start_requested.emit(hunt)

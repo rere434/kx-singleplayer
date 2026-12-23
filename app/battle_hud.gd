@@ -7,6 +7,7 @@ signal change_auto
 signal leave
 signal cancelled
 var medicine
+var foe_proof
 var art_root:=""
 var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
@@ -138,17 +139,26 @@ func open_mode(next:String):
 		if is_instance_valid(medicine) and medicine.authorized():
 			var item_cmd=menu_button("道具　·　随身药囊",medicine.open,"复核持有数量并选择药品；取消不扣药");item_cmd.name="MedicineCommand"
 		else:menu_button("道具　·　不可用",func():pass,"无原资料、无奖演武、练习等模式不会动真实背包。",true)
+		if art_root!="":menu_button("本场敌情 · 来源",open_enemy_facts,"区分原物种、实例键、单机招式与本场数值；不会推进回合")
 		menu_button("打开指令列表",func():open_mode("list"))
 	elif next=="escape":
 		menu_button("离开，不领取奖励",func():leave.emit())
 	elif next=="aim":
-		menu.add_child(tag("点击场上亮框标识的目标",13,PALE))
+		var spell_name:="招式"
+		for a in actions:
+			if str(a.id)==chosen:spell_name=str(a.name);break
+		menu.add_child(tag(spell_name+"  ·  点击角色或脚下的圈",13,PALE))
 		var alt=menu_button("用列表选目标",func():open_mode("list"));alt.tooltip_text="键盘操作或目标重叠时可用"
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)
 	layout();paint_mode()
+func open_enemy_facts():
+	if art_root=="" or modes!="assist" or cast_lock or auto_on:return
+	if not is_instance_valid(foe_proof):
+		foe_proof=preload("res://app/foe_evidence_dialog.gd").new();foe_proof.name="EnemySourceDetails";add_child(foe_proof)
+	foe_proof.inspect(art_root,snap.get("units",[]))
 func arm(id:String):
-	open_mode("aim");chosen=id
+	chosen=id;open_mode("aim")
 func cancel_command():
 	open_mode("order");cancelled.emit()
 func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):

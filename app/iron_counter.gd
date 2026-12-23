@@ -16,7 +16,7 @@ func setup(p:Dictionary,service,cb:Callable):
 	order=button("武器商 · 铁剑",ask);confirm=button("确认购剑",purchase);change=button("佩戴铁剑",switch)
 	repair=button("清除失效的右手记录",ask_repair)
 	status=Label.new();status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.size_flags_horizontal=SIZE_EXPAND_FILL;status.add_theme_font_size_override("font_size",13);add_child(status)
-	confirm.hide();status.text=data.why if not data.why.is_empty() else "体形1右手。原武器商实物：铁剑，31两；攻击 +2% 和固定 +6。"
+	confirm.hide();status.text=data.why if not data.why.is_empty() else ("体形%d，已核实右手外观 %s；原铁剑31两，攻击 +2%% 和固定 +6。"%[int(data.record.get("look",0)),str(data.record.get("visual_id",""))])
 	update_view()
 func update_view():
 	var v=data.equipped_state(profile,false)

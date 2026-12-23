@@ -22,7 +22,8 @@ var _v:Dictionary
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 	_school_rows={}
-	for sid in book.school_training.granted(profile):_school_rows[sid]=book.school_training.rows[sid].duplicate(true)
+	for sid in book.school_training.granted(profile):
+		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
 	battle_id=str(int(Time.get_unix_time_from_system()*1e6))+"-"+str(Time.get_ticks_usec())+"-"+str(get_instance_id())
 	var roster:Array=book.encounter.units
@@ -75,7 +76,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
-		if id=="hero1" and Iron.eligible(profile):u.right_hand=Iron.mode(profile,book.iron_weapon_facts)
+		if id=="hero1" and Iron.eligible(profile):u.right_hand=Iron.visual_mode(profile,book.iron_weapon_facts)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
 		units[id]=u;order.append(id)
@@ -120,7 +121,7 @@ func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 	if int(u.get("huabing",0))>0:total=roundi(total*.90)
-	if int(u.get("penglai_guardians",0))>0:total=roundi(total*1.10)
+	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	var used:=0
 	for j in n:
@@ -185,6 +186,8 @@ func act(id:String,target:String)->Dictionary:
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if id in ["200022","200005"]:
+		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 	match id:
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
@@ -196,10 +199,10 @@ func act(id:String,target:String)->Dictionary:
 			for uid in legal.slice(0,mini(legal.size(),int(sk.targets))):
 				var patient:Dictionary=units[uid]
 				if id=="200022":
-					var restored=mini(int(patient.max_hp)-int(patient.hp),roundi(int(patient.max_hp)*0.14))
+					var restored=mini(int(patient.max_hp)-int(patient.hp),roundi(int(patient.max_hp)*float(sk.percent)*.01))
 					patient.hp+=restored;_ev(e,"heal",u.id,uid,id,restored)
 				else:
-					patient.penglai_guardians=2;_ev(e,"buff",u.id,uid,id,2);e[-1].stat="damage";e[-1].percent=10
+					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
 		"100001":
 			for uid in legal:
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
@@ -263,7 +266,7 @@ func act(id:String,target:String)->Dictionary:
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
 	_age(u)
 	if id=="100001":u.formation=old_formation
-	if fresh_guardians:u.penglai_guardians=2
+	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"

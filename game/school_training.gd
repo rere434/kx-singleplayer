@@ -16,6 +16,8 @@ var stamps:Array=[]
 var pending:Dictionary={}
 var serial=0
 var db=Db.new()
+# Optional cache shared only within ONE invocation of the resource scan. Never written to disk.
+var batch_text=null
 func fail(s:String)->Dictionary:return {"ok":false,"message":s}
 func invalid(s:String)->Dictionary:status=s;rows={};pending={};return fail(s)
 static func uint(x,cap:int)->bool:return (x is float or x is int) and is_finite(float(x)) and x>=0 and x<=cap and x==floor(x)
@@ -25,7 +27,12 @@ func stamp(path:String)->Array:
 func text(path:String)->String:
 	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
 	if not f or f.get_length()<1 or f.get_length()>4194304:return ""
-	var b=f.get_buffer(f.get_length());return db._decode(b,db._utf8_probe(b)) if b.find(0)<0 else ""
+	var key=[f.get_length(),FileAccess.get_modified_time(path)]
+	if batch_text is Dictionary and batch_text.has(path) and batch_text[path].stamp==key:
+		return batch_text[path].decoded
+	var b=f.get_buffer(f.get_length());var decoded=db._decode(b,db._utf8_probe(b)) if b.find(0)<0 else ""
+	if batch_text is Dictionary:batch_text[path]={"stamp":key,"decoded":decoded}
+	return decoded
 # Strict only for the selected sections (other raw sections deliberately not imported).
 func sections(raw:String,ids:Array)->Dictionary:
 	var all={};var key=""

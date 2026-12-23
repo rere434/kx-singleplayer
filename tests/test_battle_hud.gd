@@ -10,8 +10,10 @@ func ck(label:String,test:bool):
 func finish():
 	if is_instance_valid(ui):ui.free()
 	print("BATTLE_HUD ",JSON.stringify(checks));quit(0 if not false in checks.values() else 1)
-func tap(where:Vector2):
+func hover(where:Vector2):
 	var mv=InputEventMouseMotion.new();mv.position=where;mv.global_position=where;root.push_input(mv,true)
+func tap(where:Vector2):
+	hover(where)
 	for down in [true,false]:
 		var ev=InputEventMouseButton.new();ev.position=where;ev.global_position=where;ev.button_index=MOUSE_BUTTON_LEFT;ev.pressed=down;root.push_input(ev,true)
 func tap_button(b:Button):
@@ -53,8 +55,12 @@ func _run():
 		for child in hud.menu.get_children():
 			if child is Button and str(child.get_meta("skill_id",""))=="760023":tap_button(child);break
 		await process_frame
-		tap(arena.get_global_transform_with_canvas()*arena._chest("enemy1"));await process_frame
-		ck(k+"actual viewport delivers skill on unit",sim.units.hero1.mp<mp and sim.units.enemy1.hp<hp and hud.cast_lock)
+		var ring:Vector2=arena.get_global_transform_with_canvas()*(arena._foot("enemy1")+Vector2(arena._height("enemy1")*.34,1))
+		hover(ring);await process_frame
+		ck(k+"hovered ring identifies actual eligible unit",arena.hover_target=="enemy1")
+		tap(ring if dims.x==890 else arena.get_global_transform_with_canvas()*arena._chest("enemy1"));await process_frame
+		ck(k+"actual viewport delivers skill on ring or torso",sim.units.hero1.mp<mp and sim.units.enemy1.hp<hp and hud.cast_lock)
+		ck(k+"reticle clears after actual cast",arena.hover_target=="")
 		ck(k+"execution hides orders",not hud.sidebar.is_visible_in_tree() and not hud.choice_box.is_visible_in_tree())
 		tap_button(hud.leave_btn);await process_frame
 		ck(k+"actual return",ui.screen=="world")

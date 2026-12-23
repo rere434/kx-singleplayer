@@ -52,7 +52,7 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	profile=p;growth=system;source=root_path;leader=clampi(world_lead,0,1)
 	if Iron.eligible(profile):
 		growth.book.iron_weapon_facts={}
-		if not source.is_empty() and iron.load_source(source):growth.book.iron_weapon_facts=iron.record.duplicate()
+		if not source.is_empty() and iron.load_source(source,Iron.candidate_look(profile)):growth.book.iron_weapon_facts=iron.record.duplicate()
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var content:=_read("ani/Control.Ani")
 	var pattern_map={"equip":"Equip_BG","bag":"Pack_BG","title":"Equip_CharEquipTitle"}
@@ -222,7 +222,7 @@ func _switch_model()->void:
 	leader=1-leader;_set_model();refresh()
 func _set_model()->void:
 	var id:="player_0001" if leader==0 else "player_0003"
-	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.mode(profile,growth.book.iron_weapon_facts) if (id=="player_0001" and Iron.eligible(profile)) else "demo")
+	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.visual_mode(profile,growth.book.iron_weapon_facts) if (id==str(Iron.Role.get_role(profile).get("avatar","")) and Iron.eligible(profile)) else "demo")
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
@@ -231,7 +231,7 @@ func _name(id:String)->String:
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
 	if id==Iron.ID and not iron.record.is_empty():
-		if leader!=0:return "武器只配置第一主角；请切回体形1。"
+		if leader!=int(Iron.Role.get_role(profile).get("leader",-1)):return "武器只配置所建主角，请切回本人。"
 		if not iron_save.is_valid():return "当前不可修改武器。"
 		var ready=iron.check(profile,"wear");return "" if ready.ok else str(ready.message)
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
@@ -240,7 +240,7 @@ func _eligible(id:String)->String:
 	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
 	return ""
 func apply_wear()->void:
-	if selected==Iron.ID and iron_counter!=null and leader==0 and Iron.hand(profile)=="":
+	if selected==Iron.ID and iron_counter!=null and leader==int(Iron.Role.get_role(profile).get("leader",-1)) and Iron.hand(profile)=="":
 		iron_counter.switch();return
 	owned=_inventory()
 	var reason:=_eligible(selected)
@@ -249,7 +249,7 @@ func apply_wear()->void:
 	if r.ok:profile_changed.emit()
 	state_note.text=str(r.message);refresh()
 func unwear()->void:
-	if selected==Iron.ID and iron_counter!=null and leader==0 and Iron.hand(profile)==Iron.ID:iron_counter.switch();return
+	if selected==Iron.ID and iron_counter!=null and leader==int(Iron.Role.get_role(profile).get("leader",-1)) and Iron.hand(profile)==Iron.ID:iron_counter.switch();return
 	var slot:=Gear.slot_for(selected);var id:=Gear.worn(profile,slot)
 	if id=="" or selected!=id or id not in _inventory():return
 	var r:Dictionary=growth.unequip(profile,slot)
@@ -290,7 +290,7 @@ func refresh()->void:
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
 	if selected==Iron.ID and not iron.record.is_empty():
-		clear_wear.disabled=leader!=0 or Iron.hand(profile)!=Iron.ID or not iron_save.is_valid()
+		clear_wear.disabled=leader!=int(Iron.Role.get_role(profile).get("leader",-1)) or Iron.hand(profile)!=Iron.ID or not iron_save.is_valid()
 		detail.text="铁剑 · 已购 ×%d · 主角右手%s。原铁剑：攻击 +2%%、固定 +6；单机：%s，%s。" % [int(profile.inventory.get(Iron.ID,0)),"已佩戴" if Iron.hand(profile)==Iron.ID else "未佩戴","先固定后百分比" if iron.record.local_rules.apply_order=="flat_then_percent" else "先百分比后固定",{"nearest":"最近整数","floor":"向下取整","ceil":"向上取整"}[iron.record.local_rules.rounding]]
 	elif selected.is_empty():
 		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"

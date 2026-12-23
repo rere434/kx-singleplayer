@@ -1,5 +1,6 @@
 extends RefCounted
-## Only the exact owner-supplied look=1 to weapon=420000 mapping. No inference from neighboring weapon numbers.
+## Visual is resolved separately for each supported created avatar against explicit source.
+const Look=preload("res://game/weapon_look_link.gd")
 const Role=preload("res://game/role_creation.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
@@ -15,31 +16,44 @@ var quoted={}
 var policy_fingerprint=""
 var owner_profile:Dictionary={}
 var policy={}
-static func eligible(p:Dictionary)->bool:
+static func candidate_look(p:Dictionary)->int:
 	var role=Role.get_role(p)
-	return role.get("avatar","")=="player_0001" and role.get("school_id",0)==1 and int(role.get("leader",-1))==0
+	if role.get("school_id",0)!=1:return 0
+	return 1 if role.avatar=="player_0001" else (3 if role.avatar=="player_0003" else 0)
+static func eligible(p:Dictionary)->bool:return candidate_look(p)!=0
 static func number(v,low,high)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=low and v<=high
 static func hand(p:Dictionary)->String:return str(p.get(KEY,"")) if p.get(KEY,"") in ["",ID] else "invalid"
 static func available_item(p:Dictionary)->bool:return p.get("inventory") is Dictionary and number(p.inventory.get(ID,0),1,999999)
 static func mode(p:Dictionary,facts:Dictionary)->String:
 	if not eligible(p):return "demo"
-	return ID if hand(p)==ID and available_item(p) and facts.get("verified",false) and number(p.get("level",0),int(facts.get("level",1)),9999) and facts.get("local_rules",{}).get("initial_sword_skill",0)>=facts.get("required_skill",1) else ""
+	return ID if hand(p)==ID and available_item(p) and facts.get("verified",false) and candidate_look(p)==facts.get("look",0) and number(p.get("level",0),int(facts.get("level",1)),9999) and facts.get("local_rules",{}).get("initial_sword_skill",0)>=facts.get("required_skill",1) else ""
+static func visual_mode(p:Dictionary,facts:Dictionary)->String:
+	var result=mode(p,facts)
+	if result!=ID or candidate_look(p)==1:return result
+	return "iron/3/"+str(facts.get("visual_id",""))
 static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
 	if mode(p,facts)!=ID:return a
 	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)
 func fault(s:String)->bool:record={};files.clear();quoted={};owner_profile={};why=s;return false
-func load_source(base:String)->bool:
+func load_source(base:String,look:int=1)->bool:
 	root=base;why="";record={};files=[];quoted={};owner_profile={};policy={};policy_fingerprint=""
 	if base=="":return fault("未选择原资料。")
 	var cfg=Policy.load_settings()
 	if not cfg.ok:return fault(cfg.message)
 	policy=cfg.settings;policy_fingerprint=cfg.signature
 	var db=DB.new();db.root_path=base;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	var wanted=["ini/shop.dat","ini/weaponadjustbylook.ini","ini/sdb_tsv/ItemType.tsv","c3/weapon/420000.c3","c3/weapon/420000.dds","c3/body/1001000100.c3","c3/0001/420/100.c3","c3/0001/420/401.c3"]
+	if look not in [1,3]:return fault("仅核对已建蜀山角色的原体形。")
+	var link=Look.look_up(Look.file_map(db),ID,look)
+	if not link.ok:return fault(link.message)
+	var visual:String=link.id
+	if look==1 and visual!=ID:return fault("体形1的已有来源约定不同，拒绝使用旧版参数。")
+	var prefix="c3/%04d/420/"%look
+	var wanted=["ini/shop.dat","ini/weaponadjustbylook.ini","ini/sdb_tsv/ItemType.tsv","c3/weapon/"+visual+".c3","c3/weapon/"+visual+".dds","c3/body/100%d000100.c3"%look,prefix+"100.c3",prefix+"401.c3"]
+	if look==3:wanted.append_array(["ini/RoleCreateSel.dat","ini/RoleDIYLook.dat"])
 	for rel in wanted:
 		var path=db._safe_file(Array(rel.split("/")))
 		var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
-		if not f or f.get_length()==0 or f.get_length()>[2097152,1048576,67108864,8388608,8388608,8388608,8388608,8388608][files.size()]:return fault("未找到可核实的原文件："+rel)
+		if not f or f.get_length()==0 or f.get_length()>[2097152,1048576,67108864,8388608,8388608,8388608,8388608,8388608,1048576,1048576][files.size()]:return fault("未找到可核实的原文件："+rel)
 		files.append([path,FileAccess.get_modified_time(path),f.get_length(),FileAccess.get_sha256(path),rel])
 	var s=db._decode(FileAccess.get_file_as_bytes(files[0][0]),false).replace("\r","")
 	if s.count("\n[Shop1]\n")!=1:return fault("武器店段缺失或重复。")
@@ -49,11 +63,11 @@ func load_source(base:String)->bool:
 		for line in store:
 			if line.begins_with(k.split("=")[0]+"="):matches+=1
 		if matches!=1 or store.count(k)!=1:return fault("原武器商货位或身份不符。")
-	var map_text=FileAccess.get_file_as_string(files[1][0]).replace("\r","").split("\n")
-	var m=0
-	for ln in map_text:
-		if ln.strip_edges().begins_with("420000.1="):m+=1
-	if m!=1 or map_text.count("420000.1=420000")!=1:return fault("物品→此体形外观映射未证实。")
+	if Look.look_up(Look.file_map(db),ID,look).get("id","")!=visual:return fault("来源外观已发生变化。")
+	if look==3:
+		var sel=db._decode(FileAccess.get_file_as_bytes(files[8][0]),false)
+		var shape=db._decode(FileAccess.get_file_as_bytes(files[9][0]),false)
+		if not Look.section_value(sel,"[0]","1","3") or not Look.section_value(shape,"[@3]","sex","1"):return fault("人物原选角或体形字段不符，未使用此挂接。")
 	var f=FileAccess.open(files[2][0],FileAccess.READ);var header=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={}
 	var must={"uID":ID,"szName":"铁剑","strTypeDesc":"剑","ucRequiredProfession":"1","usRequiredLevel":"1","ucRequiredSex":"0","uReqWeaponSkillLev":"1","uPrice":"31","unAttrPercentAdd_2":"2","unAttrValueAdd_2":"6"}
 	for k in ["uIDAction","unReqStatus","unMonopoly","uEmoneyPrice","uGodBillPrice","unArenaTLPrice","uIntegralPrice","unMedalPrice","unContributionPrice","unExploitPrice"]:must[k]="0"
@@ -75,7 +89,7 @@ func load_source(base:String)->bool:
 	var own=mesh.names.find("v_body");var bind=Reader.block_for(mesh,"v_body",own,0) if own>=0 else {}
 	if bind.is_empty() or Reader.block_for(idle,"v_r_weapon",slot,bind.nb).is_empty() or Reader.block_for(atk,"v_r_weapon",slot,bind.nb).is_empty():return fault("待机/攻击的右手骨骼与来源不符。")
 	var tex=Image.new();var bytes=FileAccess.get_file_as_bytes(files[4][0]);if bytes.size()<128 or bytes.slice(0,4).get_string_from_ascii()!="DDS " or bytes.decode_u32(12)>4096 or bytes.decode_u32(16)>4096 or tex.load_dds_from_buffer(bytes)!=OK:return fault("铁剑原贴图缺失或错误。")
-	record={"verified":true,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};return true
+	record={"verified":true,"look":look,"visual_id":visual,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};return true
 func current(deep:=false)->bool:
 	if record.is_empty() or root=="":return false
 	if Policy.signature()!=policy_fingerprint:return false
@@ -94,9 +108,10 @@ func equipped_state(p:Dictionary,deep:bool=true)->Dictionary:
 	# saved-but-inactive weapon with an intentional empty slot on entry to combat.
 	if not p.has(KEY) or (p[KEY] is String and p[KEY]==""):return _gate(true,"empty","未佩戴铁剑。")
 	if not (p[KEY] is String) or p[KEY]!=ID:return _gate(false,"unknown_slot","存档的右手物品无法识别，不会自动清除。")
-	if not eligible(p):return _gate(false,"role","存档记有铁剑，但不是已验证的蜀山体形1。")
+	if not eligible(p):return _gate(false,"role","存档记有铁剑，但不是当前可校验的蜀山人物。")
 	if not available_item(p):return _gate(false,"inventory","存档记有铁剑，但背包没有有效的这件物品。")
 	if record.is_empty():return _gate(false,"source","存档记有铁剑，但原资料或规则不可用："+why)
+	if record.look!=candidate_look(p):return _gate(false,"look","核对的是其他体形，不可入战。")
 	if not current(deep):return _gate(false,"stale","存档记有铁剑，但原资料或规则已变化，请重新读取。")
 	if not number(p.get("level",0),int(record.level),9999):return _gate(false,"level","存档记有铁剑，但人物等级不符合条件。")
 	if int(record.local_rules.initial_sword_skill)<int(record.required_skill):return _gate(false,"training","存档记有铁剑，但当前本机入门剑术条件不符。")
@@ -106,7 +121,8 @@ func _can_clear(p:Dictionary)->bool:
 	# no repair of inventory (including invalid or missing items) or other fields.
 	return eligible(p) and hand(p)==ID
 func check(p:Dictionary,op:String)->Dictionary:
-	if not eligible(p) or not p.get("inventory") is Dictionary or not number(p.get("gold"),0,1000000000) or not number(p.inventory.get(ID,0),0,999999) or hand(p)=="invalid":return blocked("需已创建的蜀山体形1及有效本机背包。")
+	if not eligible(p) or not p.get("inventory") is Dictionary or not number(p.get("gold"),0,1000000000) or not number(p.inventory.get(ID,0),0,999999) or hand(p)=="invalid":return blocked("需已创建的蜀山人物及有效本机背包。")
+	if not record.is_empty() and record.look!=candidate_look(p):return blocked("核对的是其他体形。")
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)
 	if op=="buy":
 		if available_item(p) or hand(p)!="":return blocked("当前已持有；本机每人限购一把。")

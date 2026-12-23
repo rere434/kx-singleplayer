@@ -63,6 +63,11 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 			["c3/head/"+arm+("117100" if female else "117000"),"v_body"],
 			["c3/hair/"+arm+"119000","v_body"]]
 		if right_hand=="demo" or (right_hand=="420000" and id=="player_0001"):files.append(["c3/weapon/420000","v_r_weapon"])
+		elif id=="player_0003" and right_hand.begins_with("iron/3/"):
+			var lk=preload("res://game/weapon_look_link.gd");var visual=right_hand.trim_prefix("iron/3/")
+			var db=preload("res://runtime/content_db.gd").new();db.root_path=root_path
+			if not lk.six(visual) or lk.look_up(lk.file_map(db),"420000",3).get("id","")!=visual:return _fail("Weapon does not match source look 3")
+			files.append(["c3/weapon/"+visual,"v_r_weapon"])
 		elif right_hand!="":return _fail("No verified right hand for this look")
 
 		_anim_dir="c3/"+sex_code+"/420"

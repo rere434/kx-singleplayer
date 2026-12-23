@@ -1,0 +1,119 @@
+extends "res://game/school_training.gd"
+## Strictly two original Penglai ranks, with separate optional local upgrade tuition.
+const UPGRADE_RULE="res://rules/penglai_rank_policy.json"
+const UPGRADE_OVERRIDE="user://penglai_rank.local.json"
+const SECOND={"200022":[12,14,15,"消耗14点法力，范围治疗术，恢复范围内3名队友15%的生命。"],"200005":[15,10,11,"消耗10点法力，召唤天兵暗中相助，使范围内2名队友的伤害增加11%，持续2回合。"]}
+var second:Dictionary={}
+var second_status=""
+var fees2:Dictionary={}
+func _upgrade_policy()->Dictionary:
+	var c=JSON.parse_string(FileAccess.get_file_as_string(UPGRADE_RULE))
+	if not c is Dictionary or c.get("schema")!="kx.penglai-ranks/1":return {}
+	if FileAccess.file_exists(UPGRADE_OVERRIDE):
+		var f=FileAccess.open(UPGRADE_OVERRIDE,FileAccess.READ)
+		if not f or f.get_length()>4096:return {}
+		var o=JSON.parse_string(f.get_as_text())
+		if not o is Dictionary:return {}
+		for k in o:
+			if k not in ["enabled","fees"]:return {}
+			c[k]=o[k]
+	if not c.get("enabled") is bool or not c.enabled or not c.get("fees") is Dictionary or c.fees.size()!=2:return {}
+	for id in IDS:
+		if not uint(c.fees.get(id),1000000):return {}
+	return c.fees
+# Share original text with parent batch and avoid decoding both massive INIs twice on the lesson page.
+var read_once=null
+func text(path:String)->String:
+	if read_once is Dictionary and read_once.has(path):return read_once[path]
+	var decoded=super.text(path)
+	if read_once is Dictionary:read_once[path]=decoded
+	return decoded
+func load_source(path:String,override_path:String=LOCAL)->Dictionary:
+	read_once={};var result=_load_ranks(path,override_path);read_once=null;return result
+func _load_ranks(path:String,override_path:String)->Dictionary:
+	second={};second_status="未核实二阶资料。";fees2={}
+	var r=super.load_source(path,override_path)
+	if not r.ok:return r
+	for id in IDS:
+		rows[id].rank=1;rows[id].turns=2 if id=="200005" else 0;rows[id].presentation_rank=1
+	fees2=_upgrade_policy()
+	var explain=sections(text(files[0]),IDS);var tree=sections(text(files[1]),["20002202","20000502"])
+	var tf=FileAccess.open(files[2],FileAccess.READ)
+	if not tf or tf.get_length()>8388608:return r
+	var header=tf.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
+	var ix_u=header.find("uLevel");var ix_i=header.find("idType");var ix_c=header.find("dwCostMp")
+	if mini(ix_c,mini(ix_i,ix_u))<0:return r
+	var pairs={}
+	while tf.get_position()<tf.get_length():
+		var line=tf.get_line()
+		if line.length()>32000:return r
+		if ix_i==0 and line.get_slice("\t",0) not in IDS:continue
+		var row=line.strip_edges().split("\t")
+		if row.size()<=maxi(ix_i,ix_u) or row[ix_i] not in IDS or row[ix_u] not in ["1","2"]:continue
+		var key=row[ix_i]+"/"+row[ix_u]
+		if row.size()!=header.size():pairs[key]=[];continue
+		if pairs.has(key):pairs[key]=[];continue
+		pairs[key]=row
+	for id in IDS:
+		var proof=SECOND[id];var t=tree.get(id+"02",{})
+		if t.get("ClanType")!="2" or t.get("Level")!=str(proof[0]) or t.get("Page")!=str(rows[id].page) or t.get("Pos")!=str(FACT[id][4]) or t.get("Precondition0")!=id+"01":continue
+		var valid=true
+		for k in ["Precondition1","Precondition2","Precondition3","Precondition4","Precondition5","Crystal1","Crystal2","Crystal3","EMoneyLearn","ClanProffer","NeedGod","GetType"]:
+			if t.get(k)!="0":valid=false
+		for k in ["Money","EMoney","NeedExp"]:
+			if not str(t.get(k,"")).is_valid_int() or int(t.get(k,-1))<0:valid=false
+		var lo=pairs.get(id+"/1",[]);var hi=pairs.get(id+"/2",[])
+		if not valid or lo.size()!=header.size() or hi.size()!=header.size() or hi[ix_c]!=str(proof[1]) or explain.get(id,{}).get("Explain2")!=proof[3]:continue
+		# Only offer the proven presentation when ALL remaining source fields match, not just the effect names.
+		for i in header.size():
+			if i!=ix_u and i!=ix_c and hi[i]!=lo[i]:valid=false;break
+		if not valid:continue
+		var rec:Dictionary=rows[id].duplicate(true);rec.rank=2;rec.level=proof[0];rec.cost=proof[1];rec.percent=proof[2];rec.description=proof[3];rec.source_costs=[int(t.Money),int(t.EMoney),int(t.NeedExp)];rec.prerequisite=id+"01"
+		second[id]=rec
+	second_status="已核对两术各二阶；三级起尚未接入。" if second.size()==2 else "部分二阶的原表或演出未核实，不开放。"
+	r.ranked=second.size();return r
+func read(p:Dictionary)->Dictionary:
+	if not p.has(KEY):return super.read(p)
+	var s=p[KEY]
+	if not s is Dictionary or not s.get("known") is Dictionary:return fail("术修存档损坏，原档不变。")
+	var safe=p.duplicate(false);var sc=s.duplicate(false);sc.known={};safe[KEY]=sc
+	for id in s.known:
+		if id not in IDS or not uint(s.known[id],2) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
+		if int(s.known[id])==2 and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
+		sc.known[id]=1
+	var r=super.read(safe)
+	if r.ok:r.known=s.known.duplicate()
+	return r
+func current_row(p:Dictionary,id:String)->Dictionary:
+	var s=read(p)
+	if not ready() or not s.ok or identity(p)=="other":return {}
+	var n=int(s.known.get(id,0));var row=second.get(id,{}) if n==2 else (rows.get(id,{}) if n==1 else {})
+	return row.duplicate(true) if not row.is_empty() and p.level>=row.level else {}
+func granted(p:Dictionary)->Array:
+	var a=[]
+	for id in IDS:
+		if not current_row(p,id).is_empty():a.append(id)
+	return a
+func check(p:Dictionary,id:String)->Dictionary:
+	if not ready() or not rows.has(id):return fail("原资料变更，未扣费。")
+	var s=read(p)
+	if not s.ok:return s
+	if not s.known.has(id):return super.check(p,id)
+	if int(s.known[id])==2:return fail("已学二阶，本版未开放三阶，不再收费。")
+	if identity(p)!="penglai":return fail("旧档旁听只开放一级；二阶须是蓬莱门人。")
+	if not second.has(id):return fail("缺可靠二阶来源，不以一级代替。")
+	if fees2.is_empty():return fail("本机升阶已关闭或费用无效，不扣费。")
+	var r=second[id]
+	if p.level<r.level:return fail("升至二阶需要人物%d级，当前%d级。"%[r.level,p.level])
+	if p.gold<fees2[id]:return fail("二阶需本机传习银%d两，现有%d两。"%[fees2[id],p.gold])
+	return {"ok":true,"message":"花%d两，将%s从一阶升至二阶？"%[fees2[id],r.name]}
+func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
+	if pending.is_empty() or pending.token!=token:return fail("确认失效，未扣费。")
+	if not pending.known.has(pending.id):return super.commit(p,token,write)
+	var q=pending;pending={};var c=check(p,q.id)
+	if not c.ok:return c
+	if p.gold!=q.gold or p.level!=q.level or q.identity!=identity(p) or q.known!=read(p).known:return fail("人物状态变化，请重新预览。")
+	var after=p.duplicate(true);after.gold=int(p.gold)-int(fees2[q.id]);after[KEY].known[q.id]=2
+	var ack=write.call(after) if write.is_valid() else null
+	if not ack is Dictionary or ack.get("ok")!=true:return fail("保存失败，保持一阶，不扣银。")
+	p.gold=after.gold;p[KEY]=after[KEY];return {"ok":true,"message":"%s已升二阶，下一战生效。"%second[q.id].name}

@@ -503,7 +503,7 @@ func _finish_hunt()->void:
 	if not r.get("ok",false):
 		var hud=stage.get_node("BattleHUD")
 		if hud.ftr.get_node_or_null("RetryHuntReceipt")==null:
-			var b=btn("重试保存委托材料",_finish_hunt);b.name="RetryHuntReceipt";hud.ftr.add_child(b)
+			var b=btn("重试保存委托进度",_finish_hunt);b.name="RetryHuntReceipt";hud.ftr.add_child(b)
 	else:
 		var b=stage.get_node("BattleHUD").ftr.get_node_or_null("RetryHuntReceipt");if b!=null:b.hide()
 func select_world_map(id:String)->bool:
@@ -590,7 +590,7 @@ func _points_valid_for_battle()->bool:
 	if not training:
 		var hand=preload("res://game/iron_weapon.gd").new()
 		var saved_hand=profile.get(hand.KEY,"")
-		if saved_hand is String and saved_hand==hand.ID:hand.load_source(source)
+		if saved_hand is String and saved_hand==hand.ID:hand.load_source(source,hand.candidate_look(profile))
 		var state=hand.equipped_state(profile)
 		if not state.ok:
 			tell(str(state.message)+" 未开战、未改档。");return false
@@ -765,7 +765,7 @@ func exit_battle()->void:
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
 	enter_world()
 func save()->void:
-	if not hunt_session.is_empty():tell("猎场只写已核实的委托材料收据，不写普通奖励。");return
+	if not hunt_session.is_empty():tell("猎场只写已核实的委托进度，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
 	capture_world()
 	if training:tell("原创练习场不写真实进度。");return

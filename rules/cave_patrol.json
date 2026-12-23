@@ -1,0 +1,6 @@
+{
+  "schema": "kx.cave-patrol/1",
+  "entry_policy": "local_demo",
+  "hero_xp_divisor": 100,
+  "enemy_stats": {"hp": 390, "mp": 80, "atk": 55, "def": 13, "spd": 29}
+}
