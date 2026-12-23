@@ -1,5 +1,6 @@
 extends RefCounted
 ## Manual sparring roster; no save-writing, encounter-table or official drop claims.
+const Formation=preload("res://game/local_battle_formation.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Book=preload("res://rules/rule_book.gd")
@@ -95,19 +96,37 @@ func options()->Array:
 	for id in _cfg.get("types",[]):
 		if rows.has(id):a.append(rows[id].duplicate(true))
 	return a
+func max_enemies()->int:return int(Formation.policy().get("max_enemies",0))
+func selection_error(ids:Array)->String:
+	if ids.size()<2 or ids.size()>max_enemies():return "敌方人数不在本机演武开放范围。"
+	var seen={};var bodies={}
+	for id in ids:
+		if not id is String or not rows.has(id) or seen.has(id):return "请选择彼此不同且已核验的原物种。"
+		var r=rows[id];var look=str(r.get("look",""))
+		var folder=str(r.get("avatar","")).trim_prefix("monster_")
+		if look=="" or str(r.get("second_look",""))!=look or not str(r.get("avatar","")).begins_with("monster_") or not folder.is_valid_int() or folder.length()>4 or int(folder)!=int(look) or bodies.has(look):return "各席必须为明确关联且不同的真实原身体。"
+		seen[id]=true;bodies[look]=true
+	return ""
 func make_battle(base,profile:Dictionary,ids:Array,seed_value:int=1)->Dictionary:
 	if base==null or base.encounter.is_empty() or not profile.get("pets") is Dictionary:return _bad("原角色或普通规则未就绪。")
-	if ids.size()!=2 or not ids[0] is String or not ids[1] is String or ids[0]==ids[1] or not rows.has(ids[0]) or not rows.has(ids[1]):return _bad("请选择两个不同的可用原物种。")
+	var problem=selection_error(ids)
+	if problem!="":return _bad(problem)
+	for id in ids:
+		# Verify actual current selected appearance, not a pasted/stale summary.
+		var row=rows[id]
+		if not _check_model(str(row.avatar).trim_prefix("monster_")).ok:return _bad("当前原角色文件有变或缺动作：%s。"%str(row.name))
+		if has_method("source_current") and not call("source_current",str(row.look)):return _bad("核验后原资料改变，请重新读取。")
 	var copy=Book.new();base.snapshot_for_battle(copy)
+	if not Formation.extend(copy.encounter,ids.size()):return _bad("仅可创建独立的普通演武编队。")
 	var avatars:Dictionary={};var names:Array=[]
-	for i in 2:
+	for i in ids.size():
 		var t:Dictionary=rows[ids[i]];var enemy:Dictionary=copy.encounter.units[4+i]
 		var slot:String=enemy.id
 		enemy.name=t.name;enemy.source_type=t.type_id;enemy.source_appearance=t.avatar;enemy.skills=[]
 		if not str(t.practice_skill).is_empty() and copy.catalog.skills.has(t.practice_skill):enemy.skills=[t.practice_skill]
-		copy.encounter.enemy_auto[slot]=enemy.skills+["attack"];enemy.merge(_cfg.slot_profiles[i],true)
+		copy.encounter.enemy_auto[slot]=enemy.skills+["attack"];enemy.merge(_cfg.slot_profiles[mini(i,1)],true)
 		avatars[slot]=t.avatar;names.append(t.name)
-	var err:Array=copy._validate_encounter(copy.encounter,copy.catalog)
+	var err:Array=copy._validate_encounter(copy.encounter,copy.catalog,ids.size())
 	if not err.is_empty():return _bad("单机演武校验失败："+str(err))
 	var sim=Sim.new().setup(copy);sim.start(profile.duplicate(true),seed_value)
 	# A practice simulation never receives an economic/quest settlement receipt.

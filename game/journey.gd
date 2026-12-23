@@ -121,6 +121,22 @@ func _status()->String:
 	if q.arrived and (not row.battle or q.won):return "ready"
 	return "battle" if q.arrived else "seek"
 
+## UI host stages start/physical arrival/claim on one candidate. The three existing
+## rules are synchronous; temporarily binding their private dictionary does not touch
+## the live profile or the separate bound-battle token.
+func stage_world_action(action:String,map_id:String="",cell=[])->Dictionary:
+	if not _attached or not _token.is_empty():return _ret(false,"pending","旅程未就绪或已有绑定战斗。")
+	var live=_p;var candidate=live.duplicate(true);_p=candidate
+	var r:Dictionary
+	match action:
+		"start":r=start()
+		"arrive":r=on_arrive(map_id,cell)
+		"claim":r=claim()
+		_:r=_ret(false,"invalid","未知旅程操作。")
+	_p=live
+	if r.ok and r.changed:r.profile=candidate
+	return r
+
 func on_arrive(map_id:String,cell)->Dictionary:
 	if _status()!="seek":return _ret(false,"not_seeking","此时无需确认格点")
 	var row:=_row()

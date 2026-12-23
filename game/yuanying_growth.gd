@@ -8,7 +8,8 @@ const CFG="res://rules/yuanying_growth.json"
 const OVER="user://yuanying_growth.local.json"
 const FIELDS=["hp","mp","atk","def","spd"]
 const LABEL={"hp":"生命","mp":"法力","atk":"攻击","def":"防御","spd":"敏捷"}
-const MARKS="singleplayer_item_additions_v1"
+const AdditionState=preload("res://game/addition_state.gd")
+const MARKS=AdditionState.KEY
 static func bad(s:String)->Dictionary:return {"ok":false,"message":s}
 
 static func settings()->Dictionary:
@@ -97,17 +98,11 @@ static func source_facts(source:String)->Dictionary:
 	return g.items if g.ok else {}
 
 static func marks_ok(p:Dictionary,id:String)->bool:
+	# Shared inventory has one marked main-body instance per ID; new socket fields are
+	# interpreted only by its owner service. Do not reject unrelated ordinary gear.
 	if not p.has(MARKS):return true
-	var m=p[MARKS]
-	# Follow AdditionState's published ledger shape without linking the in-progress branch.
-	if not m is Dictionary or m.size()!=5 or not Role._exact_int(m.get("schema"),1,1) or not Role._exact_int(m.get("next"),1,1000000000) or not m.get("pieces") is Dictionary or not Role._exact_int(m.get("packs"),0,999999) or not Role._exact_int(m.get("stones"),0,999999):return false
-	if count(p,"2010030")!=int(m.packs) or count(p,"8003020")!=int(m.stones):return false
-	var used={}
-	for k in m.pieces:
-		var v=m.pieces[k]
-		if not k is String or k.length()!=6 or not k.is_valid_int() or str(int(k))!=k or not v is Dictionary or v.size()!=3 or not Role._exact_int(v.get("uid"),1,int(m.next)-1) or used.has(int(v.uid)) or not Role._exact_int(v.get("rank"),0,3) or not Role._exact_int(v.get("points"),0,119) or (int(v.rank)==0 and int(v.points)==0) or count(p,k)<1:return false
-		used[int(v.uid)]=true
-	return not m.pieces.has(id)
+	var ledger=AdditionState.inspect(p)
+	return not ledger.is_empty() and AdditionState.valid_material(p,ledger) and AdditionState.valid_socket_material(p,ledger) and not ledger.pieces.has(id)
 static func count(p:Dictionary,id:String)->int:
 	if not p.get("inventory") is Dictionary:return -1
 	var n=p.inventory.get(id,0)

@@ -8,6 +8,8 @@ const SourcePrepare=preload("res://runtime/source_prepare.gd")
 const SETTINGS = "user://connection.json"
 # Selected exactly once at startup. This is a local-only launcher feature.
 var active_slot:int=0
+# Last exact bytes this instance read or durably wrote; no derivation from live mutable state.
+var slot_revision:String=""
 # Opt-in actual play entry: never creates a role, changes slots, or starts a demo implicitly.
 var play_pending:=false
 var SLOT:String:
@@ -163,7 +165,7 @@ func _ready()->void:
 		var load_slot=Disk.read_json(SLOT) if path_issue=="" else {"ok":false,"message":path_issue}
 		if load_slot.ok:
 			var v=Disk.unpack_slot(load_slot.value)
-			if v.ok:profile=v.profile;world_record=v.world
+			if v.ok:profile=v.profile;world_record=v.world;slot_revision=str(load_slot.sha256)
 			else:store_error=v.message;block_save=true
 		elif not load_slot.get("absent",false):store_error=load_slot.message;block_save=true
 		elif Disk.slot_artifacts(SLOT):store_error="检测到遗留的存档备份、临时写档或写入标记。已保留文件，不新建覆盖。";block_save=true
@@ -404,7 +406,7 @@ func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:S
 	var data=Disk.pack_slot(candidate,born,str(scan_result.get("version","")))
 	if not Disk.unpack_slot(data).ok:return {"ok":false,"message":"角色存档校验不符。"}
 	var result=Disk.write_first_slot(SLOT,data)
-	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true)
+	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256)
 	return result
 func start_training()->void:
 	if growth==null or block_save:return
@@ -500,7 +502,7 @@ func enter_world(exact_resume:bool=false)->void:
 			if journal_script and journal_script.can_instantiate():
 				var j=journal_script.new();j.name="QuestJournalHost";hud.native_track.add_child(j);j.story_level_step=int(book.values.level_xp);j.story_writer=func(candidate:Dictionary)->Dictionary:
 					if training or block_save or not is_instance_valid(world_view):return {"ok":false,"message":"不允许写入"}
-					capture_world();return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+					capture_world();return _store_slot(candidate,world_record)
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.depot_writer=_commit_world_shop.bind(world_view,profile,source,SLOT)
 				j.setup(source,profile,world_view)
@@ -531,7 +533,7 @@ func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionar
 	var now=w.state()
 	if not now.external or now.tour or now.engaged or now.steps_left!=0 or now.source!=source or not journey.can_enter(str(destination.get("map",""))):
 		return {"ok":false,"message":"当前人物或目标不允许转场。"}
-	var r=Disk.write_json(SLOT,Disk.pack_slot(profile,destination,str(scan_result.get("version",""))))
+	var r=_store_slot(profile,destination)
 	if r.get("ok",false):world_record=destination.duplicate(true)
 	return r
 
@@ -545,7 +547,7 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(expected_world) or not is_instance_valid(world_view) or expected_world!=world_view or expected_world.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:return {"ok":false,"message":"已离开该商人或切换了人物／资源，交易未存入。"}
 	var live=expected_world.state()
 	if not live.get("external",false) or live.get("tour",false) or live.get("engaged",false) or int(live.get("steps_left",-1))!=0 or live.get("source","")!=source:return {"ok":false,"message":"人物不在原柜台，交易未存入。"}
-	var pos=expected_world.save_state();var saved=Disk.write_json(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))))
+	var pos=expected_world.save_state();var saved=_store_slot(candidate,pos)
 	if saved.get("ok",false):world_record=pos.duplicate(true)
 	return saved
 
@@ -562,8 +564,9 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 		local_quest_index=logic_script.new();local_quest_index.load_local(source);local_quest_root=source
 	var popup=world_view.get_node_or_null("SourceQuestReadout")
 	if popup==null:
-		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup);popup.changed.connect(save)
-	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell)
+		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup)
+		if story_journal!=null:popup.changed.connect(func():story_journal._sync(true))
+	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell,_commit_world_shop.bind(world_view,profile,source,SLOT))
 func capture_page(tab_index:int=0,individual:String="")->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var script=load("res://app/capture_page.gd")
@@ -582,11 +585,15 @@ func capture_page(tab_index:int=0,individual:String="")->void:
 			if tab_index==1:page.picked_cage=individual
 			elif tab_index==2:page.picked_pet=individual
 		page.select_tab(tab_index)
+func _store_slot(candidate:Dictionary,pos:Dictionary)->Dictionary:
+	var r=Disk.write_json_if_sha(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))),slot_revision)
+	if r.get("ok",false):slot_revision=str(r.sha256)
+	return r
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
 	if screen!=expected_screen or source!=expected_root or not scan_result.get("ok",false) or training or block_save:return {"ok":false,"message":"当前模式或资源目录已改变；没有写档。"}
 	var drill=expected_screen=="battle" and field_previous.get("drill",false)
 	if drill and (source!=field_previous.source or SLOT!=field_previous.slot or _wild_slot_sha()!=field_previous.slot_sha):return {"ok":false,"message":"练功期间存档在别处变动，没有覆盖。"}
-	var paid=Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+	var paid=_store_slot(candidate,world_record)
 	if drill and paid.ok:field_previous.slot_sha=_wild_slot_sha()
 	return paid
 func taming_page()->void:
@@ -648,29 +655,48 @@ func sync_journey_ui()->void:
 	if is_instance_valid(journey_button):
 		journey_button.text={"idle":"接取四境传笺","seek":"前往委托坐标","battle":"开始委托试炼","ready":"领取本站报酬","complete":"委托已完成"}.get(q.status,"委托不可用")
 		journey_button.disabled=q.status in ["complete","unavailable"] or q.missing_map
-func track_quest_position(w:Dictionary)->void:
-	var res=journey.on_arrive(str(w.map),w.cell)
-	if res.get("changed",false):save();tell(str(res.message));sync_journey_ui()
+func _journey_world_ok()->bool:
+	if screen!="world" or training or block_save or not scan_result.get("ok",false) or not is_instance_valid(world_view):return false
+	var st=world_view.state()
+	return st.get("external",false) and not st.get("tour",true) and not st.get("engaged",false) and st.get("source","")==source
+func _commit_journey_plan(plan:Dictionary)->bool:
+	if not _journey_world_ok() or not plan.get("changed",false) or not plan.get("ok",false) or not plan.get("profile") is Dictionary:return false
+	var pos=world_view.save_state();var saved=_store_slot(plan.profile,pos)
+	if saved.get("ok",false):
+		# Keep the same dictionary identity held by the journal, HUD and other systems.
+		profile.assign(plan.profile);world_record=pos.duplicate(true)
+		tell(str(plan.message));sync_journey_ui();return true
+	tell("四境办理尚未保存；任务与报酬保持原样。"+str(saved.get("message",""))+" 可处理后按原按钮重试。");sync_journey_ui();return false
+## Return whether an actual arrival was attempted, regardless of write success.
+## That preserves the explicit failure/retry message while the player is at the cell.
+func track_quest_position(w:Dictionary)->bool:
+	if not _journey_world_ok() or journey.summary().status!="seek":return false
+	var here=world_view.save_state()
+	if here.get("map","")!=w.get("map","") or here.get("cell",[])!=w.get("cell",[]):return false
+	var plan=journey.stage_world_action("arrive",str(here.map),here.cell)
+	if not plan.get("changed",false):return false
+	_commit_journey_plan(plan);return true
 func journey_action()->void:
-	if training or not is_instance_valid(world_view):return
+	if not _journey_world_ok():return
 	var q=journey.summary();var r={}
 	match q.status:
 		"idle":
-			r=journey.start()
+			r=journey.stage_world_action("start")
 		"seek":
 			if world_view.save_state().map!=q.current_map and not select_world_map(str(q.current_map)):return
 			var dest=Vector2i(int(q.target_cell[0]),int(q.target_cell[1]))
 			var moved=world_view.move_to_cell(dest)
-			track_quest_position(world_view.save_state());tell("已按可行走格寻路。" if moved else "当前无法到达目标格。");sync_journey_ui();return
+			if not track_quest_position(world_view.save_state()):tell("已按可行走格寻路。" if moved else "当前无法到达目标格。");sync_journey_ui()
+			return
 		"battle":
 			if world_view.save_state().map!=q.current_map:
 				if not select_world_map(str(q.current_map)):return
 			enter_battle(true);return
 		"ready":
-			r=journey.claim()
+			r=journey.stage_world_action("claim")
 		_:return
-	if r.get("changed",false):save()
-	tell(str(r.get("message","")));sync_journey_ui()
+	if r.get("changed",false):_commit_journey_plan(r)
+	else:tell(str(r.get("message","")));sync_journey_ui()
 func sparring_page()->void:
 	if training or block_save or screen=="battle" or not scan_result.get("ok",false):return
 	var path="res://game/source_encounters.gd";var view="res://app/source_arena_picker.gd"
@@ -717,8 +743,13 @@ func _points_valid_for_battle()->bool:
 		for slot in gear.SLOTS:
 			var id=gear.worn(profile,slot)
 			if not state.pieces.has(id):continue
-			if not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("addition_rows"):
-				tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
+			var piece=state.pieces[id]
+			if int(piece.rank)>0 or int(piece.points)>0:
+				if not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("addition_rows"):
+					tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
+			if piece.has("socket"):
+				if not book.socket_source.current(true) or not book.socket_source.has(id) or (id not in gear.IDS and not book.socket_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("socket_mana"):
+					tell("当前已佩戴的开孔/镶嵌个体缺原谱，不静默取消属性。");return false
 	# Refresh the active hand for ordinary, practice and quest copies. Merely owning an item is not wearing it.
 	book.iron_weapon_facts.clear()
 	if not training:
@@ -797,7 +828,8 @@ func enter_battle(as_quest:bool=false)->void:
 		tell("此图只作原地形游览；没有已配置的普通遭遇。");return
 	if not _points_valid_for_battle():return
 	capture_world();battle_map_id=str(world_record.get("map",""))
-	if not training and world_record.has("cell"):track_quest_position(world_record)
+	if not training and world_record.has("cell"):
+		if track_quest_position(world_record) and as_quest and journey.summary().status=="seek":return
 	var seed_=int(Time.get_unix_time_from_system())%2147483000
 	if training:
 		if as_quest:return
@@ -960,7 +992,14 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 			if retry==null:retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
 			retry.show();hud.leave_btn.text="放弃本次未保存奖励"
 		tell(str(loot.get("message","奖励资料无效；没有写档。")));return
+	# Real ordinary/native drill win only; part of the same reward write, no extra items or XP.
+	preload("res://game/disaster_readiness.gd").stage_win(profile,candidate,snap,ordinary_field,int(book.values.reward_xp))
 	var quest_won=false if field_previous.get("custom",false) else journey.stage_bound_win(candidate,battle_map_id,snap)
+	if journey.summary().battle_bound and not quest_won:
+		if retry==null:
+			retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
+		retry.show();hud.leave_btn.text="放弃本次未保存奖励"
+		tell("绑定的四境战票未能与当前任务核对；普通战利品和任务进度都未写入。");return
 	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
@@ -1051,7 +1090,7 @@ func save()->void:
 	capture_world()
 	if training:tell("原创练习场不写真实进度。");return
 	if block_save or profile.is_empty():tell("存档锁定，先处理版本或错误。");return
-	var r=Disk.write_json(SLOT,Disk.pack_slot(profile,world_record,str(scan_result.get("version",""))));tell("已保存本机进度" if r.ok else str(r.message))
+	var r=_store_slot(profile,world_record);tell("已保存本机进度" if r.ok else str(r.message))
 func equipment_page(purchased_id:String="")->void:
 	shell("equipment")
 	var container=vbox(margin(panel(body),3),3)
@@ -1074,6 +1113,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 饰品",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
@@ -1130,7 +1170,13 @@ func hero_points_page()->void:
 	pg.back_requested.connect(equipment_page);pg.applied.connect(func():tell("第一主角配点已保存。"))
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
-		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
+		return _store_slot(candidate,world_record),source)
+func socket_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("socket");header_tag.text="宝石开孔与镶嵌"
+	var pg=preload("res://app/socket_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("socket",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+
 func addition_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("addition");header_tag.text="装备追加"

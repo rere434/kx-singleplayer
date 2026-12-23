@@ -2,6 +2,7 @@ extends Control
 ## Selected native battle stage: owner-supplied geometry, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+const Formation=preload("res://game/local_battle_formation.gd")
 const Scenery=preload("res://world/battle_scenery.gd")
 var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
@@ -33,6 +34,7 @@ var source_state:Dictionary={}
 var actors:Dictionary={}
 var _appearance_root := ""
 var _seat_feet:Dictionary={}
+var _seat_heights:Dictionary={}
 var _avatar_fallbacks:Dictionary={}
 var _swap_events:Dictionary={}
 var _seat_generation:Dictionary={}
@@ -141,7 +143,15 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	graph_ready=true
 	source_state=snap.duplicate(true)
 	_seat_feet=FEET.duplicate()
-	if snap.get("units",[]).any(func(u):return u.id=="enemy3" and u.side=="enemy"):_seat_feet.merge(TRIO_FEET,true)
+	var enemies=snap.get("units",[]).filter(func(u):return u.side=="enemy")
+	_seat_heights=HEIGHT.duplicate()
+	if enemies.size()==3:
+		_seat_feet.merge(TRIO_FEET,true)
+		for id in TRIO_FEET:_seat_heights[id]=.18
+	var extra_seats=Formation.placements(enemies.size())
+	for id in extra_seats:
+		var p=extra_seats[id]
+		_seat_feet[id]=p.foot;_seat_heights[id]=p.height
 	if not _make_geo(root_path):tex_flags.fallback=true
 	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=1;add_child(shadows)
 	_appearance_root=root_path;_avatar_fallbacks=avatar_ids.duplicate()
@@ -252,7 +262,7 @@ func _input(ev:InputEvent):
 		finish_entry()
 func _place_actors():
 	for uid in actors:
-		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(_seat_feet[uid].y*7)
+		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(Vector2(_seat_feet.get(uid,Vector2(.5,.5))).y*7)
 		if loaded[uid]:av.set_height_px(_height(uid))
 func _layout():
 	if not graph_ready:return
@@ -271,7 +281,7 @@ func _foot(id:String)->Vector2:
 	return size*Vector2(_seat_feet.get(id,Vector2(.5,.5)))
 func _height(id:String)->float:
 	if entry_seats.has(id):return entry_seats[id].height
-	var fraction=.18 if _seat_feet.has("enemy3") and id in TRIO_FEET else float(HEIGHT.get(id,.18))
+	var fraction=float(_seat_heights.get(id,.18))
 	return maxf(30.,minf(size.y*fraction,size.x*.19))
 func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
 func _clear_hover()->void:

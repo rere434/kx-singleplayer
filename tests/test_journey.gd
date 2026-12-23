@@ -32,6 +32,8 @@ func run()->void:
 		ck(w.setup(source,"bamboo"),"actual resource root");j.set_available(w.list_maps())
 	else:j.set_available(ids)
 	ck(j.can_enter("5topure05-01"),"free roam before acceptance")
+	var untouched=p.duplicate(true);var planned=j.stage_world_action("start")
+	ck(planned.ok and planned.changed and planned.profile.journey.accepted and p==untouched and j.summary().status=="idle","candidate acceptance leaves live original untouched")
 	ck(j.start().ok and j.summary().status=="seek","accept")
 	ck(j.start().code=="already_started","no second acceptance")
 	ck(j.entry_status("southgate").code=="story_locked" and j.can_enter("bamboo"),"gates")
@@ -53,6 +55,9 @@ func run()->void:
 			var real:Dictionary=w.state()
 			ck(real.cell==before.target_cell and real.external,"actually reached "+m)
 			reached=Vector2i(real.cell[0],real.cell[1])
+		var live_before_arrival=p.duplicate(true)
+		var staged_arrival=j.stage_world_action("arrive",m,reached)
+		ck(staged_arrival.ok and staged_arrival.profile.journey.arrived and p==live_before_arrival and j.summary().status=="seek","candidate actual arrival does not advance live state")
 		ck(j.on_arrive(m,reached).ok,"arrive "+m)
 		ck(not j.on_arrive(m,reached).changed,"arrive repeated "+m)
 		if before.requires_battle:
@@ -79,6 +84,8 @@ func run()->void:
 		if item!="":
 			var good=p.inventory.get(item,0);p.inventory[item]=-1
 			ck(not j.claim().ok and p.gold==old_gold and j.summary().status=="ready","bad inventory rollback");p.inventory[item]=good
+		var live_before_claim=p.duplicate(true);var staged_claim=j.stage_world_action("claim")
+		ck(staged_claim.ok and int(staged_claim.profile.gold)-old_gold==int(before.reward.gold) and staged_claim.profile.journey.receipts.size()==i+1 and p==live_before_claim and j.summary().status=="ready","candidate reward does not pay before commit")
 		var reward=j.claim()
 		ck(reward.ok and p.gold-old_gold==int(before.reward.gold),"exact quest payout")
 		var once:int=p.gold;ck(not j.claim().ok and once==p.gold,"no repeat")

@@ -21,6 +21,7 @@ func run()->void:
 	var loaded=gp.load_birth_source(external,"");var birth=gp.initials
 	if not ck(loaded.ok and loaded.rows>100 and loaded.bridges==0 and birth.rows["200110"].name=="火云老道","actual 5670, real species row, no speculative codex bridge"):finish();return
 	info["local_rows"]=loaded.rows
+	ck(birth.rows.has("212300") and birth.rows["212300"].name=="福娃" and birth.rows["212300"].bounds.hp==[8,252],"real 5670 numeric leading spaces do not discard a valid unique species")
 	var meta=birth.rows["200110"];var lower=[8,5,2,1,2,0];var upper=[280,100,83,54,112,100]
 	for i in 6:ck(meta.bounds[K.Keys[i]]==[lower[i],upper[i]],"real lower/upper field "+K.Keys[i])
 	birth.rolls.seed=617

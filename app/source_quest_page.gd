@@ -5,6 +5,7 @@ const Art=preload("res://app/npc_dialog_art.gd")
 var art=Art.new()
 var _logic
 var _profile:Dictionary={}
+var _writer:Callable
 var _world
 var _map:=""
 var _npc:=""
@@ -86,8 +87,8 @@ func _layout_frame()->void:
 	_box(_row,left,h-47,avail,33)
 func _toggle()->void:
 	_details.visible=not _details.visible;_more.text="收起详情" if _details.visible else "原表详情";_art();_place(false)
-func open_for(logic,profile:Dictionary,world,logical_id:String,npc_id:String,original_cell:Vector2i)->void:
-	_logic=logic;_profile=profile;_world=world;_map=logical_id;_npc=npc_id;_cell=original_cell;_hint.text=""
+func open_for(logic,profile:Dictionary,world,logical_id:String,npc_id:String,original_cell:Vector2i,persist:Callable=Callable())->void:
+	_writer=persist;_logic=logic;_profile=profile;_world=world;_map=logical_id;_npc=npc_id;_cell=original_cell;_hint.text=""
 	_details.visible=false;_more.text="原表详情";_art();_refresh();_place(true)
 func _identity()->Dictionary:
 	if not is_instance_valid(_world) or not _world.can_talk_source_quest() or _logic==null:return {}
@@ -110,7 +111,7 @@ func _view()->Dictionary:
 func _refresh()->void:
 	var r=_view();var ident=_identity()
 	_story.visible=not ident.is_empty() and _world.find_child("QuestJournalHost",true,false)!=null
-	_commit.disabled=not r.ok;_phase=int(r.get("phase",-1));_commit.text=r.get("button","无可推进线索")
+	_commit.disabled=not r.ok or not _writer.is_valid();_phase=int(r.get("phase",-1));_commit.text=r.get("button","无可推进线索")
 	_summary.text="外观未收录 · 未核实对应立绘或模型"
 	_title.text=ident.get("name","原图 NPC")
 	if _phase<0:
@@ -125,9 +126,15 @@ func _act()->void:
 	if _phase<0 or _commit.disabled:return
 	var current=_view()
 	if not current.ok or current.phase!=_phase:_refresh();return
-	var r=_logic.step(_profile,_world.state(),_map,_npc,_cell,_phase)
+	var candidate=_profile.duplicate(true)
+	var r=_logic.step(candidate,_world.state(),_map,_npc,_cell,_phase)
 	_hint.text=str(r.message)
-	if r.get("changed",false):changed.emit()
+	if r.get("changed",false):
+		var saved=_writer.call(candidate) if _writer.is_valid() else {"ok":false}
+		if not saved is Dictionary or not saved.get("ok",false):
+			_hint.text="线索未存入，原进度未改变，可重试。"+str(saved.get("message","") if saved is Dictionary else "")
+			_refresh();return
+		_profile.assign(candidate);changed.emit()
 	if r.get("next",{}).get("id","")!=_npc and r.get("changed",false):
 		_commit.disabled=true;_commit.text="下一位："+str(r.next.name)
 		_goal.text=str(r.message)+"\n请回到地图，标出该NPC并实际走过去交谈。"

@@ -159,8 +159,9 @@ func apply_start(unit:Dictionary,pet:Dictionary)->void:
 		unit.spd=maxi(1,roundi(float(unit.spd)*(1.+int(fx.spd)/100.)));unit.native_spd_percent=fx.spd
 	if fx.has("cover_id") and not guardian.values.is_empty() and int(guardian.values.share_percent)>0:unit.native_guard_id=fx.cover_id
 func after_basic(sim,events:Array,u:Dictionary,v:Dictionary,_original_damage:int)->void:
-	if not u.has("native_splash_id") or u.get("auto_template")!="local_starter" or policy.get("splash_damage_percent",0)<=0 or not str(v.id) in ["enemy1","enemy2"]:return
-	var adj:String="enemy2" if v.id=="enemy1" else "enemy1";var other:Dictionary=sim.units.get(adj,{})
+	if not u.has("native_splash_id") or u.get("auto_template")!="local_starter" or policy.get("splash_damage_percent",0)<=0 or v.side!="enemy":return
+	var count_=sim.units.values().filter(func(t):return t.side=="enemy").size()
+	var adj=preload("res://game/local_battle_formation.gd").horizontal_neighbor(str(v.id),count_);var other:Dictionary=sim.units.get(adj,{})
 	if other.is_empty() or int(other.hp)<=0 or other.side!=v.side or other.side==u.side:return
 	if sim.rng.randi_range(0,99)>=40:return
 	var id:String=u.native_splash_id;var n=maxi(1,roundi(float(sim._damage(u,other,1.0))*int(policy.splash_damage_percent)/100.))

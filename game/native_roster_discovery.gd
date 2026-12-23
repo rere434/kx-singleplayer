@@ -236,5 +236,4 @@ func variants(look:String)->Array:
 	return ret
 func options()->Array:return rows.values().duplicate(true)
 func make_battle(base,profile:Dictionary,ids:Array,seed_value:int=1)->Dictionary:
-	if ids.size()==2 and ids[0] is String and ids[1] is String and rows.has(ids[0]) and rows.has(ids[1]) and rows[ids[0]].look==rows[ids[1]].look:return _bad("两席须选择不同真实外观，同款变体不重复参战。")
 	return super.make_battle(base,profile,ids,seed_value)

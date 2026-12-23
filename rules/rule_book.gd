@@ -4,6 +4,7 @@ const DefaultRules = preload("res://rules/default_rules.tres")
 const Accessories=preload("res://game/accessory_catalog.gd")
 var quality_source=preload("res://game/quality_source.gd").new()
 var addition_source=preload("res://game/addition_source.gd").new()
+var socket_source=preload("res://game/socket_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
@@ -32,6 +33,7 @@ func snapshot_for_battle(target)->void:
 	target.legacy_items=legacy_items.duplicate(true)
 	target.quality_source=quality_source
 	target.addition_source=addition_source
+	target.socket_source=socket_source
 	target.accessory_status=accessory_status.duplicate(true)
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
 	target.armor=armor
@@ -73,6 +75,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 	if errors.is_empty():
 		quality_source=preload("res://game/quality_source.gd").new()
 		addition_source=preload("res://game/addition_source.gd").new()
+		socket_source=preload("res://game/socket_source.gd").new()
 		combat_school_advanced={}
 		armor=preload("res://game/local_loadout.gd").new()
 		school_training=preload("res://game/penglai_ranks.gd").new()
@@ -85,11 +88,11 @@ func load_override_file(path:String) -> Dictionary:
 
 
 func _validate_encounter(enc:Variant,c:Dictionary,enemy_count:int=2)->Array:
-	# Base roster stays six. Only explicitly prepared private three-enemy encounters request seven.
-	if enemy_count not in [2,3] or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的两或三个敌方模板。"]
+	# Base roster stays six; explicitly checked private encounters may add enemy seats.
+	var seats=preload("res://game/local_battle_formation.gd").ids(enemy_count)
+	if seats.is_empty() or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的2至5个敌方模板。"]
 	if not enc.get("player_auto") is Dictionary or not enc.get("enemy_auto") is Dictionary:return ["缺少自动行动优先级"]
-	var ids=["hero1","hero2","pet1","pet2","enemy1","enemy2"]
-	if enemy_count==3:ids.append("enemy3")
+	var ids=["hero1","hero2","pet1","pet2"]+seats
 	var errors=[]
 	for i in ids.size():
 		var u=enc.units[i]
@@ -126,7 +129,16 @@ func load_additions(root:String)->bool:
 		if catalog.items.has(id):catalog.items[id].addition_rows=addition_source.rows[id].bonus.duplicate(true)
 	return true
 
+func load_sockets(root:String)->bool:
+	for id in catalog.get("items",{}):catalog.items[id].erase("socket_mana")
+	socket_source=preload("res://game/socket_source.gd").new()
+	if not socket_source.load_local(root):return false
+	for id in socket_source.items:
+		if catalog.items.has(id):catalog.items[id].socket_mana=socket_source.items[id].mp
+	return true
+
 func load_accessories(source:String)->Dictionary:
+	socket_source=preload("res://game/socket_source.gd").new()
 	addition_source=preload("res://game/addition_source.gd").new()
 	quality_source=preload("res://game/quality_source.gd").new()
 	if catalog.is_empty():return {"ok":false,"count":0,"message":"基础规则尚未载入。"}

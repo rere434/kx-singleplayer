@@ -56,7 +56,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if pts>=need:
 			rank+=1;pts-=need
 		if rank==int(policy.max_rank):pts=0
-		result={"uid":int(old.uid),"rank":rank,"points":pts}
+		result=old.duplicate(true);result.uid=int(old.uid);result.rank=rank;result.points=pts
 		msg="只追加此ID的标记个体 #%d：+%d（%d点）→ +%d（%d点）。消耗1枚+1石，不改变品级/等级；普通同ID其余件不受影响。"%[old.uid,old.rank,old.points,rank,pts]
 	else:return no("未知操作。")
 	return {"ok":true,"message":msg,"op":op,"id":id,"fee":fee,"piece":result}

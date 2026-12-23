@@ -34,6 +34,9 @@ var launch:Button
 var status:Label
 var note:Label
 var _built:=false
+var count_choice:OptionButton
+var count_selected:=2
+var strip:GridContainer
 func setup(k:RefCounted):
 	catalog=k
 	if _built:_populate()
@@ -54,14 +57,26 @@ func _build():
 	_built=true;add_theme_constant_override("separation",6)
 	var head=HBoxContainer.new();add_child(head)
 	_label(head,"自选演武",23,GOLD);head.add_child(_end());_button(head,"发现更多本机物种",func(): discovery_requested.emit());_button(head,"返回",func(): back_requested.emit())
-	note=_label(self,"从本机可显示的物种里选两位对手。演武不发奖励，也不改变宠物、任务或装备。",15,MIST,true)
-	var strip=HBoxContainer.new();strip.add_theme_constant_override("separation",10);add_child(strip)
-	for i in 2:
+	note=_label(self,"选彼此不同的原物种及真实身体。自选演武无奖励，不改变宠物、任务或装备。",15,MIST,true)
+	var config_row=HBoxContainer.new();add_child(config_row);_label(config_row,"敌方人数",15,GOLD);count_choice=OptionButton.new();config_row.add_child(count_choice);count_choice.item_selected.connect(_resize_count)
+	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.custom_minimum_size.y=238;add_child(sc)
+	strip=GridContainer.new();strip.columns=2;strip.size_flags_horizontal=SIZE_EXPAND_FILL;strip.add_theme_constant_override("h_separation",10);strip.add_theme_constant_override("v_separation",8);sc.add_child(strip)
+	_rebuild(2)
+	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);art_trial=_button(footer,"借宠试神技",func():pet_trial_requested.emit(_ids()));art_trial.disabled=true;art_trial.tooltip_text="仅原两敌无奖演武借用火云老道与孙悟空；不改变真实宠物或门派。";status=_label(footer,"",15,MIST);footer.add_child(_end())
+	_label(self,"选择页和站位数值为单机设计；外观、贴图和动作读本机。地图上的「抓蛋宠区域」不是这里的刷怪表。",13,MIST,true)
+func _rebuild(n:int):
+	var previous=[]
+	for row in cards:
+		previous.append(str(row.row.get("type_id","")))
+	for old in strip.get_children():
+		strip.remove_child(old);old.queue_free()
+	cards.clear();count_selected=n;strip.columns=2 if n==2 else 3
+	for i in n:
 		var panel=PanelContainer.new();panel.size_flags_horizontal=SIZE_EXPAND_FILL;panel.add_theme_stylebox_override("panel",_skin());strip.add_child(panel)
 		var v=VBoxContainer.new();v.add_theme_constant_override("separation",5);panel.add_child(v)
-		var title=HBoxContainer.new();v.add_child(title);_label(title,["第一席","第二席"][i],17,GOLD);title.add_child(_end())
+		var title=HBoxContainer.new();v.add_child(title);_label(title,"第%d席"%(i+1),17,GOLD);title.add_child(_end())
 		var box=OptionButton.new();box.custom_minimum_size=Vector2(155,32);title.add_child(box)
-		var st=Stage.new();st.custom_minimum_size=Vector2(175,165);st.clip_contents=true;st.mouse_filter=Control.MOUSE_FILTER_IGNORE;v.add_child(st)
+		var st=Stage.new();st.custom_minimum_size=Vector2(145,165 if n==2 else 100);st.clip_contents=true;st.mouse_filter=Control.MOUSE_FILTER_IGNORE;v.add_child(st)
 		var av=Avatar.new();av.name="NativePreview";st.add_child(av)
 		st.resized.connect(func():av.position=Vector2(st.size.x*.5,st.size.y*.78))
 		var tag=_label(v,"",16,TEAL);var info=_label(v,"",13,MIST,true);var compat=_label(v,"",13,MIST,true)
@@ -70,21 +85,39 @@ func _build():
 		var reset=_button(btns,"待机",_act.bind(i,"idle"))
 		cards.append({"select":box,"native":av,"stage":st,"tag":tag,"info":info,"compat":compat,"attack":attack,"reset":reset,"row":{},"ready":false})
 		box.item_selected.connect(func(_j):_choose(i))
-	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);art_trial=_button(footer,"借宠试神技",func():pet_trial_requested.emit(_ids()));art_trial.disabled=true;art_trial.tooltip_text="只在无奖演武借用火云老道与孙悟空，各有一级神技；不改变你的宠物或门派。";status=_label(footer,"",15,MIST);footer.add_child(_end())
-	_label(self,"选择页和站位数值为单机设计；外观、贴图和动作读本机。地图上的「抓蛋宠区域」不是这里的刷怪表。",13,MIST,true)
+	if launch!=null:_populate(previous)
+func _resize_count(i:int):
+	if i<0 or i>=count_choice.item_count or count_choice.is_item_disabled(i):return
+	var n=count_choice.get_item_id(i)
+	if n!=count_selected:_rebuild(n)
 func show_pet_trial(arts):
 	art_ready=arts!=null and arts.rows.size()==2 and catalog!=null and catalog.rows.has("200110") and catalog.rows.has("211300")
 	_refresh()
-func _populate():
+func _populate(previous:Array=[]):
 	if not _built:return
 	rows=catalog.options() if catalog!=null and catalog.has_method("options") else []
-	for i in 2:
+	var cap=catalog.max_enemies() if catalog!=null else 0
+	var looks={};for t in rows:looks[t.look]=true
+	count_choice.clear()
+	for n in range(2,maxi(cap,2)+1):
+		count_choice.add_item("%d 敌"%n,n);count_choice.set_item_disabled(count_choice.item_count-1,n>cap or n>looks.size())
+	count_choice.select(count_choice.get_item_index(count_selected));count_choice.disabled=cap<2 or looks.size()<3
+	var chosen={}
+	for i in cards.size():
 		var box:OptionButton=cards[i].select
 		box.clear()
 		for t in rows:
 			box.add_item(str(t.name));box.set_item_metadata(box.item_count-1,t.type_id)
-		if box.item_count>0:box.select(mini(i,box.item_count-1))
-		box.disabled=box.item_count<2
+		if box.item_count>0:
+			var ix=-1
+			if i<previous.size() and previous[i]!="":
+				for j in rows.size():
+					if rows[j].type_id==previous[i] and not chosen.has(rows[j].look):ix=j;break
+			if ix<0:
+				for j in rows.size():
+					if not chosen.has(rows[j].look):ix=j;break
+			box.select(maxi(ix,0));chosen[rows[box.selected].look]=true
+		box.disabled=box.item_count<count_selected
 		_choose(i)
 	_refresh()
 func _choose(i:int):
@@ -94,7 +127,7 @@ func _choose(i:int):
 		c.tag.text="无可用原物种";c.info.text="请选完整的本机客户端目录。";c.compat.text="";_refresh();return
 	var t:Dictionary=rows[pos];c.row=t
 	var ok:bool=a.configure(catalog.root_path,t.avatar,"idle");a.visible=ok;c.ready=ok;c.attack.disabled=not ok;c.reset.disabled=not ok
-	if ok:a.set_height_px(100);a.set_facing(1 if i==0 else -1)
+	if ok:a.set_height_px(100 if count_selected==2 else 74);a.set_facing(1 if i==0 else -1)
 	a.position=Vector2(c.stage.size.x*.5,c.stage.size.y*.78)
 	c.tag.text=str(t.name)+"　·　外观 "+str(t.look)
 	c.info.text="物种 "+str(t.type_id)+"　/　"+str(t.actions.size())+" 种原动作　/　"+str(t.bones)+" 骨"
@@ -109,16 +142,18 @@ func _act(idx:int,act:String):
 	var c:Dictionary=cards[idx]
 	if c.ready:c.native.set_action(act);c.native.reset_action()
 func _ids()->Array:
-	if cards.size()!=2 or not cards[0].ready or not cards[1].ready:return []
-	return [cards[0].row.type_id,cards[1].row.type_id]
+	var out=[]
+	for c in cards:
+		if not c.ready:return []
+		out.append(c.row.type_id)
+	return out
 func _refresh():
 	if launch==null:return
-	var ids:=_ids();launch.disabled=ids.size()!=2 or ids[0]==ids[1]
-	if art_trial!=null:art_trial.disabled=launch.disabled or not art_ready
-	if rows.size()<2:status.text="未找到两种可用原物种。"
-	elif ids.size()!=2:status.text="模型尚未就绪。"
-	elif ids[0]==ids[1]:status.text="请选择不同的两种对手。"
-	else:status.text="无掉落  ·  "+str(cards[0].row.name)+"　和　"+str(cards[1].row.name)
+	var ids:=_ids();var why=catalog.selection_error(ids) if catalog!=null else "没有原资源。"
+	launch.disabled=ids.size()!=count_selected or why!=""
+	if art_trial!=null:art_trial.disabled=launch.disabled or not art_ready or count_selected!=2
+	status.text="无掉落 · %d敌"%count_selected if not launch.disabled else ("模型尚未就绪。" if ids.is_empty() else why)
+	status.tooltip_text=" / ".join(cards.map(func(c):return str(c.row.get("name","未选"))))
 func _go():
 	var ids:=_ids()
-	if ids.size()==2 and ids[0]!=ids[1]:start_requested.emit(ids)
+	if ids.size()==count_selected and catalog!=null and catalog.selection_error(ids)=="":start_requested.emit(ids)

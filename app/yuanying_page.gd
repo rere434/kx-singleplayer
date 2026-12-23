@@ -55,6 +55,16 @@ func setup(p:Dictionary,root_path:String,save:Callable):
 	art("data/interface/equip/newbornequiptitle.dds",Vector2(166,6),Vector2(124,30))
 	btn("人物",Vector2(0,48),Vector2(36,54),func():back_requested.emit())
 	var tab=btn("元婴",Vector2(0,109),Vector2(36,54),func():pass);tab.disabled=true
+	# Official guide places the circular 渡劫 icon above the lower HUD; use
+	# its actual original four frames here for a local preparation preview,
+	# not the real eligible HUD trigger or an enabled chance-consuming button.
+	var disaster=btn("天劫准备",Vector2(0,174),Vector2(42,62),open_disaster)
+	disaster.name="OpenDisasterPreparation";disaster.tooltip_text="天劫准备 · 本机核验（不开始真正天劫）"
+	disaster.add_theme_font_size_override("font_size",11)
+	var across=Yuan.texture(source,"data/interface/main/acrossbtnnormal.dds",true)
+	if across!=null:
+		disaster.icon=across;disaster.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;disaster.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		disaster.add_theme_constant_override("icon_max_width",30)
 	art("data/playerface/92.dds",Vector2(113,90),Vector2(121,121))
 	text_("原元婴头像\n3D体型待取证",Vector2(109,201),Vector2(132,38),12,true)
 	# Four existing ordinary jewelry slots are bound; other native template cells stay locked.
@@ -174,3 +184,10 @@ func commit():
 	if result.ok:zero();facts=Dev.source_facts(source)
 	refresh()
 	if not result.ok:detail.text=result.message
+
+
+func open_disaster():
+	var panel_=preload("res://app/disaster_readiness_page.gd").new()
+	add_child(panel_);panel_.setup(profile,source)
+	panel_.confirmed.connect(panel_.queue_free);panel_.canceled.connect(panel_.queue_free)
+	panel_.popup_centered(Vector2i(685,525))

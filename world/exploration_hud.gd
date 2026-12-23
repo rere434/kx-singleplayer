@@ -38,6 +38,7 @@ var custom_fields_button:Button
 var drill_button:Button
 var object_button:Button
 var herb_button:Button
+var cook_button:Button
 var talk_button:Button
 var breeder_marker:HBoxContainer
 var breeder_label:Label
@@ -157,8 +158,11 @@ func setup(app,world)->void:
 		add_child(exercise);exercise.setup(self,w,host)
 		object_button=_subbutton(drawer,"破阵演武","在当前地图近处安放原物件，走近后亲自击破；单机演武不掉物。",func():toggle_map();exercise.toggle_course(),8,139 if is_instance_valid(custom_fields_button) else 107,184,28)
 		object_button.name="OpenBreakCourse"
-		herb_button=_subbutton(drawer,"采药外勤","在原草药区或本机练习点挑战，胜后按原方取药。",func():toggle_map();host.open_wild_drill(true),8,172 if is_instance_valid(custom_fields_button) else 140,184,28)
+		herb_button=_subbutton(drawer,"采药外勤","在原草药区或本机练习点挑战，胜后按原方取药。",func():toggle_map();host.open_wild_drill(true),8,172 if is_instance_valid(custom_fields_button) else 140,90,28)
 		herb_button.name="OpenHerbForage"
+		var kitchen=preload("res://world/cooking_host.gd").new();add_child(kitchen);kitchen.setup(self,w,host)
+		cook_button=_subbutton(drawer,"烹饪副职","先步行到灶位，学习原菜谱并出锅；本机学徒。",func():toggle_map();kitchen.toggle(),102,172 if is_instance_valid(custom_fields_button) else 140,90,28)
+		cook_button.name="OpenCooking"
 
 
 	logs=_label(13,TEXT);logs.name="LocalMessages";logs.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;logs.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;logs.max_lines_visible=28;add_child(logs)

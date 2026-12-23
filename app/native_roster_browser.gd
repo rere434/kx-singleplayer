@@ -14,6 +14,7 @@ var did_init:=false;var started:=false
 var intro:Label;var numbers:Label;var stats:Label;var detail:Label;var footer:Label
 var groups:ItemList;var variants:OptionButton;var preview:Node2D;var stage:Control;var action:OptionButton
 var joined:Label;var slot_ids:Array=["",""]
+var count_choice:OptionButton;var extra_buttons:Array[Button]=[]
 var btn_check:Button;var btn_batch:Button;var btn_pause:Button;var btn_duel:Button;var btn_set1:Button;var btn_set2:Button;var btn_open:Button
 var active:="";var preview_look:="";var snapshot_key:="";var filter_edit:LineEdit
 func setup(root_path:String):
@@ -30,7 +31,7 @@ func _gap(n:Node):
 	var v=Control.new();v.size_flags_horizontal=SIZE_EXPAND_FILL;n.add_child(v)
 func _build():
 	add_theme_constant_override("separation",5);var head=HBoxContainer.new();add_child(head);_lab(head,"本机原物种发现",22,G);_gap(head);_btn(head,"返回自选演武",func():pool.cancel();back_requested.emit())
-	intro=_lab(self,"资源工具 · 同款外观放一组。只有能读取原模型、原贴图和真正动作的两组，才可参加无奖励演武。",14,M,true)
+	intro=_lab(self,"资源工具 · 同款外观放一组。只有所选各组均能读取原模型、原贴图和真正动作，才可参加无奖励演武。",14,M,true)
 	var bar=HBoxContainer.new();bar.add_theme_constant_override("separation",6);add_child(bar)
 	btn_open=_btn(bar,"读取本机目录",_open);btn_batch=_btn(bar,"核验下 4 组",_batch);btn_pause=_btn(bar,"暂停",_pause);_gap(bar)
 	numbers=_lab(self,"",15,T);stats=_lab(self,"",13,M)
@@ -46,14 +47,31 @@ func _build():
 	var row2=HBoxContainer.new();right.add_child(row2);_lab(row2,"同款变体",14,G);variants=OptionButton.new();variants.size_flags_horizontal=SIZE_EXPAND_FILL;variants.item_selected.connect(func(_i):_variant());row2.add_child(variants)
 	joined=_lab(right,"",13,M,true)
 	var seats=HBoxContainer.new();right.add_child(seats);btn_set1=_btn(seats,"设为第一席",_assign.bind(0));btn_set2=_btn(seats,"设为第二席",_assign.bind(1))
-	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G)
+	count_choice=OptionButton.new();seats.add_child(count_choice);count_choice.item_selected.connect(_count)
+	var extras=HBoxContainer.new();right.add_child(extras)
+	for i in range(2,5):
+		var b=_btn(extras,"设为第%d席"%(i+1),_assign.bind(i));b.hide();extra_buttons.append(b)
+	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G,true);footer.size_flags_horizontal=SIZE_EXPAND_FILL
 func _reset():
 	if started:pool.cancel()
 	pool=Scan.new();started=false;active="";preview_look="";preview.hide();slot_ids=["",""];snapshot_key=""
-	btn_open.disabled=source_path.is_empty();_refresh(true)
+	btn_open.disabled=source_path.is_empty();_counts();_refresh(true)
+func _counts():
+	var cap=pool.max_enemies();count_choice.clear()
+	for n in range(2,maxi(2,cap)+1):
+		count_choice.add_item("%d 敌"%n,n);count_choice.set_item_disabled(count_choice.item_count-1,n>cap)
+	count_choice.select(0);count_choice.disabled=cap<3
+	for b in extra_buttons:b.hide()
+func _count(index:int):
+	if index<0 or index>=count_choice.item_count or count_choice.is_item_disabled(index):return
+	var n=count_choice.get_item_id(index)
+	var before=slot_ids.size();slot_ids.resize(n)
+	for i in range(before,n):slot_ids[i]=""
+	for i in extra_buttons.size():extra_buttons[i].visible=i+2<n
+	_variant();_foot()
 func _open():
 	if source_path.is_empty():return
-	pool=Scan.new();started=true;slot_ids=["",""];active="";preview_look="";preview.hide();var res=pool.begin(source_path);snapshot_key="";_refresh(true)
+	pool=Scan.new();started=true;slot_ids.resize(2);slot_ids.fill("");_counts();active="";preview_look="";preview.hide();var res=pool.begin(source_path);snapshot_key="";_refresh(true)
 	if not res.ok:stats.text=str(res.message)
 func _batch():pool.enqueue_batch(4);_refresh()
 func _one():
@@ -94,6 +112,7 @@ func _select(look:String):
 	if variants.selected>=0:prev_id=str(variants.get_item_metadata(variants.selected))
 	variants.clear();action.clear();var g:Dictionary=pool.local_groups.get(look,{})
 	btn_check.disabled=g.is_empty() or g.get("state","")!="pending";btn_set1.disabled=true;btn_set2.disabled=true
+	for b in extra_buttons:b.disabled=true
 	if g.is_empty():
 		preview.hide();preview_look="";detail.text="读取本机原表，再选择外观核验。";joined.text="";_foot();return
 	var bads:Array=g.reasons.duplicate()
@@ -120,20 +139,23 @@ func _select(look:String):
 	if variants.item_count>0:variants.select(k)
 	_variant();_foot()
 func _variant():
-	btn_set1.disabled=true;btn_set2.disabled=true;joined.text="";if variants.selected<0:return
+	btn_set1.disabled=true;btn_set2.disabled=true;joined.text=""
+	for b in extra_buttons:b.disabled=true
+	if variants.selected<0:return
 	var id=str(variants.get_item_metadata(variants.selected));var row:Dictionary=pool.source_types[id]
 	joined.text="原物种 "+id+"　怪物记录："+(" / ".join(row.monster_ids) if not row.monster_ids.is_empty() else "无连接，不入战")+"　另一外观字段："+str(row.second_look)
 	var allowed=pool.rows.has(id) and preview.visible;btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
+	for b in extra_buttons:b.disabled=not allowed
 func _act(i:int):
 	if preview.visible and i>=0:preview.set_action(str(action.get_item_metadata(i)));preview.reset_action()
 func _assign(i:int):
-	if variants.selected<0:return
+	if variants.selected<0 or i<0 or i>=slot_ids.size():return
 	var id=str(variants.get_item_metadata(variants.selected))
 	if pool.rows.has(id) and preview.visible:slot_ids[i]=id;_foot()
 func _foot():
-	var labels=[];for id in slot_ids:labels.append(str(pool.rows.get(id,{}).get("name","未选")))
-	var ok=pool.rows.has(slot_ids[0]) and pool.rows.has(slot_ids[1]) and pool.rows[slot_ids[0]].look!=pool.rows[slot_ids[1]].look
-	btn_duel.disabled=not ok;footer.text="　第一席："+labels[0]+"　第二席："+labels[1]+"　·　不同外观可开战"
+	var labels=[];for i in slot_ids.size():labels.append("%d：%s"%[i+1,str(pool.rows.get(slot_ids[i],{}).get("name","未选"))])
+	var why=pool.selection_error(slot_ids)
+	btn_duel.disabled=why!="";footer.text=" / ".join(labels)+(" · 无奖励" if why=="" else " · "+why)
 func _go():
 	if not btn_duel.disabled:pool.cancel();duel_requested.emit(pool,slot_ids.duplicate())
 func _exit_tree():

@@ -1,0 +1,58 @@
+extends RefCounted
+## Bounded local formation, independent of unproven original BattleMap.ini actor mapping.
+## Adding more verified presentation rows later does not require rewriting targeting, AI or rewards.
+const MAX_ENEMIES=5
+const LAW="res://rules/sparring_policy.json"
+const OVER="user://sparring.local.json"
+static func policy()->Dictionary:
+	var v=JSON.parse_string(FileAccess.get_file_as_string(LAW))
+	if not v is Dictionary or v.get("schema")!="kx.local-sparring/1":return {}
+	var d=DirAccess.open("user://")
+	if d==null or d.is_link(OVER.get_file()) or d.dir_exists(OVER.get_file()):return {}
+	if FileAccess.file_exists(OVER):
+		var f=FileAccess.open(OVER,FileAccess.READ)
+		if not f or f.get_length()>4096:return {}
+		var add=JSON.parse_string(f.get_as_text())
+		if not add is Dictionary:return {}
+		for key in add:
+			if key!="max_enemies":return {}
+			v[key]=add[key]
+	var n=v.get("max_enemies")
+	if not (n is int or n is float) or not is_finite(float(n)) or int(n)!=float(n) or int(n)<2 or int(n)>MAX_ENEMIES:return {}
+	return {"max_enemies":int(n)}
+static func valid_count(n:int)->bool:return n>=2 and n<=MAX_ENEMIES
+static func ids(n:int)->Array:
+	var out=[]
+	if not valid_count(n):return out
+	for i in n:out.append("enemy%d"%(i+1))
+	return out
+static func extend(enc:Dictionary,count_:int)->bool:
+	# Only a private copy of the original six-template roster may extend.
+	# New enemy stat fields initially equal the existing second local template.
+	if not valid_count(count_) or not enc.get("units") is Array or enc.units.size()!=6 or str(enc.units[5].get("id",""))!="enemy2":return false
+	for i in range(2,count_):
+		var row=enc.units[5].duplicate(true);row.id="enemy%d"%(i+1);enc.units.append(row)
+	return true
+static func placements(count_:int)->Dictionary:
+	# 2/3 preserve their established staging in the arena. Use row pairs for
+	# 4/5; the original guide confirms several enemies in the upper-left but
+	# does not give a stable per-unit projection or size.
+	if count_<4 or not valid_count(count_):return {}
+	var out={};var number=ceili(float(count_)/2.)
+	var start=.38 if number==2 else .30;var step=.25 if number==2 else .198
+	for i in count_:
+		@warning_ignore("integer_division")
+		var row=i/2
+		var col=i%2;var odd_tail=i==count_-1 and col==0
+		var x=.235 if odd_tail else (.155+.205*col-.018*row)
+		out["enemy%d"%(i+1)]={"foot":Vector2(x,start+step*row+(0.035 if col==1 else 0.)),"height":.165 if number==2 else .13}
+	return out
+static func horizontal_neighbor(id:String,count_:int)->String:
+	# Old two-neighbor rule for a pair (including the old optional third).
+	# Explicit local two-column pairs for expanded formations; lone final unit
+	# has no horizontal partner. Don't substitute a second-row target if dead.
+	if id=="enemy1":return "enemy2"
+	if id=="enemy2":return "enemy1"
+	if count_>=4 and id=="enemy3":return "enemy4"
+	if count_>=4 and id=="enemy4":return "enemy3"
+	return ""

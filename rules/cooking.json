@@ -1,0 +1,1 @@
+{"schema":"kx.cooking/1","enabled":true,"allow_apprentice":true,"learn_fee":2,"price_divisor":100,"time_divisor":1,"fresh_seconds":86400,"meal_xp":30,"meals_per_day":10}

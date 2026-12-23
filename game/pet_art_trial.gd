@@ -4,7 +4,7 @@ extends RefCounted
 const A=preload("res://game/pet_arts.gd")
 static func make(pool,base,profile:Dictionary,ids:Array,seed_:int)->Dictionary:
 	var fail={"ok":false,"message":"原种、两份法术或原模型动作未核实；不借用相貌相同的代用品。"}
-	if pool==null or pool.root_path!=base.pet_arts.path or base.pet_arts.rows.size()!=2:return fail
+	if ids.size()!=2 or pool==null or pool.root_path!=base.pet_arts.path or base.pet_arts.rows.size()!=2:return fail
 	for id in A.DEFINITIONS:
 		var d=A.DEFINITIONS[id];var src:Dictionary=pool.rows.get(d[0],{})
 		if src.get("associated_field")!=id or src.get("look")!=d[2] or src.get("second_look")!=d[2] or src.get("name")!=d[1] or src.get("actions",{}).size()!=7:return fail

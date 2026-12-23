@@ -1,0 +1,233 @@
+extends RefCounted
+## Reads local plaintext cooking recipes / item definitions. Offline silver and food XP are separately configurable.
+const Db=preload("res://runtime/content_db.gd")
+const Role=preload("res://game/role_creation.gd")
+const CFG="res://rules/cooking.json"
+const LOCAL="user://cooking.local.json"
+const KEY="singleplayer_cooking"
+const LEVEL_XP=[0,30326,101606,217728,435456,746496,1269043,1959552,3151872,4665600]
+const CUISINES={1:"鲁菜",2:"粤菜",3:"川菜",4:"湘菜",5:"闽菜",6:"浙菜",7:"苏菜",8:"徽菜"}
+var db=Db.new()
+var settings={}
+var recipes={}
+var items={}
+var bad=0
+var source=""
+var signature=""
+var reason=""
+static func config()->Dictionary:
+	var v=JSON.parse_string(FileAccess.get_file_as_string(CFG))
+	if not v is Dictionary or v.get("schema")!="kx.cooking/1":return {}
+	var ud=DirAccess.open("user://")
+	if ud==null or ud.is_link(LOCAL.get_file()) or ud.dir_exists(LOCAL.get_file()):return {}
+	if FileAccess.file_exists(LOCAL):
+		var file=FileAccess.open(LOCAL,FileAccess.READ)
+		if file==null or file.get_length()>8192:return {}
+		var o=JSON.parse_string(file.get_as_text())
+		if not o is Dictionary:return {}
+		for field in o:
+			if field not in ["enabled","allow_apprentice","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
+			v[field]=o[field]
+	for k in ["enabled","allow_apprentice"]:
+		if not v.get(k) is bool:return {}
+	for x in [["learn_fee",1,1000000],["price_divisor",1,10000],["time_divisor",1,100],["fresh_seconds",60,172800],["meal_xp",1,1000],["meals_per_day",1,32]]:
+		if not Role._exact_int(v.get(x[0]),x[1],x[2]):return {}
+		v[x[0]]=int(v[x[0]])
+	return v
+func no(s:String)->Dictionary:return {"ok":false,"message":s}
+func integer(s:String,lo:int,hi:int)->bool:return s.is_valid_int() and str(int(s))==s and int(s)>=lo and int(s)<=hi
+func _path(name:String)->String:return db._safe_file(["ini","sdb_tsv",name])
+func _seal()->String:
+	var ids=[]
+	for n in ["CookSkillType.tsv","ItemType.tsv"]:
+		var p=_path(n)
+		if p=="" or FileAccess.get_size(p)<1 or FileAccess.get_size(p)>64*1024*1024:return ""
+		ids.append(FileAccess.get_sha256(p))
+	return "/".join(ids)
+func _bad(s:String)->bool:
+	reason=s;recipes.clear();items.clear();signature="";return false
+func _read_columns(f,required:Array)->Dictionary:
+	var h=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var out={}
+	for k in required:
+		if h.count(k)!=1:return {}
+		out[k]=h.find(k)
+	out["_len"]=h.size()
+	return out
+func prepare(src:String)->bool:
+	source=src;db.root_path=src;settings=config();bad=0;recipes={};items={};signature=""
+	if settings.is_empty() or not settings.enabled:return _bad("烹饪已关闭或本机参数无效。")
+	var p=_path("CookSkillType.tsv");var it=_path("ItemType.tsv")
+	if p=="" or it=="" or FileAccess.get_size(p)>16*1024*1024 or FileAccess.get_size(it)>64*1024*1024:return _bad("缺少可读菜谱表或物品表。")
+	var f=FileAccess.open(p,FileAccess.READ)
+	if not f:return _bad("菜谱表不能读。")
+	var keys=["idTypeLev","idCookSkill","nCuisine","strCookSkillName","nLev","nReqCookerLev","nUseSp","usStepSecs","nSkillExp","nProfessionExp","nUpLevelExp","idNewItem"]
+	for i in 30:keys.append("arridItem_"+str(i));keys.append("arrusNum_"+str(i))
+	var c=_read_columns(f,keys)
+	if c.is_empty():return _bad("菜谱列名不匹配。")
+	var wanted={};var raw={};var seen={}
+	while f.get_position()<f.get_length():
+		var line=f.get_line()
+		if line.length()>8192:return _bad("菜谱行超长。")
+		var a=line.split("\t")
+		if a.size()!=c._len:bad+=1;continue
+		var id=a[c.idCookSkill];var lev=a[c.nLev]
+		if not integer(id,1,999999) or not integer(lev,1,10):bad+=1;continue
+		var key=id+"/"+lev
+		if seen.has(key):raw.erase(key);bad+=1;continue
+		seen[key]=true
+		if a[c.idTypeLev]!=str(int(id)*100+int(lev)) or not integer(a[c.nCuisine],1,8) or not integer(a[c.nReqCookerLev],1,10) or not integer(a[c.nUseSp],0,100000) or not integer(a[c.usStepSecs],1,3600) or not integer(a[c.nSkillExp],0,10000000) or not integer(a[c.nProfessionExp],0,10000000) or not integer(a[c.nUpLevelExp],0,100000000) or not integer(a[c.idNewItem],4200000,4299999):bad+=1;continue
+		var need={};var ok=true
+		for i in 30:
+			var mat=a[c["arridItem_"+str(i)]];var count=a[c["arrusNum_"+str(i)]]
+			if mat=="0" and count=="0":continue
+			if not integer(mat,4200000,4299999) or not integer(count,1,99) or mat==a[c.idNewItem]:ok=false;break
+			need[mat]=int(need.get(mat,0))+int(count)
+		if not ok or need.is_empty():bad+=1;continue
+		var item=a[c.idNewItem];wanted[item]=true
+		for k in need:wanted[k]=true
+		raw[key]={"id":id,"level":int(lev),"name":a[c.strCookSkillName],"cuisine":int(a[c.nCuisine]),"req":int(a[c.nReqCookerLev]),"seconds":int(a[c.usStepSecs]),"skill":int(a[c.nSkillExp]),"profession":int(a[c.nProfessionExp]),"next_xp":int(a[c.nUpLevelExp]),"sp":int(a[c.nUseSp]),"product":item,"ingredients":need}
+	f=FileAccess.open(it,FileAccess.READ)
+	if not f:return _bad("无法读取物品定义。")
+	c=_read_columns(f,["uID","szName","uPrice","strTypeDesc","strDesc"])
+	if c.is_empty() or c.uID!=0:return _bad("物品表列名不匹配。")
+	var unique={}
+	while f.get_position()<f.get_length():
+		var line=f.get_line()
+		if line.length()>32000:return _bad("物品行超长。")
+		var id=line.get_slice("\t",0)
+		if not wanted.has(id):continue
+		var a=line.split("\t")
+		if unique.has(id):items.erase(id);continue
+		unique[id]=true
+		if a.size()!=c._len or a[c.strTypeDesc]!="烹饪材料" or not integer(a[c.uPrice],0,100000000):continue
+		items[id]={"name":a[c.szName],"price":int(a[c.uPrice]),"dish":id.begins_with("425") and a[c.strDesc].contains("佳肴")}
+	for key in raw:
+		var r=raw[key]
+		if not items.has(r.product) or items[r.product].name!=r.name or r.sp>0:bad+=1;continue
+		var valid=true
+		for k in r.ingredients:
+			if not items.has(k) or items[k].dish or items[k].price<=0:valid=false;break
+		if not valid:bad+=1;continue
+		if not recipes.has(r.id):recipes[r.id]={}
+		recipes[r.id][r.level]=r
+	for id in recipes.keys():
+		if not recipes[id].has(1):recipes.erase(id)
+	signature=_seal()
+	if signature.is_empty() or recipes.is_empty():return _bad("没有品名、原料和费用共同匹配的菜谱。")
+	return true
+func fresh()->bool:return not signature.is_empty() and signature==_seal() and settings==config()
+func empty_state()->Dictionary:return {"version":1,"profession_xp":0,"learned":{},"job":{},"plates":[],"meal_receipts":[]}
+func ledger(p:Dictionary)->Dictionary:
+	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not Role._exact_int(p.get("gold"),0,1000000000) or not Role._exact_int(p.get("level"),1,100000) or not Role._exact_int(p.get("xp"),0,1000000000):return {}
+	var v=p.get(KEY,empty_state())
+	if not v is Dictionary or v.size()!=6 or not Role._exact_int(v.get("version"),1,1) or not Role._exact_int(v.get("profession_xp"),0,1000000000) or not v.get("learned") is Dictionary or v.learned.size()>1000 or not v.get("job") is Dictionary or not v.get("plates") is Array or v.plates.size()>64 or not v.get("meal_receipts") is Array or v.meal_receipts.size()>32:return {}
+	for key in v.learned:
+		var row=v.learned[key]
+		if not key is String or not integer(key,1,999999) or not row is Dictionary or row.size()!=2 or not Role._exact_int(row.get("level"),1,10) or not Role._exact_int(row.get("xp"),0,100000000):return {}
+	var qty={}
+	for plate in v.plates:
+		if not plate is Dictionary or plate.size()!=2 or not plate.get("item") is String or not integer(plate.item,4250000,4259999) or not Role._exact_int(plate.get("expires"),1,4102444800):return {}
+		qty[plate.item]=int(qty.get(plate.item,0))+1
+	for k in qty:
+		if not Role._exact_int(p.inventory.get(k),qty[k],999999):return {}
+	for t in v.meal_receipts:
+		if not Role._exact_int(t,1,4102444800):return {}
+	return v.duplicate(true)
+func grade(p:Dictionary,l:Dictionary)->int:
+	if l.is_empty() or settings.is_empty() or (int(p.level)<30 and not settings.allow_apprentice):return 0
+	var n=1
+	for i in range(1,10):
+		if int(p.level)>=30+10*i and int(l.profession_xp)>=LEVEL_XP[i]:n=i+1
+	return n
+func current_recipe(p:Dictionary,id:String)->Dictionary:
+	var l=ledger(p)
+	if l.is_empty() or not recipes.has(id):return {}
+	return recipes[id].get(int(l.learned.get(id,{}).get("level",1)),{})
+func offer(p:Dictionary,id:String)->Dictionary:
+	var l=ledger(p);var r=current_recipe(p,id)
+	if l.is_empty() or r.is_empty():return no("人物或原菜谱不可用。")
+	if grade(p,l)<r.req:return no("厨师级别不足：此方需%d级。"%r.req)
+	if not l.learned.has(id):return no("先学习此菜谱。")
+	if not l.job.is_empty():return no("已有灶上订单，先出锅。")
+	var cost=0;var held={};var lines=[]
+	for mat in r.ingredients:
+		var have=p.inventory.get(mat,0);var need=int(r.ingredients[mat])
+		if not Role._exact_int(have,0,999999):return no("材料背包数目无效。")
+		var take=mini(int(have),need);held[mat]=take
+		var missing=need-take;cost+=items[mat].price*missing
+		lines.append([items[mat].name,need,missing,items[mat].price])
+	if int(cost)>0:cost=ceili(float(cost)/settings.price_divisor)
+	if p.gold<cost:return no("需%d本机银两购买不足的原配材。"%cost)
+	if not Role._exact_int(p.inventory.get(r.product,0),0,999998):return no("成品数量超限。")
+	if items[r.product].dish and l.plates.size()>=64:return no("菜肴已满；先食用或丢弃过期份。")
+	return {"ok":true,"cost":cost,"held":held,"recipe":r,"lines":lines,"duration":maxi(1,ceili(float(r.seconds)/settings.time_divisor))}
+func _after(p:Dictionary,l:Dictionary,msg:String)->Dictionary:
+	var after=p.duplicate(true);after[KEY]=l;return {"ok":true,"profile":after,"message":msg}
+func learn(p:Dictionary,id:String)->Dictionary:
+	if not fresh():return no("原菜谱或本机参数已变更。")
+	var l=ledger(p);var r=current_recipe(p,id)
+	if l.is_empty() or r.is_empty() or grade(p,l)<r.req or l.learned.has(id) or p.gold<settings.learn_fee or not l.job.is_empty():return no("当前不能学习（厨师等级、银两或已有订单）。")
+	l.learned[id]={"level":1,"xp":0}
+	var out=_after(p,l,"学会 "+r.name+"；单机基本技巧课含在学费内。")
+	out.profile.gold=int(p.gold)-settings.learn_fee;return out
+func start(p:Dictionary,id:String,site:String)->Dictionary:
+	if site=="" or site.length()>160:return no("需要有效灶位。")
+	if not fresh():return no("原菜谱或本机参数已变更。")
+	var o=offer(p,id)
+	if not o.ok:return o
+	var l=ledger(p);var now=int(Time.get_unix_time_from_system());var r=o.recipe
+	l.job={"id":id,"level":r.level,"product":r.product,"start":now,"end":now+o.duration,"source":signature,"site":site,"fresh_until":now+o.duration+settings.fresh_seconds}
+	var out=_after(p,l,"灶上开火，材料/补购费用已写档。")
+	out.profile.gold=int(p.gold)-o.cost
+	for k in o.held:
+		if o.held[k]>0:
+			var rem=int(p.inventory[k])-o.held[k]
+			if rem==0:out.profile.inventory.erase(k)
+			else:out.profile.inventory[k]=rem
+	return out
+func finish(p:Dictionary,site:String)->Dictionary:
+	if not fresh():return no("菜谱表或参数变化，先换回已核资料。")
+	var l=ledger(p)
+	if l.is_empty() or l.job.size()!=8:return no("没有有效灶上订单。")
+	var j=l.job;var now=int(Time.get_unix_time_from_system())
+	if j.get("source")!=signature or j.get("site")!=site or not j.get("id") is String or not Role._exact_int(j.get("level"),1,10) or not Role._exact_int(j.get("start"),1,4102444800) or not Role._exact_int(j.get("end"),1,4102444800) or j.start>=j.end or j.end-j.start>3600 or not Role._exact_int(j.get("fresh_until"),int(j.end)+60,int(j.end)+172800) or now<j.end:return no("还未出锅，或原订单记录不匹配。")
+	var r=current_recipe(p,j.id)
+	if r.is_empty() or r.level!=int(j.level) or not l.learned.has(j.id) or r.product!=j.get("product") or not Role._exact_int(p.inventory.get(r.product,0),0,999998):return no("菜谱等级或成品记录与订单不符。")
+	if items[r.product].dish:
+		if l.plates.size()>=64:return no("菜肴太多，先处理背包内的成菜。")
+		l.plates.append({"item":r.product,"expires":int(j.fresh_until)})
+	l.job={};l.profession_xp=mini(1000000000,int(l.profession_xp)+r.profession)
+	var skill=l.learned[j.id]
+	skill.xp=mini(100000000,int(skill.xp)+r.skill)
+	# Source's threshold is interpreted as progress at the current recipe level; never jump a missing level.
+	if skill.level<10 and r.next_xp>0 and skill.xp>=r.next_xp and recipes[j.id].has(int(skill.level)+1):
+		skill.xp-=r.next_xp;skill.level=int(skill.level)+1
+	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，厨师经验+%d。"%( [r.name,r.skill,r.profession] ))
+	out.profile.inventory[r.product]=int(p.inventory.get(r.product,0))+1
+	return out
+func eat(p:Dictionary,index:int,level_xp:int,discard:bool=false)->Dictionary:
+	if not fresh() or not Role._exact_int(level_xp,1,100000000):return no("原菜肴或本机经验表不可用。")
+	var l=ledger(p)
+	if l.is_empty() or index<0 or index>=l.plates.size():return no("请选已烹出的菜肴。")
+	var row=l.plates[index];var id=row.item;var now=int(Time.get_unix_time_from_system())
+	if not items.get(id,{}).get("dish",false):return no("该物品不是已核菜肴。")
+	var recent=[]
+	for t in l.meal_receipts:
+		if t>now:return no("本机时间早于食用记录。")
+		if t>now-86400:recent.append(t)
+	if discard and now<row.expires:return no("新鲜成菜不必丢弃。")
+	if not discard:
+		if now>=row.expires:return no("此菜过期，建议丢弃；不发经验。")
+		if recent.size()>=settings.meals_per_day:return no("最近24小时食用次数已满。")
+		recent.append(now)
+	l.meal_receipts=recent;l.plates.remove_at(index)
+	var out=_after(p,l,"已丢弃过期菜肴。" if discard else "已食用 "+items[id].name+"，人物获得本机经验%d。"%settings.meal_xp)
+	var after=out.profile;var n=int(after.inventory[id])-1
+	if n==0:after.inventory.erase(id)
+	else:after.inventory[id]=n
+	if not discard:
+		var sum_=int(after.xp)+settings.meal_xp
+		var rise=int(sum_/level_xp)
+		if int(after.level)+rise>100000:return no("人物经验超出本机上限。")
+		after.xp=sum_%level_xp;after.level=int(after.level)+rise
+	return out

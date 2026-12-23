@@ -106,10 +106,7 @@ func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,supplement:Str
 	if not current(src,supplement,id):return {"ok":false,"message":why}
 	if book==null or book.encounter.is_empty() or not profile.get("pets") is Dictionary:return {"ok":false,"message":"普通战角色与规则不可用。"}
 	var next=preload("res://rules/rule_book.gd").new();book.snapshot_for_battle(next)
-	if ids.size() not in [2,3] or next.encounter.units.size()!=6:return {"ok":false,"message":"不受支持的本机编队。"}
-	if ids.size()==3:
-		# Third foe uses the existing second foe's *offline* stats template, not a claim of its source statistics.
-		var added=next.encounter.units[5].duplicate(true);added.id="enemy3";next.encounter.units.append(added)
+	if ids.size() not in [2,3] or not preload("res://game/local_battle_formation.gd").extend(next.encounter,ids.size()):return {"ok":false,"message":"不受支持的本机编队。"}
 	for i in ids.size():
 		var row=pool.rows[ids[i]];var foe=next.encounter.units[4+i]
 		foe.name=row.name;foe.source_type=row.type_id;foe.source_appearance=row.avatar;foe.skills=[]

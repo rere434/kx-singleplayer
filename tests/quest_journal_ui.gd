@@ -72,6 +72,19 @@ func run()->void:
 		var ev=InputEventKey.new();ev.keycode=KEY_F;ev.pressed=true;w._unhandled_key_input(ev)
 		var card=w.get_node_or_null("SourceQuestReadout")
 		if not ck(card!=null and card.visible and not card._commit.disabled,"F opens the non-journal nearby action "+str(i)):finish();return
+		if i==0:
+			var blocker=ProjectSettings.globalize_path(SLOT)+".writing"
+			var old_raw=FileAccess.get_file_as_bytes(SLOT);var old_profile=ui.profile.duplicate(true)
+			if not ck(DirAccess.make_dir_absolute(blocker)==OK,"external lock at real no-award NPC"):finish();return
+			card._commit.pressed.emit()
+			var broken=OS.get_cmdline_user_args().has("--expect-broken")
+			var stable=FileAccess.get_file_as_bytes(SLOT)==old_raw
+			var unchanged=preload("res://quests/bamboo_trial/trial.gd").same_data(old_profile,ui.profile) and j.model.phase()==0 and not card._commit.disabled
+			var leaked=j.model.phase()==1 and ui.profile.has("source_clue_earring")
+			print("CLUE_ATOMIC_LOCK ",JSON.stringify({"file_same":stable,"live_unchanged":unchanged,"old_leak":leaked}))
+			DirAccess.remove_absolute(blocker)
+			if not ck(stable and (leaked if broken else unchanged),"no-award clue is not advanced before writing"):finish();return
+			if broken:finish();return
 		card._commit.pressed.emit();card.hide()
 		j._sync(true)
 		var ids=j.model.rows_for("done").map(func(a):return a.id)

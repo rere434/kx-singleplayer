@@ -1,6 +1,76 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "sparring": {
+      "base": "sparring_policy.json", "file": "sparring.local.json",
+      "fields": {"max_enemies":{"type":"int","min":2,"max":5,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
+    },
+    "cooking": {
+      "base": "cooking.json",
+      "file": "cooking.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开启烹饪副职",
+          "source": "单机设计；不假称原版价格/评分/经验公式。"
+        },
+        "allow_apprentice": {
+          "type": "bool",
+          "label": "允许30级前本机学徒",
+          "source": "单机设计；不假称原版价格/评分/经验公式。"
+        },
+        "learn_fee": {
+          "type": "int",
+          "label": "每张菜谱本机学费银两",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 1,
+          "max": 1000000
+        },
+        "price_divisor": {
+          "type": "int",
+          "label": "原材料价格折算除数",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 1,
+          "max": 10000
+        },
+        "time_divisor": {
+          "type": "int",
+          "label": "原时间字段折算除数",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 1,
+          "max": 100
+        },
+        "fresh_seconds": {
+          "type": "int",
+          "label": "本机菜肴保质秒数",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 60,
+          "max": 172800
+        },
+        "meal_xp": {
+          "type": "int",
+          "label": "人物每份菜本机经验",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 1,
+          "max": 1000
+        },
+        "meals_per_day": {
+          "type": "int",
+          "label": "24小时食用次数",
+          "source": "单机设计；不假称原版价格/评分/经验公式。",
+          "min": 1,
+          "max": 32
+        }
+      }
+    },
+    "equipment_socket": {
+      "base":"socket_policy.json", "file":"equipment_socket.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放首孔与初级法力宝石","source":"本机开关；不撤除原来开孔或镶嵌记录。"},
+        "drill_silver":{"type":"int","min":1,"max":1000000,"label":"开天宝锥本机采购银价","source":"本机补给，非原灵石兑换。"},
+        "gem_silver":{"type":"int","min":1,"max":1000000,"label":"初级法力宝石本机采购银价","source":"本机补给，原宝石法力属性不改。"}
+      }
+    },
     "herb_forage": {
       "base": "herb_forage.json",
       "file": "herb_forage.local.json",
@@ -1635,6 +1705,37 @@
           "max": 1000,
           "label": "每自由点增加敏捷",
           "source": "单机参数，建账时锁定，与人物点数无关"
+        }
+      }
+    },
+    "disaster_readiness": {
+      "base": "disaster_readiness.json",
+      "file": "disaster_readiness.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "记录单机渡劫前练功凭据"
+        },
+        "hero_level": {
+          "type": "int",
+          "min": 1,
+          "max": 130,
+          "label": "本机准备人物等级",
+          "source": "原指南双130；调整仅影响本机准备显示"
+        },
+        "yuan_level": {
+          "type": "int",
+          "min": 1,
+          "max": 130,
+          "label": "本机准备元婴等级",
+          "source": "原指南双130；调整不冒充原条件"
+        },
+        "practice_wins": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "本机准备元婴存活实战胜利数",
+          "source": "单机准备目标，不替代原修真任务"
         }
       }
     }

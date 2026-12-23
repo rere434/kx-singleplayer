@@ -59,7 +59,7 @@ func open(source:String,codex_path:String="user://kx_codex/catalog.json")->Dicti
 		if rows.has(id) or dup.has(id):rows.erase(id);dup[id]=true;continue
 		var bounds={};var ok=true
 		for k in Keys:
-			var col=int(Cols[k]);var lo=fields[col];var hi=fields[col+1]
+			var col=int(Cols[k]);var lo=fields[col].strip_edges();var hi=fields[col+1].strip_edges()
 			if not lo.is_valid_int() or not hi.is_valid_int() or int(lo)<0 or int(hi)<int(lo) or int(hi)>100000:ok=false;break
 			bounds[k]=[int(lo),int(hi)]
 		if not ok:continue

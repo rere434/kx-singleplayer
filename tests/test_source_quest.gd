@@ -11,6 +11,7 @@ class MockWorld:
 	var snapshot:Dictionary
 	func is_reachable_cell(c:Vector2i)->bool:return c.x>=0 and c.y>=0
 	func state()->Dictionary:return snapshot
+	func can_talk_source_quest()->bool:return snapshot.get("steps_left",-1)==0 and not snapshot.get("engaged",true)
 func _initialize()->void:call_deferred("run")
 
 func _write(path:String,s:String)->void:
@@ -44,8 +45,8 @@ func _exercise(base:String, real:bool)->void:
 		bad=where.duplicate(true);bad.external=false
 		check(not q.step(p,bad,"10089",a.id,pos,ix).ok and changed==p,"not training art")
 		check(not q.step(p,where,"10089",a.id,pos,ix+1).ok and p==changed,"stale submission")
-		page.open_for(q,p,w,"10089",a.id,pos)
-		check(not page._commit.disabled and page._source.text.contains("（本次不发）") and page._source.text.contains(probe.check),"page verified original")
+		page.open_for(q,p,w,"10089",a.id,pos,func(_next):return {"ok":true})
+		check(not page._commit.disabled and page._source.text.contains("无奖线索不发放") and page._source.text.contains(probe.check),"page verified original")
 		page._commit.pressed.emit();check(saves[0]==ix+1,"single save "+str(ix));page.hide()
 		check(p[SQ.SAVE_KEY].phase==ix+1 and p[SQ.SAVE_KEY].earring==(1 if ix==0 else 0),"isolated token")
 		var copy=JSON.parse_string(JSON.stringify(p));check(copy[SQ.SAVE_KEY].phase==ix+1,"save JSON roundtrip")
@@ -56,6 +57,7 @@ func _exercise(base:String, real:bool)->void:
 	check(q.describe(p,w.state(),"10089",last.id,Vector2i(last.cell[0],last.cell[1])).code=="save" and p==corrupted,"corrupt clue isolated")
 	page.free();w.free()
 func run()->void:
+	root.size=Vector2i(1280,760)
 	var tmp="user://quest-evidence-%d"%Time.get_ticks_usec()
 	DirAccess.make_dir_recursive_absolute(tmp+"/ini")
 	var a="测试人甲 4176 10089 52 46";var b="测试人乙 4175 10089 41 28";var c="测试人丙 4177 10089 32 29"

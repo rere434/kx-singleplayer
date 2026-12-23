@@ -1,0 +1,7 @@
+{
+  "schema": "kx.disaster-readiness/1",
+  "enabled": true,
+  "hero_level": 130,
+  "yuan_level": 130,
+  "practice_wins": 3
+}

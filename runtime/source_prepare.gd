@@ -35,6 +35,7 @@ func run(path:String,generation:int,rule_values:Dictionary,prepare_rules:bool,co
 	if cancelled():return _stop(generation,path)
 	r["equipment_quality"]=next.load_quality(root)
 	r["equipment_addition"]=next.load_additions(root)
+	r["equipment_socket"]=next.load_sockets(root)
 	if cancelled():return _stop(generation,path)
 	next.armor.load_local(root)
 	r["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}

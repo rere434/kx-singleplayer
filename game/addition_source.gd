@@ -115,6 +115,14 @@ func transfer_issue(p:Dictionary,src:String,dest:String)->String:
 static func check_transfer(p:Dictionary,src:String,dest:String,path:String)->String:
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
-	var source=load("res://game/addition_source.gd").new()
-	if not source.load_local(path):return "追加原资料暂不能核验；不消耗该件。"
-	return source.transfer_issue(p,src,dest)
+	var piece=State.record(p,src)
+	if int(piece.rank)>0 or int(piece.points)>0:
+		var source=load("res://game/addition_source.gd").new()
+		if not source.load_local(path):return "追加原资料暂不能核验；不消耗该件。"
+		issue=source.transfer_issue(p,src,dest)
+		if issue!="":return issue
+	if piece.has("socket"):
+		var socket=load("res://game/socket_source.gd").new()
+		if not socket.load_local(path):return "镶嵌资料暂不能核验；不消耗该件。"
+		return socket.transfer_issue(src,dest)
+	return ""
