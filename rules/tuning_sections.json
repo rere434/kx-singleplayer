@@ -1,7 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
-    "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"临时丹总开关（上限／敏捷）"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"},"agility_enabled":{"type":"bool","label":"允许敏捷丹（独立spd药效）"},"agility_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新敏捷丹独立时长（秒）"}}},
+    "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"临时丹总开关（上限／敏捷／直伤）"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"},"agility_enabled":{"type":"bool","label":"允许敏捷丹（独立spd药效）"},"agility_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新敏捷丹独立时长（秒）"},"damage_bonus_enabled":{"type":"bool","label":"允许直接伤害提高丹"},"damage_bonus_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新提高直伤丹独立时长（秒）"},"damage_reduce_enabled":{"type":"bool","label":"允许直接伤害减免丹"},"damage_reduce_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新直接减伤丹独立时长（秒）"}}},
     "body_expball": {
       "base": "body_expball.json", "file": "body_expball.local.json",
       "fields": {

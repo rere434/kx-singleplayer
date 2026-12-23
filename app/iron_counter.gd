@@ -23,7 +23,7 @@ func setup(p:Dictionary,service,cb:Callable):
 	shelf=OptionButton.new();shelf.name="SwordShelf";shelf.custom_minimum_size.x=150;shelf.fit_to_longest_item=false;actions.add_child(shelf)
 	for id in data.entries:
 		var e=data.entries[id]
-		shelf.add_item(str(e.name)+(" · 品质%d／已持有"%int(e.quality_rank) if int(e.get("quality_rank",0))>0 else " · "+str(e.price)+"两")+("" if e.ready else "（未就绪）"));shelf.set_item_metadata(shelf.item_count-1,id)
+		shelf.add_item(str(e.name)+(" · 品质%d／已持有"%int(e.quality_rank) if int(e.get("quality_rank",0))>0 else (" · 锻造取得" if e.get("advanced",false) else " · "+str(e.price)+"两"))+("" if e.ready else "（未就绪）"));shelf.set_item_metadata(shelf.item_count-1,id)
 	shelf.visible=shelf.item_count>1;shelf.item_selected.connect(func(i):choose(str(shelf.get_item_metadata(i))))
 	order=button("武器商 · 铁剑",ask);confirm=button("确认购剑",purchase);change=button("佩戴铁剑",switch)
 	train=button("单机练剑",ask_train)
@@ -43,7 +43,7 @@ func choose(id:String)->void:
 		if shelf.get_item_metadata(i)==id:shelf.select(i);break
 	var rec=data.record
 	status.text=data.why if rec.is_empty() else ("%s：%d两，需Lv.%d / %s熟练%d；攻击 +%d%%、+%d。"%[rec.name,rec.price,rec.level,str(rec.get("class_name","剑")),rec.required_skill,rec.pct,rec.flat])
-	if not rec.is_empty() and int(rec.get("quality_rank",0))>0:status.text="%s〔品质%d〕，本人已有改良武器，非货架售品；需Lv.%d / %s熟练%d；攻击 +%d%%、+%d。"%[rec.name,int(rec.quality_rank),rec.level,str(rec.get("class_name","剑")),rec.required_skill,rec.pct,rec.flat]
+	if not rec.is_empty() and (int(rec.get("quality_rank",0))>0 or rec.get("advanced",false)):status.text="%s〔品质%d〕，本人已有进阶武器，非货架售品；需Lv.%d / %s熟练%d；攻击 +%d%%、+%d。"%[rec.name,int(rec.quality_rank),rec.level,str(rec.get("class_name","剑")),rec.required_skill,rec.pct,rec.flat]
 	if school_mode and not rec.is_empty():status.text+=" "+("原武器模型与本类动作已核。" if rec.visual!="" else "仅实战属性，缺原外形："+rec.visual_reason)
 	confirm.hide();update_view()
 

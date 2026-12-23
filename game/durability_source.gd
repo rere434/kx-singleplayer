@@ -11,6 +11,7 @@ const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemT
 var root=""
 var files=[]
 var items={}
+var advanced_accessory_items={}
 var belt_items={}
 var boots_items={}
 var robe_items={}
@@ -20,11 +21,12 @@ var robe_source=Robe.new()
 var weapon_source=Weapon.new()
 var weapon_items={}
 var weapon_graded_items={}
+var weapon_advanced_items={}
 var quality=Quality.new()
 var ore={}
 var error=""
 func fail(why:String)->bool:
-	error=why;files=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};ore={};return false
+	error=why;files=[];items={};advanced_accessory_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};ore={};return false
 func current(deep:=false)->bool:
 	if files.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -33,7 +35,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
+	root=path;files=[];items={};advanced_accessory_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("缺本机展开原表。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -71,6 +73,10 @@ func load_local(path:String)->bool:
 				var n=str(int(id)+rank);var row=quality.items.get(n,{})
 				var cap=State.wear_cap(row)
 				if cap>0:items[n]={"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"max":cap}
+	if grades:
+		for id in quality.advanced_items:
+			var row=quality.advanced_items[id];var cap=State.wear_cap(row)
+			if cap>0:advanced_accessory_items[id]={"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"max":cap}
 	if belt_source.load_local(root):
 		for id in belt_source.ids:
 			var belt=belt_source.rows[id];var cap=State.wear_cap(belt)
@@ -84,26 +90,30 @@ func load_local(path:String)->bool:
 				robe_items[id]={"name":robe.name,"level":int(robe.usRequiredLevel),"uAmountLimit":robe.uAmountLimit,"max":cap}
 	if grades and quality.armor_grade.current():
 		belt_source.attach_grades(quality.armor_grade);robe_source.attach_grades(quality.armor_grade)
-		for id in quality.armor_grade.items:
-			var r=quality.armor_grade.items[id];var cap=State.wear_cap(r)
-			if int(r.quality_rank)>0 and cap>0 and (belt_source.row_current(id) or robe_source.row_current(id)):
+		var all_armor=quality.armor_grade.all_items()
+		for id in all_armor:
+			var r=all_armor[id];var cap=State.wear_cap(r)
+			if (int(r.quality_rank)>0 or r.get("advanced",false)) and cap>0 and (belt_source.row_current(id) or robe_source.row_current(id)):
 				armor_graded_items[id]={"name":r.name+"〔品质%d〕"%int(r.quality_rank),"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"max":cap}
 	if weapon_source.load_local(root):
 		for id in weapon_source.rows:
 			var r=weapon_source.rows[id];weapon_items[id]={"name":r.name,"level":r.level,"uAmountLimit":r.uAmountLimit,"max":State.wear_cap(r)}
 		for id in weapon_source.grade_rows:
 			var r=weapon_source.grade_rows[id];weapon_graded_items[id]={"name":r.name+"〔品质%d〕"%int(r.quality_rank),"level":r.level,"uAmountLimit":r.uAmountLimit,"max":State.wear_cap(r)}
+		for id in weapon_source.advanced_rows:
+			var r=weapon_source.advanced_rows[id];weapon_advanced_items[id]={"name":r.name+"〔品质%d〕"%int(r.quality_rank),"level":r.level,"uAmountLimit":r.uAmountLimit,"max":State.wear_cap(r)}
 	if items.is_empty() or not current(true):return fail("无可靠耐久装备谱。")
 	return true
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,weapon_graded_items.get(id,armor_graded_items.get(id,{})))))))
+func row(id:String)->Dictionary:return items.get(id,advanced_accessory_items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,weapon_graded_items.get(id,weapon_advanced_items.get(id,armor_graded_items.get(id,{})))))))))
 func item_current(id:String,deep:=false)->bool:
+	if advanced_accessory_items.has(id):return quality.entry_current(id,deep)
 	if armor_graded_items.has(id):
 		return quality.armor_grade.current(deep) and (robe_source.row_current(id,deep) if robe_source.rows.has(id) else belt_source.row_current(id,deep))
 	if belt_items.has(id) or boots_items.has(id):return belt_source.current(deep)
 	if robe_items.has(id):return robe_source.current(deep)
 	if weapon_id(id):return weapon_source.item_current(id,deep)
 	return items.has(id) and (id in Gear.IDS or quality.current(deep))
-func weapon_id(id:String)->bool:return weapon_items.has(id) or weapon_graded_items.has(id)
+func weapon_id(id:String)->bool:return weapon_items.has(id) or weapon_graded_items.has(id) or weapon_advanced_items.has(id)
 func has(id:String)->bool:return item_current(id)
 func role_issue(p:Dictionary,id:String)->String:
 	return robe_source.role_issue(p,id) if robe_source.rows.has(id) else ""

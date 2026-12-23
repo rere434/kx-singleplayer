@@ -1,5 +1,5 @@
 extends RefCounted
-## Low-level deterministic equipment progression only. Source families and current wearable catalogs bound the edges.
+## Deterministic original equipment level routes; post-70 stages require the strengthened stone. Source families and current wearable catalogs bound the edges.
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -24,6 +24,9 @@ var weapon_source=Weapon.new()
 var weapon_routes={}
 var weapon_graded_routes={}
 var transfer_cache={}
+const STONE="8003003"
+const STONE_KEY="singleplayer_advanced_forge_stones_v1"
+var advanced_routes={}
 var routes={} # Existing white-grade paths; do not change existing clients/tests.
 var graded_routes={}
 var grades=Quality.new()
@@ -45,16 +48,16 @@ static func read_policy()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["enabled","fee_percent","fee_overrides","grade_preserving"]:return {}
+			if k not in ["enabled","fee_percent","fee_overrides","grade_preserving","advanced_enabled","advanced_stone_silver"]:return {}
 			c[k]=o[k]
-	if not c.get("enabled") is bool or not c.get("grade_preserving") is bool or not Role._exact_int(c.get("fee_percent"),1,100) or not c.get("fee_overrides") is Dictionary:return {}
+	if not c.get("enabled") is bool or not c.get("advanced_enabled") is bool or not Role._exact_int(c.get("advanced_stone_silver"),1,1000000) or not c.get("grade_preserving") is bool or not Role._exact_int(c.get("fee_percent"),1,100) or not c.get("fee_overrides") is Dictionary:return {}
 	for k in c.fee_overrides:
 		if not (id_ok(k) or (k is String and k.length()==6 and k.is_valid_int() and k.right(1) in ["1","2","3","4"] and (Gear.slot_for(k)!="" or Armor.TYPES.has(k.left(3)) or k.left(3) in ["131","132","133","134","135","136","410","420","431","440","500","560","561","570"]))) or not Role._exact_int(c.fee_overrides[k],1,1000000):return {}
 	return c
 func refuse(s:String)->Dictionary:
-	error=s;routes={};graded_routes={};weapon_routes={};weapon_graded_routes={};transfer_cache={};robe_routes={};armor_graded_routes={};goods={};source_files=[];grades=Quality.new();return bad(s,"source")
+	error=s;advanced_routes={};routes={};graded_routes={};weapon_routes={};weapon_graded_routes={};transfer_cache={};robe_routes={};armor_graded_routes={};goods={};source_files=[];grades=Quality.new();return bad(s,"source")
 func load_local(path:String)->Dictionary:
-	root=path;goods={};routes={};graded_routes={};weapon_routes={};weapon_graded_routes={};transfer_cache={};robe_routes={};armor_graded_routes={};weapon_source=Weapon.new();robe=Robe.new();grades=Quality.new();source_files=[];cancel();error="";policy=read_policy()
+	root=path;goods={};advanced_routes={};routes={};graded_routes={};weapon_routes={};weapon_graded_routes={};transfer_cache={};robe_routes={};armor_graded_routes={};weapon_source=Weapon.new();robe=Robe.new();grades=Quality.new();source_files=[];cancel();error="";policy=read_policy()
 	if policy.is_empty() or not policy.enabled:return refuse("本机锻造策略关闭或无效；没有改动装备。")
 	if path.is_empty() or not path.is_absolute_path():return refuse("缺少本机展开资料。")
 	var db=Db.new();db.root_path=root;var limits=[128,2097152,33554432,2097152,2097152]
@@ -125,11 +128,20 @@ func load_local(path:String)->Dictionary:
 					var a=goods[id];var b=goods[target]
 					if a.quality_rank!=rank or b.quality_rank!=rank or a.slot!=b.slot or a.stat!=b.stat or a.level!=goods[base].level or b.level!=goods[routes[base]].level or b.price<=a.price or b.pct<a.pct or b.fixed<a.fixed or (b.pct==a.pct and b.fixed==a.fixed):continue
 					graded_routes[id]=target
+		for id in grades.advanced_items:
+			var row=grades.advanced_items[id]
+			var stat=0 if id.left(3) in ["111","120","150"] else (1 if id.left(3)=="110" else 2)
+			goods[id]={"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"price":int(row.uPrice),"slot":row.slot,"kind":"accessory","stat":["hp","mp","atk"][stat],"pct":int(row["unAttrPercentAdd_"+str(stat)]),"fixed":int(row["unAttrValueAdd_"+str(stat)]),"quality_rank":row.quality_rank}
+		if policy.advanced_enabled and not grades.level_stone.is_empty():
+			for id in grades.advanced_levels:
+				var dest=grades.advanced_levels[id]
+				if goods.has(id) and goods.has(dest) and (id.ends_with("0") or policy.grade_preserving):advanced_routes[id]=dest
 	if grades.armor_grade.current():
 		armor.attach_grades(grades.armor_grade);robe.attach_grades(grades.armor_grade)
-		for id in grades.armor_grade.items:
-			var row=grades.armor_grade.items[id]
-			if int(row.quality_rank)==0:continue
+		var armor_items=grades.armor_grade.all_items()
+		for id in armor_items:
+			var row=armor_items[id]
+			if int(row.quality_rank)==0 and not row.get("advanced",false):continue
 			var kind="robe" if row.slot=="robe" else "armor"
 			var g={"id":id,"name":row.name,"level":row.usRequiredLevel,"price":row.uPrice,"slot":row.slot,"kind":kind,"stat":row.stat,"pct":row.pct,"fixed":row.fixed,"quality_rank":row.quality_rank}
 			if kind=="robe":g.school=row.school;g.sex=row.sex
@@ -145,6 +157,10 @@ func load_local(path:String)->Dictionary:
 					if int(a.quality_rank)!=rank or int(b.quality_rank)!=rank or a.slot!=b.slot or a.kind!=b.kind or a.stat!=b.stat or a.level!=goods[base].level or b.level!=goods[white[base]].level or b.price<=a.price or b.pct<a.pct or b.fixed<a.fixed or (b.pct==a.pct and b.fixed==a.fixed):continue
 					if a.kind=="robe" and (a.school!=b.school or a.sex!=b.sex):continue
 					armor_graded_routes[src]=dest
+		if policy.advanced_enabled and not grades.level_stone.is_empty():
+			for id in grades.armor_grade.advanced_levels:
+				var dest=grades.armor_grade.advanced_levels[id]
+				if goods.has(id) and goods.has(dest) and (id.ends_with("0") or policy.grade_preserving):advanced_routes[id]=dest
 	if weapon_source.grade_source.current():
 		for id in weapon_source.grade_rows:
 			var w=weapon_source.grade_rows[id]
@@ -156,11 +172,18 @@ func load_local(path:String)->Dictionary:
 					if not goods.has(src) or not goods.has(dest):continue
 					var a=goods[src];var b=goods[dest]
 					if int(a.quality_rank)==rank and int(b.quality_rank)==rank and a.class==b.class and b.required_skill==a.required_skill+1 and b.level>a.level and b.price>a.price and b.pct>=a.pct and b.fixed>=a.fixed and (b.pct!=a.pct or b.fixed!=a.fixed):weapon_graded_routes[src]=dest
+		for id in weapon_source.advanced_rows:
+			var w=weapon_source.advanced_rows[id]
+			goods[id]={"id":id,"name":w.name,"level":w.level,"price":w.price,"slot":"right_hand","kind":"weapon","class":w.class,"required_skill":w.required_skill,"stat":"atk","pct":w.pct,"fixed":w.fixed,"quality_rank":w.quality_rank}
+		if policy.advanced_enabled and not grades.level_stone.is_empty():
+			for id in weapon_source.grade_source.advanced_levels:
+				var dest=weapon_source.grade_source.advanced_levels[id]
+				if goods.has(id) and goods.has(dest) and (id.ends_with("0") or policy.grade_preserving):advanced_routes[id]=dest
 	for id in policy.fee_overrides:
-		if target(id)=="":return refuse("费用覆盖包含没有核实的装备边 "+id)
+		if target(id)=="" or advanced_routes.has(id):return refuse("费用覆盖包含没有核实的金币装备边 "+id)
 	if routes.is_empty() or not current(true):return refuse("未找到两个都在原表及既有可穿目录的连续低级阶段。")
-	return {"ok":true,"count":routes.size(),"graded_count":graded_routes.size(),"weapon_count":weapon_routes.size(),"robe_count":robe_routes.size(),"armor_graded_count":armor_graded_routes.size(),"weapon_graded_count":weapon_graded_routes.size(),"message":"已核实 %d 段白品、%d 段保品饰品、%d 段本派衣服、%d 段保品防具、%d 段白品武器与%d段保品武器原候选等级谱。"%[routes.size(),graded_routes.size(),robe_routes.size(),armor_graded_routes.size(),weapon_routes.size(),weapon_graded_routes.size()]}
-func target(id:String)->String:return str(routes.get(id,graded_routes.get(id,weapon_routes.get(id,robe_routes.get(id,armor_graded_routes.get(id,weapon_graded_routes.get(id,"")))))))
+	return {"ok":true,"advanced_count":advanced_routes.size(),"count":routes.size(),"graded_count":graded_routes.size(),"weapon_count":weapon_routes.size(),"robe_count":robe_routes.size(),"armor_graded_count":armor_graded_routes.size(),"weapon_graded_count":weapon_graded_routes.size(),"message":"已核实 %d 段白品、%d 段保品饰品、%d 段本派衣服、%d 段保品防具、%d 段白品武器与%d段保品武器原候选等级谱。"%[routes.size(),graded_routes.size(),robe_routes.size(),armor_graded_routes.size(),weapon_routes.size(),weapon_graded_routes.size()]+("；新增 %d 段原高等装备必成石锻造。"%advanced_routes.size() if not advanced_routes.is_empty() else "")}
+func target(id:String)->String:return str(advanced_routes.get(id,routes.get(id,graded_routes.get(id,weapon_routes.get(id,robe_routes.get(id,armor_graded_routes.get(id,weapon_graded_routes.get(id,""))))))))
 func current(deep:bool=false)->bool:
 	if source_files.size()!=RELS.size() or read_policy()!=policy:return false
 	var db=Db.new();db.root_path=root
@@ -174,7 +197,7 @@ func worn(p:Dictionary,id:String)->String:
 	return Iron.hand(p) if r.kind=="weapon" else (Gear.worn(p,r.slot) if r.kind=="accessory" else (robe.worn(p,r.slot) if r.kind=="robe" else armor.worn(p,r.slot)))
 func fee(id:String)->int:
 	var dest=target(id)
-	if dest=="":return 0
+	if dest=="" or advanced_routes.has(id):return 0
 	return int(policy.fee_overrides.get(id,maxi(1,ceili(float(goods[dest].price-goods[id].price)*float(policy.fee_percent)/100.0))))
 func label(id:String)->String:
 	if not goods.has(id):return id
@@ -184,10 +207,29 @@ func stats(id:String)->String:
 	if not goods.has(id):return ""
 	var r=goods[id]
 	return "%s +%d%% / +%d"%[{"hp":"生命","mp":"法力","atk":"攻击","def":"防御","spd":"敏捷"}[r.stat],r.pct,r.fixed]
+## Separate receipt from existing marked equipment: one stone is one actual inventory unit.
+## Ordinary profile saves lacking the new ledger remain valid only if no such item is held.
+func stone_stock(p:Dictionary)->int:
+	var bag=p.get("inventory")
+	if not bag is Dictionary:return -1
+	var qty=bag.get(STONE,0);var receipt=p.get(STONE_KEY,0)
+	return int(qty) if uint(qty,999999) and uint(receipt,999999) and qty==receipt else -1
+func stone_ready(deep:=false)->bool:
+	return not advanced_routes.is_empty() and policy.get("advanced_enabled",false) and grades.level_stone.get("id")==STONE and grades.current(deep)
+func preview_stone(p:Dictionary)->Dictionary:
+	if not current() or not stone_ready():return bad("缺可核原高等谱或强化斑斓石，未开放购买。","source")
+	if Role.get_role(p).is_empty() or not uint(p.get("gold"),1000000000) or stone_stock(p)<0:return bad("须有效正式本机人物、余额和强化石库存。","profile")
+	var qty=stone_stock(p);var cost=int(policy.advanced_stone_silver)
+	if qty>=999999 or int(p.gold)<cost:return bad("银两不足或强化石库存已满。","funds")
+	return {"ok":true,"op":"buy_stone","id":STONE,"fee":cost,"stone_count":qty,"gold":int(p.gold),"message":"单机采购强化斑斓石一枚，%d银两（非原灵石商城价）。"%cost}
+func advanced_proof(id:String,dest:String,deep:=false)->bool:
+	return (weapon_source.item_current(id,deep) and weapon_source.item_current(dest,deep)) if goods.get(id,{}).get("kind")=="weapon" else (grades.entry_current(id,deep) and grades.entry_current(dest,deep))
 func preview(p:Dictionary,id:String)->Dictionary:
+	if id==STONE:return preview_stone(p)
 	var dest=target(id)
 	if dest=="":
-		return bad("该物品不是已核实的低级同品次装备。","route")
+		return bad("该物品不是已核实的同品次装备。","route")
+	if advanced_routes.has(id) and (not stone_ready() or not advanced_proof(id,dest)):return bad("高等装备或强化斑斓石原资料不可核。","source")
 	if graded_routes.has(id) and not grades.current():return bad("品质来源已改变；无法保品升级。","source")
 	if armor_graded_routes.has(id) and not grades.armor_grade.current():return bad("防具品质来源已变；不能保品升级。","source")
 	var issue=AddSource.check_transfer(p,id,dest,root,transfer_cache)
@@ -214,9 +256,11 @@ func preview(p:Dictionary,id:String)->Dictionary:
 	if not old is String or (old!="" and (worn(p,id)!=old or not Gear.owned(p,old))):return bad("当前佩戴记录未核实，需修复后再锻造。","slot")
 	if old==dest and not Addition.record(p,id).is_empty():return bad("目标ID已有普通副本正在佩戴；先卸下，不能暗换为另一件标记装备。","slot")
 	if int(p.level)<int(b.level):return bad("需人物 Lv.%d（当前%d）。本机不提前锻造成无法穿的装备。"%[b.level,int(p.level)],"level")
+	var advanced=advanced_routes.has(id);var qty=stone_stock(p) if advanced else 0
+	if advanced and qty<1:return bad("本段需一枚已有采购凭据的强化斑斓石，100%必成。","stone")
 	var cost=fee(id)
 	if int(p.gold)<cost:return bad("银两不足：需%d，当前%d。"%[cost,int(p.gold)],"funds")
-	return {"ok":true,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"marker":Addition.record(p,id).duplicate(true),"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+Addition.display(p,id)}
+	return {"ok":true,"op":"forge","advanced":advanced,"stone_count":qty,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"marker":Addition.record(p,id).duplicate(true),"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+("消耗强化斑斓石一枚（100%），无额外金币费。" if advanced else "")+Addition.display(p,id)}
 func quote(p:Dictionary,id:String)->Dictionary:
 	cancel();var q=preview(p,id)
 	if not q.ok:return q
@@ -226,10 +270,20 @@ func cancel()->void:pending={};bound={}
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or token!=int(pending.token) or not writer.is_valid():return bad("升级确认已过期或不可写。","stale")
 	var q=pending.duplicate(true);cancel()
-	if not current(true) or (graded_routes.has(q.id) and not grades.current(true)) or (armor_graded_routes.has(q.id) and not grades.armor_grade.current(true)) or (weapon_graded_routes.has(q.id) and not weapon_source.grade_source.current(true)):return bad("来源、政策或价格已改变，未支付。","source")
+	if not current(true) or ((q.op=="buy_stone" or advanced_routes.has(q.id)) and not stone_ready(true)) or (advanced_routes.has(q.id) and not advanced_proof(q.id,q.dest,true)) or (graded_routes.has(q.id) and not grades.current(true)) or (armor_graded_routes.has(q.id) and not grades.armor_grade.current(true)) or (weapon_graded_routes.has(q.id) and not weapon_source.grade_source.current(true)):return bad("来源、政策或价格已改变，未支付。","source")
 	var fresh=preview(p,q.id);var original=q.duplicate(true);original.erase("token")
 	if not fresh.ok or fresh!=original:return bad("等级、钱包、库存或穿戴改变，请重新核对。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)-q.fee
+	if q.op=="buy_stone":
+		candidate.inventory[STONE]=q.stone_count+1;candidate[STONE_KEY]=q.stone_count+1
+		var saved=writer.call(candidate.duplicate(true))
+		if not saved is Dictionary or saved.get("ok")!=true:return bad("本机存档失败：未支付，也未采购强化斑斓石。","disk")
+		p.clear();p.merge(candidate,true)
+		return {"ok":true,"code":"stone_bought","fee":q.fee,"dest":STONE,"message":"已采购强化斑斓石1枚。"}
+	if q.advanced:
+		if q.stone_count==1:candidate.inventory.erase(STONE)
+		else:candidate.inventory[STONE]=q.stone_count-1
+		candidate[STONE_KEY]=q.stone_count-1
 	if not Addition.transfer_marker(candidate,q.id,q.dest):return bad("追加个体冲突，未保存。","addition")
 	if q.old_count==1:candidate.inventory.erase(q.id)
 	else:candidate.inventory[q.id]=q.old_count-1

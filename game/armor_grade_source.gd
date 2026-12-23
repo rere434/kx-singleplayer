@@ -12,9 +12,14 @@ var root=""
 var files=[]
 var items={}
 var edges={}
+var advanced_items={}
+var advanced_edges={}
+var advanced_levels={}
+var stone={}
+const STONE="8003003"
 var error=""
 func fail(msg:String)->bool:
-	error=msg;files=[];items={};edges={};return false
+	error=msg;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};return false
 func current(deep:=false)->bool:
 	if files.size()!=RELS.size():return false
 	var db=Db.new();db.root_path=root
@@ -23,7 +28,7 @@ func current(deep:=false)->bool:
 		if p!=s.path or f==null or FileAccess.get_modified_time(p)!=s.mtime or f.get_length()!=s.size or (deep and FileAccess.get_sha256(p)!=s.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];items={};edges={};error=""
+	root=path;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};error=""
 	if not path.is_absolute_path():return fail("缺已展开原防具资料。")
 	var db=Db.new();db.root_path=path
 	for i in RELS.size():
@@ -34,11 +39,22 @@ func load_local(path:String)->bool:
 	var seeds={};var a=Armor.new();var robe=Robe.new()
 	if a.load_local(path):seeds.merge(a.rows)
 	if robe.load_local(path):seeds.merge(robe.rows)
-	var wanted={}
+	var wanted={STONE:true}
 	for id in seeds.keys():
 		var r=seeds[id]
 		if not id.ends_with("0") or r.reason!="" or State.wear_cap(r)<1 or r.get("ucGem1")!="0" or r.get("ucGem2")!="0":seeds.erase(id);continue
 		for rank in 5:wanted[str(int(id)+rank)]=true
+	# Starting only from an actual ordinary merchant family, discover successive
+	# original same-class stages. No high endpoint is added to a merchant shelf.
+	var advanced_seeds={}
+	for id in seeds:
+		if seeds.has(str(int(id)+10)):continue
+		if seeds[id].usRequiredLevel>=70:continue
+		for step in range(1,8):
+			var high=str(int(id)+step*10)
+			if high.left(3)!=id.left(3):break
+			advanced_seeds[high]=id
+			for rank in 5:wanted[str(int(high)+rank)]=true
 	var pairs={};var duplicate_pairs={};var sect="";var requirements=[];var sections={}
 	for raw in FileAccess.get_file_as_bytes(files[5].path).get_string_from_ascii().split("\n",false):
 		var l=raw.strip_edges()
@@ -74,9 +90,31 @@ func load_local(path:String)->bool:
 		if not wanted.has(id):continue
 		var x=l.split("\t")
 		rows[id]=x if not rows.has(id) and x.size()==cols.size() else PackedStringArray()
-	for id in seeds:
-		var base=seeds[id];var seed=rows.get(id,PackedStringArray());var mark=registry.get(id,PackedStringArray())
+	# Original strengthened stone has an explicit 100% level-up description;
+	# its online price is NOT a silver price. Only resolve it from this versioned source.
+	var raw_stone=rows.get(STONE,PackedStringArray())
+	if not raw_stone.is_empty() and raw_stone[h.szName]=="强化斑斓石" and h.has("strTypeDesc") and h.has("strDesc") and h.has("uIDAction") and h.has("ucUseRule") and h.has("unMonopoly") and raw_stone[h.strTypeDesc]=="宝石" and raw_stone[h.strDesc].contains("100%使装备等级提升") and raw_stone[h.uAmountLimit]=="1" and raw_stone[h.uIDAction]=="0" and raw_stone[h.ucUseRule]=="0" and raw_stone[h.unMonopoly]=="0" and raw_stone[h.uPrice]=="0":
+		stone={"id":STONE,"name":raw_stone[h.szName]}
+	var ordered=seeds.keys();var high_ids=advanced_seeds.keys();high_ids.sort();ordered.append_array(high_ids)
+	for id in ordered:
+		var high=advanced_seeds.has(id)
+		var base=seeds.get(id,{});var seed=rows.get(id,PackedStringArray());var mark=registry.get(id,PackedStringArray())
 		if seed.is_empty() or mark.is_empty():continue
+		if high:
+			var prev_id=str(int(id)-10);var old=items.get(prev_id,advanced_items.get(prev_id,{}))
+			var old_raw=rows.get(prev_id,PackedStringArray())
+			if old.is_empty() or old_raw.is_empty():continue
+			var level=seed[h.usRequiredLevel]
+			if not Armor.number(level,130) or int(level)<70 or int(level)<=int(old.usRequiredLevel) or seed[h.szName].is_empty():continue
+			# Between levels only descriptive text, level, price, wear, and the existing
+			# stat columns may change. In particular, do not reinterpret new restrictions.
+			var high_pc="unAttrPercentAdd_3" if old.stat=="def" else "unAttrPercentAdd_4"
+			var high_flat="unAttrValueAdd_3" if old.stat=="def" else "unAttrValueAdd_7"
+			var different=false
+			for k in cols:
+				if k not in ["uID","szName","strTypeDesc","strDesc","usRequiredLevel","uPrice","uAmountLimit",high_pc,high_flat] and seed[h[k]]!=old_raw[h[k]]:different=true;break
+			if different:continue
+			base=old.duplicate(true);base.id=id;base.name=seed[h.szName];base.usRequiredLevel=int(level);base.uPrice=int(seed[h.uPrice]);base.uAmountLimit=seed[h.uAmountLimit];base.pct=int(seed[h[high_pc]]);base.fixed=int(seed[h[high_flat]]);base.advanced=true
 		# Convert only covers interchangeable boots/belts. It is not a recipe;
 		# robes use the actual 5 original rows and independent identical register signature.
 		if base.slot in ["boots","belt"]:
@@ -103,7 +141,23 @@ func load_local(path:String)->bool:
 			if cap<1 or cap<prev[3] or r.pct<prev[0] or r.fixed<prev[1] or r.pct>250 or r.fixed>10000 or r.uPrice<=prev[2] or (r.pct==prev[0] and r.fixed==prev[1]):valid=false;break
 			family[key]=r;prev=[r.pct,r.fixed,r.uPrice,cap]
 		if valid and family.size()==5:
-			items.merge(family)
-			for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
+			if high:
+				# Require five coherent same-quality level edges, not just a coincident ID.
+				for rank in 5:
+					var key=str(int(id)+rank);var old_key=str(int(id)+rank-10);var old=items.get(old_key,advanced_items.get(old_key,{}));var r=family[key]
+					if old.is_empty() or old.stat!=r.stat or old.slot!=r.slot or int(old.quality_rank)!=rank or int(r.usRequiredLevel)<=int(old.usRequiredLevel) or r.uPrice<=old.uPrice or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
+				if not valid:continue
+				advanced_items.merge(family)
+				for rank in 4:advanced_edges[str(int(id)+rank)]=str(int(id)+rank+1)
+				for rank in 5:advanced_levels[str(int(id)+rank-10)]=str(int(id)+rank)
+			else:
+				items.merge(family)
+				for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
 	if edges.is_empty() or not current(true):return fail("未核原防具同族五品质，保留现有白品目录。")
 	return true
+
+func all_items()->Dictionary:
+	var out=items.duplicate();out.merge(advanced_items);return out
+func has(id:String)->bool:return items.has(id) or advanced_items.has(id)
+func row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,{}))
+func next_grade(id:String)->String:return str(edges.get(id,advanced_edges.get(id,"")))

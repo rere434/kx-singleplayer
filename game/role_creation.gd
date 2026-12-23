@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Offline first-slot character creation. Does not read or write any save path.
 const Codec=preload("res://runtime/content_db.gd")
 const NATIVE={"402700":"537","402600":"536","301800":"534","402500":"535","201600":"533","312000":"251"}
@@ -154,4 +155,8 @@ func candidate(growth,k:int,leader:int,name_:String,opening:String="experience")
 		p.pets.pet1.field_slot="pet2";p.pets.pet2.deployed=false;p.pets.pet2.erase("field_slot")
 	p.pets.starter={"type_id":s.type_id,"name":s.pet_name,"avatar":"monster_"+s.look,"origin":"local_native_starter","level":int(policy.level),"xp":0,"loyalty":int(policy.loyalty),"total_stars":int(policy.stars),"deployed":true,"field_slot":"pet1","attrs":{"hp":int(policy.hp),"atk":int(policy.atk),"def":int(policy.def),"spd":int(policy.spd)}}
 	growth.new_account_births(p,root_path)
+	if opening=="adventure" and growth.book.values.get("initial_xp_curve","flat")=="interpreted_source":
+		var enroll=XPProgress.enroll(p,growth.book.experience_source,int(growth.book.values.source_xp_numerator),int(growth.book.values.source_xp_denominator))
+		if not enroll.ok:return _fail(enroll.message)
+		p[XPProgress.KEY]=enroll.marker
 	return {"ok":true,"profile":p,"world":{"map":"bamboo","leader":leader,"fresh_spawn":true}}

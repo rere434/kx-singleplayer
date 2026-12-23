@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Native ordinary 8003030, selected person/cultivation or Yuan. Same purchased
 ## inventory as pet feeding, separate source-verified body daily allowances.
 const Feed=preload("res://game/pet_feed.gd")
@@ -57,7 +58,7 @@ func target(p:Dictionary,tab:String)->Dictionary:
 	if who.is_empty() or Role.opening_mode(p)=="invalid":return no("只能对已正式创建的本人角色使用。")
 	if tab not in ["person","yuan"]:return no("未开放此经验球目标。")
 	var step=growth_values.get("level_xp")
-	if not Role._exact_int(step,1,10000) or not Role._exact_int(p.get("level"),1,1000000) or not Role._exact_int(p.get("xp"),0,1000000000):return no("人物等级或本机升级参数无效。")
+	if not Role._exact_int(step,1,10000) or not Role._exact_int(p.get("level"),1,1000000) or not Role._exact_int(p.get("xp"),0,1000000000000 if p.has(XPProgress.KEY) else 1000000000):return no("人物等级或本机升级参数无效。")
 	var b=Breeder.state(p)
 	if b.is_empty():return no("保育状态记录无效，未改档。")
 	if tab=="yuan":
@@ -67,19 +68,23 @@ func target(p:Dictionary,tab:String)->Dictionary:
 	if b.active:
 		var bc=Breeder.rules();var status=Breeder.status(p,int(step),bc)
 		if not status.ok or not status.enabled:return no("当前保育修行未核，请先恢复规则或退出。")
-		return {"ok":true,"body":"breeder","level":int(b.level),"xp":int(b.xp),"step":int(step),"name":"保育员（修行中）","identity":who,"record":b,"policy":bc}
-	return {"ok":true,"body":"hero","level":int(p.level),"xp":int(p.xp),"step":int(step),"name":str(who.name),"identity":who}
+		return {"ok":true,"body":"breeder","level":int(b.level),"xp":int(b.xp),"step":status.threshold,"name":"保育员（修行中）","identity":who,"record":b,"policy":bc}
+	return {"ok":true,"body":"hero","level":int(p.level),"xp":int(p.xp),"step":XPProgress.threshold(p,"hero",int(p.level),int(step)),"name":str(who.name),"identity":who}
 func preview_growth(p:Dictionary,t:Dictionary)->Dictionary:
 	var body=str(t.body);var amount=int(cfg[body+"_xp"]);var after=p.duplicate(true)
 	if body=="breeder":
 		# B.divert is a read-only active-mode XP calculation, not a battle receipt.
 		# Use it directly for the officially supported ball with no victory/gold issuance.
 		if t.xp>=t.step or t.level>=Breeder.MAX_LEVEL:return no("当前修行经验记录已满或参数改变。")
-		var gain=Breeder.divert(p,amount,t.step,true)
+		var gain=Breeder.divert(p,amount,int(growth_values.level_xp),true)
 		if not gain.ok or not gain.diverted:return no(str(gain.get("message","保育员成长不可用。")))
 		after[Breeder.KEY]=gain.state
-		return {"ok":true,"after":after,"added":amount,"level":int(gain.state.level),"xp":int(gain.state.xp),"step":t.step}
+		return {"ok":true,"after":after,"added":gain.xp,"level":int(gain.state.level),"xp":int(gain.state.xp),"step":XPProgress.threshold(p,"breeder",int(gain.state.level),int(growth_values.level_xp))}
 	if t.level>=MAX_BODY or t.xp>=t.step:return no("本机当前体形等级已达130上限，或经验余额与参数不符；未耗球。")
+	if body=="hero" and p.has(XPProgress.KEY):
+		var plan=XPProgress.apply_hero(after,amount,int(growth_values.level_xp),MAX_BODY)
+		if not plan.ok or plan.accepted<1:return no("当前源曲线等级/经验无效或已满，未耗球。")
+		return {"ok":true,"after":after,"added":plan.accepted,"level":plan.level,"xp":plan.xp,"step":plan.need}
 	var available=(MAX_BODY-int(t.level))*int(t.step)-int(t.xp)
 	amount=mini(amount,available)
 	if amount<1:return no("本机体形等级已满，不浪费经验球。")

@@ -96,15 +96,18 @@ func current(deep:=false)->bool:
 ## Only explicit callers attach the independent grade catalog. Merchant IDs remain white.
 func attach_grades(facts)->void:
 	for prior in rows.keys():
-		if int(rows[prior].get("quality_rank",0))>0:rows.erase(prior)
+		if int(rows[prior].get("quality_rank",0))>0 or rows[prior].get("advanced",false):rows.erase(prior)
 	grade_source=facts
 	if facts==null or facts.root!=root or not facts.current():return
-	for id in facts.items:
-		var row=facts.items[id];var plain=str(int(id)-int(row.quality_rank))
-		if int(row.quality_rank)>0 and rows.has(plain) and rows[plain].reason=="" and row.slot==rows[plain].slot and row.name==rows[plain].name:
+	var catalog=facts.all_items()
+	for id in catalog:
+		var row=catalog[id];var plain=str(int(id)-int(row.quality_rank))
+		if row.get("advanced",false) and categories().has(id.left(3)):
+			rows[id]=row.duplicate(true)
+		elif int(row.quality_rank)>0 and rows.has(plain) and rows[plain].reason=="" and row.slot==rows[plain].slot and row.name==rows[plain].name:
 			rows[id]=row.duplicate(true)
 func row_current(id:String,deep:=false)->bool:
-	return rows.has(id) and current(deep) and (int(rows[id].get("quality_rank",0))==0 or (grade_source!=null and grade_source.items.has(id) and grade_source.current(deep)))
+	return rows.has(id) and current(deep) and ((int(rows[id].get("quality_rank",0))==0 and not rows[id].get("advanced",false)) or (grade_source!=null and grade_source.has(id) and grade_source.current(deep)))
 func worn(p:Dictionary,slot:String)->String:
 	var v=p.get(KEY,{})
 	if not v is Dictionary:return ""

@@ -181,7 +181,7 @@ func load_catalog(base:String,look:int,proof=null,p:Dictionary={})->bool:
 		grade_proof=load("res://game/weapon_grade_source.gd").new()
 		if cat.get("ok",false):grade_proof.load_local(base,cat.rows)
 	if grade_proof.current():
-		for id in grade_proof.rows:
+		for id in grade_proof.all_rows():
 			if not Sword.item_id(id) or Sword.sword(id):continue
 			# Lazy proof: absent explicit target mesh is not equivalent to its white predecessor.
 			if issued(p,id):
@@ -191,7 +191,7 @@ func load_catalog(base:String,look:int,proof=null,p:Dictionary={})->bool:
 	select_item(hand(p) if members.has(hand(p)) else ID)
 	return not record.is_empty()
 func grade_member(id:String,look:int=0,cat:Dictionary={}):
-	if Sword.sword(id) or not Sword.item_id(id) or grade_proof==null or not grade_proof.current() or not grade_proof.rows.has(id):return null
+	if Sword.sword(id) or not Sword.item_id(id) or grade_proof==null or not grade_proof.current() or not grade_proof.has(id):return null
 	if grade_members.has(id):return grade_members[id]
 	var k=look if look!=0 else int(record.get("look",0));if k not in [1,3]:return null
 	var svc=get_script().new();var ok=svc.load_source(root,k,id,cat,grade_proof)
@@ -237,7 +237,7 @@ func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
 	if not record.is_empty() and record.look!=candidate_look(p):return blocked("核对的是其他体形。")
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)
 	if op=="buy":
-		if int(record.get("quality_rank",0))>0:return blocked("原品质武器只能改良或保品等级取得，普通货架不售。")
+		if int(record.get("quality_rank",0))>0 or record.get("advanced",false):return blocked("此原武器只能改良或等级锻造取得，非货架售品。")
 		if int(p.inventory.get(item_id,0))>0:return blocked("当前已持有；每种剑限购一把。")
 		if item_id!=ID:
 			if not p.get(RECEIPTS,{}) is Dictionary:return blocked("右手购买记录异常。")
@@ -259,11 +259,15 @@ func training_offer(p:Dictionary)->Dictionary:
 	var old=hand(p);var f=facts_for(old)
 	if old in ["","invalid"] or f.is_empty() or not equipped_state(p).ok:return blocked("请先装备本机确证的剑。")
 	var rank=Train.rank(p,f.local_rules)
-	if rank<1 or rank>=7:return blocked("当前练剑档异常、未具入门熟练或已达此柜台范围。")
+	if rank<1 or rank>=13:return blocked("当前练剑档异常、未具入门熟练或已达此柜台范围。")
 	var next_id=""
 	for id in entries:
 		var e=entries[id]
 		if int(e.get("quality_rank",0))==0 and e.required_skill==rank+1 and e.get("ready",false) and not facts_for(id).is_empty() and number(p.get("level",0),e.level,9999):next_id=id;break
+	if next_id=="" and grade_proof!=null and grade_proof.current():
+		for id in grade_proof.advanced_rows:
+			var candidate=grade_proof.advanced_rows[id]
+			if candidate.class=="420" and candidate.quality_rank==0 and candidate.required_skill==rank+1 and number(p.get("level",0),candidate.level,9999) and not facts_for(id).is_empty():next_id=id;break
 	if next_id=="":return blocked("下一阶剑尚缺原映射/部件或人物等级未足，练剑暂不收费。")
 	var wins=p.get("wins",0);var prev=0 if not p.has(Train.KEY) else int(p[Train.KEY].wins_used)
 	var needed=int(tuning.new_ordinary_wins_per_rank);var cost=int(tuning.silver_per_current_rank)*rank
@@ -296,7 +300,7 @@ func commit(p:Dictionary,write:Callable)->Dictionary:
 		after[KEY]="";message="已清除本机右手记录；未补发、扣除或变卖物品。"
 	elif q.op=="train":
 		var next=training_offer(p)
-		if not next.ok or next!=q.offer or not members.has(next.target) or not members[next.target].current(true):return blocked("练剑条件或原资料已变化，未收费。")
+		if not next.ok or next!=q.offer or not proven_member(next.target,true):return blocked("练剑条件或原资料已变化，未收费。")
 		after.gold-=next.cost;after[Train.KEY]={"rank":next.rank,"wins_used":next.used};message="单机剑熟练提升至%d。"%next.rank
 	else:
 		var valid=check(p,q.op)

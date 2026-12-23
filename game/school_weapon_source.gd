@@ -19,7 +19,7 @@ var school:=0
 static func weapon(id)->bool:
 	return id is String and Link.six(id) and CLASSES.has(id.left(3)) and id.ends_with("0")
 static func weapon_id(id)->bool:
-	return id is String and Link.six(id) and CLASSES.has(id.left(3)) and id.right(1) in ["0","1","2","3","4"]
+	return id is String and Link.six(id) and CLASSES.has(id.left(3)) and int(id.right(3))<=124 and id.right(1) in ["0","1","2","3","4"]
 static func shape(p:Dictionary)->int:
 	var r=Role.get_role(p)
 	return (1 if r.avatar=="player_0001" else 3) if not r.is_empty() and int(r.school_id) in [2,3,4,5,6] else 0
@@ -116,6 +116,15 @@ func load_local(base:String,p:Dictionary,proof=null)->bool:
 			var v=visual_proof(db,id,links)
 			if v.code=="ambiguous":continue
 			grade_rows[id]={"item_id":id,"name":g.name,"price":g.price,"level":g.level,"required_skill":g.required_skill,"pct":g.pct,"flat":g.flat,"class":g.class,"class_name":g.class_name,"school":school,"look":look,"visual":str(v.get("mode","")),"visual_reason":v.message,"files":proof.files+v.get("files",[]),"verified":true,"uAmountLimit":g.uAmountLimit,"ucGem1":"0","ucGem2":"0","quality_rank":g.quality_rank}
+		# High white and improved items are progression endpoints, never retail.
+		for id in proof.advanced_rows:
+			var g=proof.advanced_rows[id]
+			if int(g.school)!=school or not CLASSES.has(g.class) or not exp.get(str(g.required_skill),false):continue
+			var anchor=g.class+"060";var a=rows.get(anchor,{});var origin=proof.rows.get(anchor,{})
+			if a.is_empty() or origin.is_empty() or a.school!=origin.school or a.class!=origin.class or a.name!=origin.name or a.level!=origin.level or a.required_skill!=origin.required_skill or a.pct!=origin.pct or a.flat!=origin.flat or a.price!=origin.price or a.uAmountLimit!=origin.uAmountLimit:continue
+			var v=visual_proof(db,id,links)
+			if v.code=="ambiguous":continue
+			grade_rows[id]={"item_id":id,"name":g.name,"price":g.price,"level":g.level,"required_skill":g.required_skill,"pct":g.pct,"flat":g.flat,"class":g.class,"class_name":g.class_name,"school":school,"look":look,"visual":str(v.get("mode","")),"visual_reason":v.message,"files":proof.files+v.get("files",[]),"verified":true,"uAmountLimit":g.uAmountLimit,"ucGem1":"0","ucGem2":"0","quality_rank":g.quality_rank,"advanced":true}
 	return true
 
 func visual_proof(db,id:String,links:Dictionary)->Dictionary:

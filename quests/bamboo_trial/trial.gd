@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Authored two-stage chapter. No original boss quest, spawn, AI or drop claims.
 const Registry=preload("res://game/source_encounters.gd")
 const Book=preload("res://rules/rule_book.gd")
@@ -202,11 +203,17 @@ func settle(p:Dictionary,current,writer:Callable)->Dictionary:
 	var final=phase_index==PHASES.size()-1
 	var silver=int(policy.rewards.first_silver);var xp=int(policy.rewards.first_xp)
 	if final:
-		if not Role._exact_int(p.get("gold"),0,1000000000-silver) or not Role._exact_int(p.get("level"),1,100000) or xp_step<=0 or not Role._exact_int(p.get("xp"),0,xp_step-1) or not p.get("inventory") is Dictionary or not Role._exact_int(p.inventory.get(REWARD_ITEM,0),0,999998):return fail("人物余额、经验或背包异常，奖励未写。")
+		if not Role._exact_int(p.get("gold"),0,1000000000-silver) or not Role._exact_int(p.get("level"),1,100000) or xp_step<=0 or not Role._exact_int(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),xp_step)-1) or not p.get("inventory") is Dictionary or not Role._exact_int(p.inventory.get(REWARD_ITEM,0),0,999998):return fail("人物余额、经验或背包异常，奖励未写。")
 		var fresh=Gear.read_external(root_path)
 		if not fresh.ok or fresh.items.get(REWARD_ITEM)!=items[REWARD_ITEM]:return fail("源关底奖品在挑战途中改变，未发奖。")
-		candidate.gold=int(p.gold)+silver;candidate.xp=int(p.xp)+xp
-		while candidate.xp>=xp_step:candidate.xp-=xp_step;candidate.level=int(candidate.level)+1
+		candidate.gold=int(p.gold)+silver
+		if candidate.has(XPProgress.KEY):
+			var acc=XPProgress.apply_hero(candidate,xp,xp_step,250)
+			if not acc.ok:return fail(acc.message)
+			xp=acc.accepted
+		else:
+			candidate.xp=int(p.xp)+xp
+			while candidate.xp>=xp_step:candidate.xp-=xp_step;candidate.level=int(candidate.level)+1
 		candidate.inventory[REWARD_ITEM]=int(p.inventory.get(REWARD_ITEM,0))+1
 	var result=writer.call(candidate)
 	if not result is Dictionary or not result.get("ok",false):return fail("试炼胜利尚未写入；保持本场结果，修复后可重试保存。","disk")

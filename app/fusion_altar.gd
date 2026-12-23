@@ -136,7 +136,7 @@ func rebuild():
 	if Role.opening_mode(host.profile)=="adventure" and not pet.is_empty():
 		var level_note=host.growth.adventure_pet_xp_status(host.profile,pet)
 		if level_note.get("valid",false):
-			var learn="出战每胜最多%d经验 · 当前%d/%d"%[int(host.book.values.pet_xp),int(pet.get("xp",0)),int(host.book.values.pet_level_xp)]
+			var learn="出战每胜最多%d经验 · 当前%d/%d"%[int(host.book.values.pet_xp),int(pet.get("xp",0)),preload("res://game/experience_progression.gd").threshold(host.profile,"pet",int(pet.get("level",1)),int(host.book.values.pet_level_xp))]
 			if not level_note.eligible:learn+="；级差%d，本场经验0，人物需Lv.%d"%[int(level_note.lead),int(level_note.next_owner_level)]
 			txt(lead,learn,13,BLUE if level_note.eligible else ROSE)
 		if host.growth.fusion_policy.error.is_empty():

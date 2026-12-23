@@ -265,6 +265,8 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	total=Family.outgoing(u,total)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	total=Core.reduce_damage(v,Support.incoming(v,id,total))
+	# Apply the native direct-damage draught once before socket/wood reduction and final cap.
+	total=Vital.direct_damage(u,v,total)
 	# Original reduction values are explicitly verified. Local ordering: sum the owner's
 	# direct-hit reductions once here, before the existing hit split/guardian diversion.
 	if total>0 and float(v.get("socket_reduce_pct",0))>0:

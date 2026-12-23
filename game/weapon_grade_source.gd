@@ -2,15 +2,18 @@ extends RefCounted
 ## Verified original five-grade weapon families. Numeric candidate != owned weapon or valid model.
 const Sword=preload("res://game/sword_source.gd")
 const State=preload("res://game/addition_state.gd")
-const FILES=["version.dat","ini/shop.dat","ini/sdb_tsv/ItemType.tsv","ini/EquipmentName.ini","ini/WeaponSkillName.ini","ini/EquipImprove.dat"]
-const LIMITS=[128,2097152,33554432,2097152,2097152,2097152]
+const FILES=["version.dat","ini/shop.dat","ini/sdb_tsv/ItemType.tsv","ini/EquipmentName.ini","ini/WeaponSkillName.ini","ini/EquipImprove.dat","ini/WeaponSkillLevelExp.dat"]
+const LIMITS=[128,2097152,33554432,2097152,2097152,2097152,2097152]
 var root=""
 var files=[]
 var rows={}
 var edges={}
+var advanced_rows={}
+var advanced_edges={}
+var advanced_levels={}
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};edges={};return false
+	error=s;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};return false
 func current(deep:=false)->bool:
 	if files.size()!=FILES.size():return false
 	var db=Sword.source_db(root)
@@ -19,7 +22,7 @@ func current(deep:=false)->bool:
 		if p!=old[0] or f==null or FileAccess.get_modified_time(p)!=old[1] or f.get_length()!=old[2] or (deep and FileAccess.get_sha256(p)!=old[3]):return false
 	return true
 func load_local(path:String,base:Dictionary={})->bool:
-	root=path;files=[];rows={};edges={};error=""
+	root=path;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};error=""
 	if not path.is_absolute_path():return fail("未选原武器品质目录。")
 	if base.is_empty():
 		var raw=load("res://game/weapon_socket_source.gd").new()
@@ -30,10 +33,21 @@ func load_local(path:String,base:Dictionary={})->bool:
 		var s=Sword.stamp(db,FILES[i],LIMITS[i]);if s.is_empty():return fail("缺武器品质原表："+FILES[i])
 		files.append(s)
 	if FileAccess.get_file_as_string(files[0][0]).strip_edges()!="5670":return fail("未核本版武器品质。")
-	var wanted={}
+	var wanted={};var advanced_seeds={}
 	for id in base:
 		if not id is String or not Sword.uint(id,100000,999999) or not id.ends_with("0") or base[id].get("reason","")!="":continue
 		for rank in 5:wanted[str(int(id)+rank)]=true
+		if base.has(str(int(id)+10)):continue
+		for step in range(1,8):
+			var next=str(int(id)+step*10)
+			if next.left(3)!=id.left(3):break
+			advanced_seeds[next]=id
+			for rank in 5:wanted[str(int(next)+rank)]=true
+	var exp={}
+	for l in FileAccess.get_file_as_bytes(files[6][0]).get_string_from_ascii().split("\n",false):
+		var a=l.strip_edges().replace("\t"," ").split(" ",false)
+		if a.size()!=4 or a[0]!="0" or not Sword.uint(a[1],8,13):continue
+		exp[a[1]]=not exp.has(a[1]) and Sword.uint(a[2],1,2147483647) and Sword.uint(a[3],1,1000000)
 	var registry={}
 	for l in FileAccess.get_file_as_bytes(files[5][0]).get_string_from_ascii().split("\n",false):
 		var a=l.strip_edges().replace("\t"," ").split(" ",false)
@@ -57,9 +71,20 @@ func load_local(path:String,base:Dictionary={})->bool:
 		if not wanted.has(id):continue
 		var a=line.split("\t")
 		found[id]=a if not found.has(id) and a.size()==cols.size() else PackedStringArray()
-	for id in base:
-		var seed=found.get(id,PackedStringArray());var reg=registry.get(id,PackedStringArray());var b=base[id]
+	var ordered=base.keys();var highs=advanced_seeds.keys();highs.sort();ordered.append_array(highs)
+	for id in ordered:
+		var high=advanced_seeds.has(id)
+		var seed=found.get(id,PackedStringArray());var reg=registry.get(id,PackedStringArray());var b=base.get(id,{})
 		if seed.is_empty() or reg.is_empty():continue
+		if high:
+			var prev_id=str(int(id)-10);var old=rows.get(prev_id,advanced_rows.get(prev_id,{}));var prev_raw=found.get(prev_id,PackedStringArray())
+			if old.is_empty() or prev_raw.is_empty():continue
+			if not Sword.uint(seed[h.usRequiredLevel],70,130) or int(seed[h.usRequiredLevel])<=int(old.level) or not exp.get(seed[h.uReqWeaponSkillLev],false) or int(seed[h.uReqWeaponSkillLev])!=int(old.required_skill)+1 or seed[h.szName].is_empty():continue
+			var invalid=false
+			for k in cols:
+				if k not in Sword.ALLOWED_CHANGED and seed[h[k]]!=prev_raw[h[k]]:invalid=true;break
+			if invalid:continue
+			b=old.duplicate(true);b.id=id;b.item_id=id;b.name=seed[h.szName];b.level=int(seed[h.usRequiredLevel]);b.required_skill=int(seed[h.uReqWeaponSkillLev]);b.price=int(seed[h.uPrice]);b.pct=int(seed[h.unAttrPercentAdd_2]);b.flat=int(seed[h.unAttrValueAdd_2]);b.fixed=b.flat;b.uAmountLimit=seed[h.uAmountLimit];b.advanced=true
 		var school=int(b.get("school",1 if id.begins_with("420") else -1));var cls=str(b.get("class",id.left(3)));var kind=str(b.get("class_name","剑" if cls=="420" else ""))
 		var flat=int(b.get("fixed",b.get("flat",-1)))
 		if school not in [1,2,3,4,5,6] or cls!=id.left(3) or kind=="" or seed[h.szName]!=b.name or seed[h.ucRequiredProfession]!=str(school) or seed[h.usRequiredLevel]!=str(b.level) or seed[h.uReqWeaponSkillLev]!=str(b.required_skill) or seed[h.uPrice]!=str(b.price) or seed[h.uAmountLimit]!=b.get("uAmountLimit","") or seed[h.ucGem1]!="0" or seed[h.ucGem2]!="0" or seed[h.unAttrPercentAdd_2]!=str(b.pct) or seed[h.unAttrValueAdd_2]!=str(flat):continue
@@ -80,7 +105,23 @@ func load_local(path:String,base:Dictionary={})->bool:
 			if cap<1 or cap<prev[3] or row.pct<prev[0] or row.fixed<prev[1] or row.pct>250 or row.fixed>10000 or row.price<=prev[2] or (row.pct==prev[0] and row.fixed==prev[1]):valid=false;break
 			family[key]=row;prev=[row.pct,row.fixed,row.price,cap]
 		if valid and family.size()==5:
-			rows.merge(family)
-			for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
+			if high:
+				for rank in 5:
+					var key=str(int(id)+rank);var prev_key=str(int(key)-10);var old=rows.get(prev_key,advanced_rows.get(prev_key,{}));var r=family[key]
+					if old.is_empty() or old.class!=r.class or old.school!=r.school or old.quality_rank!=rank or int(r.level)<=int(old.level) or r.required_skill!=int(old.required_skill)+1 or r.price<=old.price or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
+					r.advanced=true
+				if not valid:continue
+				advanced_rows.merge(family)
+				for rank in 4:advanced_edges[str(int(id)+rank)]=str(int(id)+rank+1)
+				for rank in 5:advanced_levels[str(int(id)+rank-10)]=str(int(id)+rank)
+			else:
+				rows.merge(family)
+				for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
 	if edges.is_empty() or not current(true):return fail("缺同兵种、同等级、同熟练的原五品行。")
 	return true
+
+func all_rows()->Dictionary:
+	var out=rows.duplicate();out.merge(advanced_rows);return out
+func has(id:String)->bool:return rows.has(id) or advanced_rows.has(id)
+func row(id:String)->Dictionary:return rows.get(id,advanced_rows.get(id,{}))
+func next_grade(id:String)->String:return str(edges.get(id,advanced_edges.get(id,"")))

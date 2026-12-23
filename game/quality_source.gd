@@ -3,12 +3,17 @@ extends RefCounted
 const Db = preload("res://runtime/content_db.gd")
 const Gear = preload("res://game/accessory_catalog.gd")
 const STONE = "8003013"
+const LEVEL_STONE="8003003"
 const FILES = [["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","EquipImprove.dat"],["ini","EquipConvert.ini"]]
 const LIMITS = [128,2097152,33554432,2097152,2097152]
 var source := ""
 var snapshots: Array = []
 var items: Dictionary = {} # the five retained rows of each approved family
 var edges: Dictionary = {}
+var advanced_items={}
+var advanced_edges={}
+var advanced_levels={}
+var level_stone={}
 var gem: Dictionary = {}
 var armor_grade=preload("res://game/armor_grade_source.gd").new()
 var weapon_grade=preload("res://game/weapon_grade_source.gd").new()
@@ -27,10 +32,10 @@ func current(deep:bool=false)->bool:
 	return true
 
 func fail(why:String)->bool:
-	gem.clear();items.clear();edges.clear();snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
+	gem.clear();items.clear();edges.clear();advanced_items={};advanced_edges={};advanced_levels={};level_stone={};snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
 
 func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=true)->bool:
-	source=path; gem={}; items={}; edges={}; snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
+	source=path; gem={}; items={}; edges={}; advanced_items={};advanced_edges={};advanced_levels={};level_stone={};snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
 	if path.is_empty() or not path.is_absolute_path():return fail("缺少已展开的原始资料。")
 	var db=Db.new();db.root_path=path
 	for ix in FILES.size():
@@ -38,13 +43,21 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 		if f==null or f.get_length()<1 or f.get_length()>LIMITS[ix]:return fail("缺原表："+"/".join(FILES[ix]))
 		snapshots.append({"path":p,"size":f.get_length(),"mtime":FileAccess.get_modified_time(p),"sha":FileAccess.get_sha256(p)})
 	if FileAccess.get_file_as_string(snapshots[0].path).strip_edges()!="5670":return fail("仅核过5670的改良资料。")
-	var wanted={STONE:true}
+	var wanted={STONE:true,LEVEL_STONE:true}
 	for id in Gear.IDS:
 		if not base.has(id):return fail("普通饰品来源不完整。")
 		for rank in 5:wanted[str(int(id)+rank)]=true
+	var advanced_seeds={}
+	for id in Gear.IDS:
+		if str(int(id)+10) in Gear.IDS:continue
+		for step in range(1,8):
+			var dest=str(int(id)+step*10)
+			if dest.left(3)!=id.left(3):break
+			advanced_seeds[dest]=id
+			for rank in 5:wanted[str(int(dest)+rank)]=true
 	# Grade 4 conversion list is independent corroboration, not an upgrade-edge table.
 	var section:="";var count_req:=0;var count_exchange:=0;var qual=[]
-	var pairbag={}
+	var pairbag={};var pair_to={}
 	for x in FileAccess.get_file_as_bytes(snapshots[4].path).get_string_from_ascii().split("\n",false):
 		var s=x.strip_edges()
 		if s.begins_with("["):
@@ -55,16 +68,16 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 		elif section=="[EquipConvert]":
 			var a=s.replace("\t"," ").split(" ",false)
 			if a.size()==2 and uint_text(a[0],999999) and uint_text(a[1],999999) and a[0]!=a[1] and a[0].ends_with("4") and a[1].ends_with("4") and a[0].right(3)==a[1].right(3):
-				pairbag[a[0]]=int(pairbag.get(a[0],0))+1
+				pairbag[a[0]]=int(pairbag.get(a[0],0))+1;pair_to[a[0]]=a[1]
 	if count_req!=1 or count_exchange!=1 or qual!=["Quality=4"]:return fail("缺唯一的四品条件。")
-	var registry={}
+	var registry={};var signatures={}
 	for x in FileAccess.get_file_as_bytes(snapshots[3].path).get_string_from_ascii().split("\n",false):
 		var a=x.strip_edges().replace("\t"," ").split(" ",false)
 		if a.size()==0 or not wanted.has(a[0]):continue
 		var ok=a.size()==18
 		for n in a:
 			if not uint_text(n,2100000000):ok=false;break
-		registry[a[0]]=ok and not registry.has(a[0])
+		registry[a[0]]=ok and not registry.has(a[0]);signatures[a[0]]=a if registry[a[0]] else PackedStringArray()
 	var f=FileAccess.open(snapshots[2].path,FileAccess.READ)
 	if f==null:return fail("无法读取物品表。")
 	var raw=f.get_buffer(f.get_length())
@@ -89,6 +102,12 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	var g=rows.get(STONE,{})
 	if g.get("szName")!="白碧石" or g.get("strTypeDesc")!="宝石" or not str(g.get("strDesc","")).contains("100%使装备品质提升") or g.get("uAmountLimit")!="1":return fail("未获唯一且明确的白碧石用途。")
 	gem={"id":STONE,"name":g.szName}
+	var level_material=rows.get(LEVEL_STONE,{})
+	if level_material.get("szName")=="强化斑斓石" and level_material.get("strTypeDesc")=="宝石" and str(level_material.get("strDesc","")).contains("100%使装备等级提升") and level_material.get("uAmountLimit")=="1" and level_material.get("uPrice")=="0":
+		var valid_material=true
+		for key in ["uIDAction","ucUseRule","unMonopoly","ucRequiredProfession","ucRequiredSex","usRequiredLevel","ucGem1","ucGem2"]:
+			if level_material.get(key)!="0":valid_material=false;break
+		if valid_material:level_stone={"id":LEVEL_STONE,"name":level_material.szName}
 	for id in Gear.IDS:
 		var seed=rows.get(id,{});var max_id=str(int(id)+4)
 		if seed.is_empty() or int(pairbag.get(max_id,0))!=1:continue
@@ -116,23 +135,65 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 		if ok and accepted.size()==5:
 			items.merge(accepted)
 			for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
+	# Separate high accessory proof: only actual contiguous rows reached from an
+	# already verified ordinary class. No additional cash/merchant/unknown type.
+	var highs=advanced_seeds.keys();highs.sort()
+	for id in highs:
+		var seed=rows.get(id,{});var prior_id=str(int(id)-10)
+		var prior=items.get(prior_id,advanced_items.get(prior_id,{}));var prev_raw=rows.get(prior_id,{})
+		if seed.is_empty() or prior.is_empty() or prev_raw.is_empty() or not registry.get(id,false):continue
+		var level=seed.get("usRequiredLevel","")
+		if not uint_text(level,130) or int(level)<70 or int(level)<=int(prior.usRequiredLevel) or str(seed.get("szName","")).is_empty():continue
+		# This is independent evidence of the original category. Only the actual
+		# reciprocal pair is checked, never exposes counterpart types absent from the shop.
+		var max_id=str(int(id)+4);var counterpart={"110":"111","111":"110","120":"121","121":"120","140":"141","150":"151"}[id.left(3)]+max_id.right(3)
+		if pairbag.get(max_id,0)!=1 or pairbag.get(counterpart,0)!=1 or pair_to.get(max_id)!=counterpart or pair_to.get(counterpart)!=max_id:continue
+		var stat=1 if id.left(3)=="110" else (2 if id.left(3) in ["121","140"] else 0)
+		var pc="unAttrPercentAdd_"+str(stat);var va="unAttrValueAdd_"+str(stat)
+		var varied=["uID","uPrice","uEmoneyPrice","uAmountLimit",pc,va]
+		var ok=true
+		for k in cols:
+			if k not in ["uID","szName","strTypeDesc","strDesc","usRequiredLevel","uPrice","uAmountLimit",pc,va] and seed[k]!=prev_raw[k]:ok=false;break
+		if not ok:continue
+		var accepted={};var prev=[-1,-1,-1,-1];var mark=signatures[id]
+		for rank in 5:
+			var key=str(int(id)+rank);var r=rows.get(key,{});var reg=signatures.get(key,PackedStringArray());var old_key=str(int(key)-10);var old=items.get(old_key,advanced_items.get(old_key,{}))
+			if r.is_empty() or old.is_empty() or reg.size()!=18 or reg[9]!=["1000","500","200","50","0"][rank]:ok=false;break
+			for c in range(1,18):
+				if c!=9 and reg[c]!=mark[c]:ok=false;break
+			for k in cols:
+				if k not in varied and r[k]!=seed[k]:ok=false;break
+			for k in varied:
+				if not uint_text(r[k],100000000):ok=false;break
+			if not ok:break
+			var pct=int(r[pc]);var flat=int(r[va]);var price=int(r.uPrice);var wear=int(r.uAmountLimit)
+			if pct>250 or flat>10000 or pct<prev[0] or flat<prev[1] or price<=prev[2] or price>1000000 or wear<10 or wear>100000 or wear%10!=0 or wear<prev[3] or (pct==prev[0] and flat==prev[1]) or int(old.quality_rank)!=rank or int(old.usRequiredLevel)>=int(level) or old.slot!=Gear.TYPESLOT[id.left(3)] or pct<int(old.get(pc,0)) or flat<int(old.get(va,0)) or price<=int(old.uPrice) or wear<int(old.uAmountLimit) or (pct==int(old.get(pc,0)) and flat==int(old.get(va,0))):ok=false;break
+			var result=r.duplicate();result.erase("strDesc");result.erase("strTypeDesc");result.slot=old.slot;result.quality_rank=rank;result.advanced=true;accepted[key]=result;prev=[pct,flat,price,wear]
+		if ok and accepted.size()==5:
+			advanced_items.merge(accepted)
+			for rank in 4:advanced_edges[str(int(id)+rank)]=str(int(id)+rank+1)
+			for rank in 5:advanced_levels[str(int(id)+rank-10)]=str(int(id)+rank)
 	if edges.is_empty() or not current(true):return fail("没有同名、同部位、同需求且五行逐级可验证的饰品；未改动装备。")
 	if include_armor:armor_grade.load_local(path)
 	if include_weapon:weapon_grade.load_local(path)
 	return true
 
-func armor_id(id:String)->bool:return armor_grade.items.has(id)
-func weapon_id(id:String)->bool:return weapon_grade.rows.has(id)
-func supports(id:String)->bool:return items.has(id) or armor_id(id) or weapon_id(id)
-func target(id:String)->String:return str(edges.get(id,armor_grade.edges.get(id,weapon_grade.edges.get(id,""))))
-func entry(id:String)->Dictionary:return items.get(id,armor_grade.items.get(id,weapon_grade.rows.get(id,{})))
-func entry_current(id:String,deep:=false)->bool:return current(deep) and (items.has(id) or (armor_id(id) and armor_grade.current(deep)) or (weapon_id(id) and weapon_grade.current(deep)))
+func accessory_has(id:String)->bool:return items.has(id) or advanced_items.has(id)
+func accessory_row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,{}))
+func all_accessories()->Dictionary:
+	var out=items.duplicate();out.merge(advanced_items);return out
+func armor_id(id:String)->bool:return armor_grade.has(id)
+func weapon_id(id:String)->bool:return weapon_grade.has(id)
+func supports(id:String)->bool:return accessory_has(id) or armor_id(id) or weapon_id(id)
+func target(id:String)->String:return str(edges.get(id,advanced_edges.get(id,armor_grade.next_grade(id) if armor_grade.has(id) else weapon_grade.next_grade(id))))
+func entry(id:String)->Dictionary:return accessory_row(id) if accessory_has(id) else (armor_grade.row(id) if armor_grade.has(id) else weapon_grade.row(id))
+func entry_current(id:String,deep:=false)->bool:return current(deep) and (accessory_has(id) or (armor_id(id) and armor_grade.current(deep)) or (weapon_id(id) and weapon_grade.current(deep)))
 func statline(id:String)->String:
-	if items.has(id):return Gear.statline(items[id])
+	if accessory_has(id):return Gear.statline(accessory_row(id))
 	if weapon_id(id):
-		var w=weapon_grade.rows[id];return "攻击 +%d%% / +%d"%[w.pct,w.flat]
+		var w=weapon_grade.row(id);return "攻击 +%d%% / +%d"%[w.pct,w.flat]
 	if armor_id(id):
-		var row=armor_grade.items[id]
+		var row=armor_grade.row(id)
 		return "%s +%d%% / +%d"%["防御" if row.stat=="def" else "敏捷",row.pct,row.fixed]
 	return ""
 func label(id:String)->String:

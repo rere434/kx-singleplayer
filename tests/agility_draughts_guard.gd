@@ -27,7 +27,7 @@ func run():
 	if not v.load_source(src,b):printerr(v.why);quit(2);return
 	var ts=[int(real[V.KEY].last_clock)+2000];var start=int(ts[0]);v.clock=func():return ts[0]
 	var noop=func(_x):return {"ok":true}
-	ck(v.items.size()==15 and v.cfg.duration_seconds==1800 and v.cfg.agility_duration_seconds==1800,"all five exact actual rows and separate default clocks")
+	ck(v.items.size()==25 and v.cfg.duration_seconds==1800 and v.cfg.agility_duration_seconds==1800,"all five exact actual rows and separate default clocks")
 	ck(not v.target(real,"pet/hatched_1").is_empty() and not v.target(real,"yuan").is_empty(),"same real saved individual and own Yuan")
 	var dummy_sim=Sim.new().setup(Book.new())
 	dummy_sim.round_no=1
@@ -60,8 +60,8 @@ func run():
 	var view=v.battle_snapshot(combo)
 	ck(view.hero.has("max_hp") and not view.hero.has("spd"),"on-disk disabled agility blocks only that stat even on previously loaded service")
 	var off=V.new();off.load_source(src,b);off.clock=v.clock
-	ck(off.items.size()==10 and off.active_records(combo,"hero",ts[0]).has("max_hp") and not off.active_records(combo,"hero",ts[0]).has("spd"),"old capacities remain playable with speed disabled")
-	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==24 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
+	ck(off.items.size()==20 and off.active_records(combo,"hero",ts[0]).has("max_hp") and not off.active_records(combo,"hero",ts[0]).has("spd"),"old capacities remain playable with speed disabled")
+	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==34 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
 	put(V.LOCAL,'{"agility_duration_seconds":3,"duration_seconds":1800}')
 	var shorter=V.new();shorter.load_source(src,b);shorter.clock=v.clock
 	ck(shorter.active_records(combo,"hero",ts[0]).spd.until==start+1805 and shorter.active_records(combo,"hero",ts[0]).max_hp.until==start+1800,"future speed duration doesn't rewrite already consumed HP or speed")
@@ -84,7 +84,7 @@ func run():
 	var lines=[]
 	for line in text.split("\n"):lines.append(line.replace("增加100点敏捷","增加101点敏捷") if line.begins_with("1100045\t") else line)
 	put(dest,"\n".join(lines))
-	ck(alch.load_local(directory.get_current_dir(),"","").ok and alch.recipes.size()==24 and not alch.recipes.has("11005"),"bad foundational native effect blocks all five dependents; old 24 preserved")
+	ck(alch.load_local(directory.get_current_dir(),"","").ok and alch.recipes.size()==34 and not alch.recipes.has("11005"),"bad foundational native effect blocks all five dependents; old 24 preserved")
 	put(V.LOCAL,'{"agility_duration_seconds":1801}')
 	ck(not alch.load_local(src,"","").ok or not alch.recipes.has("11001"),"invalid future length cannot authorize a new speed pill")
 	ck(FileAccess.get_sha256(prev)==sha,"actual prior M41 save unmodified")

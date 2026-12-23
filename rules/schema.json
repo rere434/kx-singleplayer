@@ -274,6 +274,22 @@
     "label": "角色升一级经验",
     "source": "单机补充"
   },
+  "initial_xp_curve": {
+    "default": "flat",
+    "choices": ["flat", "interpreted_source"],
+    "label": "新冒险人物经验曲线",
+    "source": "单机明确选择；原表第二字段解释，旧档不迁移"
+  },
+  "source_xp_numerator": {
+    "default": 1, "min": 1, "max": 10000,
+    "label": "新原曲线门槛分子",
+    "source": "单机缩放；绑定新档后不再改"
+  },
+  "source_xp_denominator": {
+    "default": 20, "min": 1, "max": 10000,
+    "label": "新原曲线门槛分母",
+    "source": "单机缩放；绑定新档后不再改"
+  },
   "pet_level_xp": {
     "default": 80,
     "min": 1,

@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## The root/record/receipt are checked separately. Default growth economy is local;
 ## only activation, form choice, XP split, and the battle switch come from the guide/source.
 const Development=preload("res://game/yuanying_growth.gd")
@@ -132,8 +133,12 @@ static func split(p:Dictionary,snap:Dictionary,amount:int)->Dictionary:
 		hv=main if r.active=="hero" else sub;yv=sub if r.active=="hero" else main
 	return {"ok":true,"hero":int(hv),"yuan":int(yv),"bound":true}
 static func apply(p:Dictionary,r:Dictionary,hero_step:int)->void:
-	p.xp+=int(r.hero)
-	while p.xp>=hero_step and (not r.bound or int(p.level)<130):p.xp-=hero_step;p.level+=1
+	if p.has(XPProgress.KEY):
+		var normalized=XPProgress.apply_hero(p,int(r.hero),hero_step,maxi(130,int(p.level)) if r.bound else 250)
+		if not normalized.ok:return
+	else:
+		p.xp+=int(r.hero)
+		while p.xp>=hero_step and (not r.bound or int(p.level)<130):p.xp-=hero_step;p.level+=1
 	if not r.bound:return
 	var rec=p[KEY]
 	# Existing M30 records don't contain proof of their original creation level.

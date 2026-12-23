@@ -25,6 +25,6 @@ static func rank(p:Dictionary,rules:Dictionary)->int:
 	var initial=int(rules.get("initial_sword_skill",0))
 	if not p.has(KEY):return initial
 	var t=p[KEY];var wins=p.get("wins",0)
-	if not t is Dictionary or t.size()!=2 or not integer(t.get("rank"),2,7) or not integer(t.get("wins_used"),int(t.rank)-1,1000000000) or not integer(wins,int(t.wins_used),1000000000):return -1
+	if not t is Dictionary or t.size()!=2 or not integer(t.get("rank"),2,13) or not integer(t.get("wins_used"),int(t.rank)-1,1000000000) or not integer(wins,int(t.wins_used),1000000000):return -1
 	# A local initial value of zero still suppresses learned rank until it is restored.
 	return 0 if initial==0 else int(t.rank)

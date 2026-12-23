@@ -83,7 +83,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		var slots=p.get("equipment_slots",{})
 		if not slots is Dictionary:return no("slot","装备栏异常。")
 		worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
-		if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.items.has(worn)))):return no("slot","佩戴记录或库存不一致。")
+		if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.accessory_has(worn)))):return no("slot","佩戴记录或库存不一致。")
 	if worn==dest and not Addition.record(p,id).is_empty():return no("slot","目标ID已有普通副本正在佩戴；先卸下，不能把新标记件暗换至原佩戴位置。")
 	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"weapon":is_weapon,"marker":Addition.record(p,id).duplicate(true),"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:

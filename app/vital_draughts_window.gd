@@ -33,7 +33,7 @@ func open(p:Dictionary,src:String,births,sink:Callable,selected:String="")->void
 	profile=p;writer=sink;model.load_source(src,births)
 	var fill=PanelContainer.new();fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);fill.add_theme_stylebox_override("panel",panel(Color("#ddb88a"),Color("#a4744d"),12));add_child(fill)
 	var body=VBoxContainer.new();body.add_theme_constant_override("separation",7);fill.add_child(body)
-	title_label=label(body,"丹药 · 上限 / 敏捷",22)
+	title_label=label(body,"丹药 · 上限 / 敏捷 / 直伤",22)
 	label(body,"给以下本人／自有个体服用（战斗外）",14)
 	target_picker=OptionButton.new();target_picker.name="VitalTarget";body.add_child(target_picker)
 	for k in ["hero","yuan"]+p.get("pets",{}).keys().map(func(k):return "pet/"+str(k)):
@@ -41,7 +41,9 @@ func open(p:Dictionary,src:String,births,sink:Callable,selected:String="")->void
 		if person.is_empty():continue
 		target_picker.add_item(person.name);target_picker.set_item_metadata(target_picker.item_count-1,k)
 	target_picker.item_selected.connect(func(_i):discard())
-	active_info=label(body,"",14,true);active_info.custom_minimum_size.y=45
+	var active_scroll=ScrollContainer.new();active_scroll.custom_minimum_size.y=72;active_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(active_scroll)
+	var records_box=VBoxContainer.new();records_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;active_scroll.add_child(records_box)
+	active_info=label(records_box,"",14,true);active_info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	label(body,"实际背包内临时丹",14)
 	item_picker=OptionButton.new();item_picker.name="VitalHeld";body.add_child(item_picker);item_picker.item_selected.connect(func(_i):discard())
 	info=label(body,"",15,true);info.custom_minimum_size.y=52
@@ -61,11 +63,11 @@ func item()->String:return str(item_picker.get_item_metadata(item_picker.selecte
 func refresh()->void:
 	var t=model.now();var records=model.active_records(profile,key(),t);var lines=[]
 	for stat in records:
-		var r=records[stat];lines.append("%s +%d，剩余%d秒"%[V.stat_title(stat),r.amount,maxi(0,r.until-t)])
+		var r=records[stat];lines.append("%s +%s，剩余%d秒"%[V.stat_title(stat),V.amount_text(stat,r.amount),maxi(0,r.until-t)])
 	active_info.text="当前药效："+("无" if lines.is_empty() else "\n"+"\n".join(lines))
 	var it=model.items.get(item(),{})
 	var res=model.check(profile,key(),item(),t)
-	if not it.is_empty():info.text="%s：%s +%d（本机新服用%d秒）\n%s"%[it.name,V.stat_title(it.stat),it.amount,model.duration(it.stat),"同类不叠加，强药可替换。" if res.ok else res.message]
+	if not it.is_empty():info.text="%s：%s +%s（本机新服用%d秒）\n%s"%[it.name,V.stat_title(it.stat),V.amount_text(it.stat,it.amount),model.duration(it.stat),"同类不叠加，强药可替换。" if res.ok else res.message]
 	else:info.text="背包没有已核可服用的临时丹；到药鼎炼制。" if model.why=="" else model.why
 	request.disabled=not res.ok or token!=0;approve.visible=token!=0;cancel_btn.visible=token!=0
 	last=t

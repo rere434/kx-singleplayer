@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## One source-bound paid dialogue. Both halves use visible F/NPC confirmation.
 ## The opaque server flag is a string comparison only, never executed or written.
 const Reader=preload("res://quests/hunt3557/source.gd")
@@ -70,7 +71,7 @@ func _state(p:Dictionary)->Dictionary:
 func status(p:Dictionary)->Dictionary:
 	if rows.is_empty():return _err(why if why!="" else "原3603对话资料尚未核验。")
 	var a=_state(p)
-	if a.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,level_step-1):return _err("原源签名、等级或委托收据异常；保留旧进度。")
+	if a.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_step)-1):return _err("原源签名、等级或委托收据异常；保留旧进度。")
 	var phase=int(a.phase);var r=rows["3603"]
 	var result={"ok":true,"stage":phase,"total":2,"bag":{},"receipts":[{"id":"3603","xp":int(a.xp),"yuanying":0}] if phase==2 else [],"done":phase==2,"row":r,"accept":phase==0,"destination":r.start}
 	if phase<2:
@@ -87,7 +88,12 @@ func advance(p:Dictionary,w:Dictionary,map_id:String,npc:String,cell:Vector2i,ex
 	if not current():return _err("原资料或本机规则发生变化；请重新核验，未改变旧收据。")
 	if s.done or s.has("blocked") or s.stage!=expected or not persist.is_valid() or map_id!=MAP or npc!="4176" or cell!=Vector2i(52,46) or not at_npc(w):return _err("须本人站在原强盗身边，对话并按当前步骤确认；不重复结算。")
 	var c=p.duplicate(true);var a=_state(c).duplicate(true);var xp=int(s.row.actual_xp) if expected==1 else 0
-	var total=int(c.xp)+xp;c.level=int(c.level)+floori(float(total)/level_step);c.xp=total%level_step
+	if c.has(XPProgress.KEY):
+		var acc=XPProgress.apply_hero(c,xp,level_step,250)
+		if not acc.ok:return _err(acc.message)
+		xp=acc.accepted
+	else:
+		var total=int(c.xp)+xp;c.level=int(c.level)+floori(float(total)/level_step);c.xp=total%level_step
 	if c.level>9999999:return _err("人物等级超出存档范围。")
 	a.phase=expected+1;a.xp=xp;c[KEY]=a
 	var result=persist.call(c)

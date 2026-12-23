@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Reads local plaintext cooking recipes / item definitions. Offline silver and food XP are separately configurable.
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
@@ -225,7 +226,11 @@ func eat(p:Dictionary,index:int,level_xp:int,discard:bool=false)->Dictionary:
 	var after=out.profile;var n=int(after.inventory[id])-1
 	if n==0:after.inventory.erase(id)
 	else:after.inventory[id]=n
-	if not discard:
+	if not discard and after.has(XPProgress.KEY):
+		var acc=XPProgress.apply_hero(after,int(settings.meal_xp),level_xp,250)
+		if not acc.ok or acc.accepted<=0:return no("源经验未核或等级已满；未食用。")
+		out.message="已食用 "+items[id].name+"，人物获得本机经验%d。"%acc.accepted
+	elif not discard:
 		var sum_=int(after.xp)+settings.meal_xp
 		var rise=int(sum_/level_xp)
 		if int(after.level)+rise>100000:return no("人物经验超出本机上限。")

@@ -135,7 +135,7 @@ func subject(p:Dictionary,key:String)->Dictionary:
 	else:
 		# Old profiles keep their existing stable own-roster key and never get a fabricated birth.
 		who.uid="legacy:"+key
-	if not R._exact_int(who.pet.get("xp"),0,1000000000):return {}
+	if not R._exact_int(who.pet.get("xp"),0,1000000000000 if p.has("experience_curve_v1") else 1000000000):return {}
 	return who
 func daily(who:Dictionary)->Dictionary:
 	var day=_date()
@@ -163,8 +163,8 @@ func check(p:Dictionary,key:String,op:String,id:String=ITEM)->Dictionary:
 	if p.level<minimum:return no(("按本机经验球配置，主人须达到Lv.%d。" if is_ball else "按喂食指南，主人须达到Lv.%d；本机补给也在此时开放。")%minimum)
 	var stock=int(p.inventory.get(id,0));var daily_=daily(who)
 	if daily_.is_empty():return no("该个体日限记录异常或系统日期倒退，未消费。")
-	var growth=Leveling.preview(who.pet,xp_per(id),values)
-	if not growth.ok:return no("当前本机成长规则或宠属性无效。")
+	var growth=Leveling.preview(who.pet,xp_per(id),values,p)
+	if not growth.ok or (p.has("experience_curve_v1") and int(growth.earned)<=0):return no("当前本机成长规则或宠属性无效、或已到经验上限。")
 	var fee=price(id);var name_=str(item(id).name)
 	if op=="buy":
 		if int(p.gold)<fee or stock>=999999:return no("银两不足或喂食品存量已满。")
@@ -200,7 +200,7 @@ func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
 		after.gold=q.gold-q.silver;after.inventory[q.item]=q.stock+1
 	else:
 		var pet:Dictionary=after.pets[q.key]
-		var gain=Leveling.gain(pet,q.growth.earned,values)
+		var gain=Leveling.gain(pet,q.growth.earned,values,after)
 		if not gain.ok or gain!=q.growth:return no("成长计算冲突，未消费。")
 		var state=q.daily.duplicate(true)
 		if q.item==ITEM:state.crystals=int(state.crystals)+1

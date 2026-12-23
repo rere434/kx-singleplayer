@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Source-driven fish-scale contract; only this instance can settle a battle it opened.
 const Source=preload("res://quests/hunt3557/source.gd")
 const Book=preload("res://rules/rule_book.gd")
@@ -49,7 +50,7 @@ func _state(p:Dictionary)->Dictionary:
 func status(p:Dictionary)->Dictionary:
 	if src.data.is_empty():return _err(src.error if not src.error.is_empty() else "当前未挂载对应原材料。")
 	var a=_state(p)
-	if a.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,level_step-1):return _err("离线进度或经验不合法；拒绝扣物和发奖。")
+	if a.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_step)-1):return _err("离线进度或经验不合法；拒绝扣物和发奖。")
 	var s=a.duplicate(true);s.ok=true
 	s.quantity=int(s.scales)
 	s.mode="offer" if not s.accepted else ("turnin" if int(s.scales)==5 else "hunt")
@@ -65,7 +66,11 @@ func _write(p:Dictionary,st:Dictionary,award:int,save:Callable)->Dictionary:
 	if _stash()!="scales":
 		candidate[KEY][_stash()]=st.scales;candidate[KEY].erase("scales")
 	if award>0:
-		var total=int(candidate.xp)+award;candidate.level=int(candidate.level)+floori(float(total)/level_step);candidate.xp=total%level_step
+		if candidate.has(XPProgress.KEY):
+			var acc=XPProgress.apply_hero(candidate,award,level_step,250)
+			if not acc.ok:return _err(acc.message)
+		else:
+			var total=int(candidate.xp)+award;candidate.level=int(candidate.level)+floori(float(total)/level_step);candidate.xp=total%level_step
 	var r=save.call(candidate)
 	if not r is Dictionary or r.get("ok")!=true:return _err("写档失败，未领取、扣除或结算。")
 	p[KEY]=candidate[KEY].duplicate(true);p.level=candidate.level;p.xp=candidate.xp

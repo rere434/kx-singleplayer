@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Official principle: ordinary field character XP is redirected, each level lowers new egg time by 9s.
 ## Level thresholds are the SAME local character XP thresholds, not reconstructed server experience.
 const Role=preload("res://game/role_creation.gd")
@@ -7,6 +8,7 @@ const BASE="res://rules/breeder_policy.json"
 const OVER="user://breeder.local.json"
 const MAX_LEVEL=100000
 const MAX_XP=1000000000
+const MAX_NATIVE_XP=1000000000000000
 static func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
 static func uint(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func eligible(p:Dictionary)->bool:return not Role.get_role(p).is_empty() and Role.opening_mode(p)=="adventure"
@@ -14,7 +16,7 @@ static func empty()->Dictionary:return {"version":1,"active":false,"level":0,"xp
 static func state(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return empty()
 	var v=p[KEY]
-	if not v is Dictionary or v.size()!=4 or not uint(v.get("version"),1,1) or not v.get("active") is bool or not uint(v.get("level"),0,MAX_LEVEL) or not uint(v.get("xp"),0,MAX_XP):return {}
+	if not v is Dictionary or v.size()!=4 or not uint(v.get("version"),1,1) or not v.get("active") is bool or not uint(v.get("level"),0,MAX_LEVEL) or not uint(v.get("xp"),0,MAX_NATIVE_XP if p.has(XPProgress.KEY) else MAX_XP):return {}
 	return {"version":1,"active":v.active,"level":int(v.level),"xp":int(v.xp)}
 static func active(p:Dictionary)->bool:
 	var s=state(p);return eligible(p) and not s.is_empty() and s.active
@@ -48,6 +50,7 @@ static func status(p:Dictionary,threshold:int,policy:Dictionary)->Dictionary:
 	var s=state(p)
 	if s.is_empty():return no("保育员记录无效；未自动修复。")
 	if not eligible(p):return no("仅本人正式冒险档开放保育员。")
+	threshold=XPProgress.threshold(p,"breeder",int(s.level),threshold)
 	if threshold<=0:return no("本机人物升级经验规则无效。")
 	var ready=not policy.is_empty() and policy.get("enabled",false)
 	return {"ok":true,"enabled":ready,"active":s.active,"level":s.level,"xp":s.xp,"threshold":threshold,"seconds_saved":int(policy.get("seconds_per_level",0))*s.level if ready else 0,"message":"当前修行有效。" if ready else "本机保育员规则已关闭或无效；如已进入，可退出，不自动清理旧记录。"}
@@ -73,6 +76,11 @@ static func divert(p:Dictionary,xp:int,threshold:int,ordinary:bool)->Dictionary:
 	if not s.active:return {"ok":true,"diverted":false}
 	var policy=rules()
 	if policy.is_empty() or not policy.enabled:return no("保育员规则已改变。请恢复规则或在探索中退出状态，未发奖励。")
+	if p.has(XPProgress.KEY):
+		var converted=XPProgress.preview(p,"breeder",int(s.level),int(s.xp),xp,threshold,250)
+		if not converted.ok:return converted
+		s.level=converted.level;s.xp=converted.xp
+		return {"ok":true,"diverted":true,"state":s,"xp":converted.accepted,"levels":converted.levels}
 	if not uint(xp,0,MAX_XP) or threshold<1 or threshold>MAX_XP or xp+s.xp>MAX_XP:return no("修行经验超范围，未发奖励。")
 	var total=s.xp+xp;var steps:int=total/threshold
 	if s.level+steps>MAX_LEVEL:return no("保育员经验到达本机上限，未发奖励。")

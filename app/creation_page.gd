@@ -80,7 +80,10 @@ func _select_opening(mode:String)->void:
 	if saving or complete or mode not in Role.OPENING_MODES:return
 	opening=mode
 	for key in mode_buttons:mode_buttons[key].set_pressed_no_signal(key==mode)
-	mode_summary.text=_opening_details();_edit_check()
+	mode_summary.text=_opening_details()+_experience_caption();_edit_check()
+func _experience_caption()->String:
+	if opening!="adventure" or growth.book.values.get("initial_xp_curve","flat")=="flat":return "\n新人物：本机平坦经验模式。"
+	return "\n新人物：原经验表第二字段推断曲线 × %d/%d。绑定新档，不改变旧档。"%[growth.book.values.source_xp_numerator,growth.book.values.source_xp_denominator]
 func _position():
 	if not is_instance_valid(stage):return
 	actor.position=Vector2(stage.size.x*.33,stage.size.y*.86);native.position=Vector2(stage.size.x*.72,stage.size.y*.85);face.position=Vector2(stage.size.x*.72-32,stage.size.y*.73-56);face.size=Vector2(65,65)
@@ -117,7 +120,7 @@ func _edit_check():
 func _review():
 	if not live or next.disabled or saving or complete:return
 	confirming=true;next.hide();edit.show();confirm.show()
-	var s=service.schools[chosen];var n=nickname.text if not nickname.text.is_empty() else str(s.pet_name);why.text="新档确认：%s · %s · %s　/　主将：%s（%s）。\n%s：%s\n现有存档绝不覆盖。"%[name_input.text,("女修" if leader==0 else "男修"),s.name,n,s.pet_name,Role.opening_caption(opening),_opening_details()]
+	var s=service.schools[chosen];var n=nickname.text if not nickname.text.is_empty() else str(s.pet_name);why.text="新档确认：%s · %s · %s　/　主将：%s（%s）。\n%s：%s\n现有存档绝不覆盖。"%[name_input.text,("女修" if leader==0 else "男修"),s.name,n,s.pet_name,Role.opening_caption(opening),_opening_details()+_experience_caption()]
 func _confirm():
 	if not confirming or saving or complete or not writer.is_valid():return
 	var r=service.candidate(growth,chosen,leader,name_input.text,opening)

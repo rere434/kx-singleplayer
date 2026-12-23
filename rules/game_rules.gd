@@ -77,6 +77,10 @@ extends Resource
 @export_range(1,10,1) var adventure_pet_xp_stop_lead: int = 5
 ## 角色升一级经验；单机补充
 @export_range(1,10000,1) var level_xp: int = 100
+## 新冒险角色可显式选择依据客户端经验表第2字段解释的单机曲线；旧档不切换
+@export_enum("flat", "interpreted_source") var initial_xp_curve: String = "flat"
+@export_range(1,10000,1) var source_xp_numerator: int = 1
+@export_range(1,10000,1) var source_xp_denominator: int = 20
 ## 幻兽升一级经验；单机补充
 @export_range(1,10000,1) var pet_level_xp: int = 80
 ## 升一级加攻击；单机补充

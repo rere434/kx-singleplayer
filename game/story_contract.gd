@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Three distinct, optional single-player contracts. The two read-only/practice quest records are never read as proof of completion.
 const Source=preload("res://game/source_quest.gd")
 const Codec=preload("res://runtime/content_db.gd")
@@ -113,7 +114,7 @@ func status(p:Dictionary)->Dictionary:
 	if why!="" or rows.size()!=3:return {"ok":false,"message":why if why!="" else "没有可核对的三段原始资料。"}
 	var s=_state(p)
 	if s.is_empty():return {"ok":false,"message":"剧情记录损坏；未改动进度或补发奖励。"}
-	if not _num(p.get("level"),1,10000000) or not _num(p.get("xp"),0,level_step-1):return {"ok":false,"message":"当前角色经验/等级与本机曲线不符。"}
+	if not _num(p.get("level"),1,10000000) or not _num(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_step)-1):return {"ok":false,"message":"当前角色经验/等级与本机曲线不符。"}
 	var phase=int(s.stage)
 	var brief={"ok":true,"stage":phase,"total":6,"bag":s.bag.duplicate(true),"receipts":s.receipts.duplicate(true),"done":phase==6}
 	if phase==6:return brief
@@ -137,8 +138,14 @@ func advance(p:Dictionary,w:Dictionary,map_id:String,npc:String,cell:Vector2i,ex
 	if expected==0:s.bag[ITEM]=1
 	if expected==1:s.bag.erase(ITEM)
 	if not now.accept:
-		var award=int(r.actual_xp);var add=int(candidate.xp)+award
-		candidate.level=int(candidate.level)+floori(float(add)/level_step);candidate.xp=add%level_step
+		var award=int(r.actual_xp)
+		if candidate.has(XPProgress.KEY):
+			var acc=XPProgress.apply_hero(candidate,award,level_step,250)
+			if not acc.ok:return acc
+			award=acc.accepted
+		else:
+			var add=int(candidate.xp)+award
+			candidate.level=int(candidate.level)+floori(float(add)/level_step);candidate.xp=add%level_step
 		s.receipts.append({"id":r.id,"xp":award,"yuanying":0})
 	s.stage=expected+1;candidate[KEY]=s
 	var out=persist.call(candidate)

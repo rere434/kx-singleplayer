@@ -13,12 +13,13 @@ var files=[]
 var rows={}
 var grade_source=preload("res://game/weapon_grade_source.gd").new()
 var grade_rows={}
+var advanced_rows={}
 var service
 var key=[]
 var error=""
-func fail(msg:String)->bool:files=[];rows={};grade_rows={};service=null;key=[];error=msg;return false
+func fail(msg:String)->bool:files=[];rows={};grade_rows={};advanced_rows={};service=null;key=[];error=msg;return false
 func load_local(path:String,include_grades:=true,proof=null)->bool:
-	root=path;files=[];rows={};grade_rows={};grade_source=preload("res://game/weapon_grade_source.gd").new();service=null;key=[];error=""
+	root=path;files=[];rows={};grade_rows={};advanced_rows={};grade_source=preload("res://game/weapon_grade_source.gd").new();service=null;key=[];error=""
 	if not path.is_absolute_path():return fail("未选本机原武器目录。")
 	var cat=Sword.catalog(path)
 	if not cat.get("ok",false):return fail(str(cat.get("message","缺原武器商。")))
@@ -63,11 +64,14 @@ func load_local(path:String,include_grades:=true,proof=null)->bool:
 			if g.quality_rank>0 and rows.has(base) and grade_source.rows.has(base):
 				var a=rows[base];var seed=grade_source.rows[base]
 				if a.school==seed.school and a.class==seed.class and a.name==seed.name and a.pct==seed.pct and a.fixed==seed.fixed and a.level==seed.level and a.required_skill==seed.required_skill and a.price==seed.price and a.uAmountLimit==seed.uAmountLimit:grade_rows[id]=g.duplicate(true)
+		for id in grade_source.advanced_rows:
+			var anchor=id.left(3)+"060";var orig=grade_source.rows.get(anchor,{});var base=rows.get(anchor,{})
+			if not orig.is_empty() and not base.is_empty() and base.school==orig.school and base.class==orig.class and base.name==orig.name and base.pct==orig.pct and base.fixed==orig.fixed and base.level==orig.level and base.required_skill==orig.required_skill and base.price==orig.price and base.uAmountLimit==orig.uAmountLimit:advanced_rows[id]=grade_source.advanced_rows[id].duplicate(true)
 	return true
-func row(id:String)->Dictionary:return rows.get(id,grade_rows.get(id,{}))
-func weapon_id(id:String)->bool:return rows.has(id) or grade_rows.has(id)
+func row(id:String)->Dictionary:return rows.get(id,grade_rows.get(id,advanced_rows.get(id,{})))
+func weapon_id(id:String)->bool:return rows.has(id) or grade_rows.has(id) or advanced_rows.has(id)
 func item_current(id:String,deep:=false)->bool:
-	return current(deep) and (rows.has(id) or (grade_rows.has(id) and grade_source.current(deep)))
+	return current(deep) and (rows.has(id) or ((grade_rows.has(id) or advanced_rows.has(id)) and grade_source.current(deep)))
 func current(deep:=false)->bool:
 	if files.size()!=5:return false
 	var db=Sword.source_db(root)
@@ -104,8 +108,9 @@ func transition_issue(p:Dictionary,src:String,dest:String,mend:bool)->String:
 	var a=row(src);var b=row(dest)
 	if a.class!=b.class or a.school!=b.school:return "原兵种不一致。"
 	if mend:
-		if grade_source.edges.get(src)!=dest or int(b.required_skill)!=int(a.required_skill) or b.level!=a.level:return "原同级、同熟练品质边不一致。"
+		if grade_source.next_grade(src)!=dest or int(b.required_skill)!=int(a.required_skill) or b.level!=a.level:return "原同级、同熟练品质边不一致。"
 	else:
+		if b.get("advanced",false) and grade_source.advanced_levels.get(src)!=dest:return "原高阶段相邻武器证据不符。"
 		if int(b.required_skill)!=int(a.required_skill)+1 or int(b.get("quality_rank",0))!=int(a.get("quality_rank",0)) or int(b.level)<=int(a.level):return "原熟练阶或同品等级不一致。"
 	var svc=actual_service(p);var to=svc.facts_for(dest)
 	if to.is_empty() or State.wear_cap(to)!=State.wear_cap(b) or int(to.pct)!=int(b.pct) or int(to.flat)!=int(b.fixed):return "目标武器尚缺已核原身份/动作或不允许仅属性，不消费旧件。"

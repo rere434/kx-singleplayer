@@ -67,8 +67,8 @@ func refresh():
 	var yes=s.get("ok",false) and s.get("enabled",false)
 	var running=not state.is_empty() and state.active
 	state_label.text="修行中" if running else "未进入"
-	level_label.text="等级  %d  ·  经验 %d / %d"%[s.get("level",0),s.get("xp",0),threshold] if s.ok else "状态未核实"
-	progress.max_value=maxi(1,threshold);progress.value=mini(int(s.get("xp",0)),threshold)
+	level_label.text="等级  %d  ·  经验 %d / %d"%[s.get("level",0),s.get("xp",0),s.get("threshold",threshold)] if s.ok else "状态未核实"
+	progress.max_value=maxi(1,int(s.get("threshold",threshold)));progress.value=mini(int(s.get("xp",0)),int(s.get("threshold",threshold)))
 	var config=Hatch.rules();var delay=B.duration(profile,int(config.get("seconds",0)),policy)
 	effect.text="新蛋 %d秒 → %d秒"%[int(config.seconds),int(delay.seconds)] if delay.ok else "新蛋时长不可核对"
 	explanation.text="普通野外胜利：人物经验全部转为保育员经验，与人物升级使用同一档本机升级经验。每级新蛋缩短%d秒（下限%d秒，不增加原基准）；已购蛋时间保持。任务、试炼、演武不转入。"%[int(policy.get("seconds_per_level",9)),int(policy.get("min_seconds",1))]

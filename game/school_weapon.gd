@@ -46,7 +46,7 @@ static func skill(p:Dictionary,cls:String,config:Dictionary)->int:
 	if not state is Dictionary or state.size()!=2 or not state.get("ranks") is Dictionary or not integer(state.get("wins_used"),0,1000000000) or not integer(p.get("wins"),int(state.wins_used),1000000000):return -1
 	var count=0
 	for k in state.ranks:
-		if not Src.CLASSES.has(k) or Src.CLASSES[k][0]!=int(Role.get_role(p).school_id) or not integer(state.ranks[k],2,7):return -1
+		if not Src.CLASSES.has(k) or Src.CLASSES[k][0]!=int(Role.get_role(p).school_id) or not integer(state.ranks[k],2,13):return -1
 		count+=int(state.ranks[k])-1
 	if count>int(state.wins_used):return -1
 	return 0 if initial==0 else int(state.ranks.get(cls,initial))
@@ -96,7 +96,7 @@ func check_for(p:Dictionary,id:String,op:String)->Dictionary:
 	if op=="remove":return reply(hand(p)==id,"卸下只留在背包。")
 	if op not in ["buy","wear"] or not integer(p.get("level"),f.level,9999) or skill(p,f.class,policy)<f.required_skill:return reply(false,"需要Lv.%d、%s熟练%d级。"%[f.level,f.class_name,f.required_skill])
 	if op=="buy":
-		if int(f.get("quality_rank",0))>0:return reply(false,"品质武器只能由真实改良或保品等级获得，普通货架不售。")
+		if int(f.get("quality_rank",0))>0 or f.get("advanced",false):return reply(false,"此武器只能由真实改良或等级锻造取得，非货架售品。")
 		if not integer(p.inventory.get(id,0),0,0) or not p.get(RECEIPTS,{}) is Dictionary or p.get(RECEIPTS,{}).has(id):return reply(false,"每种武器仅可合法购一把。")
 		return reply(p.gold>=f.price,"售价%d两。"%f.price if p.gold>=f.price else "银两不足。")
 	if not preload("res://game/addition_state.gd").usable(p,id,f):return reply(false,"武器耐久为零或来源未核，需先修复。")
@@ -105,10 +105,11 @@ func check(p:Dictionary,op:String,_unused=null)->Dictionary:return check_for(p,i
 func training_offer(p:Dictionary)->Dictionary:
 	if not equipped_state(p,false).ok or hand(p)=="":return reply(false,"先佩戴已核实的本门武器。")
 	var f=facts_for(hand(p));var rank=skill(p,f.class,policy)
-	if rank<1 or rank>=7:return reply(false,"已达本货架熟练上限或熟练未启用。")
+	if rank<1 or rank>=13:return reply(false,"已达本次核实等级谱的熟练上限或熟练未启用。")
 	var target=""
-	for id in entries:
-		var e=entries[id]
+	var candidates=entries.duplicate();candidates.merge(grade_entries)
+	for id in candidates:
+		var e=candidates[id]
 		if int(e.get("quality_rank",0))==0 and e.class==f.class and e.required_skill==rank+1 and e.ready and integer(p.get("level"),e.level,9999) and not facts_for(id).is_empty():target=id;break
 	if target=="":return reply(false,"下一阶本类武器未就绪，或人物等级不足；不收费。")
 	var old=p.get(RANK,{"ranks":{},"wins_used":0});var used=int(old.wins_used)+int(policy.wins_per_rank);var cost=rank*int(policy.silver_per_current_rank)
@@ -135,7 +136,9 @@ func commit(p:Dictionary,writer:Callable)->Dictionary:
 		c[KEY]="";msg="已只清槽，原库存保留。"
 	elif op=="train":
 		var next=training_offer(p)
-		if not next.ok or next!=q.offer or not facts.current(true,entries[next.target].files) or not facts.current(true,facts_for(hand(p)).get("files",[])):return reply(false,"熟练确认已过期。")
+		if not next.ok or next!=q.offer:return reply(false,"熟练确认已过期。")
+		var target_fact=facts_for(next.target);var active_fact=facts_for(hand(p))
+		if target_fact.is_empty() or active_fact.is_empty() or not facts.current(true,target_fact.get("files",[])) or not facts.current(true,active_fact.get("files",[])):return reply(false,"熟练原资料已变，未扣银。")
 		var t=c.get(RANK,{"ranks":{},"wins_used":0});t.ranks[next.class]=next.rank;t.wins_used=next.used;c[RANK]=t;c.gold=int(c.gold)-next.cost;msg="本类熟练已提高至%d。"%next.rank
 	else:
 		if not check_for(p,q.id,op).ok or not facts.current(true,facts_for(q.id).get("files",[])) or (hand(p)!="" and not equipped_state(p,true).ok):return reply(false,"武器条目、佩戴或确认已不一致。")

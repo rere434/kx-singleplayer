@@ -32,6 +32,8 @@ static func build(scan:Dictionary,book)->Dictionary:
 		var roots=0 if model==null else model.rows.size()
 		root_total+=roots;d.school_roots.append({"school":SCHOOLS[sid],"id":sid,"admitted":roots})
 	rows.append(table_row("各门派当前源已核根技能",root_total,"个根","六派分列；是本机规则及原表准入，非已学习技能、原全树或技能演出。"))
+	var xp_source=scan.get("experience_curve_source",{})
+	rows.append(table_row("原经验曲线来源",int(xp_source.get("counts",{}).get("hero",0))+int(xp_source.get("counts",{}).get("pet",0))+int(xp_source.get("counts",{}).get("cultivation",0)),"个原行","仅新档可显式启用第2字段解释的单机曲线；现有档只用已绑定的规则，不以原行数推断官服经验收入。"))
 	var birth:Dictionary=scan.get("pet_birth_ranges",{})
 	rows.append(table_row("幻兽初始属性来源",int(birth.get("rows",0)),"行","原六维出生记录；与官网宝典PID不是同一物种ID。"))
 	var plans:Dictionary=book.pet_core.plans;var whole=0;var steps=0;var effects={};var supported=0

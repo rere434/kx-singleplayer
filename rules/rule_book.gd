@@ -14,6 +14,7 @@ var vital_effects=preload("res://game/vital_draughts.gd").new()
 var legacy_items: Dictionary={}
 var combat_school_advanced:Dictionary={}
 var school_training=preload("res://game/penglai_ranks.gd").new()
+var experience_source=preload("res://game/experience_curve.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var iron_weapon_facts:Dictionary={} # Checked source facts only; not saved with the character.
@@ -48,6 +49,7 @@ func snapshot_for_battle(target)->void:
 	target.pet_core=pet_core
 	target.school_training=school_training
 	target.hero_training=hero_training
+	target.experience_source=experience_source
 	target.combat_school_advanced=combat_school_advanced.duplicate()
 func _json(path: String) -> Variant:
 	if not FileAccess.file_exists(path): return null
@@ -128,16 +130,18 @@ func load_quality(source:String)->Dictionary:
 	for id in catalog.items.keys():
 		if catalog.items[id].has("quality_rank"):catalog.items.erase(id)
 	if not accessory_status.ok or not quality_source.load_local(source,catalog.items):return {"ok":false,"count":0,"message":quality_source.error}
-	for id in quality_source.items:
-		if id not in Accessories.IDS:catalog.items[id]=quality_source.items[id].duplicate()
+	var all_accessories=quality_source.all_accessories()
+	for id in all_accessories:
+		if id not in Accessories.IDS:catalog.items[id]=all_accessories[id].duplicate()
 	return {"ok":true,"count":quality_source.edges.size(),"message":"同等级四次升品，无按同名跨物品穿戴。"}
 
 func load_additions(root:String)->bool:
 	for id in catalog.get("items",{}):catalog.items[id].erase("addition_rows")
 	addition_source=preload("res://game/addition_source.gd").new()
 	if not addition_source.load_local(root,quality_source):return false
-	for id in addition_source.rows:
-		if catalog.items.has(id):catalog.items[id].addition_rows=addition_source.rows[id].bonus.duplicate(true)
+	var all_additions=addition_source.all_accessory_rows()
+	for id in all_additions:
+		if catalog.items.has(id):catalog.items[id].addition_rows=all_additions[id].bonus.duplicate(true)
 	return true
 
 func load_sockets(root:String)->bool:
@@ -145,9 +149,10 @@ func load_sockets(root:String)->bool:
 		catalog.items[id].erase("socket_mana");catalog.items[id].erase("socket_gems")
 	socket_source=preload("res://game/socket_source.gd").new()
 	if not socket_source.load_local(root):return false
-	for id in socket_source.items:
+	var all_sockets=socket_source.all_accessory_items()
+	for id in all_sockets:
 		if catalog.items.has(id):
-			catalog.items[id].socket_mana=socket_source.items[id].mp;catalog.items[id].socket_gems=socket_source.items[id].gems.duplicate(true)
+			catalog.items[id].socket_mana=all_sockets[id].mp;catalog.items[id].socket_gems=all_sockets[id].gems.duplicate(true)
 	return true
 
 func load_durability(path:String)->bool:

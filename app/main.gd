@@ -37,6 +37,7 @@ var sim
 var screen=""
 var log_text=""
 var block_save=false
+var xp_source_mismatch=false
 var store_error=""
 var scanning:Thread
 var scan_job
@@ -76,6 +77,9 @@ var target_list:OptionButton
 var auto_t:Timer
 var automated=false
 var local_auto_patrol
+var person_achievement_service
+var person_achievement_writing=false
+var person_achievement_pending=false
 var autoplay_test=false
 var test_result={}
 var job_kind=""
@@ -228,6 +232,7 @@ func _scan_joined(result:Variant)->void:
 		growth.setup(book);growth.initials=result.births;growth.birth_codex=result.codex_path
 		sim.setup(book)
 		book.attach_egg_source(source if scan_result.get("ok",false) else "",growth.initials)
+	xp_source_mismatch=not preload("res://game/experience_progression.gd").source_matches(profile,book.experience_source)
 	if scan_result.get("ok",false):
 		Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
 		tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
@@ -317,6 +322,7 @@ func home()->void:
 	left.add_child(label(info,15,JADE))
 	var side=scroll_column(margin(panel(body,330),8),10);side.add_child(label("我的行囊",25,GOLD))
 	side.add_child(label("单人本地档  %02d  /  06　·　单机辅助"%active_slot,15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
+	if xp_source_mismatch:side.add_child(label("此档的原经验表不匹配。请选择原经验表相同的资源根；不会重算或覆盖已有XP。",15,Color("#f2b09e")))
 	var has_map=scan_result.get("ok",false) and int(scan_result.get("counts",{}).get("world_candidates",0))>0
 	var can_create=has_map and not training and not block_save and not Disk.slot_artifacts(SLOT) and ResourceLoader.exists("res://app/creation_page.gd")
 	if can_create:side.add_child(btn("创建人物 · 选择原生幻兽",creation_page,true))
@@ -325,8 +331,8 @@ func home()->void:
 	if saved and not block_save:
 		side.add_child(label("上次旅程："+str(brief.hero)+" ｜ "+str(brief.map)+str(brief.position),15,GOLD))
 		side.add_child(label(str(brief.hint),13,JADE))
-	var enter=btn("进入地图 · 示范队（无本门修习）" if can_create else "进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save or (saved and not brief.can_resume);side.add_child(enter)
-	if has_map and not block_save and (not saved or brief.can_resume):
+	var enter=btn("进入地图 · 示范队（无本门修习）" if can_create else "进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save or xp_source_mismatch or (saved and not brief.can_resume);side.add_child(enter)
+	if has_map and not block_save and not xp_source_mismatch and (not saved or brief.can_resume):
 		side.add_child(btn("建角后查看原作新手引导" if can_create else "查看原作新手引导",open_newplayer_from_home))
 	if can_create:side.add_child(label("想学门派技能，请创建人物。示范队的胜利也会保存并占用本档；它不能补选门派。",13,JADE))
 	if scanning==null and not source.is_empty() and DirAccess.dir_exists_absolute(source) and ResourceLoader.exists("res://app/map_browser.gd"):
@@ -407,7 +413,7 @@ func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:S
 	var data=Disk.pack_slot(candidate,born,str(scan_result.get("version","")))
 	if not Disk.unpack_slot(data).ok:return {"ok":false,"message":"角色存档校验不符。"}
 	var result=Disk.write_first_slot(SLOT,data)
-	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256)
+	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256);xp_source_mismatch=false
 	return result
 func start_training()->void:
 	if growth==null or block_save:return
@@ -434,6 +440,7 @@ func report()->void:
 	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);small["source_admission"]=admitted;text_box.text=JSON.stringify(small,"  ");tabs.add_child(text_box)
 	left.add_child(btn("返回",home))
 func enter_world(exact_resume:bool=false)->void:
+	if not training and xp_source_mismatch:tell("此角色绑定的原经验表与所选目录不符；更换正确原目录后才可继续，未改档。");return
 	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
@@ -472,7 +479,7 @@ func enter_world(exact_resume:bool=false)->void:
 		var ok_j=journey.attach_profile(profile)
 		if not ok_j.ok:tell(str(ok_j.message))
 		journey.set_available(world_view.list_maps())
-	world_view.map_changed.connect(func(_id):capture_world();last_journey_key="";sync_journey_ui())
+	world_view.map_changed.connect(func(_id):capture_world();last_journey_key="";sync_journey_ui();_record_achievements_here.call_deferred())
 	var hud=preload("res://world/exploration_hud.gd").new()
 	world_view.add_child(hud);world_view.set_fullscreen_hud(true);hud.setup(self,world_view)
 	if not training and not block_save:
@@ -480,6 +487,8 @@ func enter_world(exact_resume:bool=false)->void:
 			local_auto_patrol=preload("res://world/auto_patrol_controller.gd").new();add_child(local_auto_patrol);local_auto_patrol.setup(self)
 		local_auto_patrol.attach(hud,world_view)
 		var incense_host=preload("res://world/avoid_incense_host.gd").new();hud.add_child(incense_host);incense_host.setup(hud,world_view,self)
+		var achievement_host=preload("res://world/person_achievements_host.gd").new();hud.add_child(achievement_host);achievement_host.setup(hud,world_view,self)
+		_record_achievements_here.call_deferred()
 	if not training and not block_save:
 		var ranger=preload("res://app/field_taming_node.gd").new()
 		world_view.add_child(ranger)
@@ -594,9 +603,40 @@ func capture_page(tab_index:int=0,individual:String="")->void:
 			if tab_index==1:page.picked_cage=individual
 			elif tab_index==2:page.picked_pet=individual
 		page.select_tab(tab_index)
+func _achievement_model():
+	if source=="" or not scan_result.get("ok",false) or training or block_save:return null
+	var Model=preload("res://game/person_achievements.gd")
+	if person_achievement_service==null or person_achievement_service.root!=source or not person_achievement_service.fresh():
+		person_achievement_service=Model.new()
+		if not person_achievement_service.prepare(source):return null
+	return person_achievement_service
+func _achievement_domain(service,pos:Dictionary)->String:
+	if is_instance_valid(world_view) and not world_view.is_queued_for_deletion() and screen=="world" and world_view.state().map==pos.get("map"):
+		return service.real_domain(world_view)
+	return ""
+func _record_achievements_here():
+	# Many existing menus persist a copy and merge their own candidate later. Observe after
+	# that transaction completes, never add a record behind the menu's back during its save.
+	person_achievement_pending=false
+	if training or block_save or person_achievement_writing or not sparring_backup.is_empty() or not hunt_session.is_empty() or not _wild_slot_current():return
+	var model=_achievement_model()
+	if model==null or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if screen=="world":capture_world()
+	var domain=_achievement_domain(model,world_record)
+	var observed=model.observe(profile,book,domain)
+	if observed.is_empty() or preload("res://quests/bamboo_trial/trial.gd").same_data(profile.get(model.KEY,{}),observed):return
+	var candidate=profile.duplicate(true);candidate[model.KEY]=observed
+	person_achievement_writing=true
+	var result=_store_slot(candidate,world_record)
+	person_achievement_writing=false
+	if result.get("ok",false):profile.clear();profile.merge(candidate,true)
 func _store_slot(candidate:Dictionary,pos:Dictionary)->Dictionary:
+	if not preload("res://game/experience_progression.gd").source_matches(candidate,book.experience_source):return {"ok":false,"message":"源经验曲线身份不符，未保存。"}
 	var r=Disk.write_json_if_sha(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))),slot_revision)
-	if r.get("ok",false):slot_revision=str(r.sha256)
+	if r.get("ok",false):
+		slot_revision=str(r.sha256)
+		if not person_achievement_writing and not person_achievement_pending and not training and not preload("res://game/role_creation.gd").get_role(candidate).is_empty():
+			person_achievement_pending=true;_record_achievements_here.call_deferred()
 	return r
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
 	if screen!=expected_screen or source!=expected_root or not scan_result.get("ok",false) or training or block_save:return {"ok":false,"message":"当前模式或资源目录已改变；没有写档。"}
@@ -861,6 +901,7 @@ func _wild_slot_current()->bool:
 	if not raw.profile.has("journey") and expected.has("journey") and journey.summary().status=="idle":expected.erase("journey")
 	return preload("res://quests/bamboo_trial/trial.gd").same_data(raw.profile,expected)
 func enter_battle(as_quest:bool=false)->void:
+	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后再进入斗法。");return
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
 	if not training and screen=="world" and is_instance_valid(world_view) and world_view.has_method("has_local_encounter") and not world_view.has_local_encounter():
@@ -1139,6 +1180,7 @@ func exit_battle()->void:
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
 	enter_world()
 func save()->void:
+	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后保存进度。");return
 	if not bamboo_trial_session.is_empty():tell("竹境试炼只写已核实阶段，不写普通奖励。");return
 	if not hunt_session.is_empty():tell("猎场只写已核实的委托进度，不写普通奖励。");return
@@ -1169,9 +1211,9 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("经验值球 · 本机补给",page.open_body_expball))
 	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():
-		var temporary=btn("临时上限丹",page.open_vital_draughts);temporary.tooltip_text="人物／元婴／本人幻兽的生命、法力上限丹及敏捷丹（临时）";actions.add_child(temporary)
+		var temporary=btn("临时上限丹",page.open_vital_draughts);temporary.tooltip_text="人物／元婴／本人幻兽的生命、法力上限、敏捷及直接攻防丹（临时）";actions.add_child(temporary)
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
-	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
+	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 装备升阶",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))

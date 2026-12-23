@@ -29,6 +29,7 @@ func run(path:String,generation:int,rule_values:Dictionary,prepare_rules:bool,co
 	var root=path if r.get("ok",false) else ""
 	if not _step("人物配点表",.35):return _stop(generation,path)
 	var pts=next.hero_training.prepare(root,int(next.values.hero_initial_level))
+	r["experience_curve_source"]=next.experience_source.open(root)
 	r["player_growth"]={"ok":bool(pts.get("ok",false)),"templates":int(pts.get("count",0)),"message":str(pts.get("message",""))}
 	if not _step("饰品和防具",.46):return _stop(generation,path)
 	var accessories:Dictionary=next.load_accessories(root)

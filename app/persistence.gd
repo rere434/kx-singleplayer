@@ -140,4 +140,6 @@ static func unpack_slot(v: Dictionary) -> Dictionary:
 		return {"ok":false,"message":"角色数据缺损或版本不兼容"}
 	if p.has("created_role") and preload("res://game/role_creation.gd").get_role(p).is_empty():
 		return {"ok":false,"message":"本机角色身份与门派/原生宠不符；原档已保留，不以示范队代替。"}
+	var curve=preload("res://game/experience_progression.gd").marker(p)
+	if not curve.ok:return {"ok":false,"message":curve.message}
 	return {"ok":true,"profile":p,"world":v.world}

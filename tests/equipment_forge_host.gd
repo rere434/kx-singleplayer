@@ -21,7 +21,7 @@ func duel()->bool:
 	return click("进入斗法") and await auto_win() and click("返回地图")
 func open_bag()->bool:return click("幻兽与装备") and click("装备与战利品")
 func open_forge():
-	if not click("等级锻造 · 低级装备"):return null
+	if not click("等级锻造 · 装备升阶"):return null
 	return ui.body.find_child("EquipmentForge",true,false)
 func select_id(page,id:String)->bool:
 	var ix=page.ids.find(id)

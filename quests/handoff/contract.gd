@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Future limited original two-node handoff. NOT mounted in gameplay in this build.
 ## Defaults off. A real host must supply normal travel admission, actual F contact,
 ## a trusted predecessor receipt and its existing atomic writer. No client commands run.
@@ -162,7 +163,7 @@ func _phase(p:Dictionary)->Dictionary:
 func status(p:Dictionary,previous:Callable)->Dictionary:
 	if not readiness().ok:return _err("交接未开放："+ "；".join(gaps))
 	var s=_phase(p)
-	if s.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,level_step-1):return _err("原签名或本机角色收据无效。")
+	if s.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_step)-1):return _err("原签名或本机角色收据无效。")
 	var st={"ok":true,"phase":int(s.phase),"done":s.phase==2,"target":facts.start if s.phase==0 else facts.end,"bag":s.bag.duplicate(true)}
 	if s.phase<2:
 		if int(p.level)<int(facts.row.lv_min) or int(p.level)>int(facts.row.lv_max):st.blocked="未达到原任务等级。"
@@ -201,7 +202,12 @@ func confirm(p:Dictionary,world,expected:int,previous:Callable,writer:Callable)-
 	var candidate=p.duplicate(true);var a=_phase(candidate).duplicate(true);a.phase=expected+1
 	var award=int(facts.award) if expected==1 else 0
 	a.bag={plan.item:1} if expected==0 and plan.kind=="transfer" else {};a.xp=award
-	var total=int(candidate.xp)+award;candidate.level=int(candidate.level)+floori(float(total)/level_step);candidate.xp=total%level_step
+	if candidate.has(XPProgress.KEY):
+		var acc=XPProgress.apply_hero(candidate,award,level_step,250)
+		if not acc.ok:return _err(acc.message)
+		award=acc.accepted;a.xp=award
+	else:
+		var total=int(candidate.xp)+award;candidate.level=int(candidate.level)+floori(float(total)/level_step);candidate.xp=total%level_step
 	if candidate.level>9999999:return _err("角色等级越界。")
 	if not candidate.has(KEY):candidate[KEY]={}
 	candidate[KEY][plan.id]=a

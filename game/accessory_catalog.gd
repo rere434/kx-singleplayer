@@ -62,6 +62,9 @@ static func slot_for(id:String)->String:
 	if id in IDS:return str(TYPESLOT.get(id.left(3),""))
 	# A non-base ID is only wearable/stats-bearing if its actual table row is in the loaded catalog.
 	if id.length()==6 and id.right(1) in ["1","2","3","4"] and id.left(5)+"0" in IDS:return str(TYPESLOT.get(id.left(3),""))
+	# High family slot classification alone does not confer ownership or actual
+	# playability: all equip/stat/consumption gates require loaded grade proof.
+	if id.length()==6 and id.is_valid_int() and str(int(id))==id and TYPESLOT.has(id.left(3)) and int(id.right(3))>=40 and int(id.right(3))<=74 and int(id.right(1))<=4:return str(TYPESLOT[id.left(3)])
 	return ""
 static func owned(p:Dictionary,id:String)->bool:
 	if not p.get("inventory") is Dictionary:return false

@@ -320,6 +320,7 @@ func _name(id:String)->String:
 	if ball_row.get("id","")==id and id!="":return str(ball_row.name)
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
+	if id=="8003003":return "强化斑斓石"
 	if id==Addition.PACK:return "+1补天石礼包"
 	if id==Addition.STONE:return "补天石（追加材料）"
 	if id==Addition.DRILL:return "开天宝锥"
@@ -352,6 +353,7 @@ func _eligible(id:String)->String:
 		if not _armor_owner():return "防具属于第一主角，请切回本人。"
 		if not iron_save.is_valid():return "当前不可改动防具。"
 		return growth.book.armor.can_wear(profile,id)
+	if id=="8003003":return "高等等级锻造材料，不可佩戴。"
 	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
 	if Vital.FACTS.has(id):return "临时丹药不可佩戴。请在战外右键使用。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
@@ -465,7 +467,7 @@ func refresh()->void:
 		_slot(weapon_slot,armed and selected==hand_record,equip_native)
 	var who:="第一主角" if main_hero else "第二主角"
 	if main_hero and not created.is_empty():who=created.name
-	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),int(growth.book.values.level_xp)]
+	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),preload("res://game/experience_progression.gd").threshold(profile,"hero",int(profile.get("level",1)),int(growth.book.values.level_xp))]
 	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if main_hero else "hero2"]
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
@@ -528,10 +530,11 @@ func refresh()->void:
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
 	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
+	elif selected=="8003003":detail.text="强化斑斓石 ×%d · 高等装备等级锻造材料，100%%必成。"%int(profile.inventory[selected])
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif vital_rows.has(selected):
-		var m=vital_rows[selected];detail.text="%s ×%d · %s +%d（临时）\n右键战外选择本人／元婴／自有宠；不永久增点。"%[m.name,int(profile.inventory[selected]),Vital.stat_title(m.stat),m.amount]
+		var m=vital_rows[selected];detail.text="%s ×%d · %s +%s（临时）\n右键战外选择本人／元婴／自有宠；不永久增点。"%[m.name,int(profile.inventory[selected]),Vital.stat_title(m.stat),Vital.amount_text(m.stat,m.amount)]
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]

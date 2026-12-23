@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Yuan=preload("res://game/yuan_ying.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -97,12 +98,18 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if not xp_gem.ok:return xp_gem
 	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(xp_route.hero),training_award.diverted,xp_route.bound,completed_at)
 	xp_route.hero+=rest_bonus+int(xp_gem.bonus)
+	if p.has(XPProgress.KEY) and not training_award.diverted:
+		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(130,int(p.level)) if xp_route.bound else 250)
+		if not xp_preview.ok:return xp_preview
+		xp_route.hero=int(xp_preview.accepted)
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
 	else:
-		p.xp+=int(xp_route.hero)
-		while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
+		if p.has(XPProgress.KEY):XPProgress.apply_hero(p,int(xp_route.hero),int(v.level_xp),250)
+		else:
+			p.xp+=int(xp_route.hero)
+			while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
 	var journal_awards={}
 	for key in p.pets:
 		var pet=p.pets[key]
@@ -120,8 +127,8 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 			var units=res.get("units",[])
 			if not units is Array or not units.any(func(u):return u is Dictionary and u.get("side")=="ally" and u.get("source_pet_id")==key and u.get("source_type")==pet.type_id and u.get("source_appearance")==pet.avatar):continue
 		if earned<=0:continue
-		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned,v)
-		if gained.ok:journal_awards[key]=earned
+		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned,v,p)
+		if gained.ok:journal_awards[key]=int(gained.earned)
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
 	if Role.demo_pet_rewards(p) and v.reward_feed and not p.pets.has("feed1"):

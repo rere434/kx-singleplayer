@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Original guide rules; UI art and XP conversion are explicitly native-local reconstructions.
 ## Never execute/read old Flash bytecode. Source table binds the named game and its canvas.
 const Role=preload("res://game/role_creation.gd")
@@ -185,9 +186,13 @@ func settle(p:Dictionary,now:int,level_xp:int)->Dictionary:
 	if not active or practice or elapsed()<DURATION or not fresh():return nope("本机正式局未到30秒、不是正式局或源变更。")
 	var d=ledger(p)
 	if d.is_empty() or d!=receipt or d.nonce!=nonce or d.state!="started" or now<started_wall or now<d.last or now>4102444800:return nope("轮次收据已更换或本机时钟异常。")
-	if not Role._exact_int(level_xp,1,100000000) or not Role._exact_int(p.get("xp"),0,level_xp-1):return nope("人物经验值无效。")
+	if not Role._exact_int(level_xp,1,100000000) or not Role._exact_int(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_xp)-1):return nope("人物经验值无效。")
 	var n=p.duplicate(true);var a=award();var gain=0
-	if int(n.level)<int(settings.level_cap):
+	if n.has(XPProgress.KEY) and int(n.level)<int(settings.level_cap):
+		var result=XPProgress.apply_hero(n,int(a.xp),level_xp,int(settings.level_cap))
+		if not result.ok:return nope(result.message)
+		gain=result.accepted
+	elif int(n.level)<int(settings.level_cap):
 		var room=(int(settings.level_cap)-int(n.level))*level_xp-int(n.xp)
 		gain=mini(int(a.xp),maxi(0,room));var total=int(n.xp)+gain
 		n.level=mini(int(settings.level_cap),int(n.level)+int(total/level_xp));n.xp=total%level_xp

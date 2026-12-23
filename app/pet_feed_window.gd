@@ -102,7 +102,7 @@ func refresh():
 	var who=service.subject(profile,key)
 	pet_title.text="无有效选择" if who.is_empty() else "%s · Lv.%d"%[who.name,who.pet.level]
 	var day=service.daily(who)
-	var step=int(service.values.get("pet_level_xp",1));xp_bar.max_value=maxi(1,step)
+	var step=preload("res://game/experience_progression.gd").threshold(profile,"pet",int(who.get("pet",{}).get("level",1)),int(service.values.get("pet_level_xp",1)));xp_bar.max_value=maxi(1,step)
 	xp_bar.value=0 if who.is_empty() else int(who.pet.xp)
 	pet_state.text="主人 Lv.%s　·　经验 %s/%d"%[profile.get("level","?"),who.get("pet",{}).get("xp","—"),step]
 	day_view.text="今日魔晶 %d/2　·　共享喂食 %d/5　·　经验球还可用 %d 次"%[int(day.get("crystals",0)),int(day.get("total",0)),Feed.TOTAL-int(day.get("total",0))] if not day.is_empty() else "本个体日限记录未核，不能用药。"
@@ -115,7 +115,7 @@ func refresh():
 	var ar=art.get(selected_item,{"texture":null,"note":"未核原图"})
 	item_graphic.texture=ar.texture;item_graphic.visible=ar.texture!=null;item_title.tooltip_text=str(ar.note)
 	item_note.text=("原物品：29灵石；本机 +%d XP"%service.xp_per(Feed.BALL) if ball else "原1800能量；本机 +%d XP"%service.xp_per()) if not row_.is_empty() else str(service.item_errors.get(selected_item,"原表未核"))
-	var plan=Feed.Leveling.preview(who.pet,service.xp_per(selected_item),service.values) if not who.is_empty() and not row_.is_empty() else {}
+	var plan=Feed.Leveling.preview(who.pet,service.xp_per(selected_item),service.values,profile) if not who.is_empty() and not row_.is_empty() else {}
 	growth_note.text="等级 Lv.%d → %d；经验余%d/%d\n战斗生命 +%d，攻击 +%d。"%[who.pet.level,plan.level,plan.xp,plan.need,plan.hp-int(who.pet.attrs.hp),plan.atk-int(who.pet.attrs.atk)] if plan.get("ok",false) else "此原件或个体成长暂未核。"
 	var b=service.check(profile,key,"buy",Feed.ITEM);var f=service.check(profile,key,"feed",Feed.ITEM)
 	var bb=service.check(profile,key,"buy",Feed.BALL);var bf=service.check(profile,key,"feed",Feed.BALL)

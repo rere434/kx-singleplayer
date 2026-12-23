@@ -36,7 +36,7 @@ func _state(p:Dictionary)->Dictionary:return _validated(p,contract_id,_stamp)
 func status(p:Dictionary)->Dictionary:
 	if src.data.is_empty():return _err(src.error if src.error!="" else "尚未读取本机任务。")
 	var st=_state(p)
-	if st.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,level_step-1):return _err("击杀或经验收据无效；保留原档，不计数。")
+	if st.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_step)-1):return _err("击杀或经验收据无效；保留原档，不计数。")
 	var phase=str(st.phase)
 	var s={"ok":true,"mode":"done" if phase=="complete" else ("offer" if phase=="offer" else ("turnin" if int(st.kills)==24 else "hunt")),"quantity":int(st.kills),"completed":1 if phase=="complete" else 0,"blocked":"","policy":rules.entry_policy,"award":floori(float(src.data.hero_xp)/int(rules.hero_xp_divisor))}
 	if phase=="complete":s.award=int(st.last_xp) # report what was actually paid, even after changing local scaling
@@ -62,7 +62,11 @@ func route(world,p:Dictionary)->bool:
 func _store(p:Dictionary,st:Dictionary,award:int,writer:Callable)->Dictionary:
 	if not writer.is_valid():return _err("没有可用存档。")
 	var c=p.duplicate(true);c[KEY]=st.duplicate(true)
-	var total=int(c.xp)+award;c.level=int(c.level)+floori(float(total)/level_step);c.xp=total%level_step
+	if c.has(XPProgress.KEY):
+		var acc=XPProgress.apply_hero(c,award,level_step,250)
+		if not acc.ok:return _err(acc.message)
+	else:
+		var total=int(c.xp)+award;c.level=int(c.level)+floori(float(total)/level_step);c.xp=total%level_step
 	if c.level>9999999:return _err("等级超出可保存范围。")
 	var r=writer.call(c)
 	if not r is Dictionary or r.get("ok")!=true:return _err("写档失败；击杀和奖励均未登记，可重试。")

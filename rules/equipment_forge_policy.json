@@ -2,7 +2,9 @@
   "schema": "kx.local-level-forge/1",
   "enabled": true,
   "grade_preserving": true,
+  "advanced_enabled": true,
+  "advanced_stone_silver": 120,
   "fee_percent": 25,
   "fee_overrides": {},
-  "note": "本机费用 = 同品质相邻原表基础价格正差 × fee_percent 向上取整；不是官服原锻造费。70级以前按官网金币100%升级规则，无商城货币或石头。"
+  "note": "本机费用 = 同品质相邻原表基础价格正差 × fee_percent 向上取整；不是官服原锻造费。70级以前按官网金币100%升级规则，无商城货币或石头。目标装备达到70级的边使用一枚原强化斑斓石100%成功；120单机银两采购，非原商城价格。"
 }

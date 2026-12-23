@@ -70,7 +70,7 @@ func run():
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"real ordinary victory "+str(i)):finish();return
 		if i in [1,6,12]:print("VITAL_EARNED ",i," silver=",ui.profile.gold)
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==29 and pg.model.verified_herbs.size()==80,"all29 actual recipes and80 source ingredient variants"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==39 and pg.model.verified_herbs.size()==109,"all39 actual recipes and109 source ingredient variants"):finish();return
 	var bill=0
 	# Make both complete five-step chains, then another starting pill of each for independent targets.
 	for rid in ["10601","10602","10603","10604","10605","10701","10702","10703","10704","10705","10601","10701"]:
@@ -95,7 +95,7 @@ func run():
 	if not ck(press(hp.claim_btn) and cp.picked_pet=="hatched_1" and press(cp.btn_deploy) and ui.profile.pets.hatched_1.deployed,"actual birth identity and deployment"):finish();return
 	if not ck(click("返回探索") and click("幻兽与装备") and click("装备与战利品") and click("临时上限丹"),"actual owned four items in real backpack, opens timed effect window"):finish();return
 	var ep=equip_page_widget();var w=ep.vital_popup
-	if not ck(w!=null and w.model.items.size()==15 and w.model.target(ui.profile,"pet/hatched_1").key.begins_with("pet:") and w.model.target(ui.profile,"yuan").key=="yuan","actual target identity not borrowed from training"):finish();return
+	if not ck(w!=null and w.model.items.size()==25 and w.model.target(ui.profile,"pet/hatched_1").key.begins_with("pet:") and w.model.target(ui.profile,"yuan").key=="yuan","actual target identity not borrowed from training"):finish();return
 	if not use(w,"hero","1100029") or not use(w,"hero","1100025",true) or not use(w,"yuan","1100025") or not use(w,"yuan","1100030") or not use(w,"pet/hatched_1","1100034"):finish();return
 	var exact=ui.profile.duplicate(true);var effect_ledger=exact[Vitals.KEY];var due=0
 	for uid in effect_ledger.targets:

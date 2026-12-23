@@ -8,7 +8,7 @@ const ALLOWED_CHANGED=["uID","szName","strDesc","usRequiredLevel","uPrice","uAmo
 static func sword(id:Variant)->bool:
 	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420060 and int(id)%10==0
 static func item_id(id:Variant)->bool:
-	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420064 and int(id)%10<=4
+	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420124 and int(id)%10<=4
 static func uint(v:String,lo:int,hi:int)->bool:
 	return v.is_valid_int() and str(int(v))==v and int(v)>=lo and int(v)<=hi
 static func failure(message:String)->Dictionary:return {"ok":false,"message":message}
@@ -87,12 +87,13 @@ static func review(base:String,look:int,item:String,cat:Dictionary,proof=null)->
 		if rec.reason!="":return failure(rec.reason)
 	else:
 		var plain=str(int(item)-int(item)%10)
-		if not cat.rows.has(plain) or cat.rows[plain].reason!="":return failure("原本族普通剑未核。")
 		if proof==null or proof.root!=base or not proof.current():
 			proof=load("res://game/weapon_grade_source.gd").new();proof.load_local(base,cat.rows)
-		if not proof.current() or not proof.rows.has(item) or not proof.rows.has(plain):return failure("原剑品质资料未核。")
-		var origin=proof.rows[plain];var old=cat.rows[plain];rec=proof.rows[item].duplicate(true)
-		if origin.name!=old.name or origin.price!=old.price or origin.pct!=old.pct or origin.flat!=old.flat or origin.level!=old.level or origin.required_skill!=old.required_skill or origin.uAmountLimit!=old.uAmountLimit:return failure("普通剑身份与品质原表不一致。")
+		if not proof.current() or not proof.has(item) or not proof.has(plain):return failure("原剑品质/高阶段资料未核。")
+		var anchor="420060" if proof.advanced_rows.has(item) else plain
+		if not cat.rows.has(anchor) or cat.rows[anchor].reason!="" or not proof.rows.has(anchor):return failure("原本族普通剑未核。")
+		var origin=proof.rows[anchor];var old=cat.rows[anchor];rec=proof.row(item).duplicate(true)
+		if origin.name!=old.name or origin.price!=old.price or origin.pct!=old.pct or origin.flat!=old.flat or origin.level!=old.level or origin.required_skill!=old.required_skill or origin.uAmountLimit!=old.uAmountLimit or rec.school!=1 or rec.class!="420":return failure("普通剑身份与品质原表不一致。")
 		extra=proof.files;rec.reason=""
 	var files:Array=cat.files.duplicate(true);var db=source_db(base)
 	for rel in ["ini/weaponadjustbylook.ini","ini/RoleCreateSel.dat","ini/RoleDIYLook.dat","ini/WeaponSkillName.ini","ini/WeaponSkillLevelExp.dat"]:

@@ -42,7 +42,7 @@ func run():
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"ordinary real earned win "+str(i)):finish();return
 		if i==1 or i==8:print("AGILITY_EARNED ",i," silver=",ui.profile.gold)
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==29 and pg.model.verified_herbs.size()==80 and pg.model.current_grade(ui.profile)==8,"all actual source recipes accessible through the normal earned gate"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==39 and pg.model.verified_herbs.size()==109 and pg.model.current_grade(ui.profile)==8,"all actual source recipes accessible through the normal earned gate"):finish();return
 	var total=0
 	for rid in ["11001","11002","11003","11004","11005","11001","11001","10601"]:
 		total+=pg.model.fee(rid)
@@ -69,7 +69,7 @@ func run():
 	if not ck(idx>=0 and ep._name("1100049")=="迅风神行散","actual crafted native agility item"):finish();return
 	var event=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_RIGHT;event.pressed=true;ep.cells[idx].gui_input.emit(event)
 	var w=ep.vital_popup
-	if not ck(w!=null and w.item()=="1100049" and w.model.items.size()==15,"real bag right-click actual timed consumable window"):finish();return
+	if not ck(w!=null and w.item()=="1100049" and w.model.items.size()==25,"real bag right-click actual timed consumable window"):finish();return
 	if not dose(w,"hero","1100049",90) or not dose(w,"hero","1100045",90,true) or not dose(w,"yuan","1100045",90) or not dose(w,"pet/hatched_1","1100045",90) or not dose(w,"hero","1100025",180):finish();return
 	var saved=ui.profile.duplicate(true);var ledger=saved[Vitals.KEY];var due=0
 	for id in ledger.targets:

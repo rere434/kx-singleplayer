@@ -1,4 +1,5 @@
 extends RefCounted
+const XPProgress=preload("res://game/experience_progression.gd")
 ## Original single-player connection. Never infer original spawns, quest scripts, drop rates or rewards.
 const Role=preload("res://game/role_creation.gd")
 const Native=preload("res://quests/local_routes/catalog.gd")
@@ -147,8 +148,14 @@ func save_step(p:Dictionary,step:int,live:Dictionary,writer:Callable,level_xp:in
 			q[KEY].first_guard=GUARDS[0];q[KEY].stage=3;msg="天将勾出了竹林目击。你的下一个目标是南门的普通双敌。"
 		4:
 			if not at(p,live,1) or not fresh_guards():return {"ok":false,"message":"未到第二位原守门天将的原格，或本机地图旗标已变。"}
-			if not uint_(level_xp,1,1000000) or not uint_(q.get("xp"),0,level_xp-1) or not uint_(q.get("level"),1,1000000):return {"ok":false,"message":"人物经验档或成长基线无效，未发奖。"}
-			var total=int(q.xp)+int(q[KEY].xp);q.level=int(q.level)+int(total/level_xp);q.xp=total%level_xp;q[KEY].stage=5;q[KEY].last_guard=GUARDS[1];msg="两地兽踪簿已交回：单机委托人物经验 +%d。"%int(q[KEY].xp)
+			if not uint_(level_xp,1,1000000) or not uint_(q.get("xp"),0,XPProgress.threshold(q,"hero",int(q.level),level_xp)-1) or not uint_(q.get("level"),1,1000000):return {"ok":false,"message":"人物经验档或成长基线无效，未发奖。"}
+			if q.has(XPProgress.KEY):
+				var acc=XPProgress.apply_hero(q,int(q[KEY].xp),level_xp,250)
+				if not acc.ok:return acc
+				q[KEY].xp=acc.accepted
+			else:
+				var total=int(q.xp)+int(q[KEY].xp);q.level=int(q.level)+int(total/level_xp);q.xp=total%level_xp
+			q[KEY].stage=5;q[KEY].last_guard=GUARDS[1];msg="两地兽踪簿已交回：单机委托人物经验 +%d。"%int(q[KEY].xp)
 		_:return {"ok":false,"message":"无需再次交接。"}
 	var saved=writer.call(q)
 	if not saved is Dictionary or not saved.get("ok",false):return {"ok":false,"message":"保存失败，没有登记或发经验。"}

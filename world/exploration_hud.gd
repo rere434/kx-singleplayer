@@ -257,7 +257,7 @@ func _refresh()->void:
 	var created=preload("res://game/role_creation.gd").get_role(p)
 	if not created.is_empty() and int(created.leader)==w._avatar_index:hn=created.name
 	names[0].text=hn+"   Lv."+str(int(p.get("level",1)))
-	var cap:int=int(host.book.values.level_xp) if host.book!=null else 0
+	var cap:int=preload("res://game/experience_progression.gd").threshold(p,"hero",int(p.get("level",1)),int(host.book.values.level_xp)) if host.book!=null else 0
 	meter_labels[0].text="历练 %d / %d"%[int(p.get("xp",0)),cap]
 	var active:Array=[]
 	for k in p.get("pets",{}):
@@ -266,7 +266,7 @@ func _refresh()->void:
 	var seats=preload("res://game/capture_system.gd").formation(p)
 	var pet:Dictionary=seats.get("pet1",seats.get("pet2",{}))
 	names[1].text=str(pet.get("name","未出征"))+("   Lv."+str(int(pet.get("level",0))) if not pet.is_empty() else "")
-	meter_labels[1].text="同行 %d  ·  历练 %d / %d"%[active.size(),int(pet.get("xp",0)),int(host.book.values.pet_level_xp)] if not pet.is_empty() and host.book!=null else "储备幻兽未计入"
+	meter_labels[1].text="同行 %d  ·  历练 %d / %d"%[active.size(),int(pet.get("xp",0)),preload("res://game/experience_progression.gd").threshold(p,"pet",int(pet.get("level",1)),int(host.book.values.pet_level_xp))] if not pet.is_empty() and host.book!=null else "储备幻兽未计入"
 	var type_id:String=str(pet.get("type_id",""))
 	if not pet_faces.has(type_id):pet_faces[type_id]=_mapped_texture(str(portrait_table.get(type_id,"")))
 	status_names={"hero":hn,"deployed":active.size(),"pet":pet.get("name",""),"face_id":type_id,"xp":p.get("xp",0),"cap":cap}

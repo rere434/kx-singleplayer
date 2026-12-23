@@ -8,6 +8,7 @@ var root=""
 var files=[]
 var thresholds:Dictionary={}
 var rows:Dictionary={} # Original accessory vectors remain separately compatible.
+var advanced_rows:Dictionary={}
 var armor_rows:Dictionary={}
 var weapon_rows:Dictionary={}
 var armor=preload("res://game/local_loadout.gd").new()
@@ -16,7 +17,7 @@ var materials:Dictionary={}
 var quality=Quality.new()
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};armor_rows={};weapon_rows={};materials={};thresholds={};return false
+	error=s;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};return false
 func uint(s:String,cap:int)->bool:return Quality.uint_text(s,cap)
 func current(deep:=false)->bool:
 	if files.size()!=Paths.size():return false
@@ -27,7 +28,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String,proof=null)->bool:
-	root=path;files=[];rows={};armor_rows={};weapon_rows={};materials={};thresholds={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
+	root=path;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
 	if not path.is_absolute_path():return fail("缺少展开原资料。")
 	var db=DB.new();db.root_path=path
 	for i in Paths.size():
@@ -43,7 +44,10 @@ func load_local(path:String,proof=null)->bool:
 	else:grades=quality.load_local(path,base.items)
 	# Reuse the genuine grade facts if available; the ordinary sources remain distinct.
 	armor.load_local(path,quality.armor_grade);weapons.load_local(path,true,quality.weapon_grade)
-	var new_base={};var variants={}
+	var new_base={};var variants={};var accessory_bases=base.items.duplicate()
+	if grades:
+		for id in quality.advanced_items:
+			if id.ends_with("0"):accessory_bases[id]=quality.advanced_items[id]
 	for id in armor.rows:
 		var a=armor.rows[id]
 		if a.get("reason","")!="":continue
@@ -56,8 +60,11 @@ func load_local(path:String,proof=null)->bool:
 	for id in weapons.rows:
 		new_base[id]={"type":"weapon","stat":"atk","pct_ix":2,"flat_ix":7};variants[id]=weapons.rows[id]
 	for id in weapons.grade_rows:variants[id]=weapons.grade_rows[id]
+	for id in weapons.advanced_rows:
+		variants[id]=weapons.advanced_rows[id]
+		if id.ends_with("0"):new_base[id]={"type":"weapon","stat":"atk","pct_ix":2,"flat_ix":7}
 	var candidates={}
-	for id in Gear.IDS:candidates[id]=true
+	for id in accessory_bases:candidates[id]=true
 	for id in new_base:candidates[id]=true
 	var raw=FileAccess.get_file_as_bytes(files[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("物表编码不完整。")
@@ -71,7 +78,7 @@ func load_local(path:String,proof=null)->bool:
 	var wanted=[State.PACK,State.STONE];var found={}
 	for i in range(1,lines.size()):
 		var l=lines[i].trim_suffix("\r");var id=l.get_slice("\t",idx.uID)
-		if id not in wanted and id not in Gear.IDS and not variants.has(id):continue
+		if id not in wanted and not accessory_bases.has(id) and not variants.has(id):continue
 		var a=l.split("\t");var r={}
 		if a.size()!=head.size() or found.has(id):
 			if id in wanted or id in Gear.IDS:return fail("原材料或普通饰品条目重号/残缺。")
@@ -112,9 +119,9 @@ func load_local(path:String,proof=null)->bool:
 			valid=int(a[pc])>0 and int(a[pc])<=100 and int(a[flat])>0
 		reg[key]=v if valid else []
 	if base.items.is_empty():return fail("普通物品版本不符。")
-	for id in Gear.IDS:
+	for id in accessory_bases:
 		if not limits.get(id,false) or found.get(id,{}).get("ucAddLevelLimit")!="12" or found[id].ucGem1!="0" or found[id].ucGem2!="0":continue
-		var b=base.items[id];var hist={}
+		var b=accessory_bases[id];var hist={}
 		for rank in range(1,4):
 			var data=reg.get(id+"/"+str(rank),[])
 			if data.is_empty() or (rank>1 and not hist.has(str(rank-1))):break
@@ -125,12 +132,13 @@ func load_local(path:String,proof=null)->bool:
 				if not ok or prev==data:break
 			hist[str(rank)]=data
 		if hist.size()!=3:continue
-		rows[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"uAmountLimit":b.uAmountLimit,"bonus":hist}
+		var catalog=rows if id in Gear.IDS else advanced_rows
+		catalog[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"uAmountLimit":b.uAmountLimit,"bonus":hist}
 		if grades:
 			for rank in range(1,5):
-				var member=str(int(id)+rank);var r=quality.items.get(member,{})
+				var member=str(int(id)+rank);var r=quality.accessory_row(member)
 				if r.get("ucAddLevelLimit","")=="12":
-					rows[member]={"id":member,"name":r.szName,"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"bonus":hist}
+					catalog[member]={"id":member,"name":r.szName,"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"bonus":hist}
 	# Additional classes only use their own verified base ID and actual known variants.
 	for id in new_base:
 		var m=new_base[id];var a=found.get(id,{})
@@ -154,10 +162,13 @@ func load_local(path:String,proof=null)->bool:
 	return true
 func allowed_item(r:Dictionary)->bool:
 	return r.get("ucAddLevelLimit")=="12" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0"
-func row(id:String)->Dictionary:return rows.get(id,armor_rows.get(id,weapon_rows.get(id,{})))
+func all_accessory_rows()->Dictionary:
+	var out=rows.duplicate();out.merge(advanced_rows);return out
+func row(id:String)->Dictionary:return rows.get(id,advanced_rows.get(id,armor_rows.get(id,weapon_rows.get(id,{}))))
 func has(id:String)->bool:return item_current(id,false)
 func item_current(id:String,deep:=false)->bool:
 	if not current(deep):return false
+	if advanced_rows.has(id):return quality.entry_current(id,deep)
 	if rows.has(id):return id in Gear.IDS or quality.current(deep)
 	if armor_rows.has(id):return armor.catalog(id).row_current(id,deep)
 	if weapon_rows.has(id):return weapons.item_current(id,deep)

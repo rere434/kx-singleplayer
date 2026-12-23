@@ -23,10 +23,10 @@ func run():
 	if not model.load_source(src,b):printerr(model.why);quit(2);return
 	var times=[1798060800];model.clock=func():return times[0]
 	var t=int(times[0]);var emit=func(_x):return {"ok":true}
-	ck(model.items.size()==15 and model.current() and model.cfg.duration_seconds==1800 and not model.target(p,"pet/starter").is_empty(),"source ten and old actual own native UID; default1800")
+	ck(model.items.size()==25 and model.current() and model.cfg.duration_seconds==1800 and not model.target(p,"pet/starter").is_empty(),"source ten and old actual own native UID; default1800")
 	ck(model.target(p,"yuan").is_empty() and model.target(p,"pet/alien").is_empty(),"no forged Yuan/person/pet")
 	for id in V.FACTS:
-		if V.FACTS[id][1]=="spd":continue
+		if V.FACTS[id][1] not in V.CAPACITY_STATS:continue
 		var copy=p.duplicate(true);copy.inventory[id]=1
 		var q=model.quote(copy,"hero",id)
 		var stable=copy.duplicate(true);ck(q.ok and not model.commit(copy,q.token,func(_c):return {"ok":false}).ok and copy==stable,"failure no count/record "+id)
@@ -74,7 +74,7 @@ func run():
 	for line in text.split("\n"):changed.append(line.replace("增加300点的hp上限","增加301点的hp上限") if line.begins_with("1100025\t") else line)
 	put(file,"\n".join(changed))
 	ck(q.ok and not other.commit(src_case,q.token,emit).ok and src_case==untouched,"source changed after confirmation cannot consume")
-	ck(other.load_source(guard_root.get_current_dir(),b) and other.items.size()==14 and not other.items.has("1100025"),"incompatible source effect disabled independently")
+	ck(other.load_source(guard_root.get_current_dir(),b) and other.items.size()==24 and not other.items.has("1100025"),"incompatible source effect disabled independently")
 	put(V.LOCAL,'{"duration_seconds":1801}')
 	ck(not model.load_source(src,b),"unsafe duration override rejected")
 	ck(FileAccess.get_sha256(old)==hash,"actual old QA file read-only")
