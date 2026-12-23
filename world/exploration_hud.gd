@@ -31,6 +31,7 @@ var actor_id:=""
 var actor_valid:=false
 var epoch:=0.
 var bottom:Array=[]
+var custom_fields_button:Button
 var talk_button:Button
 var map_title:=Label.new()
 var coord_label:=Label.new()
@@ -134,6 +135,10 @@ func setup(app,world)->void:
 		picker.add_item(str(m.name));picker.set_item_metadata(picker.item_count-1,str(m.id))
 		if str(m.id)==str(w._current_id):picker.select(picker.item_count-1)
 	picker.item_selected.connect(func(i):host.select_world_map(str(picker.get_item_metadata(i))));drawer.hide()
+	if not host.training and host.has_method("open_custom_field") and FileAccess.file_exists(preload("res://game/custom_field.gd").FILE):
+		custom_fields_button=_subbutton(drawer,"自编遭遇 · 核验","只核对本地图的玩家配置；不会取代普通战",host.open_custom_field,8,74,184,28)
+		custom_fields_button.name="InspectCustomField"
+
 	logs=_label(13,TEXT);logs.name="LocalMessages";logs.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;logs.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;logs.max_lines_visible=28;add_child(logs)
 	talk_button=_button("交谈 [F]",w.request_source_quest);talk_button.tooltip_text="在蓝色原图任务NPC身边交谈";add_child(talk_button)
 	for i in 2:
@@ -158,7 +163,7 @@ func _layout()->void:
 	_bounds(shelf,maxf(6,size.x-ww-12),size.y-66,ww,62)
 	for i in bottom.size():
 		var p=bottom[i];_bounds(p[0],i*_bottom_width,0,_bottom_width-2,59);_bounds(p[1],5,4,_bottom_width-12,30);_bounds(p[2],0,36,_bottom_width-2,19)
-	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75)
+	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,108 if is_instance_valid(custom_fields_button) else 75)
 	_bounds(talk_button,size.x-130,size.y-109,115,31)
 	_bounds(logs,8,40,maxf(10,dock_width-17),maxf(95,size.y-110));logs.visible=dock_open
 	for i in names.size():

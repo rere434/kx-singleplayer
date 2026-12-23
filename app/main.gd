@@ -1,6 +1,7 @@
 extends Control
 ## Local desktop client. Source directories never supply executable scripts.
 const Disk = preload("res://app/persistence.gd")
+const FirstSteps = preload("res://app/first_steps.gd")
 const ReturnBrief = preload("res://app/return_brief.gd")
 const Catalog = preload("res://runtime/local_catalog.gd")
 const SETTINGS = "user://connection.json"
@@ -21,6 +22,8 @@ var training=false
 var training_backup:Dictionary={}
 var selection_mode="primary"
 var scan_result={}
+var entry_hint:Dictionary={}
+var entry_detail:=""
 var profile={}
 var world_record={"id":"bamboo"}
 var book
@@ -164,7 +167,7 @@ func open_directory(mode:String)->void:
 	directory.popup_centered_ratio(.72)
 func choose_directory(path:String)->void:
 	if selection_mode=="extra":
-		supplement=path
+		supplement=path;entry_hint={};entry_detail=""
 		Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
 		home();tell("已记住补充目录，下次进入地图时加载。")
 	else:
@@ -172,7 +175,7 @@ func choose_directory(path:String)->void:
 		start_scan(path)
 func start_scan(path:String)->void:
 	if scanning!=null:return
-	source=path;training=false;scan_result={};field_catalog=null;sparring_catalog=null;taming_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
+	source=path;training=false;scan_result={};entry_hint={};entry_detail="";field_catalog=null;sparring_catalog=null;taming_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
 	var e=scanning.start(func():return Catalog.scan(local_root))
 	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
 	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
@@ -203,7 +206,7 @@ func _process(_dt:float)->void:
 		if scan_result.get("ok",false):
 			Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
 			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
-		else:tell("不能使用该目录："+str(scan_result.get("status","unknown"))+"。没有启用伪造资源。")
+		else:tell("当前目录未能用作原资源根；请看左侧「下一步」。没有改动存档。")
 		home()
 func capture_world()->void:
 	if is_instance_valid(world_view):
@@ -221,13 +224,26 @@ func home()->void:
 		if not training_backup.is_empty():
 			profile=training_backup.profile;world_record=training_backup.world;training_backup={}
 
-	var left=scroll_column(margin(panel(body),20),13);left.add_child(label("旅程  01",14,JADE));left.add_child(label("从本地资源出发",36,GOLD));left.add_child(label("读取已有地图、角色、技能和音效。探索、斗法与存档都在本机完成。",20))
+	var left=scroll_column(margin(panel(body),20),13);left.add_child(label("旅程  01",14,JADE));left.add_child(label("从本地资源出发",36,GOLD));left.add_child(label("下一步 · 单机辅助",15,JADE))
+	var key=[source,str(world_record.get("map",world_record.get("id","bamboo"))),world_record.has("cell"),scan_result.get("status",""),scanning!=null]
+	if entry_hint.get("key")!=key:
+		entry_hint=FirstSteps.overview(source,scan_result,world_record,scanning!=null);entry_hint.key=key;entry_detail=""
+	var helper=label(str(entry_hint.text),17);helper.name="FirstStepHint";left.add_child(helper)
+	for child in entry_hint.nested:
+		var n=btn("检查子目录："+str(child),_select_nested_root.bind(source,str(child)));left.add_child(n)
+	if entry_hint.detail:
+		var check=btn("检查本次开局素材",_audit_entry);check.name="CheckFirstStep";left.add_child(check)
+		if entry_detail!="":
+			var detail=label(entry_detail,15);detail.name="FirstStepResult";left.add_child(detail)
+	if entry_hint.action=="tour":
+		left.add_child(btn("核验并游览这张原图",_open_entry_tour.bind(str(entry_hint.map))))
 	left.add_child(HSeparator.new());left.add_child(label("当前资源目录",14,JADE));left.add_child(label(source if not source.is_empty() else "尚未选择。在资源目录中应能看到 c3、map、ani 等子目录。",17))
 	var go=btn("选择资源目录…",func():open_directory("primary"),true);go.disabled=scanning!=null;left.add_child(go)
 	if not source.is_empty():var rs=btn("重新扫描 / 资源已搬家",func():start_scan(source));rs.disabled=scanning!=null;left.add_child(rs)
 	if scan_result.get("ok",false):
 		left.add_child(btn("选择地图补充目录…" if supplement.is_empty() else "更换已选地图补充目录…",func():open_directory("extra")))
 	var info="尚未读取实体文件" if scan_result.is_empty() else "目录版本 %s   /   %s 个已索引文件" % [scan_result.get("version","?"),scan_result.get("counts",{}).get("files",0)]
+	if not scan_result.is_empty() and not scan_result.get("ok",false):info="这个目录还不能作为完整资源根。"
 	left.add_child(label(info,15,JADE))
 	var side=scroll_column(margin(panel(body,330),8),10);side.add_child(label("我的行囊",25,GOLD))
 	side.add_child(label("单人本地档  %02d  /  06　·　单机辅助"%active_slot,15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
@@ -253,6 +269,24 @@ func home()->void:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
 	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
+func _select_nested_root(parent:String,child:String)->void:
+	if screen!="home" or scanning!=null or source!=parent or not child in FirstSteps.child_roots(parent):return
+	selection_mode="primary";choose_directory(parent.path_join(child))
+func _open_entry_tour(id:String)->void:
+	open_map_browser()
+	if screen=="map_browser" and body.get_child_count()==1:
+		var pg=body.get_child(0)
+		if pg.has_method("focus_physical_map"):pg.focus_physical_map(id)
+func _audit_entry()->void:
+	if screen!="home" or scanning!=null or not entry_hint.get("detail",false):return
+	var key=entry_hint.key.duplicate();var check=body.find_child("CheckFirstStep",true,false)
+	if not check or check.disabled:return
+	check.disabled=true;check.text="正在核对本机原件…"
+	# Let the button repaint; never block home navigation on startup with a full battle audit.
+	await get_tree().process_frame
+	if screen!="home" or scanning!=null or entry_hint.get("key")!=key:return
+	entry_detail=FirstSteps.audit(source,supplement,str(entry_hint.map),scan_result)
+	home()
 func open_map_browser()->void:
 	if screen!="home" or training or scanning!=null or source.is_empty() or not DirAccess.dir_exists_absolute(source):return
 	var script_path="res://app/map_browser.gd"
@@ -352,6 +386,10 @@ func enter_world()->void:
 	world_view.map_changed.connect(func(_id):capture_world())
 	var hud=preload("res://world/exploration_hud.gd").new()
 	world_view.add_child(hud);world_view.set_fullscreen_hud(true);hud.setup(self,world_view)
+	if not training and not block_save:
+		var ranger=preload("res://app/field_taming_node.gd").new()
+		world_view.add_child(ranger)
+		ranger.setup(world_view,source,profile,growth.initials,_commit_field_cage.bind(ranger,world_view,profile,source,SLOT))
 	# World is the canvas. Restore the desktop shell at the moment its world leaves the tree.
 	var m=column.get_parent();var top=header_tag.get_parent();var divider=column.get_child(1)
 	for k in ["margin_left","margin_right","margin_top","margin_bottom"]:m.add_theme_constant_override(k,0)
@@ -383,6 +421,12 @@ func enter_world()->void:
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.setup(source,profile,world_view)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+
+func _commit_field_cage(candidate:Dictionary,marker,expected_world,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
+	if not is_instance_valid(marker) or marker.is_queued_for_deletion() or not is_instance_valid(expected_world) or not is_instance_valid(world_view) or marker.w!=expected_world or expected_world!=world_view or not marker.logic.at_place(expected_world.state()):
+		return {"ok":false,"message":"已经离开驯宠位置，没有发宠或扣除物品。"}
+	# The same atomic world save binds the exact scene, character object, slot and resource root.
+	return _commit_world_shop(candidate,expected_world,expected_profile,expected_root,expected_slot)
 
 func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
 	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(expected_world) or not is_instance_valid(world_view) or expected_world!=world_view or expected_world.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:return {"ok":false,"message":"已离开该商人或切换了人物／资源，交易未存入。"}
@@ -555,6 +599,26 @@ func _points_valid_for_battle()->bool:
 	var x=book.hero_training.status(profile)
 	if not x.ok:tell(str(x.message));return false
 	return true
+# Custom fields deliberately have a separate author-only action, never an automatic encounter circle.
+func open_custom_field()->void:
+	if training or block_save or screen!="world" or not is_instance_valid(world_view) or world_view.state().get("tour",true) or not scan_result.get("ok",false):return
+	var prior=world_view.get_node_or_null("CustomFieldGate")
+	if prior!=null and not prior.is_queued_for_deletion():return
+	var panel_=preload("res://app/custom_field_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view)
+func start_custom_field(plan)->bool:
+	if plan==null or sim==null or training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("tour",true):return false
+	if not hunt_session.is_empty() or not sparring_backup.is_empty() or not field_previous.is_empty() or not _points_valid_for_battle():return false
+	var here=world_view.save_state()
+	if here.get("map","")=="" or not journey.can_enter(str(here.map)) or journey.summary().battle_bound:return false
+	var gate=world_view.get_node_or_null("CustomFieldGate")
+	if gate==null or gate.plan!=plan or not gate.is_visible_in_tree():return false
+	var old_book=sim.book
+	var result=plan.make_battle(book,profile,sim,int(Time.get_unix_time_from_system())%2147483000,source,supplement,str(here.map))
+	if not result.ok:tell(str(result.message));return false
+	capture_world();battle_map_id=str(here.map)
+	field_previous={"book":old_book,"avatars":avatar_ids,"custom":true};avatar_ids=result.avatars;field_label=result.label
+	shell("battle");battle_layout();header_tag.text="玩家自编遭遇  /  "+battle_map_id;tell(field_label+" · 普通战奖励，不是原服配置。")
+	return true
 func enter_battle(as_quest:bool=false)->void:
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
 	if not training and screen=="world" and is_instance_valid(world_view) and world_view.has_method("has_local_encounter") and not world_view.has_local_encounter():
@@ -640,7 +704,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		tell("本场胜利已结算，不会重复发放。");return
 	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap)
 	if not loot.get("ok",false):tell(str(loot.get("message","奖励资料无效；没有写档。")));return
-	var quest_won=journey.stage_bound_win(candidate,battle_map_id,snap)
+	var quest_won=false if field_previous.get("custom",false) else journey.stage_bound_win(candidate,battle_map_id,snap)
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:

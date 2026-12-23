@@ -68,6 +68,12 @@ func setup(resource_root:String,supplement:String="")->void:
 	var pages=HBoxContainer.new();side.add_child(pages);prev=_btn("上一页",func():_page-=1;_fill());pages.add_child(prev);nav=_label("",13);nav.autowrap_mode=TextServer.AUTOWRAP_OFF;nav.size_flags_horizontal=Control.SIZE_EXPAND_FILL;nav.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pages.add_child(nav);next=_btn("下一页",func():_page+=1;_fill());pages.add_child(next)
 	stage=Control.new();stage.name="TourStage";stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;stage.hide();add_child(stage)
 	catalog.build(resource_root,supplement);_filter()
+# From the local home hint: select the exact physical row without verifying a different map.
+func focus_physical_map(id:String)->void:
+	var ix=_all.find(id)
+	if ix<0:return
+	_page=floori(float(ix)/PAGE_SIZE);_fill()
+	var at=ix%PAGE_SIZE;listing.select(at);listing.ensure_current_is_visible();_choose(id)
 func _filter()->void:
 	_all=catalog.matches(search.text,present.button_pressed);_page=0;_fill()
 func _fill()->void:

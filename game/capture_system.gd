@@ -135,7 +135,9 @@ func release_cage(p:Dictionary,id:String)->Dictionary:
 	if p.pets.has(id):return _r(false,"collision","已有同编号幻兽，未消耗牢笼。")
 	var pet:Dictionary=p.capture.cages[id].pet.duplicate(true)
 	pet.deployed=false;pet.xp=0
-	if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
+	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
+	if pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract":
+		if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
 	p.pets[id]=pet;p.capture.cages.erase(id)
 	var r:=_r(true,"released","已从笼中取出"+pet.name+"，当前未出征。",true);r.pet_id=id
 	return r

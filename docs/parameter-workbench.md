@@ -27,3 +27,6 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 人物配点独立于宠物幻化：`py -3 tools/tune_rules.py preview --section hero_growth --set fixed_points_per_level=2`。已培养角色会核对原成长表和规则指纹；不要半途替换后期待自动重算，建议用另一个未开局档试不同方案。提示不匹配时恢复旧资料、规则可继续，不覆盖原投入。
 
 六维正差的全局比例用 `battle.fusion_rate`；分属性权重、每一点如何折算进实际战斗则用 `pet_birth`。例如 `py -3 tools/tune_rules.py preview --section pet_birth --set rate_weight_percent.luck=0 --set combat_per_point.mp=2`。幸运没有暴击率映射；原因与逐项来源见[初始六维](individual-fusion.md)。
+
+
+**装备／普通地图**：`iron_weapon` 仅开放单机起始熟练、计算顺序与舍入，铁剑原价和属性不能改；`ordinary_field` 可对四张图分别设75–150%的普通敌方数值，指定委托不受影响。额外地图的[玩家自编遭遇](custom-field.md)另用手工配置，默认关闭。
