@@ -37,7 +37,7 @@ def read_xlsx(z):
  for sh in xml(z,'xl/workbook.xml').findall('.//{*}sheet'):
   name=sh.get('name');k=next((v for a,v in sh.attrib.items() if a.endswith('}id')),None);target=rel.get(k);need(target,'absent worksheet relation')
   n=target.lstrip('/') if target.startswith('/') else 'xl/'+target;need(safe_name(n) and n.startswith('xl/worksheets/'),'outside worksheet')
-  rows=[]
+  rows=[];logical_bytes=0
   for r in xml(z,n).findall('.//{*}sheetData/{*}row'):
    cells={};rn=int(r.get('r',0));need(1<=rn<=200000,'worksheet row limit')
    for c in r.findall('{*}c'):
@@ -50,7 +50,8 @@ def read_xlsx(z):
      idx2=int(v);need(0<=idx2<len(sst),'missing shared string');v=sst[idx2]
     elif typ=='inlineStr':v=''.join(t.text or '' for t in inline.iterfind('.//{*}t')) if inline is not None else ''
     elif typ=='e':v=None
-    if v is not None and str(v).strip():cells[idx]=str(v).strip()
+    if v is not None and str(v).strip():
+     logical_bytes+=len(str(v).encode('utf-8'));need(logical_bytes<=MAX_FILE,'expanded worksheet text limit');cells[idx]=str(v).strip()
    if cells: rows.append((rn,cells))
   if name not in KEYS:
    # Preserve presentation/navigation separately without interpreting it as game data.
@@ -101,7 +102,11 @@ def read_sources(files):
        rec['values'][h]=v;rec.setdefault('filled_by',{})[h]=src
       elif v is not None and prev!=v:
        conf.append({'table':name,'key':key,'field':h,'kept':prev,'other':v,'priority':'xlsx > csv-zip','rows':dict(rec['rows'])})
-   need('幻兽总表' in seen and '初始属性上下限' in seen,'source lacks essential tables')
+   need(set(KEYS)<=seen,'source lacks required tables: '+', '.join(sorted(set(KEYS)-seen)))
+ if len(files)==2:
+  for name,tab in tables.items():
+   for key,rec in tab.items():
+    if len(rec['rows'])<2:conf.append({'table':name,'key':key,'issue':'record_only_in_one_input','rows':rec['rows']})
  return tables,info,conf,aux
 def number(v):
  if v is None or v=='':return None
@@ -126,7 +131,7 @@ def out_default():
  return base/'KXOfflineRPG/kx_codex'
 def build(srcs,out=None,root=None,bridge=None):
  files=discover(srcs);out=(out or out_default()).resolve();project=Path(__file__).resolve().parents[1]
- need(not out.is_relative_to(project) and not(root and out.is_relative_to(root.resolve())),'output must be outside source checkout/client')
+ need(not out.is_relative_to(project) and out != Path(out.anchor) and not(root and out.is_relative_to(root.resolve())),'output must be outside source checkout/client')
  tables,info,conf,aux=read_sources(files);loc,ls=local_rows(root,bridge);pets=[];st=tables['初始属性上下限'];petrows=tables['幻兽总表']
  indexed=collections.defaultdict(lambda:collections.defaultdict(list))
  for tn,tab in tables.items():
