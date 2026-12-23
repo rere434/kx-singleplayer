@@ -1,5 +1,6 @@
 extends VBoxContainer
-## Embedded in the real pet list. Original reference: two-column incubator, selected sea category.
+## Compact ordinary-player entry, inspired by original two-column incubator.
+## Original BatchHatch backgrounds are absent from the sample; these panels are local, not original art.
 signal claimed(id:String)
 const Hatch=preload("res://game/egg_hatch.gd")
 var service=Hatch.new()
@@ -26,40 +27,117 @@ var face_lookup:Callable
 var chosen={}
 var choice_key=""
 var scan_seen=-1
-func lbl(p:Node,s:String,n:int=14)->Label:
-	var l=Label.new();l.text=s;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",n);l.add_theme_color_override("font_color",Color("#f3d7a9"));p.add_child(l);return l
-func styled(p:Node)->VBoxContainer:
-	var c=PanelContainer.new();c.size_flags_horizontal=SIZE_EXPAND_FILL;var s=StyleBoxFlat.new();s.bg_color=Color("#633d2b");s.border_color=Color("#bd9363");s.set_border_width_all(1);s.set_corner_radius_all(6);s.content_margin_left=9;s.content_margin_right=9;s.content_margin_top=8;s.content_margin_bottom=8;c.add_theme_stylebox_override("panel",s);p.add_child(c);var v=VBoxContainer.new();v.add_theme_constant_override("separation",7);c.add_child(v);return v
-func btn(p:Node,s:String,cb:Callable)->Button:
-	var b=Button.new();b.text=s;b.custom_minimum_size.y=33;b.pressed.connect(cb);p.add_child(b);return b
+var summary_hint:Label
+var body_view:HBoxContainer
+var details_view:VBoxContainer
+var details_btn:Button
+var pet_name:Label
+var pet_status:Label
+var purchase_hint:Label
+var balance:Label
+const INK=Color("#593a29")
+const DIM=Color("#7f5840")
+const LIGHT=Color("#f6e2bd")
+const GOLD=Color("#eecb91")
+const EDGE=Color("#ad7950")
+const DARK=Color("#7e4b35")
+static func box(bg:Color,edge:Color,r:int=5,pad:int=7)->StyleBoxFlat:
+	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=edge;s.set_border_width_all(1);s.set_corner_radius_all(r)
+	s.content_margin_left=pad;s.content_margin_right=pad;s.content_margin_top=pad;s.content_margin_bottom=pad
+	return s
+func lbl(p:Node,s:String,n:int=14,tint:Color=INK,wrap:bool=true)->Label:
+	var l=Label.new();l.text=s;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	l.add_theme_font_size_override("font_size",n);l.add_theme_color_override("font_color",tint)
+	if not wrap:l.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	p.add_child(l);return l
+func styled(p:Node,c:Color=LIGHT)->VBoxContainer:
+	var ctn=PanelContainer.new();ctn.size_flags_horizontal=SIZE_EXPAND_FILL;ctn.add_theme_stylebox_override("panel",box(c,EDGE))
+	p.add_child(ctn);var v=VBoxContainer.new();v.add_theme_constant_override("separation",5);ctn.add_child(v);return v
+func row(p:Node)->HBoxContainer:
+	var h=HBoxContainer.new();h.add_theme_constant_override("separation",6);p.add_child(h);return h
+func btn(p:Node,s:String,cb:Callable,primary:bool=false)->Button:
+	var b=Button.new();b.text=s;b.custom_minimum_size.y=33;b.pressed.connect(cb);p.add_child(b)
+	b.add_theme_font_size_override("font_size",14);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	var fg=Color("#fff2d5") if primary else INK
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:b.add_theme_color_override(state,fg)
+	b.add_theme_color_override("font_disabled_color",Color("#92745c"))
+	b.add_theme_stylebox_override("normal",box(DARK if primary else Color("#edd3a7"),EDGE,4,4))
+	b.add_theme_stylebox_override("hover",box(Color("#a65e3d") if primary else Color("#ffe7b7"),Color("#9e643f"),4,4))
+	b.add_theme_stylebox_override("pressed",box(Color("#633923") if primary else Color("#d7af78"),EDGE,4,4))
+	b.add_theme_stylebox_override("disabled",box(Color("#d8c1a1"),Color("#c4ac8e"),4,4))
+	var focus=box(Color(0,0,0,0),Color("#f4b35c"),4,4);focus.set_border_width_all(2);b.add_theme_stylebox_override("focus",focus)
+	return b
 func build():
 	if title!=null:return
-	title=lbl(self,"幻兽批量孵化所 · 单机",22)
-	counts=lbl(self,"正在核原物种和蛋物品",13)
-	var h=HBoxContainer.new();h.add_theme_constant_override("separation",7);add_child(h)
-	var left=styled(h);left.custom_minimum_size.x=165;left.size_flags_horizontal=0
-	lbl(left,"购蛋 · 培育",17)
-	search=LineEdit.new();search.placeholder_text="搜名称/编号";left.add_child(search);search.text_changed.connect(func(_text):fill_species())
-	species_picker=ItemList.new();species_picker.custom_minimum_size=Vector2(210,123);species_picker.add_theme_font_size_override("font_size",13);left.add_child(species_picker);species_picker.item_selected.connect(choose_index)
-	scan_btn=btn(left,"重新检查资料",rescan)
-	var preview=TextureRect.new();preview.custom_minimum_size=Vector2(102,102);preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;left.add_child(preview);face=preview
-	lbl(left,"原幻兽头像（非蛋图标）",12)
-	caption=lbl(left,"正在核对本机物种…")
-	buy_btn=btn(left,"核对购蛋",preview_purchase);confirm_btn=btn(left,"确认购蛋",buy);cancel_btn=btn(left,"取消购蛋",cancel)
-	var right=styled(h)
-	var cats=HBoxContainer.new();right.add_child(cats)
-	for name_ in ["人型系","野鬼系","海洋系","灵兽系"]:
-		var lab=lbl(cats,name_,14);lab.size_flags_horizontal=SIZE_EXPAND_FILL
-		lab.add_theme_color_override("font_color",Color("#b49b8c"));lab.tooltip_text="原版布局参考。本轮按已核物种编号查询，未猜测系别或复刻系别筛选。"
-	source_label=lbl(right,"原表证据",13)
-	var tile=styled(right);slot=lbl(tile,"空孵化位",18)
-	timer_bar=ProgressBar.new();timer_bar.custom_minimum_size.y=24;timer_bar.show_percentage=true;tile.add_child(timer_bar)
-	claim_btn=btn(tile,"领取幻兽",take)
-	lbl(right,"单机孵化位1 · 物种以左侧同ID证据索引为准；原服赠送及轮回未开放。",13)
-	feedback=lbl(self,"本机银两和等待时间可配置，不是原服售价或孵化速度。",14)
-	lbl(self,"本机时钟按真实经过时间计算；关闭游戏继续，换版本缺资料保留原蛋。不联网、不扣灵石。",13)
+	add_theme_constant_override("separation",5)
+	var header=row(self);title=lbl(header,"幻兽孵化所 · 单机",21,GOLD,false);title.size_flags_horizontal=SIZE_EXPAND_FILL
+	summary_hint=lbl(header,"核对中",13,GOLD,false);summary_hint.custom_minimum_size.x=138;summary_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	details_btn=btn(header,"资料详情",toggle_details);details_btn.name="HatchDetails"
+	body_view=row(self)
+	var left=styled(body_view);left.custom_minimum_size.x=274
+	lbl(left,"选择幻兽",17,DIM,false)
+	search=LineEdit.new();search.name="HatchSearch";search.placeholder_text="搜名称 / 编号";search.custom_minimum_size.y=29
+	search.add_theme_color_override("font_color",INK);search.add_theme_color_override("font_placeholder_color",DIM)
+	search.add_theme_color_override("caret_color",INK);search.add_theme_stylebox_override("normal",box(Color("#fff2d8"),EDGE,3,3))
+	search.add_theme_stylebox_override("focus",box(Color("#fff5de"),Color("#b47b45"),3,3))
+	left.add_child(search);search.text_changed.connect(func(_text):fill_species());search.text_submitted.connect(_submit_search)
+	species_picker=ItemList.new();species_picker.name="HatchSpecies";species_picker.custom_minimum_size=Vector2(242,112)
+	species_picker.add_theme_font_size_override("font_size",14);species_picker.add_theme_stylebox_override("panel",box(Color("#fff1d4"),EDGE,3,3))
+	species_picker.add_theme_stylebox_override("selected",box(Color("#ac6b48"),EDGE,2,2));species_picker.add_theme_stylebox_override("selected_focus",box(Color("#ac6b48"),Color("#79442c"),2,2))
+	species_picker.add_theme_color_override("font_color",INK);species_picker.add_theme_color_override("font_selected_color",Color("#fff6df"))
+	left.add_child(species_picker);species_picker.item_selected.connect(choose_index)
+	var preview=row(left)
+	var fbox=PanelContainer.new();fbox.add_theme_stylebox_override("panel",box(Color("#f0d3a6"),EDGE,3,3));preview.add_child(fbox)
+	face=TextureRect.new();face.custom_minimum_size=Vector2(112,112);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;fbox.add_child(face)
+	var info=VBoxContainer.new();info.size_flags_horizontal=SIZE_EXPAND_FILL;info.begin_bulk_theme_override();info.add_theme_constant_override("separation",5);info.end_bulk_theme_override();preview.add_child(info)
+	pet_name=lbl(info,"请选择物种",18,INK);pet_name.max_lines_visible=2
+	pet_status=lbl(info,"等待本机原件",14,DIM);pet_status.max_lines_visible=3
+	lbl(info,"原幻兽头像
+非蛋图标",11,DIM)
+	var right=styled(body_view);right.custom_minimum_size.x=285
+	lbl(right,"当前孵化位",17,DIM,false)
+	var tile=styled(right,Color("#f1d6aa"))
+	slot=lbl(tile,"孵化槽为空",18,INK,false)
+	timer_bar=ProgressBar.new();timer_bar.custom_minimum_size.y=18;timer_bar.show_percentage=true
+	timer_bar.add_theme_stylebox_override("background",box(Color("#d8bf99"),EDGE,2,0));timer_bar.add_theme_stylebox_override("fill",box(Color("#a8a466"),Color("#88824b"),2,0))
+	timer_bar.add_theme_color_override("font_color",INK);tile.add_child(timer_bar)
+	claim_btn=btn(tile,"领取幻兽",take);claim_btn.name="HatchClaim"
+	var trade=styled(right,Color("#f8e9ca"));balance=lbl(trade,"持有银两",13,DIM,false)
+	caption=lbl(trade,"核对本机价格中…",18,INK);caption.max_lines_visible=2
+	purchase_hint=lbl(trade,"单机价格和时长",12,DIM);purchase_hint.max_lines_visible=2
+	var actions=row(trade);buy_btn=btn(actions,"核对购蛋",preview_purchase,true);buy_btn.size_flags_horizontal=SIZE_EXPAND_FILL;buy_btn.name="HatchQuote"
+	confirm_btn=btn(actions,"确认购蛋",buy,true);confirm_btn.size_flags_horizontal=SIZE_EXPAND_FILL;confirm_btn.name="HatchConfirm"
+	cancel_btn=btn(actions,"取消购蛋",cancel);cancel_btn.size_flags_horizontal=SIZE_EXPAND_FILL;cancel_btn.name="HatchCancel"
+	feedback=lbl(self,"本机价格、时钟；关闭游戏继续孵化。不联网。",13,GOLD)
+	feedback.max_lines_visible=2;feedback.mouse_filter=MOUSE_FILTER_STOP
+	# Separate detail view, not an expanding block which pushes paid actions off screen.
+	details_view=VBoxContainer.new();details_view.name="HatchEvidence";add_child(details_view)
+	var details=styled(details_view)
+	lbl(details,"本机原资料与开放边界",17,DIM,false)
+	var sc=ScrollContainer.new();sc.custom_minimum_size=Vector2(0,205);sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;details.add_child(sc)
+	var content=VBoxContainer.new();content.size_flags_horizontal=SIZE_EXPAND_FILL;sc.add_child(content)
+	counts=lbl(content,"正在核原物种和蛋物品",13)
+	source_label=lbl(content,"原表证据",13)
+	lbl(content,"原版可以批量孵化、赠送、轮回及按系筛选。本机只有1个孵化位，未复刻这些功能；价格及等待时长为单机规则，非原服定价。缺原件保留已购蛋，无联网、无灵石交易。",13,DIM)
+	scan_btn=btn(details,"重新检查资料",rescan);scan_btn.name="HatchRescan"
+	details_view.hide()
+func toggle_details():
+	var show=not details_view.visible
+	details_view.visible=show;body_view.visible=not show
+	details_btn.text="返回购蛋" if show else "资料详情"
+func _submit_search(_text:String):
+	# Enter in the search merely selects the single result; buying always has its own two buttons.
+	if species_picker.item_count==1 and not service.panel_loading:
+		species_picker.select(0);choose_index(0);species_picker.grab_focus()
+func _input(event):
+	if not loaded or not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo or not event.is_action_pressed("ui_cancel"):return
+	if details_view.visible:toggle_details();get_viewport().set_input_as_handled()
+	elif not quote_data.is_empty():cancel();get_viewport().set_input_as_handled()
+func status_text(r:Dictionary)->String:
+	return {"ready":"可购","not_allowed":"未授权","pending_model":"待核原模","mapped":"待核原模","unsupported_skill":"技能缺口","missing_model":"缺模型","missing_monster_link":"缺怪物键","unmapped":"无物种桥","conflict":"冲突","incomplete_model":"原动作不足"}.get(r.get("state",""),"未核")
 func setup(p:Dictionary,root:String,births,writer:Callable,lookup:Callable,shared_index=null):
 	build();quote_data={};face_lookup=lookup;face.texture=null;loaded=true;search.clear();choice_key="";chosen={}
+	details_view.hide();body_view.show();details_btn.text="资料详情"
 	service.setup(root,p,births,writer,Callable(),shared_index,true)
 	if service.index!=null and not service.panel_loading:
 		service.index.verify_purchase_candidates();scan_seen=service.index.pool.checked.size()
@@ -71,14 +149,19 @@ func fill_species():
 	species_picker.clear()
 	if not loaded or service.index==null or service.panel_loading or service.error!="":return
 	var selected_i=-1;var raw=search.text.strip_edges().to_lower()
-	for r in service.index.list_rows():
+	var all_rows=service.index.list_rows()
+	# Display only reorders the actual catalog: three ready candidates are immediately reachable,
+	# every other entry remains searchable and no synthetic category is introduced.
+	var rows=all_rows.filter(func(r):return r.state=="ready")+all_rows.filter(func(r):return r.state!="ready")
+	for r in rows:
 		if not raw.is_empty() and not (r.name+" "+r.egg+" "+r.type_id).to_lower().contains(raw):continue
-		var label_={"ready":"可购","not_allowed":"未授权","pending_model":"待核原模","mapped":"待核原模","unsupported_skill":"技能缺口","missing_model":"缺模型","missing_monster_link":"缺怪物键","unmapped":"无物种桥","conflict":"冲突","incomplete_model":"原动作不足"}.get(r.state,"未核")
+		var label_=status_text(r)
 		var i=species_picker.add_item(str(r.name)+" · "+label_)
 		species_picker.set_item_metadata(i,r);species_picker.set_item_tooltip(i,r.egg+" / "+str(r.type_id)+" · "+str(r.reason))
 		if r.egg==choice_key:selected_i=i
 	if selected_i>=0:species_picker.select(selected_i)
 	var sum=service.index.summary();var a=sum.states
+	summary_hint.text="%d种可购 / %d名录"%[int(a.get("ready",0)),int(sum.unique_egg_ids)]
 	counts.text="名录%d · 同ID桥%d · 无桥%d · 缺原模%d / 无怪物键%d · 待动作%d · 已核可购%d · 技能缺口%d · 未授权%d
 %s"%[sum.unique_egg_ids,sum.mapped,int(a.get("unmapped",0)),int(a.get("missing_model",0)),int(a.get("missing_monster_link",0)),int(a.get("pending_model",0)),int(a.get("ready",0)),int(a.get("unsupported_skill",0)),int(a.get("not_allowed",0)),"自动核实准入（本机）" if service.index.auto_verified else "名单限制（本机）"]
 func choose_index(i:int):
@@ -104,7 +187,12 @@ func scan_finished():
 	fill_species();update_choice();refresh()
 func update_choice():
 	face.texture=null
-	if chosen.is_empty():source_label.text="没有可靠候选。";return
+	if chosen.is_empty():
+		pet_name.text="请选择物种";pet_status.text="等待本机原件";source_label.text="没有可靠候选。";return
+	pet_name.text=str(chosen.name)
+	pet_status.text=status_text(chosen)+" · "+("神技须另行研习" if chosen.get("skill_mode")=="lesson" else ("原件已核" if chosen.get("state")=="ready" else "查看资料详情"))
+	pet_status.tooltip_text=str(chosen.get("reason",""))
+	pet_status.add_theme_color_override("font_color",Color("#52652c") if chosen.get("state")=="ready" else DIM)
 	if chosen.bridge and face_lookup.is_valid():face.texture=face_lookup.call({"type_id":chosen.type_id})
 	source_label.text="%s · 物品%s / 物种%s
 %s"%[chosen.name,chosen.egg,chosen.type_id if chosen.type_id!="" else "未知",chosen.reason]
@@ -143,31 +231,46 @@ func refresh():
 	var j=service.job();var q=service.quote()
 	scan_btn.disabled=service.panel_loading
 	if service.panel_loading:
+		summary_hint.text="核对本机原件中"
 		counts.text="正在后台核对本机原物种、蛋表及选中动作；可离开页面。"
 		source_label.text="等待本机证据；没有购买或领取。"
 		species_picker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	else:
 		species_picker.mouse_filter=Control.MOUSE_FILTER_STOP
-		if service.error!="":counts.text="资料未能核对；可重试。"+service.error
+		if service.error!="":
+			summary_hint.text="需重新核对"
+			counts.text="资料未能核对；可重试。"+service.error
 	if not quote_data.is_empty() and not q.ok:quote_data={}
 	var config=service.cfg
-	caption.text="本机价：%s 银两\n等待：%s 秒"%[config.price_silver,config.seconds] if not config.is_empty() else "本机购蛋规则不可用。"
-	if not quote_data.is_empty():caption.text+="\n核对扣 %d 银、等待 %d 秒。"%[quote_data.price,quote_data.seconds]
-	buy_btn.disabled=not q.ok or not quote_data.is_empty();confirm_btn.visible=not quote_data.is_empty();cancel_btn.visible=not quote_data.is_empty()
+	balance.text="持有  %d 银两"%int(service.profile.get("gold",0))
+	var display_quote=quote_data if not quote_data.is_empty() else q
+	var display_price=int(display_quote.get("price",config.get("price_silver",0)))
+	var display_seconds=int(display_quote.get("seconds",config.get("seconds",0)))
+	caption.text="%d 银两  ·  %d 秒"%[display_price,display_seconds] if not config.is_empty() else "本机购蛋规则不可用"
+	if not quote_data.is_empty():
+		purchase_hint.text="将扣 %d 银两，等待 %d 秒。"%[int(quote_data.price),int(quote_data.seconds)]
+	elif q.ok:purchase_hint.text="本机价与时长 · 购蛋后开始计时"
+	else:purchase_hint.text="基准 · "+{"loading":"资料核对中","source":"本机物种或存档未核实","clock":"本机时钟异常","busy":"先领取当前蛋","config":"购蛋规则已关闭","allow":"当前物种不可购","gold":"银两不足"}.get(q.get("code",""),"当前不可购买")
+	purchase_hint.tooltip_text=str(q.message)
+	buy_btn.disabled=not q.ok or not quote_data.is_empty()
+	buy_btn.visible=quote_data.is_empty();confirm_btn.visible=not quote_data.is_empty();cancel_btn.visible=not quote_data.is_empty()
 	if j.is_empty():
-		slot.text="孵化槽为空";timer_bar.value=0;claim_btn.text="领取幻兽" if chosen.is_empty() else "领取"+str(chosen.name);claim_btn.disabled=true
-		if not q.ok:slot.text+=" · "+q.message
+		slot.text="孵化槽为空";timer_bar.value=0;claim_btn.text="领取幻兽";claim_btn.disabled=true
 	else:
 		var remain=service.remaining();var c=service.can_claim()
 		timer_bar.value=100.0*clampf(1.0-float(remain)/float(int(j.due)-int(j.started)),0.0,1.0) if remain>=0 else 0
 		slot.text=str(j.pet.name)+"蛋 · %s"%("剩余 %d:%02d"%[int(remain/60),remain%60] if remain>0 else ("已孵化" if remain==0 else "时钟异常"))
 		claim_btn.text="领取"+str(j.pet.name);claim_btn.disabled=not c.ok
 		if not c.ok and c.code not in ["wait","empty"]:feedback.text=c.message
+	feedback.tooltip_text=feedback.text
 func preview_purchase():
 	var q=service.quote();if not q.ok:feedback.text=q.message;refresh();return
-	quote_data=q;feedback.text="购买会直接把原物品编号的蛋放进单机孵化槽。";refresh()
+	quote_data=q;feedback.text="确认后开始孵化；取消不会扣银。";refresh()
+	# Focus cancel first, never make a repeated Enter on the price button confirm a purchase.
+	cancel_btn.grab_focus()
 func cancel():
 	quote_data={};feedback.text="已取消，未扣银。";refresh()
+	if not buy_btn.disabled:buy_btn.grab_focus()
 func buy():
 	if quote_data.is_empty():return
 	var r=service.buy(quote_data.price,quote_data.seconds,quote_data.species,quote_data.binding);feedback.text=r.message
