@@ -1,0 +1,185 @@
+{
+  "schema": "kx.earned-hero.player-route/1",
+  "engine": "Godot 4.6.stable.official.89cea1439 · Linux headless",
+  "source_checkpoint": "b6f8f42 M7 plus independent regression script, external original local loose resources",
+  "run": "GODOT=/path/to/Godot-4.6 tests/earned_hero_route.sh --asset-root=/path/to/expanded-resource-root",
+  "notes": [
+    "Each execution uses a newly generated HOME; no save or resources included.",
+    "Only quest confirmation, normal battle victory and the actual equipment and medicine controls change the player save. No XP or silver is injected.",
+    "Route advances the normal walker in 0.05 s increments, triggers the physical F event handler and emits enabled UI/auto-timer signals; no screen-reading, mouse, audio or native Windows check.",
+    "Final re-open after abandoning second fight: old three quest receipts, one victory, charm and wrist, zero silver, one of each medicine.",
+    "The printed battle id and number of auto timeouts may vary across runs."
+  ],
+  "failed": [],
+  "passed": 55,
+  "receipts": [
+    {
+      "cell": [
+        52,
+        46
+      ],
+      "claims": 0,
+      "gold": 0,
+      "level": 13,
+      "movement_ticks": 23,
+      "npc": "4176",
+      "step": "cave 1",
+      "xp": 0
+    },
+    {
+      "cell": [
+        41,
+        28
+      ],
+      "claims": 1,
+      "gold": 0,
+      "level": 14,
+      "movement_ticks": 64,
+      "npc": "4175",
+      "step": "cave 2",
+      "xp": 26
+    },
+    {
+      "cell": [
+        41,
+        28
+      ],
+      "claims": 1,
+      "gold": 0,
+      "level": 14,
+      "movement_ticks": 0,
+      "npc": "4175",
+      "step": "cave 3",
+      "xp": 26
+    },
+    {
+      "cell": [
+        32,
+        29
+      ],
+      "claims": 2,
+      "gold": 0,
+      "level": 15,
+      "movement_ticks": 37,
+      "npc": "4177",
+      "step": "cave 4",
+      "xp": 52
+    },
+    {
+      "cell": [
+        32,
+        29
+      ],
+      "claims": 2,
+      "gold": 0,
+      "level": 15,
+      "movement_ticks": 0,
+      "npc": "4177",
+      "step": "cave 5",
+      "xp": 52
+    },
+    {
+      "cell": [
+        52,
+        46
+      ],
+      "claims": 3,
+      "gold": 0,
+      "level": 16,
+      "movement_ticks": 69,
+      "npc": "4176",
+      "step": "cave 6",
+      "xp": 78
+    },
+    {
+      "alloc": [
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "bonus": [
+        26,
+        4,
+        3,
+        2,
+        1
+      ],
+      "level": 16,
+      "reserve": 4,
+      "step": "earned then allocated"
+    },
+    {
+      "auto_timeouts": 22,
+      "battle": "1798037531520834-16943112--9223371882235948625",
+      "gold": 72.0,
+      "level": 17.0,
+      "medicines": [
+        "1100000",
+        "1100001",
+        "1100006",
+        "1100007"
+      ],
+      "step": "first normal battle",
+      "wins": 1.0,
+      "xp": 23.0
+    },
+    {
+      "alternative_gear_before_growth": [
+        1703,
+        1366,
+        230,
+        124,
+        126
+      ],
+      "base": [
+        1580,
+        1360,
+        218,
+        122,
+        124
+      ],
+      "expected_before_gear_then_round": [
+        1704,
+        1366,
+        230,
+        124,
+        126
+      ],
+      "first_l16_growth": [
+        26,
+        4,
+        3,
+        2,
+        1
+      ],
+      "gold": 0.0,
+      "later_l17_growth": [
+        32,
+        6,
+        3,
+        2,
+        2
+      ],
+      "numeric_order_distinguishable": true,
+      "observed": [
+        1704,
+        1366,
+        230,
+        124,
+        126
+      ],
+      "reserve_now": 6,
+      "step": "worn normal reentry",
+      "unaffected_second_hero": [
+        1650,
+        1200,
+        205,
+        112,
+        118
+      ]
+    }
+  ],
+  "scope": "Linux Godot controls and save lifecycle; navigation clock and auto timer advanced without real-time waiting; not pixel/audio/Windows QA"
+}

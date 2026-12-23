@@ -1,0 +1,9 @@
+{
+  "schema":"kx.local-taming/1",
+  "mode":"offline_win_then_manual_tame",
+  "minimum_level":1,
+  "types":{
+    "100110":{"name":"海狮","look":"400","monster_id":"10033","marker_map":"2032","marker_xy":"128,95","book_pid":27,"home":"镇海宫后殿","skill":"6101360","local":{"level":9,"loyalty":75,"base_mp":282,"hp":1100,"atk":178,"def":103,"spd":105}},
+    "401800":{"name":"酋长","look":"480","monster_id":"10007","marker_map":"2010","marker_xy":"117,89","book_pid":35,"home":"晶霞洞","skill":"6101360","local":{"level":9,"loyalty":75,"base_mp":265,"hp":940,"atk":216,"def":82,"spd":122}}
+  }
+}

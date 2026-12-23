@@ -132,7 +132,8 @@ func release_cage(p:Dictionary,id:String)->Dictionary:
 	if p.pets.size()>=cfg.local.pet_capacity:return _r(false,"party_full","幻兽名单已满，笼中幻兽保留。")
 	if p.pets.has(id):return _r(false,"collision","已有同编号幻兽，未消耗牢笼。")
 	var pet:Dictionary=p.capture.cages[id].pet.duplicate(true)
-	pet.deployed=false;pet.xp=0;pet.origin="local_capture_training"
+	pet.deployed=false;pet.xp=0
+	if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
 	p.pets[id]=pet;p.capture.cages.erase(id)
 	var r:=_r(true,"released","已从笼中取出"+pet.name+"，当前未出征。",true);r.pet_id=id
 	return r

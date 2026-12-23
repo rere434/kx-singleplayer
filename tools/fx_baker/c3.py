@@ -11,11 +11,12 @@ def name_at(s,p):
 def arr(s,fmt,n,offset):return np.frombuffer(s,dtype=fmt,count=n,offset=offset)
 def tr(points,mats):return np.einsum('ni,fij->fnj',points,mats[:,:,:3][:,:3,:])+mats[:,None,3,:3]
 def resolve(f,tex):
- same=f.with_suffix('.dds'); bname=re.split(r'[\\/]',tex)[-1];desired=Path(bname).stem.casefold(); pool={q.stem.casefold():q for q in f.parent.glob('*.dds')}
- by=pool.get(desired)
- if by: return str(by.relative_to(ROOT)), 'embedded basename + same effect directory'
- if same.exists():return str(same.relative_to(ROOT)), 'same C3 file number in same effect directory (binding inferred)'
- return None,'missing locally: no matching embedded name or numbered DDS'
+ try:
+  from .material_location import choose
+ except ImportError:
+  from material_location import choose # also allow standalone source inspector
+ q,why=choose(f.parent,f,tex)
+ return (q.relative_to(ROOT).as_posix() if q is not None else None),why
 def phi(s,m,d,meta):
  name,p=name_at(s,0);blend,a,b=struct.unpack_from('<III',s,p);n=a+b;p+=12
  v=arr(s,'<f4',n*10,p).reshape(n,10);p+=40*n;ta,tb=struct.unpack_from('<II',s,p);p+=8
@@ -71,7 +72,7 @@ def shape(s,m,d,meta):
  return tex
 def run(group,di):
  mf={'group':group,'layers':[],'unboundChunks':[],'notes':['UVs supplied in ordinary top-left image space (1-sourceV). Authored STEP alpha sampled via linear interpolation; texture-index keys retained, playback binding separate. Particle positions include per-frame row-vector transform; size is authored scalar, frame transform retained; axes Z up. PTC3 billboard orientation/color-envelope and authored renderer vary.']};d={};l=mf['layers'];ct=collections.Counter();bad=[]
- for f in sorted(di.glob('*.c3'),key=lambda q:int(q.stem) if q.stem.isdigit() else 9999):
+ for f in sorted((f for f in di.iterdir() if f.is_file() and not f.is_symlink() and f.suffix.lower()=='.c3'),key=lambda q:int(q.stem) if q.stem.isdigit() else 9999):
   buf=f.read_bytes()
   if buf[:16]!=b'MAXFILE C3 00001':raise ValueError('not plain C3, skipped: '+f.name)
   p=16;chunks=[]
@@ -91,7 +92,7 @@ def run(group,di):
     meta['texture'],meta['binding']=resolve(f,tex);meta['referencePath']=tex.replace(chr(92),'/');l.append(meta)
    except Exception as e:
     bad.append([source,i,t.decode(errors='replace'),str(e) or e.__class__.__name__]);continue
- mf.update(chunks=ct,errors=bad,sourceC3=len(list(di.glob('*.c3'))),missingTextures=sum(not x['texture'] for x in l),frames=max([x['frames'] for x in l] or [0]))
+ mf.update(chunks=ct,errors=bad,sourceC3=sum(f.is_file() and not f.is_symlink() and f.suffix.lower()=='.c3' for f in di.iterdir()),missingTextures=sum(not x['texture'] for x in l),frames=max([x['frames'] for x in l] or [0]))
  # Atomic publication: readers see finished NPZ before its matching manifest.
  tmp=OUT/(group+'.tmp.npz');np.savez_compressed(tmp,**d);tmp.replace(OUT/(group+'.npz'))
  (OUT/(group+'.json')).write_text(json.dumps(mf,ensure_ascii=False,indent=1),encoding='utf-8')

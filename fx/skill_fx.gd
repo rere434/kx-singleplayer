@@ -39,6 +39,21 @@ func setup(asset_root: String, cache_dir: String = "") -> bool:
 func describe(id: Variant, level: int = 1) -> Dictionary:
 	return routes.get(str(id) + ":" + str(level), {})
 
+func material_notice(id:Variant,level:int=1)->String:
+	var route:=describe(id,level)
+	if route.is_empty():return "无本机技能缓存"
+	var absent=0;var part=0;var unique={}
+	for ref in route.get("groups",[]):
+		var name_=str(ref.name)
+		if unique.has(name_):continue
+		unique[name_]=true
+		var info:Dictionary=groups.get(name_,{})
+		if not info.has("src"):absent+=1
+		else:part+=info.get("missing",[]).size()
+	if absent and part:return "缺%d组 / %d层材质"%[absent,part]
+	if absent:return "缺%d组原演出"%absent
+	return "缺%d层材质"%part if part else ""
+
 func _missing(id: String, field: String, key: String, reason: String) -> void:
 	var s := field + "/" + key + "/" + reason
 	missing_counts[s] = int(missing_counts.get(s,0)) + 1
@@ -61,17 +76,18 @@ func _push_layer(id: String, ref: Dictionary, pos: Vector2) -> bool:
 		if _textures.size() >= 16:
 			_textures.erase(_textures.keys()[0])
 		_textures[key] = ImageTexture.create_from_image(img)
-	active.append({"meta":g,"texture":_textures[key],"pos":pos,"time":0.0,"screen":ref.anchor=="screen"})
+	active.append({"meta":g,"texture":_textures[key],"pos":pos,"time":0.0,"screen":ref.anchor=="screen","source_group":key,"anchor_kind":ref.anchor,"skill_id":id})
 	issued_fx += 1
 	queue_redraw()
 	return true
 
-func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, level: int = 1) -> bool:
+func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, level: int = 1, impact: Dictionary = {}) -> bool:
 	var sid := str(id)
 	var r := describe(sid, level)
 	if r.is_empty():
 		_missing(sid,"skill",sid,"level absent")
 		return false
+	if phase=="hit" and impact.has("contacts") and impact.contacts.is_empty():return false # no second hit for defeated targets
 	var fields: Dictionary = r.actions
 	var gate := {"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 	if not gate.has(phase) or int(fields.get(gate[phase],0)) == 0:
@@ -90,13 +106,17 @@ func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, le
 	for ref in r.groups:
 		if ref.phase != phase:
 			continue
+		if phase=="hit" and ref.anchor=="target" and impact.has("contacts"):
+			for contact in impact.contacts:shown=_push_layer(sid,ref,contact.pos) or shown
+			continue
 		var pos := caster if ref.anchor == "caster" else target
+		if phase=="hit" and ref.anchor=="ground" and impact.has("ground"):pos=impact.ground
 		if ref.anchor == "screen":
 			pos = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect().get_center()
 		shown = _push_layer(sid,ref,pos) or shown
 	return shown or sounded
 
-func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1) -> bool:
+func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1, impacts: Array = []) -> bool:
 	var r := describe(id,level)
 	if r.is_empty():
 		_missing(str(id),"skill",str(id),"level absent")
@@ -109,7 +129,8 @@ func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1) -
 		var count := clampi(int(a.uHitCount),1,64) if ph=="hit" else 1
 		for i in count:
 			var step := {"id":id,"ph":ph,"src":caster,"dst":target,"level":level,"time":t}
-			if t <= 0: play_phase(id,ph,caster,target,level)
+			if ph=="hit" and i<impacts.size():step.impact=impacts[i]
+			if t <= 0: play_phase(id,ph,caster,target,level,step.get("impact",{}))
 			else: _queue.append(step)
 			if ph == "hit" and i < count-1: t += maxf(0,float(a.uHitInterval))/1000.0
 		if ph == "intone": t += maxf(0,float(a.uIntoneDelay))/1000.0
@@ -133,7 +154,7 @@ func _process(dt: float) -> void:
 	_queue = []
 	for ev in todo:
 		ev.time -= dt
-		if ev.time <= 0: play_phase(ev.id,ev.ph,ev.src,ev.dst,ev.level)
+		if ev.time <= 0: play_phase(ev.id,ev.ph,ev.src,ev.dst,ev.level,ev.get("impact",{}))
 		else: _queue.append(ev)
 	if redraw: queue_redraw()
 

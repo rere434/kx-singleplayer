@@ -44,7 +44,9 @@ var quest_tick:=0.
 var last_journey_key=""
 var battle_map_id=""
 var sparring_backup:Dictionary={}
+var hunt_session:Dictionary={} # A source quest fight can never issue ordinary win/loot.
 var sparring_catalog
+var taming_catalog
 var sparring_root=""
 var stage
 var events_bar:Label
@@ -150,7 +152,7 @@ func choose_directory(path:String)->void:
 		start_scan(path)
 func start_scan(path:String)->void:
 	if scanning!=null:return
-	source=path;training=false;scan_result={};sparring_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
+	source=path;training=false;scan_result={};sparring_catalog=null;taming_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
 	var e=scanning.start(func():return Catalog.scan(local_root))
 	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
 	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
@@ -182,7 +184,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -249,6 +251,8 @@ func enter_world()->void:
 	if ok and world_record.has("cell") and not training:
 		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
+	if not training:
+		var landscape=preload("res://world/region_music.gd").new();landscape.name="OriginalRegionMusic";world_view.add_child(landscape);landscape.setup(world_view,source)
 	last_journey_key=""
 	if not training:
 		var ok_j=journey.attach_profile(profile)
@@ -279,12 +283,14 @@ func enter_world()->void:
 				var j=journal_script.new();j.name="QuestJournalHost";hud.native_track.add_child(j);j.story_level_step=int(book.values.level_xp);j.story_writer=func(candidate:Dictionary)->Dictionary:
 					if training or block_save or not is_instance_valid(world_view):return {"ok":false,"message":"不允许写入"}
 					capture_world();return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.setup(source,profile,world_view)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
 
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.show_story_if_routed(logical_id,npc_id,source_cell):return
 	var logic_script=load("res://game/source_quest.gd");var page_script=load("res://app/source_quest_page.gd")
 	if logic_script==null or page_script==null:tell("原任务资料页不可用。");return
@@ -294,13 +300,57 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if popup==null:
 		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup);popup.changed.connect(save)
 	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell)
-func capture_page()->void:
+func capture_page(tab_index:int=0)->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var script=load("res://app/capture_page.gd")
 	if script==null or not script.can_instantiate():tell("捕兽面板未载入，本地存档没有变化。");return
 	shell("capture");var wrap=vbox(margin(panel(body),8),5)
 	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	page.profile_changed.connect(save);page.back_requested.connect(enter_world);page.setup(profile,source)
+	if page.has_signal("taming_requested"):page.taming_requested.connect(taming_page)
+	if tab_index==1:page.select_tab(1)
+func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
+	if screen!=expected_screen or source!=expected_root or not scan_result.get("ok",false) or training or block_save:return {"ok":false,"message":"当前模式或资源目录已改变；没有写档。"}
+	return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+func taming_page()->void:
+	if screen!="capture" or training or block_save or not scan_result.get("ok",false) or not _points_valid_for_battle():return
+	var path="res://app/taming_contract_page.gd";if not ResourceLoader.exists(path):tell("当前版本没有驯兽委托。");return
+	var view=load(path);if view==null or not view.can_instantiate():tell("驯兽委托无法载入，未改档。");return
+	shell("taming");var wrap=vbox(margin(panel(body),6),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(capture_page);pg.open_cages.connect(capture_page.bind(1))
+	pg.profile_changed.connect(func():tell("驯兽委托变更已保存于本机。"))
+	if taming_catalog==null and sparring_root==source and sparring_catalog!=null and sparring_catalog.rows.has("100110") and sparring_catalog.rows.has("401800"):
+		taming_catalog=sparring_catalog
+	pg.setup(source,taming_catalog,book,profile,_commit_mode_candidate.bind("taming",source))
+	if pg.logic._ready:taming_catalog=pg.logic.pool
+func alchemy_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	var path="res://app/alchemy_page.gd";if not ResourceLoader.exists(path):tell("当前版本没有炼丹。");return
+	var view=load(path);if view==null or not view.can_instantiate():tell("炼丹面板无法载入，没有扣钱或材料。");return
+	shell("alchemy");var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("alchemy",source);pg.back_requested.connect(equipment_page);pg.changed.connect(func():tell("药材／炼丹变更已保存于本机。"));pg.setup(profile,source)
+func hunt_start(quest)->void:
+	if screen!="world" or not is_instance_valid(world_view) or training or block_save or not hunt_session.is_empty() or not sparring_backup.is_empty() or not scan_result.get("ok",false) or quest==null or not quest.has_method("begin"):return
+	if not _points_valid_for_battle():return
+	# N.B. game state is captured while this original map and target tile still exist.
+	var r=quest.begin(book,profile,world_view.state(),int(Time.get_unix_time_from_system())%2147483000)
+	if not r.get("ok",false):tell(str(r.get("message","在正确地点受领后才可开战。")));return
+	capture_world();hunt_session={"quest":quest,"previous":sim,"avatars":avatar_ids,"portrait":r.get("portrait"),"root":source,"settlement":{}}
+	sim=r.sim;avatar_ids=r.avatars;shell("battle");battle_layout();tell(str(r.message))
+func _finish_hunt()->void:
+	if hunt_session.is_empty():return
+	var q=hunt_session.quest
+	var r=hunt_session.settlement
+	if r.is_empty():
+		r=q.settle(profile,sim,_commit_mode_candidate.bind("battle",hunt_session.root))
+		if r.get("ok",false):hunt_session.settlement=r
+	tell(str(r.get("message","未取得任务战收据。")))
+	if not r.get("ok",false):
+		var hud=stage.get_node("BattleHUD")
+		if hud.ftr.get_node_or_null("RetryHuntReceipt")==null:
+			var b=btn("重试保存鱼鳞",_finish_hunt);b.name="RetryHuntReceipt";hud.ftr.add_child(b)
+	else:
+		var b=stage.get_node("BattleHUD").ftr.get_node_or_null("RetryHuntReceipt");if b!=null:b.hide()
 func select_world_map(id:String)->bool:
 	if not training and not journey.can_enter(id):tell(str(journey.entry_status(id).message));sync_journey_ui();return false
 	var ok=world_view.switch_map(id)
@@ -398,10 +448,12 @@ func battle_layout()->void:
 	var scene_script=load("res://app/arena.gd");stage=scene_script.new();stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(stage)
 	if prepare_cfg.get("root","")==source and not OS.has_environment("KX_FX_CACHE"):
 		stage.set_meta("prepared_fx_cache",str(prepare_cfg.get("fx_cache","")))
+	if not hunt_session.is_empty() and hunt_session.portrait is Texture2D:stage.set_meta("hunt_portrait",hunt_session.portrait)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
 	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
+	if not hunt_session.is_empty():hud.leave_btn.text="返回猎场";hud.leave_btn.tooltip_text="放弃未结束的任务战并回到原格；不会发放普通奖励。"
 	if not sparring_backup.is_empty():hud.leave_btn.text="返回资源台";hud.leave_btn.tooltip_text="结束演武，返回选择资源的主界面。不会更改存档或发奖励。"
 	action_list=hud.skill_picker;target_list=hud.target_picker;events_bar=hud.summary
 	action_list.item_selected.connect(func(_i):update_targets())
@@ -424,6 +476,7 @@ func refresh_battle()->void:
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
 			tell("自选演武结束："+str(snap.result)+"；未发奖励，未改变存档或任务。");return
 		if not training:journey.on_battle_result(battle_map_id,snap)
@@ -475,11 +528,14 @@ func handle_turn(res:Dictionary)->void:
 	stage.play_events(res.get("events",[]));stage.get_node("BattleHUD").performing(.38);tell(str(res.get("message","行动已结算")));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if not hunt_session.is_empty():
+		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
 		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return
 	if not training:journey.abandon_battle()
 	enter_world()
 func save()->void:
+	if not hunt_session.is_empty():tell("猎场只写已核实的鱼鳞收据，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
 	capture_world()
 	if training:tell("原创练习场不写真实进度。");return
@@ -497,6 +553,8 @@ func equipment_page()->void:
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
 		actions.add_child(btn("人物配点",hero_points_page))
+	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/alchemy_page.gd"):
+		actions.add_child(btn("药鼎 · 炼丹",alchemy_page))
 
 func hero_points_page()->void:
 	if training or block_save or book==null or not scan_result.get("ok",false):return

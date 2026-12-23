@@ -5,6 +5,7 @@ signal target_picked(id: String)
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
+const MultiHit=preload("res://fx/multi_hit_layout.gd")
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
 const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
@@ -33,6 +34,8 @@ var refs:Dictionary={}
 var title_time:=0.
 var toast:=""
 var missing_units:=0
+var hunt_faces:Dictionary={}
+var hunt_face_count:=0
 var _music_ok:=false
 var bg_meshes:Array=[]
 class Overlay extends Node2D:
@@ -88,10 +91,13 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
 		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
 		actor_sources[uid]=source_id
-		var real:bool=not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
+		var face_only:bool=source_id=="face_478" and u.get("source_type","")=="101000" and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+		var real:bool=not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
 		loaded[uid]=real
 		if real:
 			av.set_facing(-1 if u.side=="ally" else 1)
+		elif face_only:
+			av.hide();hunt_faces[uid]=get_meta("hunt_portrait");hunt_face_count+=1
 		else:
 			av.hide();missing_units+=1
 	sk_fx=Fx.new();sk_fx.name="OriginalSkillFX";add_child(sk_fx);sk_fx.z_index=10
@@ -158,25 +164,32 @@ func _pop(id:String,text:String,c:Color,offset:float=0.):
 func play_events(events:Array)->void:
 	var elapsed:=.15
 	var cnts={}
-	for e in events:
+	var effect_time:Dictionary={}
+	for event_i in events.size():
+		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,1)
-				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1)
+				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
+				effect_time.merge(p.get("effect_time",{}),true)
+				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
+			if s==MultiHit.ID:
+				var note=sk_fx.material_notice(s)
+				if not note.is_empty():toast+=" · "+note
 		elif k in ["damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
-			_after(elapsed+n*.15,func():
+			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.))
 	_repaint()
@@ -216,6 +229,7 @@ func paint(c:Node2D,front:bool):
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
 		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
+		if hunt_face_count>0:footer+="   ◇ 鲶鱼卫 · 原头像（非原动作）"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
 		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
 		if title_time>0 and not toast.is_empty():
@@ -228,7 +242,11 @@ func paint(c:Node2D,front:bool):
 			_oval(c,p+Vector2(0,2),hh*.30,hh*.086,Color(0,.08,.06,.38))
 			if is_sel or id in legal:_oval(c,p,hh*.38,hh*.12,(GOLD if is_sel else Color("#98ebec")),true)
 			continue
-		if not loaded.get(id,false):
+		if hunt_faces.has(id):
+			var d:=minf(hh*.84,w*.125);var rc=Rect2(p-Vector2(d*.5,d+3),Vector2(d,d))
+			c.draw_rect(rc.grow(2),Color("#d4b471"));c.draw_rect(rc,Color("#393942"))
+			c.draw_texture_rect(hunt_faces[id],rc,false,Color.WHITE if u.hp>0 else Color(.48,.48,.48,.75))
+		elif not loaded.get(id,false):
 			var fp:=p-Vector2(0,hh*.38)
 			var diamond:=PackedVector2Array([fp+Vector2(0,-hh*.26),fp+Vector2(hh*.16,-hh*.04),fp+Vector2(hh*.1,hh*.22),fp+Vector2(-hh*.1,hh*.22),fp+Vector2(-hh*.16,-hh*.04)])
 			c.draw_colored_polygon(diamond,Color("#294944") if u.side=="ally" else Color("#583d3b"));diamond.append(diamond[0]);c.draw_polyline(diamond,color,2.,true)

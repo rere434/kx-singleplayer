@@ -48,7 +48,7 @@ def main():
     c3.ROOT=bake.SRC=sources[si];c3.OUT=bake.I;bake.readtex.cache_clear()
     m=c3.run(n,d)
     _,g=bake.bake(n);g.update(status='ready' if 'src' in g else 'no_renderable_material',source=('root/c3/effect/' if si==0 else 'extra-fx/')+d.relative_to(sources[si]).as_posix(),sourceErrors=m['errors'])
-    if g['sourceErrors'] and 'src' in g:g['status']='partial'
+    if (g['sourceErrors'] or g.get('missing')) and 'src' in g:g['status']='partial'
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)

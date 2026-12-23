@@ -1,0 +1,14 @@
+{
+  "schema": "kx.local-fish-hunt/1",
+  "entry_policy": "local_entry",
+  "hero_xp_divisor": 100,
+  "scales_per_victory": 1,
+  "fish_stats": {
+    "hp": 360,
+    "mp": 80,
+    "atk": 53,
+    "def": 13,
+    "spd": 29
+  },
+  "note": "离线适配；原要求5片、原经验与元婴经验、地图/坐标和物种来自玩家本机原表。双鱼席、每胜掉鳞、双方难度和本机经验按独立规则，不是原服数值。"
+}

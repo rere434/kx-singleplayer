@@ -31,7 +31,7 @@ func setup(h,ui)->void:
 	kit_btn=Button.new();kit_btn.name="ClaimMedicineKit";kit_btn.text="领取单机首胜药囊";v.add_child(kit_btn);kit_btn.pressed.connect(claim)
 	summary=Label.new();summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(summary)
 func authorized()->bool:
-	return is_instance_valid(host) and is_instance_valid(hud) and host.screen=="battle" and not host.training and host.sparring_backup.is_empty() and not host.block_save and host.stage==hud.get_parent() and host.sim!=null and host.source==attached_root and attached_root!="" and host.scan_result.get("ok",false)
+	return is_instance_valid(host) and is_instance_valid(hud) and host.screen=="battle" and not host.training and host.sparring_backup.is_empty() and host.hunt_session.is_empty() and not host.block_save and host.stage==hud.get_parent() and host.sim!=null and host.source==attached_root and attached_root!="" and host.scan_result.get("ok",false)
 func _active()->bool:return authorized() and host.sim.result=="" and not host.automated and not hud.cast_lock
 func sync()->void:
 	if is_instance_valid(post):

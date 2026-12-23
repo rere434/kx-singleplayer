@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const Tamed=preload("res://game/taming_contracts.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
 var book
@@ -35,7 +36,11 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			if by_type.has(source_type):
 				t=by_type[source_type];auto_id=str(t.id);skills=t.skills.duplicate();visual=str(t.get("source_appearance",""))
 			else:
-				auto_id="unknown_pet";skills=[];visual=""
+				var contracted=Tamed.battle_pet(active,id)
+				if not contracted.is_empty() and book.catalog.skills.has(Tamed.SKILL):
+					t=t.duplicate(true);t.mp=contracted.mp;auto_id=contracted.auto_template;skills=contracted.skills;visual=contracted.source_appearance
+				else:
+					auto_id="unknown_pet";skills=[];visual=""
 		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
 		if not active.is_empty():
 			var attrs:Dictionary=active.get("attrs",{})
@@ -185,6 +190,7 @@ func auto_step()->Dictionary:
 	var u:Dictionary=units[actor]
 	var templ:=str(u.get("auto_template",actor))
 	var priority:Array=book.encounter.player_auto.get(templ,book.encounter.enemy_auto.get(templ,["attack"]))
+	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
 		if pool.is_empty() or sk.cost>u.mp:continue

@@ -1,5 +1,9 @@
 extends VBoxContainer
 ## Small source-quest tracker, suitable for world HUD. Independent of the authored four-region quest.
+signal hunt_start_requested(quest)
+var hunt
+var _track_hunt=false
+var _hunt_msg=""
 const Model=preload("res://app/quest_journal_model.gd")
 const LocalSkin=preload("res://app/quest_journal_skin.gd")
 const Page=preload("res://app/quest_journal_window.gd")
@@ -34,16 +38,19 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	if tx!=null:
 		step_btn.text="";step_btn.icon=tx;step_btn.flat=true;step_btn.expand_icon=true
 	row.add_child(step_btn);step_btn.pressed.connect(func():
-		if _track_story and story!=null:_story_go()
+		if _track_hunt:_hunt_go()
+		elif _track_story and story!=null:_story_go()
 		else:_route(model.current_id(),false))
 	track=Label.new();track.mouse_filter=Control.MOUSE_FILTER_IGNORE;track.add_theme_font_size_override("font_size",13);track.add_theme_constant_override("outline_size",3);track.add_theme_color_override("font_outline_color",Color("#281b15"));track.add_theme_color_override("font_color",Color("#fff3c3"));track.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;add_child(track)
 	page=Page.new();page.name="OriginalQuestJournal";page.visible=false;add_child(page);page.setup(model,skin,can_route)
+	page.open_hunt.connect(open_hunt_journal);page.hunt_route.connect(_hunt_go);page.hunt_act.connect(_hunt_act)
 	page.open_story.connect(open_story_journal)
 	page.navigate.connect(func(id:String):_route(id,true))
 	if world.has_signal("quest_journal_requested") and not world.quest_journal_requested.is_connected(open_journal):world.quest_journal_requested.connect(open_journal)
 	# Restore the rewarding trail's tracker on reload only when the player actually accepted it.
 	if model.profile.has("source_story_contract"):
 		_ensure_story();_track_story=true
+	if model.profile.get("native_hunt_3557") is Dictionary and model.profile.native_hunt_3557.get("accepted")==true:_ensure_hunt();_track_hunt=true
 	_sync(true)
 func can_route()->bool:
 	if not is_instance_valid(world) or model.current_id().is_empty() or not world.has_method("navigate_source_quest"):return false
@@ -53,10 +60,11 @@ func open_journal()->void:
 	if not is_instance_valid(page) or not is_inside_tree():return
 	if get_viewport().gui_get_focus_owner() is LineEdit:return
 	if page.visible:page.hide()
+	elif _track_hunt:open_hunt_journal()
 	else:page.show_journal()
 func _route(id:String,from_page:bool)->void:
 	if id.is_empty() or id!=model.current_id() or not can_route():return
-	_track_story=false;story_routing=false
+	_track_hunt=false;_track_story=false;story_routing=false
 	var d:Dictionary=model.destination()
 	if d.is_empty():return
 	var ok:bool=world.navigate_source_quest(str(d.map),str(d.id),Vector2i(d.cell[0],d.cell[1]))
@@ -69,6 +77,8 @@ func _route(id:String,from_page:bool)->void:
 	_sync(true)
 func _sync(force:bool=false)->void:
 	if not is_instance_valid(world):return
+	if _track_hunt and hunt!=null:
+		_hunt_sync();return
 	var f=int(model.phase());var can=can_route();var state:Dictionary=story.status(model.profile) if _track_story and story!=null else {}
 	var k=str([f,can,_warn,state.get("stage"),_track_story])
 	if not state.is_empty():
@@ -98,9 +108,9 @@ func _ensure_story()->void:
 	story_page.setup(story,model.profile,skin,_story_can_route,_story_at_npc)
 	story_page.route.connect(_story_go);story_page.confirm.connect(_story_confirm)
 func open_story_journal()->void:
-	_ensure_story();_track_story=true;_sync(true);page.hide();story_page.open(false)
+	_track_hunt=false;_ensure_story();_track_story=true;_sync(true);page.hide();story_page.open(false)
 func open_story_here(map_id:String,npc:String,cell:Vector2i)->void:
-	_ensure_story();_track_story=true;_sync(true);_story_here={"map":map_id,"npc":npc,"cell":cell}
+	_track_hunt=false;_ensure_story();_track_story=true;_sync(true);_story_here={"map":map_id,"npc":npc,"cell":cell}
 	story_page.open(true)
 func show_story_if_routed(map_id:String,npc:String,cell:Vector2i)->bool:
 	if not story_routing or story==null:return false
@@ -129,3 +139,40 @@ func _story_confirm(phase:int)->void:
 	# If pickup and hand-in do not share an NPC, a fresh walk+F is mandatory.
 	if r.ok:story_routing=false
 	story_page.refresh()
+
+func _ensure_hunt()->void:
+	if hunt!=null:return
+	hunt=preload("res://quests/hunt3557/quest.gd").new();hunt.load_local(skin.root,story_level_step)
+func open_hunt_journal()->void:
+	_ensure_hunt();_track_hunt=true;story_routing=false
+	if not page.visible:page.show_journal()
+	page.tab="hunt";_hunt_msg="";_last="";_hunt_sync()
+func show_hunt_here(logical:String,npc:String,cell:Vector2i)->bool:
+	if logical!="10089" or npc!="4180" or not is_instance_valid(world) or not world.can_talk_source_quest():return false
+	_ensure_hunt()
+	if hunt.src.data.is_empty() or not hunt.at_npc(world.state()) or hunt.src.data.npc.cell!=[cell.x,cell.y]:return false
+	open_hunt_journal();return true
+func _hunt_sync()->void:
+	if hunt==null or not is_instance_valid(world):return
+	var w:Dictionary=world.state();var st:Dictionary=hunt.status(model.profile)
+	var can_walk=st.ok and hunt._world_ok(w) and world.is_reachable_cell(hunt.src.data.target)
+	var atnpc=hunt.at_npc(w) and world.can_talk_source_quest();var atsite=hunt.at_target(w)
+	track.text="鱼鳞 · %d/5 · %s"%[int(st.scales),"仙婆婆" if st.mode!="hunt" else "鲶鱼卫"] if st.ok else "鱼鳞 · 原资料缺失"
+	track.tooltip_text=track.text;step_btn.disabled=not can_walk
+	if page.visible and page.tab=="hunt":
+		var key=str([st,w.map,can_walk,atnpc,atsite,_hunt_msg,hunt_start_requested.has_connections()])
+		if key!=_last:_last=key;page.show_hunt_data(st,hunt.src,w,atnpc,atsite,can_walk,hunt_start_requested.has_connections(),_hunt_msg)
+func _hunt_go()->void:
+	if hunt==null or not is_instance_valid(world):return
+	if hunt.route(world,model.profile):page.hide();_hunt_msg=""
+	else:_hunt_msg="先到对应洞窟；未知地图或不可达格不寻路。";_last="";_hunt_sync()
+func _hunt_act()->void:
+	if hunt==null or not is_instance_valid(world) or not page.visible or page.tab!="hunt" or page.hunt_action.disabled:return
+	var w:Dictionary=world.state();var st:Dictionary=hunt.status(model.profile)
+	if not st.ok:return
+	if st.mode=="hunt":
+		if hunt.at_target(w) and hunt_start_requested.has_connections():
+			page.hide();hunt_start_requested.emit(hunt)
+		return
+	if not world.can_talk_source_quest():return
+	var r=hunt.talk(model.profile,w,st.mode,story_writer);_hunt_msg=str(r.message);_last="";_hunt_sync()

@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Local training, cage and active-party UI. The caller owns save I/O and navigation.
 signal profile_changed()
 signal back_requested()
+signal taming_requested()
 const Capture=preload("res://game/capture_system.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const GOLD=Color("#edd49b")
@@ -117,6 +118,7 @@ func ui_layout():
 	tabs.resize(3)
 	for idx in [2,1,0]:
 		var t=button(["捕兽演练","牢笼","出征"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
+	var commission=button("本机驯兽委托",func():taming_requested.emit(),rail);commission.tooltip_text="专门的单机胜后收服任务，不是普通野外掉落"
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	page_stack=VBoxContainer.new();page_stack.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(page_stack)
 	for i in 3:

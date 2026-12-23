@@ -18,3 +18,5 @@
 |NPC商店|[官网NPC/陈列入口](https://kx.99.com/iframe/all_npc.shtml)|已核对[官网老贾杂货铺实际截图](https://img8.99.com/kx/images/guide/modify/equipmentbind02.jpg)：棕桃色背景、5列×4行、悬浮物品显示价格/用途。只能证明这张图的窗口与永恒之符1金币，不能因此推出饰品商货架、其他物价或其余按钮。|
 
 同一功能若只能用替代布局，应持续保留本机资源来源信息、材料缺失报告和可替换位置。版本/来源冲突时不裁剪到看起来一致而隐藏不同。
+
+新增玩法从对应证据入手：药鼎参照[官网2013年炼丹的窗口图](https://img6.99.com/kx/images/guide/task/2013/ldxt/image004.jpg)，保留左边丹方、右边丹炉及材料格；不能把该图截图中的益血丹参数当手头四张丹方。单机驯兽委托不是原游戏功能，放笼、出征和战斗分别参照[宠物原窗](ui-pets-reference.md)与[战斗原窗](ui-battle-reference.md)，不能称其排版是原服活动。打鱼鳞的任务复用有原图的[任务簿](ui-reference-codex-quests.md)、[NPC对白](ui-npc-reference.md)和战斗界面；目前没有找到这条任务过程的完整历史截图，任务名称/格点/道具来源于本机原表，不靠截图推断。
