@@ -8,6 +8,7 @@ const Tamed=preload("res://game/taming_contracts.gd")
 const Iron=preload("res://game/iron_weapon.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
+const PetJournal=preload("res://game/pet_journal.gd")
 var book
 var rng:=RandomNumberGenerator.new()
 var units:Dictionary={}
@@ -58,6 +59,13 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 				var owned={} if book.egg_catalog==null else book.egg_catalog.combat_pet(active,id)
 				if owned.is_empty():continue # A stale deployed flag does not authorize an invisible/default fighter.
 				t=t.duplicate(true);t.mp=owned.mp;auto_id=owned.auto_template;skills=owned.skills;visual=owned.source_appearance
+			elif identity.get("opening_mode","")=="adventure" and source_type=="200110" and active.get("origin") in ["ordinary_local","bamboo_field_contract","local_capture_training"]:
+				# Earned firecloud uses the same verified source body and acquired stats,
+				# never three unrelated M1 demonstration spells. The lesson gate below alone
+				# adds a validated learned 6101374. Explicit no-award borrowed trials are separate.
+				var acquired=PetJournal.proof(active)
+				if acquired.get("route","") not in ["ordinary_local","bamboo_field_contract","training"] or active.get("avatar")!="monster_101" or not by_type.has(source_type):continue
+				t=by_type[source_type];auto_id="natural_firecloud";skills=[];visual="monster_101"
 			elif by_type.has(source_type):
 				t=by_type[source_type];auto_id=str(t.id);skills=t.skills.duplicate();visual=str(t.get("source_appearance",""))
 			else:

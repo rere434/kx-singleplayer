@@ -260,6 +260,13 @@
     "label": "每次胜利出阵幻兽经验",
     "source": "单机补充"
   },
+  "adventure_pet_xp_stop_lead": {
+    "default": 5,
+    "min": 1,
+    "max": 10,
+    "label": "冒险宠高于主人达到此级差停止战斗经验",
+    "source": "官网幻兽出征说明；单机按胜场前等级结算，仅冒险"
+  },
   "level_xp": {
     "default": 100,
     "min": 1,

@@ -128,6 +128,15 @@ func rebuild():
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
 	txt(lead,"%s　Lv.%s　★ %s"%[pet.get("name","未选"),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
 	txt(lead,"总星级见上　／　原版评分：未接入",13)
+	if Role.opening_mode(host.profile)=="adventure" and not pet.is_empty():
+		var level_note=host.growth.adventure_pet_xp_status(host.profile,pet)
+		if level_note.get("valid",false):
+			var learn="出战每胜最多%d经验 · 当前%d/%d"%[int(host.book.values.pet_xp),int(pet.get("xp",0)),int(host.book.values.pet_level_xp)]
+			if not level_note.eligible:learn+="；级差%d，本场经验0，人物需Lv.%d"%[int(level_note.lead),int(level_note.next_owner_level)]
+			txt(lead,learn,13,BLUE if level_note.eligible else ROSE)
+		if host.growth.fusion_policy.error.is_empty():
+			var req=host.growth.fusion_policy.cfg
+			txt(lead,"首幻化主宠 ≥Lv.%d；当前 Lv.%d"%[int(req.guide.main_min_level),int(pet.level)],13,GOLD)
 	var side=pad(panel(under),false,4)
 	var base:Dictionary=host.growth.fusion_preview(host.profile,focus,[])
 	var cap:int=clampi(int(base.get("slots",0)),0,16);txt(side,"副幻兽　 %d / %d"%[chosen.size(),cap],17,GOLD)
@@ -173,14 +182,24 @@ func rebuild():
 	var tray=pad(panel(col),false,2);txt(tray,"幻兽栏　｜　点头像放入，再点已放入的格子可撤下",14,GOLD)
 	var scroll=ScrollContainer.new();scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=48;tray.add_child(scroll)
 	var strip=pad(scroll,true,4)
+	var shown=0
+	var adventure=Role.opening_mode(host.profile)=="adventure"
 	for key in auxiliaries:
+		if adventure and str(host.profile.pets[key].get("type_id",""))!=str(pet.get("type_id","")):continue
+		shown+=1
 		var k:String=str(key);var q=act(strip,"选择 "+str(host.profile.pets[k].name),func():
 			if k in chosen:chosen.erase(k)
 			elif chosen.size()<cap:chosen.append(k)
 			else:note="副幻兽栏已满，先取下一只。"
 			armed=false;rebuild())
 		q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
-	if auxiliaries.is_empty():txt(strip,"未出阵的副幻兽为空。",15)
+		if adventure and not host.growth.fusion_policy.error.is_empty():q.tooltip_text+=" · 幻化规则待核"
+		elif adventure:
+			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if int(pet.get("total_stars",0))>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
+			q.tooltip_text+=" · 同物种副宠需Lv.%d"%floor_lv
+			if host.profile.pets[k].level<floor_lv:q.disabled=true
+	if shown==0:
+		txt(strip,"暂无同种储备副宠；同种出征宠可在出征页召回，或继续捕/孵。" if adventure else "未出阵的副幻兽为空。",15)
 	var inv=pad(panel(col),true,5);txt(inv,"道具栏　　幻化草 ×"+str(int(host.profile.get("fusion_grass",0))),14)
 	if Role.opening_mode(host.profile)=="adventure":
 		var cfg=host.growth.fusion_policy.cfg

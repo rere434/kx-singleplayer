@@ -72,6 +72,9 @@ extends Resource
 @export_range(0,99999,1) var reward_xp: int = 45
 ## 每次胜利出阵幻兽经验；单机补充
 @export_range(0,99999,1) var pet_xp: int = 40
+## 官网：宠物高过主人5级即停战斗经验。适用于冒险档；旧/体验保留教学收益。
+## 单机在结算前的人物等级核对，合法配置可明确调整。
+@export_range(1,10,1) var adventure_pet_xp_stop_lead: int = 5
 ## 角色升一级经验；单机补充
 @export_range(1,10000,1) var level_xp: int = 100
 ## 幻兽升一级经验；单机补充

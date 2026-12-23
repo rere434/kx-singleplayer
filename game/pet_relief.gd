@@ -116,7 +116,8 @@ func xp_keys(sim)->Array:
 
 ## Ordinary reward still has one pool per original slot; only the switched main pool is shared.
 ## A forged or stale participant list must not cause a duplicated award.
-static func experience(p:Dictionary,participants:Array,pool:int)->Dictionary:
+static func experience(p:Dictionary,participants:Array,pool:int,stop_lead:int=5)->Dictionary:
+	if stop_lead<1 or stop_lead>10:return {}
 	var field=Party.formation(p);var ranks=ranked(p)
 	if participants.size()<2 or participants.size()>3 or not field.has("pet1") or ranks.size()!=2 or participants[0]!=field.pet1.id:return {}
 	var seen={};var receivers=[]
@@ -125,7 +126,7 @@ static func experience(p:Dictionary,participants:Array,pool:int)->Dictionary:
 		if not k is String or seen.has(k) or not p.pets.has(k) or (i>0 and not k in ranks):return {}
 		seen[k]=true
 		var pet:Dictionary=p.pets[k]
-		if int(pet.level)-int(p.level)<5:receivers.append(k)
+		if int(pet.level)-int(p.level)<stop_lead:receivers.append(k)
 	var result={}
 	for k in participants:result[k]=0
 	if not receivers.is_empty():

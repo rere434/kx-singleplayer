@@ -35,6 +35,7 @@
   "reward_gold": 72,
   "reward_xp": 45,
   "pet_xp": 40,
+  "adventure_pet_xp_stop_lead": 5,
   "level_xp": 100,
   "pet_level_xp": 80,
   "pet_growth_atk": 3,

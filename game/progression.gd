@@ -35,23 +35,64 @@ func new_profile(mode:String="guide",opening:String="experience")->Dictionary:
 		second.total_stars=0;roster={"pet1":lead,"pet2":second,"feed1":_feed(mode)}
 	return {"version":1,"gold":0,"xp":0,"wins":0,"level":int(book.values.hero_initial_level),"inventory":{},"equipped":"","pets":roster,"claimed":[],
 		"fusion_mode":mode,"fusion_grass":0 if quick or opening!="experience" else int(local.get("starter_grass",0))}
+# New adventure-only gate. Never clamps or reduces an existing character/pet.
+# Evaluate against the character level BEFORE adding this victory's hero XP.
+func adventure_pet_xp_status(p:Dictionary,pet:Dictionary)->Dictionary:
+	if Role.opening_mode(p)!="adventure":return {"active":false,"eligible":true}
+	var stop=int(book.values.adventure_pet_xp_stop_lead)
+	if not Role._exact_int(p.get("level"),1,100000) or not Role._exact_int(pet.get("level"),1,100000):return {"active":true,"eligible":false,"valid":false}
+	var diff=int(pet.level)-int(p.level)
+	return {"active":true,"eligible":diff<stop,"valid":true,"lead":diff,"stop":stop,"next_owner_level":maxi(1,int(pet.level)-stop+1)}
+static func actual_pet_ids(p:Dictionary,res:Dictionary)->Array:
+	var out=[]
+	if not res.get("units") is Array:return out
+	for u in res.units:
+		if not u is Dictionary or u.get("side")!="ally" or u.get("id") not in ["pet1","pet2"]:continue
+		var id=u.get("source_pet_id")
+		if not id is String or not p.pets.has(id) or id in out:continue
+		var pet=p.pets[id]
+		# An adventure receipt must really be the same saved individual in a field seat.
+		if pet.get("deployed",false)!=true or pet.get("type_id")!=u.get("source_type") or pet.get("avatar")!=u.get("source_appearance"):continue
+		out.append(id)
+	return out
 func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
 	if receipt.begins_with("local-bamboo-trial/"):return {"ok":false,"message":"竹境试炼战票不能兑换普通战利品。"}
 	if receipt in p.claimed: return {"ok":false,"message":"本场奖励已发放。"}
 	var v=book.values
+	var adventure=Role.opening_mode(p)=="adventure"
 	var divided={}
-	if res.has("relief_participants"):
+	var uses_relief=res.has("relief_participants")
+	if uses_relief:
 		if not res.relief_participants is Array:return {"ok":false,"message":"候补参战记录无效。"}
-		divided=preload("res://game/pet_relief.gd").experience(p,res.relief_participants,int(v.pet_xp))
+		divided=preload("res://game/pet_relief.gd").experience(p,res.relief_participants,int(v.pet_xp),int(v.adventure_pet_xp_stop_lead) if adventure else 5)
 		if divided.is_empty():return {"ok":false,"message":"候补参战记录不符，没有发奖。"}
+	var eligible_actual=[]
+	var prior_gates={}
+	var stopped={}
+	if adventure:
+		var actual=actual_pet_ids(p,res)
+		eligible_actual=divided.keys() if uses_relief else actual
+		# A relief rotation shares only the first seat's pool. A genuinely entered
+		# independent second seat still has its own usual pool; a mere deployed flag doesn't.
+		if uses_relief:
+			for u in res.get("units",[]):
+				if u is Dictionary and u.get("id")=="pet2" and u.get("source_pet_id") in actual and not u.source_pet_id in eligible_actual:eligible_actual.append(u.source_pet_id)
+		for key in eligible_actual:prior_gates[key]=adventure_pet_xp_status(p,p.pets[key])
 	p.claimed.append(receipt);p.wins+=1;p.gold+=v.reward_gold;p.xp+=v.reward_xp
 	while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
 	var journal_awards={}
 	for key in p.pets:
 		var pet=p.pets[key]
 		var earned=int(divided.get(key,v.pet_xp if pet.deployed else 0))
+		if adventure:
+			if key not in eligible_actual:continue
+			var g:Dictionary=prior_gates[key]
+			if not g.get("eligible",false):
+				if g.get("valid",false):stopped[key]={"name":str(pet.get("name",key)),"lead":g.lead,"stop":g.stop,"owner_needed":g.next_owner_level}
+				continue
+			if uses_relief:earned=int(divided.get(key,v.pet_xp)) # only proven second seat can be outside divided
 		if pet.get("origin")=="local_egg_hatch" and not divided.has(key):
 			# The actually validated battle snapshot is required. An old deployed
 			# flag with missing original art cannot silently earn XP.
@@ -70,7 +111,12 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if Role.demo_pet_rewards(p) and fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	preload("res://game/pet_journal.gd").settled(p,res,initials,journal_awards)
-	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵位经验池%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}
+	var msg="银两 +%d · 角色经验 +%d · 出阵位经验池%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]
+	if not stopped.is_empty():
+		var notes=[]
+		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
+		msg+=" · "+"；".join(notes)
+	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}
 	var item:Dictionary=book.catalog.items[item_id]
