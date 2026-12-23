@@ -1,0 +1,5 @@
+{
+  "schema":"kx.local-initial-star-policy/1",
+  "power":3,
+  "weights":{"hp":7000,"mp":7000,"atk":7000,"def":7000,"agi":7000}
+}

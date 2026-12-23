@@ -49,6 +49,68 @@
         }
       }
     },
+    "local_initial_star": {
+      "base": "local_star_policy.json",
+      "file": "local_star.local.json",
+      "fields": {
+        "power": {
+          "type": "int",
+          "min": 1,
+          "max": 3,
+          "label": "单机初值质量曲线指数",
+          "source": "仅可选单机初值评分；并非原服务器综合评分。旧确认快照规则改变时冻结。"
+        },
+        "weights.hp": {
+          "type": "int",
+          "min": 0,
+          "max": 30000,
+          "label": "生命初值评分单项权重上限",
+          "source": "五项初值权重总和须1000–150000；使用已核实本机个体范围，非原服分数。"
+        },
+        "weights.mp": {
+          "type": "int",
+          "min": 0,
+          "max": 30000,
+          "label": "法力初值评分单项权重上限",
+          "source": "五项初值权重总和须1000–150000；使用已核实本机个体范围，非原服分数。"
+        },
+        "weights.atk": {
+          "type": "int",
+          "min": 0,
+          "max": 30000,
+          "label": "攻击初值评分单项权重上限",
+          "source": "五项初值权重总和须1000–150000；使用已核实本机个体范围，非原服分数。"
+        },
+        "weights.def": {
+          "type": "int",
+          "min": 0,
+          "max": 30000,
+          "label": "防御初值评分单项权重上限",
+          "source": "五项初值权重总和须1000–150000；使用已核实本机个体范围，非原服分数。"
+        },
+        "weights.agi": {
+          "type": "int",
+          "min": 0,
+          "max": 30000,
+          "label": "敏捷初值评分单项权重上限",
+          "source": "五项初值权重总和须1000–150000；使用已核实本机个体范围，非原服分数。"
+        }
+      },
+      "sum_bounds": [
+        {
+          "keys": [
+            "weights.hp",
+            "weights.mp",
+            "weights.atk",
+            "weights.def",
+            "weights.agi"
+          ],
+          "min": 1000,
+          "max": 150000,
+          "label": "单机初值评星的五项总权重"
+        }
+      ]
+    },
     "battle": {
       "base": "defaults.json",
       "schema": "schema.json",

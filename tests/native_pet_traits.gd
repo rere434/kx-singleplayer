@@ -21,6 +21,46 @@ func first_hit(book,profile,seed_value):
 	var h1=sim.units.enemy1.hp;var h2=sim.units.enemy2.hp
 	var res=sim.act("attack","enemy1");var markers=res.events.filter(func(x):return x.kind=="native_splash")
 	return {"ok":res.ok,"main":h1-sim.units.enemy1.hp,"neighbor":h2-sim.units.enemy2.hp,"markers":markers.size(),"source_id":markers[0].skill if not markers.is_empty() else "","sim":sim}
+# Loading native traits also loads the independently verified original monster catalog.
+# Its two source tags are used by the source-backed monkey's stun and the journal; the
+# unnamed, untrained legacy party must still behave exactly as its no-source control.
+# Ignore NOTHING else, and require the exact known tags (not a generic field filter).
+func legacy_units_equal(a:Dictionary,b:Dictionary)->bool:
+	var expected={"enemy1":"300800","enemy2":"412600"}
+	if a.size()!=6 or b.size()!=6:return false
+	var normalized=b.duplicate(true)
+	for id in a:
+		if not normalized.has(id) or a[id].has("original_monster_target"):return false
+		var u=normalized[id]
+		if expected.has(id):
+			if u.get("side")!="enemy" or u.get("source_type")!=expected[id] or u.get("original_monster_target")!=true:return false
+			u.erase("original_monster_target")
+		elif u.has("original_monster_target"):return false
+	return a==normalized
+func legacy_state_equal(a,b)->bool:
+	return legacy_units_equal(a.units,b.units) and a.actor==b.actor and a.order==b.order and a.pos==b.pos and a.round_no==b.round_no and a.result==b.result and a.last_message==b.last_message and a.rng.state==b.rng.state and a._pet_rows.is_empty() and b._pet_rows.is_empty() and a._school_rows.is_empty() and b._school_rows.is_empty() and a.relief==null and b.relief==null and a.local_boss_armor_pct==0 and b.local_boss_armor_pct==0
+func legacy_play(a,b,p:Dictionary,seed_value:int)->Dictionary:
+	var untouched=p.duplicate(true)
+	a.start(p,seed_value);b.start(p,seed_value)
+	var report={"ok":false,"seed":seed_value,"steps":0,"cast":{},"round":0,"result":""}
+	while report.steps<400:
+		if not legacy_state_equal(a,b) or p!=untouched or FileAccess.file_exists(SLOT):return report
+		if a.result!="":
+			report.round=a.round_no;report.result=a.result
+			# A genuine default encounter, not a pair of inert/equally broken simulators.
+			report.ok=a.result=="win" and report.steps>0 and report.cast.has("100008") and report.cast.has("6102319") and report.cast.has("6100003") and report.cast.has("6101360") and report.cast.has("6101364")
+			report.final_hp_mp={}
+			for id in a.units:report.final_hp_mp[id]=[a.units[id].hp,a.units[id].mp]
+			return report
+		if a.actions()!=b.actions():return report
+		for row in a.actions():
+			if a.targets(row.id)!=b.targets(row.id):return report
+		var ra=a.auto_step();var rb=b.auto_step()
+		if not ra.ok or ra!=rb:return report
+		report.steps+=1
+		for e in ra.events:
+			if e.kind=="cast":report.cast[e.skill]=int(report.cast.get(e.skill,0))+1
+	return report
 func run()->void:
 	root.size=Vector2i(1280,760)
 	var d=OS.get_environment("KX_TRAIT_TMP");if not ck(d.is_absolute_path() and d.get_file().begins_with("kx-traits-") and ProjectSettings.globalize_path(SLOT).begins_with(d+"/") and not FileAccess.file_exists(SLOT),"isolated fresh save"):finish();return
@@ -46,7 +86,24 @@ func run()->void:
 	index.apply_start(s1.units.pet1,ss.pets.starter);ck(s1.units.pet1.max_hp==hp[1],"no stacking when initial passive is applied twice")
 	var orig=index.spells["619908301"].desc;index.spells["619908301"].desc="未知含义";s1.start(ss,7);ck(s1.units.pet1.max_hp==s0.units.pet1.max_hp and not s1.units.pet1.has("native_hp_percent"),"source description mismatch fails closed rather than enabling hardcoded stat");index.spells["619908301"].desc=orig
 	ss.pets.starter.deployed=false;s1.start(ss,7);ck(not s1.units.values().any(func(u):return u.has("native_hp_percent")),"no reserve native pet passive")
-	var old=gp.new_profile();s0.start(old,3);s1.start(old,3);ck(s0.units==s1.units,"legacy party identical")
+	var old=gp.new_profile();var untouched=old.duplicate(true)
+	s0.start(old,3);s1.start(old,3)
+	ck(not old.has("created_role") and not FileAccess.file_exists(SLOT) and control.pet_arts.monster_types.is_empty() and b.pet_arts.monster_types.has("300800") and b.pet_arts.monster_types.has("412600") and legacy_state_equal(s0,s1),"legacy party identical except the two exact, verified enemy-source tags")
+	# Show that the comparison still rejects unrelated changes, absence or false tags.
+	var altered=s1.units.duplicate(true);altered.hero1.hp-=1
+	var hp_rejected=not legacy_units_equal(s0.units,altered)
+	altered=s1.units.duplicate(true);altered.pet1.skills.append("6101374")
+	var skill_rejected=not legacy_units_equal(s0.units,altered)
+	altered=s1.units.duplicate(true);altered.enemy1.original_monster_target=false
+	var false_rejected=not legacy_units_equal(s0.units,altered)
+	altered=s1.units.duplicate(true);altered.enemy2.erase("original_monster_target")
+	var missing_rejected=not legacy_units_equal(s0.units,altered)
+	altered=s1.units.duplicate(true);altered.pet1.original_monster_target=true
+	ck(hp_rejected and skill_rejected and false_rejected and missing_rejected and not legacy_units_equal(s0.units,altered),"legacy equivalence rejects stat/skill changes and any wrong or missing source tag")
+	for sd in [3,17,31]:
+		var check=legacy_play(s0,s1,old,sd)
+		ck(check.ok and old==untouched and not FileAccess.file_exists(SLOT),"full legacy battle: actions, targets, spell events, order, HP/MP/status, RNG, outcome and no save mutation (seed "+str(sd)+")")
+		stations.append({"legacy_no_source_vs_source":check})
 	for id in ["402600","301800"]:
 		var p=sources[id];var good=0;var bad=0;var hits=0;var misses=0
 		for i in range(1,65):

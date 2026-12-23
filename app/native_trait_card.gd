@@ -1,5 +1,6 @@
 extends VBoxContainer
 ## Original local ledger text. Not a reconstruction of an unevidenced official trait-panel layout.
+const LocalStar=preload("res://game/local_star_assessment.gd")
 var _index;var _row={};var natural:Label;var more:Button;var details:Label;var _key=""
 func _ui()->void:
 	if is_instance_valid(natural):return
@@ -10,7 +11,7 @@ func _ui()->void:
 func update_pet(db,pet:Dictionary)->void:
 	_ui();_index=db;_row=pet
 	if db==null or pet.get("origin","")!="local_native_starter":hide();_key="";return
-	show();var id=str(pet.get("type_id",""));var stars=pet.get("total_stars")
+	show();var id=str(pet.get("type_id",""));var ordinary=pet.get("total_stars");var stars=LocalStar.effective(pet)
 	if not preload("res://game/role_creation.gd")._exact_int(stars,0,150):natural.text="本宠普通星级未核实；不启用原生特性。";more.hide();details.hide();_key="";return
 	var v=db.view(id,int(stars));if v.is_empty():natural.text="本机没有能核对到此原生宠的普通星级特性表。";more.hide();details.hide();_key="";return
 	if _key!=id:details.hide();more.text="查看特性、技能与内丹的区别";_key=id
@@ -23,7 +24,8 @@ func update_pet(db,pet:Dictionary)->void:
 		line="实战：忠心护主，本机分担%d%%，仅保护人物主将。"%int(g.share_percent) if not g.is_empty() and int(g.share_percent)>0 else "忠心护主本机已关闭，或配置无效。"
 	if active.has("spd"):line="实战：敏捷 +%d%%，入场后决定行动先后。"%int(active.spd)
 	if active.has("splash_id"):line="实战：普攻有40%%波及一个存活邻位（波及倍率本机设为%d%%）"%int(db.policy.splash_damage_percent)
-	natural.text="原生宠 · 普通 %d 星（当前 %d 星档）｜%s\n%s"%[int(stars),v.gate," / ".join(name_list),line]
+	var rank="原生宠 · 原存普通 %d 星，已确认本机门槛 %d 星"%[int(ordinary),int(stars)] if int(stars)>int(ordinary) else "原生宠 · 普通 %d 星"%int(stars)
+	natural.text="%s（当前 %d 星档）｜%s\n%s"%[rank,v.gate," / ".join(name_list),line]
 	var ls=["当前档 · 原始特性 → 技能（没有标“实战”的仅供查对）"]
 	for tr in v.current:
 		var sks=[]

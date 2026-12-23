@@ -124,6 +124,8 @@ func egg_path():
 		if str(panel.species_picker.get_item_metadata(i).type_id)=="200110":row=i;break
 	if not ck(row>=0,"fire cloud egg present in actual source catalog"):return
 	panel.species_picker.select(row);panel.species_picker.item_selected.emit(row)
+	var until_ready=Time.get_ticks_msec()+30000
+	while panel.buy_btn.disabled and Time.get_ticks_msec()<until_ready:await process_frame
 	if not ck(panel.service.selected=="200110" and panel.service.quote().ok and panel.service.quote().price==40 and click("核对购蛋") and click("取消购蛋") and int(disk().profile.gold)==72,"actual quote/cancel no debit"):return
 	if not ck(click("核对购蛋") and click("确认购蛋") and int(disk().profile.gold)==32 and disk().profile.egg_hatch.job.pet.type_id=="200110","pay exactly40 actual silver, no gifted pet"):return
 	var job=disk().profile.egg_hatch.job.duplicate(true)
@@ -132,7 +134,7 @@ func egg_path():
 	if not ck(g!=null and g.egg_note.text.contains("已购买") and g.egg_note.text.contains("火云老道"),"first guide recognizes actual persisted egg, not a new gift"):return
 	g.egg_route.pressed.emit();pg=page();panel=pg.hatch_panel
 	var until=Time.get_ticks_msec()+30000
-	while panel.service.remaining()>0 and Time.get_ticks_msec()<until:await process_frame
+	while (panel.service.remaining()>0 or panel.claim_btn.disabled) and Time.get_ticks_msec()<until:await process_frame
 	panel.refresh()
 	if not ck(not panel.claim_btn.disabled,"real elapsed time reaches ready egg"):return
 	panel.claim_btn.pressed.emit()

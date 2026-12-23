@@ -4,6 +4,7 @@ extends PanelContainer
 const Reader=preload("res://world/source_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Role=preload("res://game/role_creation.gd")
+const LocalStar=preload("res://game/local_star_assessment.gd")
 const GOLD=Color("#ffdf94")
 const METAL=Color("#938992")
 const DARK=Color("#322634")
@@ -23,12 +24,13 @@ var faces:Dictionary={}
 var appearance:Dictionary={}
 var has_source_frame:=false
 var sources_open:=false
+var star_opt:=false
 var stage_art
 var confirmation
 var chooser
 var portrait:Control
 func setup(h)->void:
-	host=h;reader.open(host.source)
+	host=h;reader.open(host.source);star_opt=LocalStar.mode_enabled(host.profile) and not host.training
 	for u in host.book.encounter.get("units",[]):
 		var t=str(u.get("source_type",""));var a=str(u.get("source_appearance",""))
 		if a.begins_with("monster_"):appearance[t]=a
@@ -127,7 +129,10 @@ func rebuild():
 			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
 	txt(lead,"%s　Lv.%s　★ %s"%[pet.get("name","未选"),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
-	txt(lead,"总星级见上　／　原版评分：未接入",13)
+	var recorded=LocalStar.saved(pet)
+	if not recorded.is_empty():
+		txt(lead,"已确认本机初值 %d分 / %d★；本机门槛 %d★"%[recorded.score,recorded.stars,LocalStar.effective(pet)],13,BLUE)
+	else:txt(lead,"原存普通星见上　／　原版综合评分：未接入",13)
 	if Role.opening_mode(host.profile)=="adventure" and not pet.is_empty():
 		var level_note=host.growth.adventure_pet_xp_status(host.profile,pet)
 		if level_note.get("valid",false):
@@ -148,7 +153,7 @@ func rebuild():
 		slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL;slot.custom_minimum_size=Vector2(117,37);slot.disabled=not filled
 		if filled:slot.icon=face(key);slot.expand_icon=true
 	txt(side,"本次幻化效果",16,GOLD)
-	var r:Dictionary=host.growth.fusion_preview(host.profile,focus,chosen)
+	var r:Dictionary=host.growth.fusion_preview(host.profile,focus,chosen,"",star_opt)
 	if r.get("ok",false):
 		if r.get("basis")=="individual6":
 			txt(side,"个体初始　　出生 / 当前 / 副宠最高 → 本次结果",14,BLUE)
@@ -174,6 +179,8 @@ func rebuild():
 			else:txt(side,"该宠无可核验的个体六维，不从战斗面板反推。",12)
 		else:txt(side,"这份旧档没有个体出生记录，仅保留旧面板演练。",12)
 	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(host.profile.get("fusion_grass",0))],13)
+	if not host.training and not pet.is_empty() and host.profile.get("fusion_mode","guide")=="guide":
+		star_controls(lead,pet,r)
 	var btn=act(side,"幻化",func():armed=true;note="";rebuild(),true);btn.disabled=not r.get("ok",false)
 	if armed and r.get("ok",false):
 		txt(side,"将消耗 "+str(chosen.size())+" 只副幻兽，主宠保留。",14,ROSE)
@@ -192,10 +199,10 @@ func rebuild():
 			elif chosen.size()<cap:chosen.append(k)
 			else:note="副幻兽栏已满，先取下一只。"
 			armed=false;rebuild())
-		q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
+		q.set_meta("pet_id",k);q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
 		if adventure and not host.growth.fusion_policy.error.is_empty():q.tooltip_text+=" · 幻化规则待核"
 		elif adventure:
-			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if int(pet.get("total_stars",0))>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
+			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if LocalStar.effective(pet)>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
 			q.tooltip_text+=" · 同物种副宠需Lv.%d"%floor_lv
 			if host.profile.pets[k].level<floor_lv:q.disabled=true
 	if shown==0:
@@ -207,11 +214,25 @@ func rebuild():
 			txt(inv,"总星达到%d且当日已完成%d次后，每次需%d草；在本机免费范围内不耗草。"%[int(cfg.guide.higher_star_threshold),int(cfg.guide.free_per_day),int(cfg.local.grass_per_extra_confirmation)],13)
 		txt(inv,"冒险：普通胜利不补教学副宠/草。当前原生宠后山及草取得任务尚未接；可捕兽、孵化取得其他同种个体。",13,ROSE)
 	txt(inv,"吸收比例 %d%%　／　按正差计算为单机公式"%roundi(100. * float(host.book.values.fusion_rate)),13,BLUE)
+func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
+	var checked=host.growth.initials.inspect(pet)
+	var preview:Dictionary=r.get("local_star",{})
+	if preview.is_empty():preview=host.growth.star_policy.offer(host.profile,pet,checked,{},star_opt)
+	if not preview.get("available",false):
+		if pet.has(LocalStar.RECORD) or star_opt:txt(where,str(preview.get("message","本机评星来源暂不可用；已存记录不重算")),12,ROSE)
+		return
+	var q=act(where,"停用本次单机初值评星" if star_opt else "启用单机初值评星（可选）",func():star_opt=not star_opt;armed=false;note="";rebuild())
+	q.tooltip_text="仅在实际正增益且确认保存时记档；取消、开关、无计分增益均不送星。停用不撤销已确认本机星。"
+	txt(where,"单机五项初值 %d次方 / 上限%d分；不是原版综合评分。"%[preview.power,preview.cap],12,BLUE)
+	var first=preview.previous.is_empty()
+	txt(where,"原存 %d★ · 出生基线 %d分 · %s%d分；预计 %d分 (+%d)，%d本机★"%[preview.base,preview.born.score,"首次可评入 " if first else "目前估算 ",preview.current.score,preview.after.score,preview.delta,preview.after.stars],13,GOLD)
+	txt(where,str(preview.message),12,BLUE if preview.write else ROSE)
+	if not preview.previous.is_empty() or LocalStar.mode_enabled(host.profile):txt(where,"停用后不再更新，不撤销已确认本机星。",12)
 func perform():
 	if not armed:return
 	armed=false
 	var candidate=host.profile.duplicate(true)
-	var result=host.growth.fuse(candidate,focus,chosen)
+	var result=host.growth.fuse(candidate,focus,chosen,"",star_opt)
 	if result.get("ok",false):
 		if host.training:
 			host.profile.clear();host.profile.merge(candidate,true)

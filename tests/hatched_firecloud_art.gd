@@ -56,11 +56,15 @@ func run():
 	for k in ui.profile.pets:original_arts[k]=ui.profile.pets[k].get(Arts.KEY,{}).duplicate(true)
 	if not ck(click("捕兽与出征") and click("孵化所"),"real map pet page→hatch tab"):done();return
 	var page=scan_view(ui.body,"capture_page");var panel=page.hatch_panel
+	var setup_deadline=Time.get_ticks_msec()+30000
+	while (panel.service.panel_loading or panel.service.index.pool.phase=="verify") and Time.get_ticks_msec()<setup_deadline:await process_frame
 	if not ck(choose_egg(panel) and click("核对购蛋") and click("确认购蛋") and int(ui.profile.gold)==32,"exact fire egg selected via UI; 40 silver spent"):done();return
 	var job:Dictionary=ui.profile.egg_hatch.job.duplicate(true);var key=str(job.get("id",""))
 	if not ck(job.pet.type_id==FIRE and job.pet.avatar=="monster_101" and job.pet.birth6.acquired.egg_item_id==EGG and not job.pet.has(Arts.KEY) and Cap.new().ledger(ui.profile)==before_capture,"paid source egg has unique birth; no learned gift or wild capture"):done();return
 	if not ck(click("返回探索") and await fresh_home() and await world_from_home() and ui.profile.egg_hatch.job==JSON.parse_string(JSON.stringify(job)) and click("捕兽与出征") and click("孵化所"),"cold start preserves pending egg exactly"):done();return
 	page=scan_view(ui.body,"capture_page");panel=page.hatch_panel
+	setup_deadline=Time.get_ticks_msec()+30000
+	while (panel.service.panel_loading or panel.service.index.pool.phase=="verify") and Time.get_ticks_msec()<setup_deadline:await process_frame
 	var deadline=Time.get_ticks_msec()+7000
 	while panel.service.remaining()>0 and Time.get_ticks_msec()<deadline:await process_frame
 	panel.refresh()

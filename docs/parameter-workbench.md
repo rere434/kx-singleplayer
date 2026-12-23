@@ -44,3 +44,5 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 
 
 普通野生的成功率/负伤加成可用 `ordinary_capture` 单独调；`fieldlog` 调南门兽踪簿是否开放、一次性交接经验；`martial_ranks` 给四门进修术按 [二阶费用、升阶增量] 调整。仅影响本机；捕宠名单不能在工具里扩写。
+
+**可选单机初值评星**（不等于原服综合评分）：`py -3 tools/tune_rules.py list --section local_initial_star` 列出六个整数及五项权重总和约束；`py -3 tools/tune_rules.py preview --section local_initial_star --set power=2 --set weights.hp=6000` 只展示合法覆盖。幂1–3、各权重0–30000、五项合计1000–150000，工作台预览/导出和Godot同一约束。只导出 `local_star.local.json` 到指定目录，不替玩家启用评星，不重算历史已确认分。见[单机初值评星](local-initial-stars.md)。

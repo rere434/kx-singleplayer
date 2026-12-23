@@ -28,7 +28,7 @@ func _set_table(p:String)->bool:
 	_buffer=f.get_buffer(f.get_length());_offset=0;_line_count=0
 	if _buffer.find(0)>=0:return false
 	_utf=_codec._utf8_probe(_buffer);return true
-func begin(p:String,use_cache:bool=true)->Dictionary:
+func begin(p:String,use_cache:bool=true,create_cache_dir:bool=true)->Dictionary:
 	phase="new";error="";paused=false;source_types.clear();duplicate_types.clear();linked.clear();look_records.clear();directories.clear();ambiguous_dirs.clear();local_groups.clear();checked.clear();rows.clear();skipped.clear();_cache.clear();_cache_path="";_job.clear();_todo.clear();_linked_n=0;_linked_looks=0;_local_rows=0;_local_linked=0;_hits=0;_fresh=0
 	if not p.is_absolute_path() and not p.begins_with("user://") and not p.begins_with("res://"):return _fail_scan("请选择实际本机资料目录。")
 	root_path=p.trim_suffix("/");_codec.root_path=root_path;_codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -51,7 +51,7 @@ func begin(p:String,use_cache:bool=true)->Dictionary:
 			else:directories[norm]=s
 	if use_cache:
 		var cache_dir="user://local_native_discovery"
-		if DirAccess.make_dir_recursive_absolute(cache_dir)==OK:
+		if not create_cache_dir or DirAccess.make_dir_recursive_absolute(cache_dir)==OK:
 			_cache_path=cache_dir.path_join((CACHE_REV+"/"+root_path).sha256_text()+".json")
 			if FileAccess.file_exists(_cache_path) and FileAccess.get_size(_cache_path)<=4*1024*1024:
 				var cached=JSON.parse_string(FileAccess.get_file_as_string(_cache_path))
@@ -59,6 +59,7 @@ func begin(p:String,use_cache:bool=true)->Dictionary:
 	phase="types";return {"ok":true}
 func _flush_cache():
 	if _cache_path.is_empty():return
+	if DirAccess.make_dir_recursive_absolute(_cache_path.get_base_dir())!=OK:return
 	var f=FileAccess.open(_cache_path,FileAccess.WRITE)
 	if f:f.store_string(JSON.stringify({"rev":CACHE_REV,"looks":_cache}))
 func _parse_line():

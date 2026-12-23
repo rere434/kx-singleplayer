@@ -256,6 +256,9 @@ func redraw_seats(party:Array)->void:
 	for i in 2:
 		var b:Button=seat_buttons[i];var q:Dictionary=by_slot.get("pet"+str(i+1),{})
 		b.icon=face_for(q);b.disabled=q.is_empty();b.set_meta("pet_id",str(q.get("id","")));b.text="空席" if q.is_empty() else "%s\nLv.%s　%d★"%[q.name,int(q.level),int(q.get("total_stars",0))]
+		if not q.is_empty():
+			var shown=preload("res://game/local_star_assessment.gd").effective(q)
+			if shown>int(q.get("total_stars",0)):b.text+=" / 本机%d★"%shown
 		b.tooltip_text="可从下方选择储备幻兽出征" if q.is_empty() else "选定 "+str(q.name)
 	carry_count.text="%d 只　·　点击头像选定"%roster_rows.size()
 func index_portraits()->void:

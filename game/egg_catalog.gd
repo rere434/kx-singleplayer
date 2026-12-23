@@ -29,8 +29,67 @@ var catalog={}
 var raw_species_sha={}
 var syn_count=0
 var buy_count=0
+# UI-only cold/explicit indexing. A detached catalog owns all worker mutations.
+# Other consumers keep the same shared object and synchronous APIs.
+var _panel_worker:RefCounted # bound Callables alone do not keep a RefCounted alive
+var _panel_thread:Thread
+var _panel_fallback:Callable
+var _panel_request={}
+var _generation=0
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_PREDELETE and _panel_thread!=null:
+		_panel_thread.wait_to_finish()
+		_panel_thread=null
+
+func panel_pending()->bool:return _panel_thread!=null or _panel_fallback.is_valid()
+func panel_waiting()->bool:return _panel_thread!=null and _panel_thread.is_alive()
+func panel_start(root:String,births,allowed:Array,automatic:bool,preferred:String,threaded:bool=true)->bool:
+	if _panel_thread!=null or _panel_fallback.is_valid():return true
+	var detached=get_script().new();_panel_worker=detached
+	# Snapshot only immutable birth evidence, never the role, saves, Nodes or live book.
+	var snapshot=births.get_script().new()
+	snapshot.root_path=births.root_path;snapshot.version=births.version;snapshot.rows=births.rows.duplicate(true)
+	_panel_request={"root":root,"ledger":births,"generation":_generation,"allowed":allowed.duplicate(),"auto":automatic,"preferred":preferred}
+	var work=detached._panel_work.bind(root,snapshot,allowed.duplicate(),automatic,preferred)
+	# Web exports without threads, or a host denying threads: do the same bounded
+	# source work from the visible panel's next process tick. It may pause once.
+	if threaded and not OS.has_feature("web"):
+		_panel_thread=Thread.new()
+		if _panel_thread.start(work)==OK:return true
+		_panel_thread=null
+	_panel_fallback=work
+	return true
+
+func _panel_work(root:String,births,allowed:Array,automatic:bool,_preferred:String):
+	# Pure source tables and file listing only. DDS/C3 checks and optional cache
+	# writes are left to visible-panel frame slices on the main thread.
+	if begin(root,births,allowed,true,automatic,false):_index_ready()
+	return self
+
+# Called only from a visible hatch panel, between frames. The result replaces
+# one generation atomically; an unrelated synchronous consumer may have won.
+func panel_poll(root:String,births,allowed:Array,automatic:bool,preferred:String)->String:
+	if _panel_thread==null and not _panel_fallback.is_valid():return "none"
+	if _panel_thread!=null and _panel_thread.is_alive():return "pending"
+	var next=null
+	if _panel_thread!=null:next=_panel_thread.wait_to_finish();_panel_thread=null
+	else:next=_panel_fallback.call();_panel_fallback=Callable()
+	var req=_panel_request;_panel_request={};_panel_worker=null
+	if next==null or next.ledger==null:
+		error="后台资料核对未完成。";return "error"
+	if root!=req.root or births!=req.ledger or births.rows!=next.ledger.rows or allowed!=req.allowed or automatic!=req.auto or preferred!=req.preferred:return "stale"
+	if _generation!=req.generation:return "stale"
+	var codec=Codec.new();codec.root_path=root
+	if next.phase=="ready" and Role._read(codec,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":
+		error="原资料版本在核对期间发生变化，请重新检查。";return "error"
+	root_path=root;ledger=births
+	for field in ["pool","lessons","error","phase","entries","by_type","skills","buy_rows","syn_rows","syn_types","item_rows","linked","allow","auto_verified","table_snapshot","catalog","raw_species_sha","syn_count","buy_count"]:
+		set(field,next.get(field))
+	_generation+=1
+	return "ready" if phase=="ready" else "error"
 func configure(root:String,births)->void:
-	root_path=root;ledger=births;phase="new"
+	_generation+=1;root_path=root;ledger=births;phase="new"
 static func digits(s,n:int=9)->bool:
 	if not s is String or s.length()<1 or s.length()>n:return false
 	for c in s.to_ascii_buffer():
@@ -61,8 +120,8 @@ func source_current(sid:String)->bool:
 		if p=="" or FileAccess.get_size(p)!=prev.size or FileAccess.get_sha256(p)!=prev.sha:return false
 	var initial=ledger.rows.get(sid,{})
 	return not initial.is_empty() and row.fingerprint==JSON.stringify([syn_rows[row.egg],buy_rows[row.egg],item_rows[row.egg][0],initial.fingerprint]).sha256_text() and pool.source_current(str(row.look))
-func begin(root:String,births,allowed:Array=[],use_cache:bool=true,automatic:bool=false)->bool:
-	root_path=root;ledger=births;set_admission(allowed,automatic);error="";phase="tables";linked=false;table_snapshot={}
+func begin(root:String,births,allowed:Array=[],use_cache:bool=true,automatic:bool=false,create_cache_dir:bool=true)->bool:
+	_generation+=1;root_path=root;ledger=births;set_admission(allowed,automatic);error="";phase="tables";linked=false;table_snapshot={}
 	entries={};by_type={};skills={};buy_rows={};syn_rows={};syn_types={};item_rows={};raw_species_sha={};syn_count=0;buy_count=0
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or ledger.rows.is_empty():return fail("当前物种初始六维资料未核。")
 	var db=Codec.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -144,7 +203,7 @@ func begin(root:String,births,allowed:Array=[],use_cache:bool=true,automatic:boo
 				if ok:skills[id]=true
 	_snapshot(db,"ini/MagicExplain.ini",6*1024*1024);_snapshot(db,"ini/sdb_tsv/SkillStatus.tsv",6*1024*1024)
 	lessons.load_local(root)
-	var p=pool.begin(root,use_cache)
+	var p=pool.begin(root,use_cache,create_cache_dir)
 	if not p.ok:return fail(p.message)
 	phase="index";return true
 func fail(s:String)->bool:
@@ -213,6 +272,16 @@ func _has_skill_mechanism(sid:String)->bool:
 func _may_use_skill(sid:String)->bool:
 	var e=entries.get(by_type.get(sid,""),{});var sk=str(e.get("skill",""))
 	return (skills.has(sk) and sk in pool._cfg.get("source_skill_allow",[])) or (lessons.rows.get(sk,{}).get("species_id","")==sid and lessons.cfg.get("allow_local_lesson",false))
+# Used only by the visible panel. The first potentially usable row remains
+# selected until it either passes or fails; no loop drains C3 checks synchronously.
+func first_candidate()->Dictionary:
+	if phase!="ready":return {}
+	var ids=by_type.keys();ids.sort()
+	for sid in ids:
+		if not permitted(sid) or not _may_use_skill(sid):continue
+		var r=detail(sid)
+		if r.get("state","") in ["ready","pending_model"]:return r
+	return {}
 func first_usable()->Dictionary:
 	if not _index_ready():return {}
 	var ids=by_type.keys();ids.sort()

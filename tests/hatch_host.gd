@@ -21,6 +21,8 @@ func run():
 	if not ck(click("捕兽与出征") and click("孵化所"),"existing actual pet screen embedded hatch tab"):done();return
 	var page=scan_view(ui.body,"capture_page")
 	var panel=page.hatch_panel
+	var setup_deadline=Time.get_ticks_msec()+30000
+	while (panel.service.panel_loading or panel.service.index.pool.phase=="verify") and Time.get_ticks_msec()<setup_deadline:await process_frame
 	if sid!="100110":
 		for i in panel.species_picker.item_count:
 			if panel.species_picker.get_item_metadata(i).type_id==sid:panel.species_picker.select(i);panel.species_picker.item_selected.emit(i);break
@@ -30,6 +32,8 @@ func run():
 	if not ck(not click("领取"+spec[0]) and not click("核对购蛋") and ui.profile.egg_hatch.job.id=="hatched_1","no premature claim or duplicate purchase"):done();return
 	if not ck(click("返回探索") and await fresh_home() and await world_from_home() and ui.profile.egg_hatch.job==JSON.parse_string(JSON.stringify(job)) and click("捕兽与出征") and click("孵化所"),"cold reopen preserves actual persisted job"):done();return
 	page=scan_view(ui.body,"capture_page");panel=page.hatch_panel
+	setup_deadline=Time.get_ticks_msec()+30000
+	while (panel.service.panel_loading or panel.service.index.pool.phase=="verify") and Time.get_ticks_msec()<setup_deadline:await process_frame
 	var deadline=Time.get_ticks_msec()+22000
 	while panel.service.remaining()>0 and Time.get_ticks_msec()<deadline:await process_frame
 	panel.refresh()

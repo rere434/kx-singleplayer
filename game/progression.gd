@@ -2,6 +2,7 @@ extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
+const LocalStar=preload("res://game/local_star_assessment.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
 var birth_codex="user://kx_codex/catalog.json"
@@ -13,6 +14,7 @@ func new_account_births(p:Dictionary,source:String)->void:
 	p.pet_individual_schema=initials.SCHEMA
 	for seat in p.pets:initials.assign_new(p.pets[seat],str(seat))
 var fusion_policy = preload("res://game/fusion_policy.gd").new()
+var star_policy=LocalStar.new()
 func setup(rules): book=rules; return self
 func _pet(name_:String,type_id:String,lv:int,hp:int,atk:int,def:int,spd:int,deployed:bool)->Dictionary:
 	return {"name":name_,"type_id":type_id,"level":lv,"xp":0,"attrs":{"hp":hp,"atk":atk,"def":def,"spd":spd},"deployed":deployed}
@@ -127,7 +129,7 @@ func equip(p:Dictionary,item_id:String)->Dictionary:
 func unequip(p:Dictionary,slot:String)->Dictionary:
 	if Gear.worn(p,slot)=="" or not Gear.change(p,slot,""):return {"ok":false,"message":"该部位未装备。"}
 	return {"ok":true,"message":"已卸下，物品仍在背包。"}
-func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="")->Dictionary:
+func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
 	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day)
 	if not r.ok: return r
 	var main:Dictionary=p.pets[main_id]
@@ -150,6 +152,8 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 		if r.total==0 and int(r.practice_gain)==0:r.ok=false;r.code="no_gain";r.message="无正差且无历练收益，不消耗。";return r
 		r.message="可幻化：按同种个体当前六维初始比较。"
 		if r.total==0:r.message+="仅增加历练。"
+		if r.mode=="guide" and r.will_consume:
+			r.local_star=star_policy.offer(p,main,initials.inspect(main),r.after,star_choice)
 		return r
 	r.basis="legacy_panel"
 	var before:Dictionary=main.attrs.duplicate(true);var after:Dictionary=before.duplicate(true);var gains={};var total:=0
@@ -182,11 +186,21 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 	r.message="可幻化："+ "、".join(names)+" → "+str(main.get("name",main_id))
 	if total==0:r.message+="；本次面板不涨，仅增加历练。"
 	return r
-func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="")->Dictionary:
-	var r:=fusion_preview(p,main_id,selection,day)
+func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
+	var r:=fusion_preview(p,main_id,selection,day,star_choice)
 	if not r.ok:return r
 	var pet:Dictionary=p.pets[main_id]
-	if r.get("basis")=="individual6":initials.apply_confirmed(pet,r)
+	if r.get("basis")=="individual6":
+		initials.apply_confirmed(pet,r)
+		var earned:Dictionary=r.get("local_star",{})
+		# Fusion itself is the only write. The caller's atomic save includes this record,
+		# the exact consumed donor, inventory and all other deltas; previews are read-only.
+		if earned.get("write",false):
+			pet[LocalStar.RECORD]=earned.snapshot.duplicate(true)
+			LocalStar.set_mode(p,true)
+		elif r.mode=="guide" and r.total>0 and star_choice is bool and not star_choice and LocalStar.mode_enabled(p):
+			# Stop future assessments without retracting any previously confirmed snapshot.
+			LocalStar.set_mode(p,false)
 	else:pet.attrs=r.after.duplicate(true)
 	if r.mode=="guide":
 		pet.fusion_practice=int(pet.get("fusion_practice",0))+int(r.practice_gain)
@@ -197,4 +211,5 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 	r.code="applied"
 	r.message="幻化完成，主宠保留原等级。"+("已消耗%d只副宠。"%r.aux_ids.size() if r.will_consume else "体验规则保留副宠。")
 	if r.mode=="guide":r.message+="历练 +%d，幻化草 −%d。"%[r.practice_gain,r.grass_cost]
+	if r.get("local_star",{}).get("write",false):r.message+=" 本机初值评分已确认%d分（本次五项值增量贡献+%d分；新槽下次生效）。"%[r.local_star.after.score,r.local_star.delta]
 	return r

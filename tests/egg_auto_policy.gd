@@ -98,9 +98,78 @@ func run():
 	ck("natural guide discovers verified fictional next row, not a three-species constant",guide.hatch_option.get("type_id","")==SID and guide.incubation(p).ok)
 	var panel=preload("res://app/hatch_panel.gd").new();root.add_child(panel)
 	panel.setup(p,fixture,sb,func(_p):return {"ok":true},Callable())
-	await process_frame
+	var deadline=Time.get_ticks_msec()+20000
+	while (panel.service.panel_loading or panel.service.index.pool.phase=="verify" or not panel.service.quote().ok) and Time.get_ticks_msec()<deadline:await process_frame
 	ck("actual hatch UI automatically lists and selects fictional ready row",panel.species_picker.item_count==1 and panel.species_picker.get_item_metadata(0).type_id==SID and panel.species_picker.get_item_text(0).contains("可购") and panel.service.selected==SID and panel.service.quote().ok)
+	# Real hatch control input against the isolated fixture; never mutate actual client.
+	var panel_index=panel.service.index
+	var before_panel=p.duplicate(true)
+	panel.buy_btn.pressed.emit()
+	ck("button preview on exact ready row",not panel.quote_data.is_empty())
+	var ui_dds=fixture.path_join("c3/monster/400/1.dds")
+	var ui_dds_raw=FileAccess.get_file_as_bytes(ui_dds)
+	DirAccess.remove_absolute(ui_dds)
+	panel.confirm_btn.pressed.emit()
+	ck("actual confirm signal rejects missing original after preview",p==before_panel and panel.service.panel_loading and panel.quote_data.is_empty() and panel.buy_btn.disabled)
+	# The worker only reads source tables. Restore test DDS before visible model steps.
+	store(ui_dds,ui_dds_raw)
+	deadline=Time.get_ticks_msec()+20000
+	while (panel.service.panel_loading or not panel.service.quote().ok) and Time.get_ticks_msec()<deadline:await process_frame
+	ck("restored source becomes ready again without another purchase",panel.service.quote().ok and p==before_panel)
+	panel.rescan();ck("duplicate rescan blocked while request pending",not panel.service.rescan_panel());panel.hide()
+	var generation=panel_index._generation
+	var checked_before=panel_index.pool.checked.size()
+	for i in 15:await process_frame
+	ck("hidden panel never publishes or advances candidate models",panel.service.panel_loading and panel_index._generation==generation and panel_index.pool.checked.size()==checked_before)
+	# Destroy a page during a scan and reopen sharing the same catalog.
 	panel.free()
+	panel=preload("res://app/hatch_panel.gd").new();root.add_child(panel)
+	panel.setup(p,fixture,sb,func(_p):return {"ok":true},Callable(),panel_index)
+	deadline=Time.get_ticks_msec()+20000
+	while (panel.service.panel_loading or not panel.service.quote().ok) and Time.get_ticks_msec()<deadline:await process_frame
+	ck("closed page cannot publish; reopened same ledger resumes safe request",panel.service.quote().ok and p==before_panel and panel_index._generation>generation)
+	panel.free()
+	# A separate copied role proves the actual claim button and repeat semantics.
+	var test_born=p.duplicate(true)
+	panel=preload("res://app/hatch_panel.gd").new();root.add_child(panel)
+	panel.setup(test_born,fixture,sb,func(_p):return {"ok":true},Callable(),panel_index)
+	deadline=Time.get_ticks_msec()+20000
+	while (panel.service.panel_loading or not panel.service.quote().ok) and Time.get_ticks_msec()<deadline:await process_frame
+	panel.buy_btn.pressed.emit();panel.confirm_btn.pressed.emit()
+	ck("paid through real control",test_born.gold==60 and test_born.has(Hatch.KEY))
+	var old_job=panel.service.job();var receipt=test_born.duplicate(true)
+	panel.service.clock=func():return int(old_job.due)
+	panel.refresh()
+	var ui_hit=fixture.path_join("c3/monster/400/320.c3");var ui_hit_raw=FileAccess.get_file_as_bytes(ui_hit)
+	DirAccess.remove_absolute(ui_hit)
+	panel.claim_btn.pressed.emit()
+	ck("actual claim signal on changed original preserves paid unclaimed egg",test_born==receipt and panel.service.panel_loading and panel.claim_btn.disabled)
+	store(ui_hit,ui_hit_raw)
+	deadline=Time.get_ticks_msec()+20000
+	while panel.claim_btn.disabled and Time.get_ticks_msec()<deadline:await process_frame
+	ck("restored original can be claimed again",not panel.claim_btn.disabled)
+	policy({"enabled":false,"allowed_species":[]})
+	panel.claim_btn.pressed.emit()
+	ck("default-selected paid egg remains reserved on changed purchase policy",test_born==receipt and panel.service.panel_loading)
+	deadline=Time.get_ticks_msec()+20000
+	while panel.claim_btn.disabled and Time.get_ticks_msec()<deadline:await process_frame
+	ck("disabled purchase cannot prevent old completed egg claim",not panel.claim_btn.disabled and not panel.service.quote().ok)
+	panel.claim_btn.pressed.emit()
+	DirAccess.remove_absolute(Hatch.OVER)
+	ck("claim after strict retry preserves original receipt, once",test_born.pets.has(old_job.id) and test_born.pets[old_job.id].birth6==old_job.pet.birth6 and test_born.gold==60 and panel.service.job().is_empty())
+	var after_claim=test_born.duplicate(true);panel.claim_btn.pressed.emit()
+	ck("repeat claim input cannot create a second pet",test_born==after_claim)
+	panel.free()
+	var generation_index=Index.new();generation_index.configure(fixture,sb)
+	ck("start detached scan for stale-generation probe",generation_index.panel_start(fixture,sb,[],true,""))
+	generation_index.configure(fixture,sb)
+	var status="pending";deadline=Time.get_ticks_msec()+20000
+	while status=="pending" and Time.get_ticks_msec()<deadline:
+		await process_frame;status=generation_index.panel_poll(fixture,sb,[],true,"")
+	ck("stale background result cannot replace newer generation",status=="stale" and generation_index.phase=="new")
+	# Force the same no-thread path used on Web, without claiming a browser test.
+	ck("no-thread fallback starts and leaves current generation intact",generation_index.panel_start(fixture,sb,[],true,"",false) and generation_index.phase=="new")
+	ck("no-thread fallback publishes strict original table index",generation_index.panel_poll(fixture,sb,[],true,"")=="ready" and generation_index.first_usable().type_id==SID)
 
 	var h=Hatch.new()
 	if not ck("real Hatch service auto selects fictional candidate",h.setup(fixture,p,sb,persist,func():return now) and h.selected==SID and h.quote().ok):finish();return

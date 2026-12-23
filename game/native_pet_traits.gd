@@ -1,6 +1,7 @@
 extends RefCounted
 ## Two different systems: ordinary stars and core ranks. Only the former can activate effects.
 const Role=preload("res://game/role_creation.gd")
+const LocalStar=preload("res://game/local_star_assessment.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const SPECIES=Role.TYPE_BY_SCHOOL
 const POLICY="res://rules/native_traits_policy.json"
@@ -148,7 +149,9 @@ func implemented(tid:String,star:int)->Dictionary:
 	return fx
 func apply_start(unit:Dictionary,pet:Dictionary)->void:
 	if unit.get("auto_template")!="local_starter" or not pet.get("deployed",false) or Role.unit_pet(pet).is_empty() or not Role._exact_int(pet.get("total_stars"),0,150):return
-	var fx=implemented(str(pet.type_id),int(pet.total_stars))
+	var stars=LocalStar.effective(pet)
+	if stars<0 or stars>150:return
+	var fx=implemented(str(pet.type_id),stars)
 	if fx.has("hp") and not unit.has("native_hp_percent"):
 		unit.max_hp=maxi(1,roundi(int(unit.max_hp)*1.05));unit.hp=unit.max_hp;unit.native_hp_percent=5
 	if fx.has("splash_id"):unit.native_splash_id=fx.splash_id

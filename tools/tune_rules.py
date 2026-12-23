@@ -65,6 +65,11 @@ def make(group,changes):
                 if k.startswith(prefix+".") and k not in already:put(d,k,m["default"])
     if "hp_wave_min" in f:
         if d.get("hp_wave_min",f["hp_wave_min"]["default"])>d.get("hp_wave_max",f["hp_wave_max"]["default"]):raise ValueError("剑气伤害下限不能大于上限")
+    for constraint in group.get("sum_bounds",[]):
+        # Unset fields use their actual base file defaults, as in the runtime overlay.
+        total=sum(get(d,k) if k in already else f[k]["default"] for k in constraint["keys"])
+        if not constraint["min"]<=total<=constraint["max"]:
+            raise ValueError(f'{constraint["label"]}须为{constraint["min"]}–{constraint["max"]}，当前{total}')
     if not already:raise ValueError("至少一个 --set")
     return d
 
@@ -75,7 +80,7 @@ def main(argv=None):
     if a.section and a.section not in g:raise ValueError("未知分组："+a.section)
     if a.action=="list":
         if a.changes or a.out_dir:raise ValueError("list 不能带写入选项")
-        return {"schema":"kx.tuning-list/1","sections":{k:{"file":v["file"],"fields":v["fields"]} for k,v in g.items() if not a.section or k==a.section}}
+        return {"schema":"kx.tuning-list/1","sections":{k:{"file":v["file"],"fields":v["fields"],**({"sum_bounds":v["sum_bounds"]} if v.get("sum_bounds") else {})} for k,v in g.items() if not a.section or k==a.section}}
     if not a.section:raise ValueError("指定 --section")
     group=g[a.section];overlay=make(group,a.changes)
     if a.action=="preview" and a.out_dir:raise ValueError("preview 不写文件")

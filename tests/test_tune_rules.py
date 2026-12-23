@@ -31,6 +31,27 @@ class Rules(unittest.TestCase):
         self.assertEqual(result["overlay"],{"crystals_per_victory":2,"enemy_stats":{"hp":425}})
         for field in ("crystals_per_victory=6","enemy_stats.hp=0","fish_stats.hp=360"):
             with self.assertRaises(ValueError):mod.main(["preview","--section","crystal_hunt","--set",field])
+    def test_local_initial_star_weights(self):
+        g=mod.groups()["local_initial_star"]
+        listed=mod.main(["list","--section","local_initial_star"])["sections"]["local_initial_star"]
+        self.assertEqual((listed["file"],len(listed["fields"]),listed["fields"]["power"]["default"]),("local_star.local.json",6,3))
+        self.assertEqual((listed["sum_bounds"][0]["min"],listed["sum_bounds"][0]["max"]),(1000,150000))
+        partial=mod.main(["preview","--section","local_initial_star","--set","power=2","--set","weights.hp=6000"])
+        self.assertEqual(partial["overlay"],{"power":2,"weights":{"hp":6000}})
+        fields=["hp","mp","atk","def","agi"]
+        def settings(vals):return [f"weights.{k}={v}" for k,v in zip(fields,vals)]
+        self.assertEqual(mod.make(g,settings([1000,0,0,0,0]))["weights"]["hp"],1000)
+        self.assertEqual(sum(mod.make(g,settings([30000]*5))["weights"].values()),150000)
+        for bad in (settings([0]*5),settings([999,0,0,0,0]),["power=true"],["power=4"],["weights.hp=30001"],["weights.hp=1.5"],["weights.luck=1"]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):mod.make(g,bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            args=["export","--section","local_initial_star","--out-dir",tmp]
+            with self.assertRaises(ValueError):mod.main(args+[v for a in settings([999,0,0,0,0]) for v in ("--set",a)])
+            self.assertEqual(list(Path(tmp).iterdir()),[])
+            result=mod.main(args+["--set","weights.hp=6000","--set","power=2"])
+            path=Path(tmp)/"local_star.local.json"
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")),result["overlay"])
+            with self.assertRaises(OSError):mod.main(args+["--set","power=1"])
     def test_pet_birth(self):
         r=mod.main(["preview","--section","pet_birth","--set","rate_weight_percent.luck=0","--set","combat_per_point.mp=2"])
         self.assertEqual(r['file'],'pet_birth.local.json')

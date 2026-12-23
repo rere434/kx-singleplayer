@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read-only qualification check. Game-day boundaries are local calendar days, not simulated server time.
 ## Settings are separate from the user's rate and from the local implementation of attribute absorption.
+const LocalStar=preload("res://game/local_star_assessment.gd")
 const PATH := "res://rules/fusion_policy.json"
 const OVERRIDE_PATH := "user://fusion_policy.local.json"
 const RANGES := {
@@ -120,7 +121,10 @@ func qualify(profile: Dictionary, main_id: String, selection: Variant, day: Stri
 			return _reject(r,"main_level","主宠需达到%d级，当前%s级；已有等级和属性保持不变。"%[int(cfg.guide.main_min_level),str(r.main_level)])
 		if not _valid_uint(r.total_stars):
 			return _reject(r,"unknown_stars","缺少主宠总星级记录，无法核对副宠槽及草；不从内丹、评分或等级推算。")
-		var stars := int(r.total_stars)
+		r.original_stars=int(r.total_stars)
+		var stars:int=maxi(r.original_stars,LocalStar.effective(main))
+		r.total_stars=stars
+		if stars>r.original_stars:r.notes.append("已确认的单机初值星用作离线门槛；原存普通星不变。")
 		r.slots = slots_for(stars)
 		var high := stars >= int(cfg.guide.higher_star_threshold)
 		r.aux_min_level = int(cfg.guide.known_aux_level_floor) if high else int(cfg.local.low_star_aux_floor)
