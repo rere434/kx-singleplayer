@@ -6,7 +6,7 @@ const SPECIES=Role.TYPE_BY_SCHOOL
 const POLICY="res://rules/native_traits_policy.json"
 const OVERRIDE="user://native_traits.local.json"
 var root_path="";var error="";var rows:Dictionary={};var traits:Dictionary={};var spells:Dictionary={};var cores:Dictionary={};var conflicts:Dictionary={};var stats:Dictionary={}
-var policy:Dictionary={};var c=Codec.new()
+var policy:Dictionary={};var c=Codec.new();var guardian=preload("res://game/native_pet_guard.gd").new()
 static func _bad(msg:String)->Dictionary:return {"ok":false,"message":msg}
 static func rules(base,over):
 	if not base is Dictionary or base.get("schema")!="kx.native-traits/1" or base.size()!=2 or not over is Dictionary:return _bad("特性规则格式无效")
@@ -70,6 +70,7 @@ func nodes(bytes:PackedByteArray,inner:bool,needed:Dictionary)->Dictionary:
 func load_local(root:String)->Dictionary:
 	c.root_path=root;root_path=root;rows={};traits={};spells={};cores={};conflicts={};stats={};error="";policy={}
 	if not root.is_absolute_path():error="没有可用客户端目录";return _bad(error)
+	guardian.load_rules()
 	var pol=_policy()
 	if not pol.ok:error=pol.message;return _bad(error)
 	policy=pol.value;c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -138,6 +139,10 @@ func implemented(tid:String,star:int)->Dictionary:
 	var v=view(tid,star);var fx={}
 	for tr in v.get("current",[]):
 		for sk in tr.skills:
+			if tid=="402500" and sk.code=="619915001" and tr.trait_id in ["100","101","102","103"] and sk.desc=="被动：主人被攻击时,会自动为主人承担伤害":fx.cover_id=sk.id
+			if tid in ["201600","312000"]:
+				if tr.trait_id=="4002" and sk.code=="619908701" and sk.desc=="幻兽或婴儿被动技能，使自身敏捷属性提高1%。":fx.spd=1
+				if tr.trait_id=="4003" and sk.code=="629908701" and sk.desc=="被动：敏捷属性增加2%":fx.spd=2
 			if tid=="402700" and tr.trait_id=="3700" and sk.code=="619908301" and sk.desc=="幻兽或婴儿被动技术，使自身生命值上限提高5%。":fx.hp=true
 			if (tid=="402600" and tr.trait_id=="10310" and sk.code=="610302401" or tid=="301800" and tr.trait_id=="10210" and sk.code=="610202401") and sk.desc=="有40%几率额外对旁边的目标造成伤害。":fx.splash_id=sk.id
 	return fx
@@ -147,6 +152,9 @@ func apply_start(unit:Dictionary,pet:Dictionary)->void:
 	if fx.has("hp") and not unit.has("native_hp_percent"):
 		unit.max_hp=maxi(1,roundi(int(unit.max_hp)*1.05));unit.hp=unit.max_hp;unit.native_hp_percent=5
 	if fx.has("splash_id"):unit.native_splash_id=fx.splash_id
+	if fx.has("spd") and not unit.has("native_spd_percent"):
+		unit.spd=maxi(1,roundi(float(unit.spd)*(1.+int(fx.spd)/100.)));unit.native_spd_percent=fx.spd
+	if fx.has("cover_id") and not guardian.values.is_empty() and int(guardian.values.share_percent)>0:unit.native_guard_id=fx.cover_id
 func after_basic(sim,events:Array,u:Dictionary,v:Dictionary,_original_damage:int)->void:
 	if not u.has("native_splash_id") or u.get("auto_template")!="local_starter" or policy.get("splash_damage_percent",0)<=0 or not str(v.id) in ["enemy1","enemy2"]:return
 	var adj:String="enemy2" if v.id=="enemy1" else "enemy1";var other:Dictionary=sim.units.get(adj,{})

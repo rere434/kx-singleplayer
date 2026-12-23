@@ -67,7 +67,7 @@ func _mapped_texture(src:String)->Texture2D:
 	return w._s.texture(w._s.locate(src))
 func _skin_load()->void:
 	var ani:Dictionary=w._s._ani("ani/control.ani") if not w._root.is_empty() else {}
-	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
+	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_SkillTreeBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
 		var t=_mapped_texture(str(ani.get(a.to_lower(),"")))
 		if t!=null:skin[a]=t
 	if not skin.is_empty():style_choice="已读 Control.Ani → 本机 DDS/TGA"
@@ -96,6 +96,9 @@ func setup(app,world)->void:
 	shelf.name="ShortcutBar";shelf.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(shelf)
 	var rows=[["进入斗法","本地斗法","","战",host.enter_battle],["幻兽与装备","养成、装备与幻化","Main_PetBtn","兽",host.pet_page]]
 	if not host.training:
+		var identity=preload("res://game/role_creation.gd").get_role(host.profile)
+		if not identity.is_empty() and not host.block_save:
+			rows.append(["本门修习","直接查看本门一级法术、学习条件和银两；仅确认后扣款","Main_SkillTreeBtn","术",host.school_page])
 		rows.append(["捕兽与出征","查看幻兽、捕兽、设置出征","","捕",host.capture_page])
 		rows.append(["幻兽宝典","查询本机导入的幻兽宝典","Main_MonsterhandbookBtn","典",host.codex])
 		rows.append(["任务","打开任务手册 [Alt+Q]","Main_TaskBtn","笺",func():quest_journal_requested.emit();w.quest_journal_requested.emit()])

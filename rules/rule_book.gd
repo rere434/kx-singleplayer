@@ -86,7 +86,7 @@ func load_accessories(source:String)->Dictionary:
 func load_school_training(source:String)->Dictionary:
 	var base=school_training.load_source(source)
 	combat_school_advanced={}
-	for faction in [1,6]:
+	for faction in [1,3,4,5,6]:
 		var model=preload("res://game/martial_school.gd").new().setup_school(faction)
 		model.load_source(source)
 		combat_school_advanced[faction]=model

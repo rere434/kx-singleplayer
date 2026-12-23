@@ -26,7 +26,7 @@ func _initialize():
 	var i=1
 	for pet in ["402700","402600","301800","402500","201600","312000"]:
 		var q=p.duplicate(true);q.created_role.school_id=i;q.created_role.starter_type=pet
-		var deck=B.school(q);ck(deck.id==i and ((deck.path!="")==(i in [1,2,6])),"school routing "+str(i));i+=1
+		var deck=B.school(q);ck(deck.id==i and ((deck.path!="")==(i in [1,2,3,4,5,6])),"school routing "+str(i));i+=1
 	var broken=p.duplicate(true);broken.created_role.school_id=1.5
 	ck(B.school(broken).id==-1 and not B.summary(broken,w,idx).can_resume,"malformed identity never becomes an auditor")
 	ck(not D.unpack_slot(D.pack_slot(broken,w)).ok and D.unpack_slot(D.pack_slot(p,w)).ok and D.unpack_slot(D.pack_slot(legacy,w)).ok,"invalid identity locks reads; both valid save formats accepted")

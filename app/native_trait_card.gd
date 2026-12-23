@@ -18,6 +18,10 @@ func update_pet(db,pet:Dictionary)->void:
 	for tr in v.current:name_list.append(tr.name)
 	var active=db.implemented(id,int(stars));var line="无已接入特性"
 	if active.has("hp"):line="实战：最大生命 +5%"
+	if active.has("cover_id"):
+		var g=db.guardian.values
+		line="实战：忠心护主，本机分担%d%%，仅保护人物主将。"%int(g.share_percent) if not g.is_empty() and int(g.share_percent)>0 else "忠心护主本机已关闭，或配置无效。"
+	if active.has("spd"):line="实战：敏捷 +%d%%，入场后决定行动先后。"%int(active.spd)
 	if active.has("splash_id"):line="实战：普攻有40%%波及一个存活邻位（波及倍率本机设为%d%%）"%int(db.policy.splash_damage_percent)
 	natural.text="原生宠 · 普通 %d 星（当前 %d 星档）｜%s\n%s"%[int(stars),v.gate," / ".join(name_list),line]
 	var ls=["当前档 · 原始特性 → 技能（没有标“实战”的仅供查对）"]
@@ -25,7 +29,7 @@ func update_pet(db,pet:Dictionary)->void:
 		var sks=[]
 		for sk in tr.skills:
 			var words=sk.name+" "+sk.id+"/"+str(sk.level)
-			if sk.code in ["610302401","610202401","619908301","619905501","619905301"]:words+="："+sk.desc
+			if sk.code in ["610302401","610202401","619908301","619905501","619905301","619915001","619908701","629908701"]:words+="："+sk.desc
 			sks.append(words)
 		ls.append("• "+tr.name+" ["+tr.trait_id+"]："+("本机无可核对的技能说明" if sks.is_empty() else "；".join(sks)))
 	if v.next>=0:

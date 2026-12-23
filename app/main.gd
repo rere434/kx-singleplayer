@@ -415,7 +415,7 @@ func _finish_hunt()->void:
 	if not r.get("ok",false):
 		var hud=stage.get_node("BattleHUD")
 		if hud.ftr.get_node_or_null("RetryHuntReceipt")==null:
-			var b=btn("重试保存鱼鳞",_finish_hunt);b.name="RetryHuntReceipt";hud.ftr.add_child(b)
+			var b=btn("重试保存委托材料",_finish_hunt);b.name="RetryHuntReceipt";hud.ftr.add_child(b)
 	else:
 		var b=stage.get_node("BattleHUD").ftr.get_node_or_null("RetryHuntReceipt");if b!=null:b.hide()
 func select_world_map(id:String)->bool:
@@ -602,7 +602,7 @@ func exit_battle()->void:
 	if not training:journey.abandon_battle()
 	enter_world()
 func save()->void:
-	if not hunt_session.is_empty():tell("猎场只写已核实的鱼鳞收据，不写普通奖励。");return
+	if not hunt_session.is_empty():tell("猎场只写已核实的委托材料收据，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
 	capture_world()
 	if training:tell("原创练习场不写真实进度。");return
@@ -628,14 +628,16 @@ func equipment_page()->void:
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
 func school_page()->void:
-	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false):return
+	if screen not in ["equipment","world"] or training or block_save or book==null or not scan_result.get("ok",false):return
+	var from_world=screen=="world"
 	var deck:Dictionary=ReturnBrief.school(profile)
+	if from_world and (not is_instance_valid(world_view) or deck.id<=0 or world_view.state().get("engaged",false)):return
 	var path=str(deck.path)
 	if path.is_empty() or not ResourceLoader.exists(path):return
 	var view=load(path)
 	if view==null or not view.can_instantiate():tell("不能载入本门学技面板。");return
 	shell("school");header_tag.text="OFFLINE  /  "+str(deck.label);var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	pg.persist_profile=_commit_mode_candidate.bind("school",source);pg.back_requested.connect(equipment_page);pg.changed.connect(func():tell("本机学技记录已保存。"));pg.setup(profile,source)
+	pg.return_caption="返回探索" if from_world else "返回背包";pg.persist_profile=_commit_mode_candidate.bind("school",source);pg.back_requested.connect(enter_world if from_world else equipment_page);pg.changed.connect(func():tell("本机学技记录已保存。"));pg.setup(profile,source)
 func hero_points_page()->void:
 	if training or block_save or book==null or not scan_result.get("ok",false):return
 	var view=load("res://app/hero_points_page.gd");if view==null or not view.can_instantiate():tell("人物配点界面尚不能载入。");return

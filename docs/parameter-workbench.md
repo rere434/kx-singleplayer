@@ -15,3 +15,9 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 `list` 列稳定键、类型、默认值、范围/枚举、来源；`preview` 只显示将写的内容。导出目录须已存在，遇到同名文件会拒绝；先备份自己的旧参数，再把生成的文件放到游戏「单机参数 / 存档说明」显示的用户数据目录，重新启动。**不要把输出指向原资源目录。** 多键可多写几次 `--set`；同一命令只处理一个系统的文件，门派传习银按各自配置成组（蓬莱两项，蜀山和罗刹四项），自动把未改项补成原默认值。对已有个人覆盖不自动合并。蓝量/银两等已在存档上的数值不会因改表重写。
 
 当前提供 `battle`（含正差吸收比例）、`alchemy`（运费/练习鼎）、`hunt`（委托门槛/掉鳞数/敌方数据）、`school`（蓬莱本机学费）、`martial`（蜀山和罗刹的传习银、扣血基数及易伤幅度）、`native_traits`（邻位波及伤害倍率，非原文触发率）、`creation`（只在新档生效的初始幻兽属性）、`music`（本地音量）。各专项还有本工具未收录的高级表，请看对应玩法文档。人物初始/装备伤害及分段表现不等于复原原服务器数值。
+
+## 其余三派与护主
+- `py -3 tools/tune_rules.py preview --section three_schools --set fees.501001=8`：六合箭学费改8两，另两门维持默认；不会改变旧的蜀山、罗刹四项学费覆盖表。
+- `py -3 tools/tune_rules.py preview --section native_guard --set share_percent=40 --set scope=basic_only`：只对普通攻击分担40%。这不是原版百分比；来源只足以证罗汉熊会保护主人。是否计入宠自身防御动作可另设 `pet_guard=owner_then_pet`。改的是护主分担，不是原生宠初始属性、幻化吸收或其他宠物的生命加成。
+
+洞窟「荧光结晶」的开关独立于鲶鱼鳞：例如 `py -3 tools/tune_rules.py preview --section crystal_hunt --set crystals_per_victory=2 --set enemy_stats.hp=425`。只改每次符合任务的胜利给几颗和单机敌人生命，不改原表交付总数五颗。

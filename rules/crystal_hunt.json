@@ -1,0 +1,14 @@
+{
+  "schema": "kx.local-crystal-hunt/1",
+  "entry_policy": "local_entry",
+  "hero_xp_divisor": 100,
+  "note": "离线适配；原要求5个、原经验与元婴经验、地图/坐标和物种来自玩家本机原表。双荧光猫目标、每胜结晶数、双方难度和本机经验按独立规则，不是原服数值。",
+  "crystals_per_victory": 1,
+  "enemy_stats": {
+    "hp": 390,
+    "mp": 80,
+    "atk": 55,
+    "def": 13,
+    "spd": 29
+  }
+}

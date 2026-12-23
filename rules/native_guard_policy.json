@@ -1,0 +1,6 @@
+{
+  "schema":"kx.native-guard/1",
+  "share_percent":50,
+  "scope":"basic_and_catalogued_single",
+  "pet_guard":"owner_only"
+}

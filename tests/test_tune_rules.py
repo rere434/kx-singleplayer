@@ -10,6 +10,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(v["battle"]["fields"]["fusion_rate"]["default"],.75)
         self.assertIn("用户确认",v["battle"]["fields"]["fusion_rate"]["source"])
         self.assertEqual(v["hunt"]["fields"]["fish_stats.hp"]["default"],360)
+    def test_crystal_contract_policy(self):
+        result=mod.main(["preview","--section","crystal_hunt","--set","crystals_per_victory=2","--set","enemy_stats.hp=425"])
+        self.assertEqual(result["overlay"],{"crystals_per_victory":2,"enemy_stats":{"hp":425}})
+        for field in ("crystals_per_victory=6","enemy_stats.hp=0","fish_stats.hp=360"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","crystal_hunt","--set",field])
     def test_partial_fees_expand(self):
         self.assertEqual(mod.main(["preview","--section","school","--set","fees.200022=5"])["overlay"],{"fees":{"200022":5,"200005":20}})
     def test_martial_shape(self):
@@ -17,6 +22,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(out,{"fees":{"100001":12,"100701":15,"600008":14,"600005":24},"life_basis":"maximum"})
         for x in ("life_basis=all","fatigue_extra_pct=100.5","fees.100701=true","fees.100701=-1"):
             with self.assertRaises(ValueError):mod.make(mod.groups()["martial"],[x])
+    def test_new_trainer_and_cover(self):
+        v=mod.main(["preview","--section","three_schools","--set","fees.501001=0"])
+        self.assertEqual(v['overlay'],{'fees':{'300005':14,'400028':12,'501001':0}})
+        self.assertEqual(mod.main(["preview","--section","native_guard","--set","share_percent=35","--set","scope=basic_only"])['overlay'],{"share_percent":35,"scope":"basic_only"})
+        for x in ("share_percent=120","share_percent=-1","scope=every_hit","pet_guard=two_pets","share_percent=true"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","native_guard","--set",x])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:

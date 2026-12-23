@@ -113,8 +113,16 @@ func play_source_action(code:int)->bool:
 	if code<1 or code>999 or _parts.is_empty():return false
 	return _play_code("source:"+str(code),code)
 
-func _play_code(next:String,code:int)->bool:
-	if next==action and not _active.is_empty():return true
+func has_source_action(code:int)->bool:
+	# A path by itself is not a usable motion. Actually validate frame and bind-slot
+	# compatibility for this character without interrupting the current visible clip.
+	if code<1 or code>999 or _parts.is_empty():return false
+	var was_error=last_error
+	var ok=_prepare_code("source:"+str(code),code)
+	last_error=was_error
+	return ok
+
+func _prepare_code(next:String,code:int)->bool:
 	if not _clips.has(next):
 		var src:=_anim_dir+"/%03d.c3"%code
 		var data:Dictionary=Reader.layout(_root_path.path_join(src))
@@ -131,6 +139,11 @@ func _play_code(next:String,code:int)->bool:
 			if n_frames!=tr.frames:return _fail("Incompatible lengths across components: "+src)
 			tracks.append(tr)
 		_clips[next]={"tracks":tracks,"unique":shared,"frames":n_frames,"src":src}
+	return true
+
+func _play_code(next:String,code:int)->bool:
+	if next==action and not _active.is_empty():return true
+	if not _prepare_code(next,code):return false
 	_active=_clips[next];action=next;_elapsed=0.;_last_frame=-1
 	_apply_frame(0);last_error="";return true
 

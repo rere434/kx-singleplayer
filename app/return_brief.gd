@@ -7,7 +7,7 @@ static func school(p:Dictionary)->Dictionary:
 	if not p.has("created_role"):return {"id":0,"label":"蓬莱法术","path":"res://app/school_training_page.gd","kind":"旁听"}
 	var r:Dictionary=Role.get_role(p)
 	if r.is_empty():return {"id":-1,"label":"人物身份记录待检查","path":"","kind":"未知"}
-	var i=int(r.school_id);var path="res://app/school_training_page.gd" if i==2 else ("res://app/martial_training_page.gd" if i==1 or i==6 else "")
+	var i=int(r.school_id);var path="res://app/school_training_page.gd" if i==2 else ("res://app/martial_training_page.gd" if i in [1,3,4,5,6] else "")
 	var n=str(NAMES.get(i,"未知"))
 	return {"id":i,"label":n+"法术","path":path,"kind":n}
 static func summary(p:Dictionary,w:Dictionary,scan:Dictionary)->Dictionary:
@@ -29,6 +29,6 @@ static func summary(p:Dictionary,w:Dictionary,scan:Dictionary)->Dictionary:
 		elif not scan.get("paths",{}).has(rel):ok=false;msg="本机目录缺存档地图 "+rel+"；请切回包含它的目录，未换图或改档。"
 	if msg.is_empty():
 		if int(p.get("wins",0))==0:msg="先在探索中进入普通斗法；无奖演武不会发银两或经验。"
-		elif school_.path!="" and not p.has("penglai_lessons") and not p.has("martial_lessons"):msg="已打赢普通战。打开人物与背包内的「"+school_.label+"」查看等级与学习费用。"
+		elif school_.path!="" and not p.has("penglai_lessons") and not p.has("martial_lessons"):msg="已打赢普通战。回到地图点「本门修习」可直达「"+school_.label+"」，查看等级和学费。" if school_.id>0 else "已打赢普通战。打开「幻兽与装备 → 装备与战利品 → 蓬莱法术」查看旁听条件。"
 		else:msg="可继续探索、捕兽或打开任务簿；记录的任务仍以其详情页为准。"
 	return {"hero":hero,"map":title,"position":at,"can_resume":ok,"hint":msg}

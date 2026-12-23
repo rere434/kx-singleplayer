@@ -6,6 +6,7 @@ const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
 const Penglai=preload("res://fx/penglai_presentation.gd")
+const SecondarySchool=preload("res://fx/secondary_school.gd")
 const SchoolPresentation=preload("res://fx/school_presentation.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
 # Official battle screenshots place enemies upper left and allies on the lower right.
@@ -94,7 +95,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
 		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
 		actor_sources[uid]=source_id
-		var face_only:bool=source_id=="face_478" and u.get("source_type","")=="101000" and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+		var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
 		var starter_tag=str(u.get("starter_portrait_look",""))
 		var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
 		var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
@@ -184,6 +185,20 @@ func _source_cast(uid:String,code:int)->bool:
 		if clips.get(uid,0)==version and not flags[uid].has("ko"):av.set_action("idle"))
 	return true
 
+func _secondary_motion(id:String,motions:Array,serial:int)->Array:
+	var absent:Array=[]
+	for step in motions:
+		var code:=int(step.code)
+		if not loaded.get(id,false) or not actors[id].has_source_action(code):
+			if not code in absent:absent.append(code)
+			continue
+		if float(step.at)<=0.:
+			_source_cast(id,code)
+		else:
+			_after(float(step.at),func():
+				if flags.get(id,{}).get("last_order",-1)==serial:_source_cast(id,code))
+	return absent
+
 func _pop(id:String,text:String,c:Color,offset:float=0.):
 	tips.append({"id":id,"text":text,"color":c,"age":0.,"offset":offset});_repaint()
 func play_events(events:Array)->void:
@@ -195,8 +210,9 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
-			var source_motion=-1
-			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			var source_motion=-1;var more_motions:Array=[]
+			flags[a].last_order=int(flags[a].get("last_order",0))+1
+			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,1)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
@@ -209,25 +225,31 @@ func play_events(events:Array)->void:
 					p=SchoolPresentation.plan(events,event_i,r.get("actions",{}),_chest,_foot)
 					var code=int(p.get("motion",0))
 					if code>0 and not _source_cast(a,code):source_motion=code
+				if SecondarySchool.NAMES.has(s):
+					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot)
+					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 				effect_time.merge(p.get("effect_time",{}),true)
 				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s):
+			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 				var note=sk_fx.material_notice(s)
-				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s):
+				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
+					for absent in more_motions:details.append("缺动作%d"%absent)
 					if source_motion>0:details.append("缺动作%d"%source_motion)
 					if sk_fx.missing_audio_refs(s).size()>0:details.append("缺原音")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
+			if k=="debuff" and s!="300005":continue
+			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
@@ -236,6 +258,7 @@ func play_events(events:Array)->void:
 				_pop(target_id,label,c,float(n%3)*13.))
 	_repaint()
 func _skill_name(id:String)->String:
+	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])
 	if SchoolPresentation.NAMES.has(id):return str(SchoolPresentation.NAMES[id])
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
@@ -273,7 +296,7 @@ func paint(c:Node2D,front:bool):
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
 		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
 		if not starter_faces.is_empty():footer+="   ◇ 原生宠：原头像代演（非原动作）"
-		if hunt_face_count>0:footer+="   ◇ 鲶鱼卫 · 原头像（非原动作）"
+		if hunt_face_count>0:footer+="   ◇ 目标外观 · 原头像（非原动作）"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
 		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
 		if title_time>0 and not toast.is_empty():

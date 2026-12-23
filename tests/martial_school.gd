@@ -21,7 +21,7 @@ func go():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	if not ck(OS.get_environment("HOME").get_file().begins_with("kx-martial-test-"),"new temporary root"):finish();return
 	var b=B.new();b.setup();var old=b.load_school_training(src)
-	if not ck(old.ok and b.combat_school_advanced.size()==2 and b.combat_school_advanced[1].ready() and b.combat_school_advanced[6].ready(),"actual source records across schools"):finish();return
+	if not ck(old.ok and b.combat_school_advanced.size()==5 and b.combat_school_advanced[1].ready() and b.combat_school_advanced[6].ready(),"actual source records across schools"):finish();return
 	var growth=Growth.new().setup(b);var make=Birth.new();make.load_local(src)
 	var sample=growth.new_profile();sample.gold=80;var sim=Sim.new().setup(b);sim.start(sample,1)
 	ck("100003" in sim.units.hero1.skills and not "600008" in sim.units.hero1.skills,"old sample unchanged")

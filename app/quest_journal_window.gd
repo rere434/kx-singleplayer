@@ -5,6 +5,7 @@ signal open_story
 signal other_tab_entered
 signal open_hunt
 signal hunt_route
+signal hunt_picked(id:String)
 signal hunt_act
 var hunt_go:Button
 var hunt_action:Button
@@ -81,7 +82,7 @@ func setup(m,s,route:Callable)->void:
 		var y=58+pages.size()*81
 		var b=_button(st[1],0,y,29,78,select_tab.bind(st[0]),st[2]);pages[st[0]]=b;b.tooltip_text="本机线索 · "+st[1]
 	var story_btn=_button("剧情委托·有奖",43,8,126,27,func():open_story.emit());story_btn.name="OpenRewardingStory";story_btn.add_theme_font_size_override("font_size",14)
-	hunt_title=_button("鱼鳞委托",179,8,94,27,func():open_hunt.emit());hunt_title.name="OpenFishHunt";hunt_title.add_theme_font_size_override("font_size",14)
+	hunt_title=_button("洞窟狩猎",179,8,94,27,func():open_hunt.emit());hunt_title.name="OpenFishHunt";hunt_title.add_theme_font_size_override("font_size",14)
 	data_btn=_button("查资料",538,8,85,27,select_tab.bind("archive"));data_btn.add_theme_font_size_override("font_size",13);data_btn.tooltip_text="查看本地图相关原表任务；不能在此接取"
 	listing=ItemList.new();listing.name="QuestTitles";listing.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	var on=_paper(Color("#dc8791"),Color("#fff1ce"));listing.add_theme_stylebox_override("selected",on);listing.add_theme_stylebox_override("selected_focus",on)
@@ -126,7 +127,10 @@ func select_tab(key:String)->void:
 		quest_name.text="◆  任务介绍";info.text="此栏暂无记录。";goal.text="可查看其他页签或原表资料。";prize.text="—";go.disabled=true
 		status_note.text="服务器任务是否接取或完成不可知。本页只记本机线索。"
 func _choose(i:int)->void:
-	if tab=="hunt" or i<0 or i>=_choices.size():return
+	if tab=="hunt":
+		if i>=0 and i<listing.item_count:hunt_picked.emit(str(listing.get_item_metadata(i)))
+		return
+	if i<0 or i>=_choices.size():return
 	selected=_choices[i]
 	var r=selected
 	quest_name.text="◆  "+str(r.name)
@@ -146,15 +150,20 @@ func show_hunt_data(st:Dictionary,source,w:Dictionary,here:bool,target:bool,can_
 	for k in pages:pages[k].modulate=Color(.8,.79,.8)
 	continue_go.hide();accept_go.hide();hunt_go.show();hunt_action.show()
 	hunt_go.disabled=not can_walk;hunt_action.disabled=true
-	code.text="原图战斗委托";footer.text="无双古洞 · 任务 3557"
+	var selected_id=str(source.contract.get("id",""));var short_=str(source.contract.get("short","任务材料"))
+	for v in [["3557","鱼鳞 · 鲶鱼卫"],["3556","结晶 · 荧光猫"]]:
+		var ix=listing.add_item(v[1],source.item_icon if selected_id==v[0] else null)
+		listing.set_item_metadata(ix,v[0]);if selected_id==v[0]:listing.select(ix)
+	code.text="原图战斗委托";footer.text="无双古洞 · 任务 "+selected_id
 	if not st.ok:
-		listing.add_item("本机资料未齐");quest_name.text="◆  鱼鳞委托";info.text=str(st.message);goal.text="不生成没有原目标或身份的假任务。";prize.text="—";hunt_action.text="未开放";status_note.text="";return
+		quest_name.text="◆  "+short_+"委托";info.text=str(st.message);goal.text="不生成没有原目标或身份的假任务。";prize.text="—";hunt_action.text="未开放";status_note.text="";return
 	var d:Dictionary=source.data;var r:Dictionary=d.row
-	listing.add_item(str(r.name),source.item_icon);listing.select(0)
+
 	quest_name.text="◆  "+str(r.name)
-	info.text=str(r.intentiondesp)+"\n"+("原478动作齐全。" if d.presentation=="model" else "战斗使用鲶鱼卫原头像；这份样本缺原模型和动作。")
+	info.text=str(r.intentiondesp)+"\n"+("使用外观%s原模型。"%d.look if d.presentation=="model" else "战斗用原表外观%s的头像；本样本缺该模型和动作。"%d.look)
+	if str(source.contract.species)!=str(d.enemy):info.text+="\n本地怪物名「%s」→物种表名「%s」（%s）。"%[d.enemy,source.contract.species,d.type]
 	if str(st.mode)=="offer":goal.text="到%s（%d,%d）身边受领。"%[d.npc.name,int(d.npc.cell[0]),int(d.npc.cell[1])];hunt_action.text="受领委托";hunt_action.disabled=not here or not str(st.blocked).is_empty()
-	elif str(st.mode)=="turnin":goal.text="鱼鳞 5/5；回%s（%d,%d）当面交付。"%[d.npc.name,int(d.npc.cell[0]),int(d.npc.cell[1])];hunt_action.text="交付5片鱼鳞";hunt_action.disabled=not here or not str(st.blocked).is_empty()
-	else:goal.text="任务鱼鳞 %d/5。走到原目标格（%d,%d）后点「挑战鲶鱼卫」。"%[int(st.scales),int(d.target.x),int(d.target.y)];hunt_action.text="挑战鲶鱼卫";hunt_action.disabled=not target or not can_start
+	elif str(st.mode)=="turnin":goal.text="%s 5/5；回%s（%d,%d）当面交付。"%[short_,d.npc.name,int(d.npc.cell[0]),int(d.npc.cell[1])];hunt_action.text="交付5份"+short_;hunt_action.disabled=not here or not str(st.blocked).is_empty()
+	else:goal.text="%s %d/5。走到原目标格（%d,%d）后点「挑战%s」。"%[short_,int(st.quantity),int(d.target.x),int(d.target.y),d.enemy];hunt_action.text="挑战"+str(d.enemy);hunt_action.disabled=not target or not can_start
 	prize.text="每次交付人物经验 +%d。已完成 %d 次。\n原表经验 %d、元婴经验 %d；本机缩放人物经验，不发元婴。"%[int(st.award),int(st.completed),int(d.hero_xp),int(d.yuan_xp)]
-	status_note.text=msg if not msg.is_empty() else (str(st.blocked) if not str(st.blocked).is_empty() else "原前置 %s、等级 %s～%s。%s；双敌、难度和每胜%d片是单机规则。"%[r.prequest,r.lv_min,r.lv_max,"离线可直接受领" if st.policy=="local_entry" else "按配置检查门槛",int(st.scales_per_victory)])
+	status_note.text=msg if not msg.is_empty() else (str(st.blocked) if not str(st.blocked).is_empty() else "原前置 %s、等级 %s～%s。%s；双敌、难度和每胜%d份是单机规则。"%[r.prequest,r.lv_min,r.lv_max,"离线可直接受领" if st.policy=="local_entry" else "按配置检查门槛",int(st.scales_per_victory)])

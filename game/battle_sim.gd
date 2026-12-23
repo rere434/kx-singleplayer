@@ -116,12 +116,14 @@ func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
+	if int(u.get("huabing",0))>0:total=roundi(total*.90)
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*1.10)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
 		var chunk:=sum_at_j-used;used=sum_at_j
+		chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
 		_ev(e,"damage",u.id,v.id,id,actual)
@@ -167,6 +169,7 @@ func _advance(e:Array):
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
 func _age(u):
+	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
@@ -197,12 +200,18 @@ func act(id:String,target:String)->Dictionary:
 		"100001":
 			for uid in legal:
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
-		"100701","600005":
+		"100701","600005","400028","501001","300005":
 			var picks=[target]
 			for uid in legal:
 				if uid!=target:picks.append(uid);break
 			for uid in picks:
-				var foe:Dictionary=units[uid];_apply(e,u,foe,id,maxi(1,roundi(.50*_damage(u,foe,1.))))
+				var foe:Dictionary=units[uid]
+				if id=="300005":
+					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:foe.huabing=2
+					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=10
+				else:
+					var ratio=.55 if id=="400028" else .50
+					_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))
 		"600008":
 			var lost=life_cost(u,sk);u.hp-=lost;_ev(e,"self_cost",u.id,u.id,id,lost)
 			for i in 3:
@@ -254,6 +263,7 @@ func act(id:String,target:String)->Dictionary:
 	if fresh_guardians:u.penglai_guardians=2
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
+		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
 	_check_end()
 	if result=="":_advance(e)
@@ -268,6 +278,11 @@ func auto_step()->Dictionary:
 		priority=["100001","attack"] if int(u.formation)<=0 else ["100701","attack"]
 	elif actor=="hero1" and "600008" in _school_rows:
 		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]
+	elif actor=="hero1" and "300005" in _school_rows:
+		var fresh=targets("300005").any(func(x):return int(units[x].get("huabing",0))==0)
+		priority=["300005","attack"] if fresh else ["attack"]
+	elif actor=="hero1" and "400028" in _school_rows:priority=["400028","attack"]
+	elif actor=="hero1" and "501001" in _school_rows:priority=["501001","attack"]
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)

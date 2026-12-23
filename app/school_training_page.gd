@@ -5,6 +5,7 @@ signal changed
 const Model=preload("res://game/school_training.gd")
 var model=Model.new()
 var persist_profile=Callable()
+var return_caption="返回背包"
 var p:Dictionary={}
 var pick="200022"
 var token=0
@@ -44,7 +45,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	p=profile;var approved=model.load_source(asset_root);token=0
 	for n in get_children():remove_child(n);n.queue_free()
 	pick="200022";tex_cache={};ini_layers={};tabs={};add_theme_constant_override("separation",7)
-	var top=HBoxContainer.new();add_child(top);var headline=label(top,"门 派 法 术　/　蓬莱",23,Color("#ffdb9f"));headline.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button(top,"返回背包",func():model.cancel();back_requested.emit())
+	var top=HBoxContainer.new();add_child(top);var headline=label(top,"门 派 法 术　/　蓬莱",23,Color("#ffdb9f"));headline.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button(top,return_caption,func():model.cancel();back_requested.emit())
 	if not approved.ok:label(self,approved.message,18);return approved
 	var keys=["Skill_2-1BG","Skill_2-2BG","Skill_AssistantDepBtn","Skill_CureDepBtn"]
 	var paths=[["ani","Control.Ani"],["ani","Magic.Ani"]]
