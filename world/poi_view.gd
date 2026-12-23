@@ -10,8 +10,10 @@ var _worker:Thread
 var _domain:OptionButton
 var _list:ItemList
 var _text:TextEdit
+var _gate:Button
 var _title:Label
 var _detail:Array=[]
+signal route_chosen(logical_id:String,record:String)
 signal point_chosen(logical_id:String,cell:Vector2i,label:String,npc_id:String)
 func _ready()->void:
 	title="原图路标 · 本机原表";min_size=Vector2i(490,390)
@@ -22,11 +24,18 @@ func _ready()->void:
 	_list=ItemList.new();_list.size_flags_vertical=Control.SIZE_EXPAND_FILL;_list.custom_minimum_size.y=90;v.add_child(_list);_list.item_selected.connect(_show_card)
 	_text=TextEdit.new();_text.editable=false;_text.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;_text.custom_minimum_size.y=126;v.add_child(_text)
 	var btn=Button.new();btn.text="在地图标出此可达格（不移动）";btn.pressed.connect(mark_selection);v.add_child(btn)
+	_gate=Button.new();_gate.text="走到原切图点（到达后按 R）";_gate.visible=false;_gate.pressed.connect(_walk_to_gate);v.add_child(_gate)
+func _walk_to_gate()->void:
+	var ss=_list.get_selected_items()
+	if ss.is_empty() or not is_instance_valid(world):return
+	var r=_detail[ss[0]]
+	if str(r.kind)!="原路线锚点" or not world.gate_info(r.map_id,r.record).ok:return
+	route_chosen.emit(r.map_id,r.record);hide()
 func open_for(current_world,path:String)->void:
 	world=current_world
 	_request=path
 	_key=str(world.state().map)
-	_domain.clear();_list.clear();_text.text="";_detail.clear()
+	_domain.clear();_list.clear();_text.text="";_detail.clear();_gate.hide()
 	popup_centered_clamped(Vector2i(570,450),0.90)
 	if _loaded and _root==path:
 		_populate();return
@@ -72,6 +81,7 @@ func _populate()->void:
 	elif ds.is_empty():_text.text="未找到物理 DMAP 对应的明确原表 ID，或当前为原创练习图。"
 	if not db.warnings.is_empty():_title.text+="\n资料提示："+"；".join(db.warnings)
 func _select_domain(i:int)->void:
+	_gate.hide()
 	_list.clear();_detail.clear();_text.text=""
 	if i<1:return
 	_detail=db.cards(world,str(_domain.get_item_metadata(i)))
@@ -82,10 +92,15 @@ func _select_domain(i:int)->void:
 func _show_card(i:int)->void:
 	if i<0 or i>=_detail.size():return
 	var r=_detail[i]
+	_gate.hide()
 	var s="%s · %s\n来源：ini/%s [%s]；地图 ID %s，原格 (%d,%d)。\n%s\n"%[r.kind,r.label,r.source,r.record,r.map_id,r.cell[0],r.cell[1],r.note]
 	if r.has("npc_id"):s+="NPC ID: "+r.npc_id+"（0 表示本条未指定）。"
 	if r.has("ani"):s+=" 图标键: "+r.ani+"（不是角色模型）。"
 	for link in r.get("links",[]):s+=" 目标地图 ID %s %s / 路线 %s，同编号路线记录格 %s（不等于传送落脚点）。"%[link.map_id,link.map_name,link.route_index,str(link.cell)]
+	if r.kind=="原路线锚点":
+		var proof=world.gate_info(str(r.map_id),str(r.record))
+		_gate.show();_gate.disabled=not proof.ok
+		s+="\n本机转场：" + ("双向唯一且两端同格切图记录可核。落点仍须通过目标DMAP通行检查。" if proof.ok else str(proof.reason))
 	for q in r.get("quests",[]):s+="\n%s · #%s %s（%s / %s）"%["接取" if q.field=="BeginNpcID" else "交付",q.quest_id,q.quest,q.source,q.field]
 	_text.text=s+"\n未绑定原 NPC 模型、对话或服务端行为。"
 func mark_selection()->bool:

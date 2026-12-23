@@ -1,5 +1,6 @@
 extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
+const Gear=preload("res://game/accessory_catalog.gd")
 var book
 var fusion_policy = preload("res://game/fusion_policy.gd").new()
 func setup(rules): book=rules; return self
@@ -40,11 +41,15 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵幻兽经验 +%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}
 func equip(p:Dictionary,item_id:String)->Dictionary:
-	if not book.catalog.items.has(item_id) or int(p.inventory.get(item_id,0))<1: return {"ok":false,"message":"背包没有这件装备。"}
-	var item=book.catalog.items[item_id]
-	if int(p.level)<int(item.usRequiredLevel):return {"ok":false,"message":"未达装备要求等级。"}
-	p.equipped=item_id
-	return {"ok":true,"message":"主角已装备 "+str(item.szName)}
+	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}
+	var item:Dictionary=book.catalog.items[item_id]
+	if int(p.get("level",0))<int(item.usRequiredLevel):return {"ok":false,"message":"需人物 Lv.%d，当前 Lv.%d。"%[int(item.usRequiredLevel),int(p.get("level",0))]}
+	var slot=Gear.slot_for(item_id)
+	if slot=="" or not Gear.change(p,slot,item_id):return {"ok":false,"message":"无法更新该部位，原档未改。"}
+	return {"ok":true,"message":"第一主角已装备 "+str(item.szName)}
+func unequip(p:Dictionary,slot:String)->Dictionary:
+	if Gear.worn(p,slot)=="" or not Gear.change(p,slot,""):return {"ok":false,"message":"该部位未装备。"}
+	return {"ok":true,"message":"已卸下，物品仍在背包。"}
 func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="")->Dictionary:
 	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day)
 	if not r.ok: return r

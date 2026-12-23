@@ -6,6 +6,7 @@ signal submit
 signal change_auto
 signal leave
 signal cancelled
+var medicine
 var art_root:=""
 var modes:="order"
 var chosen:=""
@@ -109,6 +110,9 @@ func setup(root_path:String)->void:
 	target_picker=OptionButton.new();target_picker.name="TargetPicker";manual.add_child(target_picker)
 	var apply=button(manual,"施放所选技能",func():submit.emit(),"","执行列表中当前选择的合法行动");apply.name="CommitFromList"
 	resized.connect(layout);layout();open_mode("order")
+func bind_medicine(host)->void:
+	if medicine!=null:return
+	medicine=preload("res://app/medicine_combat_bridge.gd").new();medicine.name="BattleMedicine";add_child(medicine);medicine.setup(host,self)
 func wipe_dynamic():
 	for n in menu.get_children():
 		if n!=manual:menu.remove_child(n);n.queue_free()
@@ -127,7 +131,9 @@ func open_mode(next:String):
 			var item=menu_button("%s　·　%d 法力"%[a.name,a.cost],choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
 		if menu.get_child_count()==2:menu.add_child(tag("当前没有可施放的法术",13,PALE))
 	elif next=="assist":
-		menu_button("道具　·　未接入",func():pass,"无战中物品使用规则，不扣物品、不消耗回合。",true)
+		if is_instance_valid(medicine) and medicine.authorized():
+			var item_cmd=menu_button("道具　·　随身药囊",medicine.open,"复核持有数量并选择药品；取消不扣药");item_cmd.name="MedicineCommand"
+		else:menu_button("道具　·　不可用",func():pass,"无原资料、无奖演武、练习等模式不会动真实背包。",true)
 		menu_button("打开指令列表",func():open_mode("list"))
 	elif next=="escape":
 		menu_button("离开，不领取奖励",func():leave.emit())
@@ -158,6 +164,7 @@ func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
 func performing(seconds:float):
 	execution_until=Time.get_ticks_msec()+roundi(seconds*1000);cast_lock=true;paint_mode()
 func paint_mode():
+	if is_instance_valid(medicine):medicine.sync()
 	if not is_instance_valid(board):return
 	var done=not str(snap.get("result","")).is_empty()
 	var player=not str(snap.get("actor","")).begins_with("enemy")

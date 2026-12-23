@@ -12,6 +12,7 @@
 |幻兽出征、牢笼|[官方案例](https://img8.99.com/kx/images/guide/pet/2014/2.jpg)、[详表](ui-pets-reference.md)|主副横排、头像横栏、各笼位对应放出，人数/槽位按实际实现，不虚报五队。|
 |属性幻化|[官方指南](https://kx.99.com/guide/pet/huanhua.shtml)、[整窗](https://img6.99.com/kx/images/guide/pet/huanhua/huanhua04.jpg)、[复刻边界](ui-fusion-reference.md)|左主宠原模型，右2×2副宠/加成，下方原头像、消耗品；明确不可逆动作。|
 |人物/装备/行囊|[官方保育员页面](https://kx.99.com/guide/pet/byy.shtml)、[真实人物面板](https://img6.99.com/kx/images/guide/pet/byy/byy_01.jpg)、[官网交易说明右窗里的实际背包](https://img6.99.com/kx/images/guide/feature/jyxt/jy_06.jpg)|人物原形在中央，两侧装备位、等级与状态置下；背包右窗八列五排、底部币种，左边的交易窗不能当成NPC商店；背包与人物窗分开，不虚构装备位实装。|
+|人物配点|[官网属性分配](https://kx.99.com/guide/feature/attribute_sys.shtml)、[人物装备和配点方案](https://img6.99.com/kx/images/guide/feature/character/attribute01.jpg)、[幻兽配点对照](https://img6.99.com/kx/images/guide/feature/character/attribute05.jpg)、[原表与差异](player-growth.md)|先实看人物/幻兽两张图；左人物右配点，五项加减、方案自动/手动。幻兽的图不当成人物截图。|
 |任务日志|[2009年3月历史攻略](https://kx.17173.com/content/2009-03-26/20090326114244492.shtml)、[当时整窗](https://images.17173cdn.com/2009/kx/2009/03/26/20090326114335564.jpg)、[参照/边界](ui-reference-codex-quests.md)|三签、左列表右详情、继续任务导航；本机已有 Mission 面板底图，再核搭配版本。受领资格与客户端目录严格分开。|
 |捕捉图鉴与官网宝典|[官网宝典目录](https://kx.99.com/guide/petbd/mulu.shtml)、[区别](ui-reference-codex-quests.md)|区分游戏内捕捉登记与辅助资料，不能把124条官方目录当玩家已捕获。游戏内完整图如未实见则保留缺项。|
 |NPC商店|[官网NPC/陈列入口](https://kx.99.com/iframe/all_npc.shtml)|已核对[官网老贾杂货铺实际截图](https://img8.99.com/kx/images/guide/modify/equipmentbind02.jpg)：棕桃色背景、5列×4行、悬浮物品显示价格/用途。只能证明这张图的窗口与永恒之符1金币，不能因此推出饰品商货架、其他物价或其余按钮。|

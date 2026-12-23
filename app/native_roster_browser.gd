@@ -1,0 +1,140 @@
+extends VBoxContainer
+## Offline owner-operated resource inspector, not an original capture/drop menu.
+signal back_requested
+signal duel_requested(catalog:RefCounted,ids:Array)
+const Scan=preload("res://game/native_roster_discovery.gd")
+const Avatar=preload("res://units/unit_avatar.gd")
+const G=Color("#f3d196")
+const M=Color("#d6decb")
+const T=Color("#93ddc9")
+const S_NAMES={"pending":"待验","partial":"仅预览","battle":"可演武","unusable":"缺件/不可用"}
+const A_NAMES={"idle":"待机","walk":"行走","run":"奔跑","attack":"攻击","hit":"受击","ko":"倒下","cast":"施法"}
+var pool=Scan.new();var source_path:=""
+var did_init:=false;var started:=false
+var intro:Label;var numbers:Label;var stats:Label;var detail:Label;var footer:Label
+var groups:ItemList;var variants:OptionButton;var preview:Node2D;var stage:Control;var action:OptionButton
+var joined:Label;var slot_ids:Array=["",""]
+var btn_check:Button;var btn_batch:Button;var btn_pause:Button;var btn_duel:Button;var btn_set1:Button;var btn_set2:Button;var btn_open:Button
+var active:="";var preview_look:="";var snapshot_key:="";var filter_edit:LineEdit
+func setup(root_path:String):
+	source_path=root_path
+	if did_init:_reset()
+func _ready():_build();did_init=true;_reset()
+func _lab(n:Node,t:String,fs:int=15,col:Color=M,wrap:=false)->Label:
+	var l=Label.new();l.text=t;l.add_theme_color_override("font_color",col);l.add_theme_font_size_override("font_size",fs)
+	if wrap:l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	n.add_child(l);return l
+func _btn(n:Node,t:String,cb:Callable)->Button:
+	var b=Button.new();b.text=t;b.custom_minimum_size.y=34;b.pressed.connect(cb);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;n.add_child(b);return b
+func _gap(n:Node):
+	var v=Control.new();v.size_flags_horizontal=SIZE_EXPAND_FILL;n.add_child(v)
+func _build():
+	add_theme_constant_override("separation",5);var head=HBoxContainer.new();add_child(head);_lab(head,"本机原物种发现",22,G);_gap(head);_btn(head,"返回自选演武",func():pool.cancel();back_requested.emit())
+	intro=_lab(self,"资源工具 · 同款外观放一组。只有能读取原模型、原贴图和真正动作的两组，才可参加无奖励演武。",14,M,true)
+	var bar=HBoxContainer.new();bar.add_theme_constant_override("separation",6);add_child(bar)
+	btn_open=_btn(bar,"读取本机目录",_open);btn_batch=_btn(bar,"核验下 4 组",_batch);btn_pause=_btn(bar,"暂停",_pause);_gap(bar)
+	numbers=_lab(self,"",15,T);stats=_lab(self,"",13,M)
+	var main=HBoxContainer.new();main.add_theme_constant_override("separation",12);main.size_flags_vertical=SIZE_EXPAND_FILL;add_child(main)
+	var left=VBoxContainer.new();left.custom_minimum_size.x=204;left.size_flags_horizontal=SIZE_EXPAND_FILL;main.add_child(left)
+	filter_edit=LineEdit.new();filter_edit.placeholder_text="筛外观号、物种号或名字";filter_edit.text_changed.connect(func(_v):_lists());left.add_child(filter_edit)
+	groups=ItemList.new();groups.custom_minimum_size=Vector2(180,160);groups.size_flags_vertical=SIZE_EXPAND_FILL;groups.item_selected.connect(func(i):_select(str(groups.get_item_metadata(i))));left.add_child(groups)
+	var right=VBoxContainer.new();right.size_flags_horizontal=SIZE_EXPAND_FILL;right.size_flags_stretch_ratio=1.6;main.add_child(right)
+	var pad=PanelContainer.new();pad.custom_minimum_size=Vector2(180,142);var sty=StyleBoxFlat.new();sty.bg_color=Color("#254740");sty.set_border_width_all(1);sty.border_color=Color("#8a8d69");pad.add_theme_stylebox_override("panel",sty);right.add_child(pad)
+	stage=Control.new();stage.clip_contents=true;pad.add_child(stage);preview=Avatar.new();stage.add_child(preview);stage.resized.connect(func():preview.position=Vector2(stage.size.x*.5,stage.size.y*.85))
+	var row=HBoxContainer.new();right.add_child(row);btn_check=_btn(row,"核验此组",_one);action=OptionButton.new();action.custom_minimum_size.x=96;row.add_child(action);action.item_selected.connect(_act)
+	detail=_lab(right,"",14,M,true)
+	var row2=HBoxContainer.new();right.add_child(row2);_lab(row2,"同款变体",14,G);variants=OptionButton.new();variants.size_flags_horizontal=SIZE_EXPAND_FILL;variants.item_selected.connect(func(_i):_variant());row2.add_child(variants)
+	joined=_lab(right,"",13,M,true)
+	var seats=HBoxContainer.new();right.add_child(seats);btn_set1=_btn(seats,"设为第一席",_assign.bind(0));btn_set2=_btn(seats,"设为第二席",_assign.bind(1))
+	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G)
+func _reset():
+	if started:pool.cancel()
+	pool=Scan.new();started=false;active="";preview_look="";preview.hide();slot_ids=["",""];snapshot_key=""
+	btn_open.disabled=source_path.is_empty();_refresh(true)
+func _open():
+	if source_path.is_empty():return
+	pool=Scan.new();started=true;slot_ids=["",""];active="";preview_look="";preview.hide();var res=pool.begin(source_path);snapshot_key="";_refresh(true)
+	if not res.ok:stats.text=str(res.message)
+func _batch():pool.enqueue_batch(4);_refresh()
+func _one():
+	if active!="":pool.enqueue(active);_refresh()
+func _pause():
+	if pool.paused:pool.resume()
+	else:pool.cancel()
+	_refresh()
+func _process(_delta):
+	if not did_init or not started or pool.paused or pool.phase not in ["types","monsters","verify"]:return
+	pool.step(5);_refresh()
+func _refresh(force:=false):
+	if not did_init:return
+	var s=pool.summary();numbers.text="本机外观目录 %d   ·   已核 %d   ·   能显示 %d   ·   能演武 %d 组 / %d 个物种"%( [s.local_dirs,s.checked,s.renderable,s.battle_looks,s.battle_types] )
+	var phase_label={"new":"尚未读取","types":"读取物种表","monsters":"关联怪物表","ready":"就绪","verify":"核验中","error":"无法读取"}.get(s.phase,"")
+	stats.text=("%s%s　原表 %d 种 / %d 个声明外观 · 有怪物关联 %d 种 · 本机动作不齐 %d 组 · 待核队列 %d · 缓存命中 %d"%[phase_label,"（已暂停）" if s.paused else "",s.types,s.declared_looks,s.linked_types,s.missing_actions,s.queue,s.cached]) if s.error=="" else s.error
+	btn_batch.disabled=s.phase not in ["ready","verify"] or s.checked+s.queue>=s.local_dirs;btn_pause.disabled=s.phase not in ["types","monsters","verify"];btn_pause.text="继续" if s.paused else "暂停"
+	btn_open.text="重新读取本机目录" if started else "读取本机目录"
+	var key=str([s.phase,s.checked,s.local_dirs])
+	if force or key!=snapshot_key:
+		snapshot_key=key;_lists()
+func _lists():
+	groups.clear();var q=filter_edit.text.strip_edges().to_lower()
+	for g in pool.groups():
+		var l=str(g.look);var vs=pool.variants(l);var candidate=l
+		for v in vs:candidate+=" "+v.type_id+" "+v.name
+		if q!="" and candidate.to_lower().find(q)<0:continue
+		var name=str(vs[0].name) if not vs.is_empty() else "未关联"
+		groups.add_item("%s   %s  ·  %s × %d"%[l,name,S_NAMES[g.state],vs.size()]);groups.set_item_metadata(groups.item_count-1,l)
+	var row=-1
+	for i in groups.item_count:
+		if groups.get_item_metadata(i)==active:row=i;break
+	if row<0 and groups.item_count>0:row=0
+	if row>=0:groups.select(row);_select(str(groups.get_item_metadata(row)))
+	else:_select("")
+func _select(look:String):
+	active=look;var prev_id=""
+	if variants.selected>=0:prev_id=str(variants.get_item_metadata(variants.selected))
+	variants.clear();action.clear();var g:Dictionary=pool.local_groups.get(look,{})
+	btn_check.disabled=g.is_empty() or g.get("state","")!="pending";btn_set1.disabled=true;btn_set2.disabled=true
+	if g.is_empty():
+		preview.hide();preview_look="";detail.text="读取本机原表，再选择外观核验。";joined.text="";_foot();return
+	var bads:Array=g.reasons.duplicate()
+	if g.get("why","")!="":bads.append(g.why)
+	if g.missing.size()>0:
+		var missing=[]
+		for a in g.missing:missing.append(A_NAMES.get(a,a))
+		bads.append("缺少："+"/".join(missing))
+	detail.text="外观 "+look+"　"+S_NAMES[g.state]+"　原动作 "+str(g.actions.size())+"/7　怪物关联 "+str(g.linked.size())+"/"+str(g.types.size())+("。"+"；".join(bads) if bads.size()>0 else "。")
+	if g.renderable:
+		if preview_look!=look:
+			preview_look=look
+			if preview.configure(source_path,"monster_"+str(g.folder),"idle"):preview.show();preview.set_height_px(94)
+			else:preview.hide();preview_look="";detail.text+=" 原件已变动，请重新读取。"
+		for a in g.actions:
+			action.add_item(A_NAMES.get(a,a));action.set_item_metadata(action.item_count-1,a)
+		var n=g.actions.keys().find(preview.action)
+		if n>=0:action.select(n)
+	else:preview.hide();preview_look=""
+	var vs=pool.variants(look);var k=0
+	for j in vs.size():
+		var v:Dictionary=vs[j];variants.add_item(str(v.name)+" · "+v.type_id);variants.set_item_metadata(j,v.type_id)
+		if v.type_id==prev_id:k=j
+	if variants.item_count>0:variants.select(k)
+	_variant();_foot()
+func _variant():
+	btn_set1.disabled=true;btn_set2.disabled=true;joined.text="";if variants.selected<0:return
+	var id=str(variants.get_item_metadata(variants.selected));var row:Dictionary=pool.source_types[id]
+	joined.text="原物种 "+id+"　怪物记录："+(" / ".join(row.monster_ids) if not row.monster_ids.is_empty() else "无连接，不入战")+"　另一外观字段："+str(row.second_look)
+	var allowed=pool.rows.has(id) and preview.visible;btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
+func _act(i:int):
+	if preview.visible and i>=0:preview.set_action(str(action.get_item_metadata(i)));preview.reset_action()
+func _assign(i:int):
+	if variants.selected<0:return
+	var id=str(variants.get_item_metadata(variants.selected))
+	if pool.rows.has(id) and preview.visible:slot_ids[i]=id;_foot()
+func _foot():
+	var labels=[];for id in slot_ids:labels.append(str(pool.rows.get(id,{}).get("name","未选")))
+	var ok=pool.rows.has(slot_ids[0]) and pool.rows.has(slot_ids[1]) and pool.rows[slot_ids[0]].look!=pool.rows[slot_ids[1]].look
+	btn_duel.disabled=not ok;footer.text="　第一席："+labels[0]+"　第二席："+labels[1]+"　·　不同外观可开战"
+func _go():
+	if not btn_duel.disabled:pool.cancel();duel_requested.emit(pool,slot_ids.duplicate())
+func _exit_tree():
+	if pool:pool.cancel()

@@ -22,9 +22,10 @@ var _details:ScrollContainer
 var _more:Button
 var _story:Button
 var _close:Button
-var _body:VBoxContainer
+var _body:Control
 var _row:HBoxContainer
 var _compact:=false
+var _design_size:=Vector2i(870,185)
 func _label(sz:int,col:String)->Label:
 	var n=Label.new();n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;n.add_theme_font_size_override("font_size",sz);n.add_theme_color_override("font_color",Color(col));return n
 func _button(text_:String,node:String,fn:Callable)->Button:
@@ -38,11 +39,10 @@ func _ready()->void:
 	_panel=Panel.new();add_child(_panel);_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var paper=StyleBoxFlat.new();paper.bg_color=Color("#f3e1c2");paper.border_color=Color("#cd9077");paper.set_border_width_all(2);paper.set_corner_radius_all(12);_panel.add_theme_stylebox_override("panel",paper)
 	_back=TextureRect.new();_back.name="SourceDialogFrame";_back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_back.stretch_mode=TextureRect.STRETCH_SCALE;_back.mouse_filter=Control.MOUSE_FILTER_IGNORE;_panel.add_child(_back);_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_body=VBoxContainer.new();_body.add_theme_constant_override("separation",2);_panel.add_child(_body);_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_body.offset_left=32;_body.offset_right=-34;_body.offset_top=17;_body.offset_bottom=-15
-	var hdr=HBoxContainer.new();_body.add_child(hdr)
-	_title=_label(21,"#9a452f");_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;hdr.add_child(_title)
-	_summary=_label(13,"#7f5950");hdr.add_child(_summary)
+	_body=Control.new();_body.mouse_filter=Control.MOUSE_FILTER_IGNORE;_panel.add_child(_body);_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	size_changed.connect(_layout_frame)
+	_title=_label(21,"#9a452f");_title.autowrap_mode=TextServer.AUTOWRAP_OFF;_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_body.add_child(_title)
+	_summary=_label(13,"#7f5950");_summary.autowrap_mode=TextServer.AUTOWRAP_OFF;_summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;_body.add_child(_summary)
 	_goal=_label(17,"#773f29");_goal.size_flags_vertical=Control.SIZE_EXPAND_FILL;_body.add_child(_goal)
 	_hint=_label(13,"#805846");_body.add_child(_hint)
 	_details=ScrollContainer.new();_details.visible=false;_details.size_flags_vertical=Control.SIZE_EXPAND_FILL;_details.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;_body.add_child(_details)
@@ -60,14 +60,30 @@ func _art()->void:
 func _place(first:bool)->void:
 	var owner_win=get_parent().get_window()
 	var v:Vector2i=owner_win.size
+	# Headless has no native OS surface; use the existing game viewport design size.
+	if v.x<50 or v.y<50:v=Vector2i(1280,760)
 	var sz=Vector2i(maxi(260,mini(870,v.x-24)),mini(v.y-24,380 if _details.visible else (215 if v.x<720 else 185)))
 	var origin=Vector2i((v.x-sz.x)/2,v.y-sz.y-maxi(8,mini(46,roundi(v.y*0.043))))
 	if not owner_win.gui_embed_subwindows:origin+=owner_win.position
+	_design_size=sz
 	if first:popup(Rect2i(origin,sz))
 	else:size=sz;position=origin
 	_compact=v.x<720
-	_body.offset_left=19 if _compact else 39;_body.offset_right=-24 if _compact else -40
-	_summary.visible=not _compact
+	_layout_frame()
+func _box(node:Control,x:float,y:float,width:float,height:float)->void:
+	node.position=Vector2(x,y);node.size=Vector2(maxf(1,width),maxf(1,height))
+func _layout_frame()->void:
+	if _row==null:return
+	var w:float=_design_size.x;var h:float=_design_size.y;var left:=22.0 if w<600 else 52.0
+	var right:=left;var avail:=w-right-left
+	_summary.visible=w>=660
+	var sep:=240.0 if _summary.visible else 0.0
+	_box(_title,left,18,avail-sep,31)
+	_box(_summary,w-right-sep,18,maxf(1,sep),28)
+	_box(_goal,left,48,avail,44 if w>=630 else 62)
+	_box(_hint,left,90 if w>=630 else 111,avail,32)
+	if _details.visible:_box(_details,left,128,avail,h-185)
+	_box(_row,left,h-47,avail,33)
 func _toggle()->void:
 	_details.visible=not _details.visible;_more.text="收起详情" if _details.visible else "原表详情";_art();_place(false)
 func open_for(logic,profile:Dictionary,world,logical_id:String,npc_id:String,original_cell:Vector2i)->void:

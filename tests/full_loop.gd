@@ -123,8 +123,12 @@ func _run()->void:
 	await create_timer(.46).timeout
 	var before_menu=sim.snapshot()
 	var has_catch=hud.buttons["捕捉"].disabled
-	var assist=click("辅助") and hud.buttons["道具　·　未接入"].disabled and click("取消")
-	check("unsupported catch/items visibly disabled",has_catch and assist)
+	var assist=click("辅助") and click("道具　·　随身药囊")
+	if assist:
+		assist=hud.medicine.window.visible and hud.medicine.rows.item_count==4 and hud.medicine.use_btn.disabled and hud.medicine.kit_btn.disabled
+		hud.medicine.window.hide()
+		assist=click("取消") and assist
+	check("regular fight has empty first-entry medicine bag and cannot catch here",has_catch and assist)
 	check("cancel menu does not advance",sim.snapshot()==before_menu)
 	var open=click("法术");var picked_skill=false
 	for skill in hud.menu.get_children():

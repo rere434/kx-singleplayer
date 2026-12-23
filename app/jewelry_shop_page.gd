@@ -3,6 +3,7 @@ extends VBoxContainer
 signal changed
 signal back_requested
 var persist_profile:=Callable()
+const Gear=preload("res://game/accessory_catalog.gd")
 const Shop=preload("res://game/jewelry_shop.gd")
 const Resolver=preload("res://runtime/content_db.gd")
 var system=Shop.new()
@@ -34,6 +35,16 @@ var cancel:Button
 var prev:Button
 var next:Button
 var back:Button
+class MerchandiseButton extends Button:
+	# Observed: ordinary vendor's amber 5x4 panel + dark hovering item card.
+	# Our tooltip content reports local price separately from native reference fields.
+	func _make_custom_tooltip(for_text:String)->Object:
+		var box=PanelContainer.new();var shell=StyleBoxFlat.new();shell.bg_color=Color(.10,.09,.08,.94);shell.border_color=Color("#ad9979");shell.set_border_width_all(1);shell.set_corner_radius_all(4);shell.set_content_margin_all(7);box.add_theme_stylebox_override("panel",shell)
+		var row=HBoxContainer.new();box.add_child(row);row.add_theme_constant_override("separation",8)
+		if icon!=null:
+			var pic=TextureRect.new();pic.texture=icon;pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.custom_minimum_size=Vector2(38,38);row.add_child(pic)
+		var lab=Label.new();lab.text=for_text;lab.add_theme_font_size_override("font_size",14);row.add_child(lab)
+		return box
 func txt(p:Node,s:String,sz:int=15,col:=Color("#fae7c4"))->Label:
 	var l=Label.new();p.add_child(l);l.text=s;l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",col);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
@@ -89,7 +100,7 @@ func slotstyle(b:Button,select:bool,view_only:bool=false):
 func add_grid(frame:Control,shelf:bool):
 	var count=20 if shelf else 40
 	for i in count:
-		var b=Button.new();frame.add_child(b);b.name=("Shelf" if shelf else "Bag")+str(i);b.focus_mode=FOCUS_ALL
+		var b=MerchandiseButton.new();frame.add_child(b);b.name=("Shelf" if shelf else "Bag")+str(i);b.focus_mode=FOCUS_ALL
 		if shelf:pos(b,25+(i%5)*42,62+floori(i/5.)*42,38,38);shelf_buttons.append(b);b.pressed.connect(select_shelf.bind(i))
 		else:
 			pos(b,32+(i%8)*35,43+floori(i/8.)*35,33,33);bag_buttons.append(b);b.pressed.connect(select_bag.bind(i))
@@ -115,6 +126,9 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	var column=VBoxContainer.new();center.add_child(column);column.add_theme_constant_override("separation",4)
 	var row=HBoxContainer.new();column.add_child(row);row.add_theme_constant_override("separation",22)
 	var left=Control.new();row.add_child(left);left.custom_minimum_size=Vector2(261,324);picture(left,"Shop_BG",Vector2(261,322),"商店  /  本机重排");add_grid(left,true)
+	var help=action(left,"?",func():status.text="本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。原店的修理功能本机未接。")
+	pos(help,14,11,29,26);help.tooltip_text="查看本机饰品店说明"
+	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text="返回人物背包"
 	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
 	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
 	gold=txt(right,"",13,Color("#3e2419"));pos(gold,51,224,80,19)
@@ -128,7 +142,7 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	status=txt(self,"",14,Color("#ade9d9"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	summary=txt(self,"原店窗与背包底板重排 · 尚无饰品NPC完整实截图。原表基价不是官服成交价。",12,Color("#b1c2be"));summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if system.loaded:chosen=system.ids[0]
-	status.text="选左侧饰品看属性，亮色可买，灰色仅供查看；右侧是你实际拥有的物品。" if r.ok else r.message
+	status.text="选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。" if r.ok else r.message
 	refresh()
 	if system.loaded:
 		var art_ids=[];var missing_ids=[]
@@ -136,7 +150,7 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 			if icon(id)==null:missing_ids.append(id)
 			else:art_ids.append(id)
 		diagnostics["stock_icons"]={"loaded_ids":art_ids,"missing_ids":missing_ids}
-		summary.text="本机原底板重排；饰品店缺完整实截图。原图标 %d/%d，缺图格显示品名字首。"%[art_ids.size(),system.ids.size()]
+		summary.text="依普通商店实图重排；并非饰品NPC原拍。原图标 %d/%d，缺图格显示品名字首。"%[art_ids.size(),system.ids.size()]
 	return r
 func msg(r:Dictionary):
 	status.text=str(r.get("message",""));refresh()
@@ -174,10 +188,10 @@ func refresh():
 	gold.text=str(int(profile.get("gold",0)));gold.tooltip_text="本机银两余额，其他原币种不换算"
 	for i in 20:
 		var b=shelf_buttons[i];var id=str(system.ids[i]) if system.loaded and i<system.ids.size() else ""
-		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else system.items[id].name+"　"+system.display_stats(id);slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
+		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else "%s · %s · 需Lv.%d\n%s\n单机价 %d 两（原表基价 %d）"%[system.items[id].name,Gear.SLOTS[Gear.slot_for(id)],int(system.items[id].usRequiredLevel),system.display_stats(id),system.price(id),int(system.items[id].uPrice)];slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
 	for i in 40:
 		var b=bag_buttons[i];var ix=i+page_index*40;var id=str(bag_ids[ix]) if ix<bag_ids.size() else "";b.disabled=id.is_empty();b.icon=null if id=="" else icon(id);b.text="?" if id!="" and b.icon==null else ""
-		b.tooltip_text=system.items.get(id,{}).get("name",("物品 "+id) if id!="" else "");badges[i].text=(("佩 " if profile.get("equipped","")==id else "")+str(int(profile.inventory[id]))) if id!="" else ""
+		b.tooltip_text=system.items.get(id,{}).get("name",("物品 "+id) if id!="" else "");badges[i].text=(("佩 " if Gear.worn(profile,Gear.slot_for(id))==id else "")+str(int(profile.inventory[id]))) if id!="" else ""
 		slotstyle(b,bag_selected and chosen==id and id!="")
 	var r:Dictionary=system.items.get(chosen,{})
 	var live=system.loaded and not r.is_empty() and r.reason==""
@@ -187,6 +201,11 @@ func refresh():
 		panel_info.text="%s　Lv.%s　｜　%s　｜　%s"%[r.name,r.usRequiredLevel,system.display_stats(chosen),("单机价 %d 两（源表基价 %d）"%[system.price(chosen),r.uPrice]) if live else r.reason]
 		buy.disabled=bag_selected or not live or not persist_profile.is_valid() or token!=0 or not system._can_buy(profile,chosen).ok
 		var why=system._can_buy(profile,chosen);buy.tooltip_text=why.message if not why.ok else "预览单件报价；二次确认后扣本机银两。"
-		equip.disabled=not live or count<1 or profile.get("equipped","")==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
+		equip.disabled=not live or count<1 or Gear.worn(profile,Gear.slot_for(chosen))==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
+		if live:
+			panel_info.text+="　｜　"+Gear.compare(profile,system.book.catalog.items,chosen)
+			var projected:=Gear.preview_delta(profile,system.book,chosen)
+			if projected!="":panel_info.text+="　"+projected
+			if int(profile.get("level",0))<int(r.usRequiredLevel):panel_info.text+="　仅入包，需Lv.%d可穿（当前Lv.%d）。"%[int(r.usRequiredLevel),int(profile.get("level",0))]
 		if live and not why.ok and token==0:panel_info.text+="　"+str(why.message)
 	confirm.visible=token!=0;cancel.visible=token!=0

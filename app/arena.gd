@@ -170,11 +170,11 @@ func play_events(events:Array)->void:
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-		elif k in ["damage","heal","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
+		elif k in ["damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
-			var c:Color=Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
+			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(elapsed+n*.15,func():
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
@@ -253,8 +253,8 @@ func paint(c:Node2D,front:bool):
 func _exit_tree()->void:
 	# The main scene removes the stage before queue_free; do not wait for another frame.
 	if is_instance_valid(sk_fx) and is_instance_valid(sk_fx.audio):
-		sk_fx.audio.music("")
 		sk_fx.clear_fx()
+		sk_fx.audio.shutdown()
 
 func diagnostics()->Dictionary:
 	return {"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"avatar_sources":actor_sources,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}

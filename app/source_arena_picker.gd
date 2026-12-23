@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Independent scene. The host handles navigation, sim and economy isolation.
 signal start_requested(ids:Array)
 signal back_requested
+signal discovery_requested
 const Avatar=preload("res://units/unit_avatar.gd")
 const GOLD=Color("#f8d694")
 const MIST=Color("#d7d9c6")
@@ -49,7 +50,7 @@ func _build():
 	if _built:return
 	_built=true;add_theme_constant_override("separation",6)
 	var head=HBoxContainer.new();add_child(head)
-	_label(head,"自选演武",23,GOLD);head.add_child(_end());_button(head,"返回",func(): back_requested.emit())
+	_label(head,"自选演武",23,GOLD);head.add_child(_end());_button(head,"发现更多本机物种",func(): discovery_requested.emit());_button(head,"返回",func(): back_requested.emit())
 	note=_label(self,"从本机可显示的物种里选两位对手。演武不发奖励，也不改变宠物、任务或装备。",15,MIST,true)
 	var strip=HBoxContainer.new();strip.add_theme_constant_override("separation",10);add_child(strip)
 	for i in 2:

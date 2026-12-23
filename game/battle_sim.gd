@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
 var book
 var rng:=RandomNumberGenerator.new()
@@ -40,10 +41,11 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
 		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
-		if id=="hero1" and book.catalog.items.has(str(profile.get("equipped",""))):
-			var item=book.catalog.items[profile.equipped]
-			h+=int(item.unAttrValueAdd_0)+roundi(h*int(item.unAttrPercentAdd_0)*.01)
-			mp+=int(item.unAttrValueAdd_1)+roundi(mp*int(item.unAttrPercentAdd_1)*.01)
+		if id=="hero1":
+			var growth=book.hero_training.bonus(profile)
+			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
+			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
+			h=stats[0];mp=stats[1];a=stats[2]
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))

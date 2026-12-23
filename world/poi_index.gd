@@ -3,6 +3,7 @@ extends RefCounted
 const Reader=preload("res://world/source_reader.gd")
 const TextCodec=preload("res://runtime/content_db.gd")
 const CAP=8*1024*1024
+var travel=preload("res://world/transfer_proof.gd").new()
 var maps:Dictionary={}
 var by_file:Dictionary={}
 var points:Dictionary={}
@@ -54,7 +55,7 @@ func _put(map_id:String, row:Dictionary)->void:
 	points[map_id].append(row)
 
 func load_local(path:String)->void:
-	maps.clear();by_file.clear();points.clear();counts.clear();warnings.clear()
+	maps.clear();by_file.clear();points.clear();counts.clear();warnings.clear();travel.read_sources("","")
 	if path.is_empty():warnings.append("没有本机目录");return
 	_source.open(path)
 	_codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -87,7 +88,9 @@ func load_local(path:String)->void:
 	var dest=_sections(_text("MapDestination.ini"),["mapid","pos","type","mark","npcid"])
 	for r in dest:
 		_put(str(r.get("mapid","")),{"kind":"原导航点","source":"MapDestination.ini","record":r.section,"cell":_position(str(r.get("pos",""))),"label":r.section,"note":str(r.get("mark","")),"npc_id":str(r.get("npcid",""))})
-	var routes=_sections(_text("MapRelationInfo.ini"),["cellx","celly","routeamount"])
+	var route_source=_text("MapRelationInfo.ini")
+	travel.read_sources(route_source,_text("Chgmap.ini"))
+	var routes=_sections(route_source,["cellx","celly","routeamount"])
 	var destinations={}
 	var conflicts={}
 	for r in routes:
@@ -105,7 +108,7 @@ func load_local(path:String)->void:
 			var t_id=str(r.get("mapid"+str(i),""));var t_ix=str(r.get("routeindex"+str(i),""))
 			if t_id.is_valid_int() and t_ix.is_valid_int():
 				links.append({"map_id":t_id,"route_index":t_ix,"cell":destinations.get(t_id+"-"+t_ix,[]),"map_name":maps.get(t_id,{}).get("name","")})
-		_put(sc[0],{"kind":"原路线锚点","source":"MapRelationInfo.ini","record":r.section,"cell":destinations[r.section],"label":"路线 "+str(sc[1]),"note":"原路线资料仅用于查阅；不启动传送。","links":links})
+		_put(sc[0],{"kind":"原路线锚点","source":"MapRelationInfo.ini","record":r.section,"cell":destinations[r.section],"label":"路线 "+str(sc[1]),"note":"仅查看或标注不会转场；只有证据完整的双向切图点才可到格另行确认。","links":links})
 	counts={"map_file_ids":maps.size(),"flag_sections":flags.size(),"destination_sections":dest.size(),"route_sections":routes.size()}
 
 	# Quest bindings are slower to read. Only decode the relevant small text lines.

@@ -1,0 +1,178 @@
+extends RefCounted
+## No static player identities or server claims. A school is an explicit, optional training template.
+const Codec=preload("res://runtime/content_db.gd")
+const CFG="res://rules/hero_training_policy.json"
+const FIELDS=["hp","mp","atk","def","spd"]
+const KEY="hero_training"
+var rules:Dictionary={}
+var schools:Array=[]
+var group:Dictionary={}
+var total:Dictionary={}
+var signature:=""
+var error:=""
+var base_level:=13
+var source:=""
+func fail(why:String)->Dictionary:return {"ok":false,"message":why}
+func _uint(x,max_:int=1000000)->bool:return (x is float or x is int) and is_finite(float(x)) and x>=0 and x<=max_ and floor(float(x))==x
+func _vec(x,cap:int=10000)->bool:
+	if not (x is Array) or x.size()!=5:return false
+	for n in x:
+		if not _uint(n,cap):return false
+	return true
+func _arr(x)->Array:
+	var out:Array=[]
+	for n in x:out.append(int(n))
+	return out
+func _sum(x:Array)->int:
+	var amt=0
+	for n in x:amt+=int(n)
+	return amt
+func _ini(s:String)->Dictionary:
+	var out={};var key=""
+	for raw in s.split("\n",false):
+		var line=raw.strip_edges()
+		if line.begins_with("[") and line.ends_with("]"):
+			key=line.substr(1,line.length()-2)
+			if out.has(key):return {}
+			out[key]={}
+		elif not key.is_empty() and line.contains("="):
+			var ix=line.find("=");var field=line.substr(0,ix).strip_edges()
+			if out[key].has(field):return {}
+			out[key][field]=line.substr(ix+1).strip_edges()
+	return out
+func _text(db,filename:String,max_len:int)->String:
+	var path=db._safe_file(["ini",filename])
+	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
+	if f==null or f.get_length()>max_len:return ""
+	var b=f.get_buffer(f.get_length());if b.find(0)>=0:return ""
+	return db._decode(b,db._utf8_probe(b))
+func _bad_config(msg:String)->Dictionary:error=msg;group={};schools=[];total={};signature="";return fail(msg)
+func prepare(path:String,start_level:=13)->Dictionary:
+	source=path;group={};schools=[];total={};signature="";error="";base_level=start_level
+	var c=JSON.parse_string(FileAccess.get_file_as_string(CFG))
+	if not c is Dictionary:return _bad_config("单机配点参数表无法读取。")
+	var override_path="user://hero_training.local.json"
+	if FileAccess.file_exists(override_path):
+		var ov=JSON.parse_string(FileAccess.get_file_as_string(override_path))
+		if not ov is Dictionary:return _bad_config("本机配点覆盖文件必须是JSON对象。")
+		for k in ov:
+			if k not in ["fixed_weights","fixed_points_per_level","growth_variant","growth_divisor","free_resets_per_day","highest_verified_level"]:return _bad_config("未知配点覆盖项："+str(k))
+			c[k]=ov[k]
+	if c.get("schema")!="kx.hero-points-policy/1" or not _uint(c.get("highest_verified_level"),250) or c.highest_verified_level<13 or not _uint(c.get("fixed_points_per_level"),25) or not _uint(c.get("growth_variant"),1) or not _uint(c.get("growth_divisor"),100000) or c.growth_divisor==0 or not _vec(c.get("fixed_weights"),100) or _sum(c.fixed_weights)==0 or not _uint(c.get("free_resets_per_day"),1) or not c.get("free_point_types") is Array or c.free_point_types.size()!=2:return _bad_config("配点参数类型/范围不正确，未启用。")
+	c.free_point_types=_arr(c.free_point_types)
+	rules=c
+	var db=Codec.new();db.root_path=path
+	var codepage=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	if not codepage is String or codepage.length()!=23940:return _bad_config("GBK码页缺失；不能核对门派及方案原名。")
+	db._cp=codepage
+	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return _bad_config("没有可读的本机素材根目录。")
+	var simps=_ini(_text(db,"UserManualPointConfigScenario.ini",131072));var sets=_ini(_text(db,"ManualPointConfigType.ini",262144))
+	var bounds=_text(db,"FreePointAddType.ini",1048576);var grow=_text(db,"UserAttributeType.ini",2097152)
+	if simps.is_empty() or sets.is_empty() or bounds.is_empty() or grow.is_empty():return _bad_config("缺少或不能读取人物配点的四份源表。")
+	var bucket:Dictionary={};var coeff:Dictionary={};var invalid:Dictionary={}
+	for line in bounds.split("\n",false):
+		var a=line.strip_edges().split(" ",false);if a.size()!=3 or not a[0].is_valid_int() or not a[1].is_valid_int() or not a[2].is_valid_int():continue
+		var t=int(a[0]);var level=int(a[1]);var num=int(a[2])
+		if t not in c.free_point_types or level<1 or level>int(c.highest_verified_level):continue
+		var code="%d:%d"%[t,level];if bucket.has(code) or num<0 or num>10000:return _bad_config("属性点累计曲线重名或超界。")
+		bucket[code]=num
+	for lev in range(1,int(c.highest_verified_level)+1):
+		var one=bucket.get("%d:%d"%[int(c.free_point_types[0]),lev],-1);var two=bucket.get("%d:%d"%[int(c.free_point_types[1]),lev],-2)
+		if one!=two or (lev>1 and (one<total[lev-1] or one-total[lev-1]>20)):return _bad_config("两份人物累计点键在等级%d不一致，不猜公式。"%lev)
+		total[lev]=one
+	for ln in grow.split("\n",false):
+		var a=ln.strip_edges().split(" ",false);if a.size()<10 or a[9]!=str(int(c.growth_variant)) or not a[0].is_valid_int() or not a[1].is_valid_int():continue
+		var lev=int(a[0]);var typ=int(a[1]);var id=int(typ/10);if typ%10!=1 or id not in range(1,7) or lev<1 or lev>int(c.highest_verified_level):continue
+		var v=[];for i in range(2,7):
+			if not a[i].is_valid_int() or int(a[i])<=0 or int(a[i])>100000:invalid[id]=true;break
+			v.append(int(a[i]))
+		if not coeff.has(id):coeff[id]={}
+		if coeff[id].has(lev):invalid[id]=true
+		coeff[id][lev]=v
+	for id in range(1,7):
+		var sc:Dictionary=simps.get(str(id),{});var preset=sets.get("ConfigIndex"+str(sc.get("SuggestConfig","")),{})
+		var digits=str(preset.get("ManualConfig",""));var feature=str(sc.get("Features",""));var name=feature.split("，")[0].strip_edges()
+		if invalid.has(id) or not coeff.has(id) or coeff[id].size()!=total.size() or name.is_empty() or name.length()>8 or not digits.is_valid_int() or digits.length()>10:continue
+		digits=digits.lpad(10,"0");var weights:Array=[]
+		for k in 5:weights.append(int(digits.substr(k*2,2)))
+		if _sum(weights)<1 or preset.get("Name","").is_empty():continue
+		group[id]={"rates":coeff[id],"id":id,"name":name,"scheme_name":str(preset.Name).strip_edges(),"weights":weights}
+		schools.append({"id":id,"name":name,"scheme_name":group[id].scheme_name,"weights":weights.duplicate()})
+	if group.is_empty():return _bad_config("未核实任何门派的完整配点模式。")
+	signature=JSON.stringify([rules,total,group]).sha256_text()
+	return {"ok":true,"count":group.size(),"levels":total.size()}
+func _day()->String:return str(Time.get_date_string_from_system(false))
+func _split(n:int,weights:Array)->Array:
+	var out=[0,0,0,0,0];var drift=[0,0,0,0,0];var sumw=_sum(weights)
+	if n<=0 or sumw<=0:return out
+	for j in 5:out[j]=int(n/sumw)*int(weights[j])
+	for _step in n%sumw:
+		var winner=0
+		for j in 5:
+			drift[j]+=int(weights[j])
+			if drift[j]>drift[winner]:winner=j
+		drift[winner]-=sumw;out[winner]+=1
+	return out
+func _blank(anchor:int,school:int,mode:String)->Dictionary:return {"v":1,"anchor":anchor,"settled":anchor,"school":school,"mode":mode,"alloc":[0,0,0,0,0],"reserve":0,"reset_day":"","reset_count":0,"src":signature}
+func _read(p:Dictionary,optional_school:int=1)->Dictionary:
+	if signature.is_empty():return fail(error if error!="" else "须先从本机加载配点资料。")
+	var actual_level=p.get("level")
+	if not _uint(actual_level) or actual_level<1:return fail("当前人物等级无效。")
+	var level=mini(int(actual_level),int(rules.highest_verified_level))
+	var raw=p.get(KEY)
+	if not p.has(KEY):
+		if not group.has(optional_school):return fail("所选配点模板不存在。")
+		return {"ok":true,"s":_blank(mini(int(level),maxi(1,base_level)),optional_school,"auto"),"enabled":false}
+	if not raw is Dictionary or raw.get("v")!=1 or raw.get("src")!=signature or not _uint(raw.get("school"),6) or not group.has(int(raw.school)) or raw.get("mode") not in ["auto","manual"] or not _uint(raw.get("anchor"),level) or raw.anchor<1 or not _uint(raw.get("settled"),level) or raw.settled<raw.anchor or not _uint(raw.get("reserve"),20000) or not _vec(raw.get("alloc"),20000) or not raw.get("reset_day") is String or not _uint(raw.get("reset_count"),1):return fail("配点档或本机规则与保存时不一致；不改现有投入。")
+	var s=raw.duplicate(true);s.school=int(s.school);s.anchor=int(s.anchor);s.settled=int(s.settled);s.reserve=int(s.reserve);s.alloc=_arr(s.alloc)
+	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]:return fail("总点数与等级曲线不一致；原档保留。")
+	return {"ok":true,"s":s,"enabled":true}
+func _project(s:Dictionary,level:int)->void:
+	level=mini(level,int(rules.highest_verified_level))
+	if level<=s.settled:return
+	var earned=int(total[level])-int(total[s.settled]);s.settled=level
+	if s.mode=="manual":s.reserve+=earned
+	else:
+		var spent=_sum(s.alloc);var upto=_split(spent+earned,group[s.school].weights);var prior=_split(spent,group[s.school].weights);var added=[]
+		for j in 5:added.append(upto[j]-prior[j])
+		for j in 5:s.alloc[j]+=added[j]
+func _view(s:Dictionary,enabled:bool,actual_level:int)->Dictionary:
+	var level=mini(actual_level,int(rules.highest_verified_level))
+	var fixed=_split((level-int(s.anchor))*int(rules.fixed_points_per_level),rules.fixed_weights)
+	var coeff=group[s.school].rates[level];var bonus=[]
+	for j in 5:bonus.append(int((int(s.alloc[j])+fixed[j])*int(coeff[j])/int(rules.growth_divisor)))
+	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor],"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
+func status(p:Dictionary,optional_school:int=1)->Dictionary:
+	var r=_read(p,optional_school);if not r.ok:return r
+	var s=r.s;_project(s,int(p.level));return _view(s,r.enabled,int(p.level))
+func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
+	var option=details.get("school",1);if not _uint(option,6):return fail("无效门派模板。")
+	var r=_read(p,int(option));if not r.ok:return r
+	var s:Dictionary=r.s;var level=int(p.level);var mode=details.get("mode","manual")
+	if op=="enable":
+		if r.enabled or not group.has(int(option)) or mode not in ["auto","manual"]:return fail("当前不可重新启用配点。")
+		s.mode=mode;_project(s,level)
+	else:
+		if not r.enabled:return fail("先为第一主角选择配点模板。")
+		_project(s,level)
+		match op:
+			"mode":
+				if mode not in ["auto","manual"] or mode==s.mode:return fail("配点模式没有变化。")
+				if mode=="auto":
+					var a=_split(s.reserve,group[s.school].weights);s.reserve=0
+					for j in 5:s.alloc[j]+=a[j]
+				s.mode=mode
+			"assign":
+				var a=details.get("points");if s.mode!="manual" or not _vec(a) or _sum(a)==0 or _sum(a)>s.reserve:return fail("未确认的点数超出可用范围。")
+				s.reserve-=_sum(a);for j in 5:s.alloc[j]+=int(a[j])
+			"reset":
+				if int(rules.free_resets_per_day)<1 or (s.reset_day==_day() and int(s.reset_count)>=int(rules.free_resets_per_day)):return fail("今天免费的重配已经使用；单机不提供付费重配。")
+				if _sum(s.alloc)==0:return fail("没有已投入的自由点。")
+				s.reserve+=_sum(s.alloc);s.alloc=[0,0,0,0,0];s.mode="manual";s.reset_day=_day();s.reset_count=1
+			_:return fail("未知配点操作。")
+	var candidate=p.duplicate(true);candidate[KEY]=s
+	return {"ok":true,"message":"确认后更新第一主角配点。","next_profile":candidate,"view":_view(s,true,level)}
+func bonus(p:Dictionary)->Array:
+	if not p.has(KEY):return [0,0,0,0,0]
+	var r=status(p)
+	return r.bonus if r.ok else [0,0,0,0,0]

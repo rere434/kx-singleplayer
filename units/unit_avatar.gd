@@ -60,7 +60,9 @@ func configure(root_path:String,id:String,initial_action:String="idle")->bool:
 		_anim_dir="c3/"+sex_code+"/420"
 	elif id.begins_with("monster_"):
 		var pet_id:=id.trim_prefix("monster_")
-		if not pet_id.is_valid_int() or pet_id.length()!=3 or int(pet_id)<0:return _fail("Expected three digits in monster ID")
+		if pet_id.is_empty() or pet_id.length()>4 or int(pet_id)<1:return _fail("Expected a positive 1–4 digit local monster directory")
+		for cp in pet_id.to_ascii_buffer():
+			if cp<48 or cp>57:return _fail("Expected ASCII digits in monster ID")
 		_anim_dir="c3/monster/"+pet_id
 		files=[[_anim_dir+"/1","v_body"]]
 	else:return _fail("Unsupported unit ID: "+id)

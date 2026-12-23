@@ -2,6 +2,9 @@ extends VBoxContainer
 ## Standalone runtime view of the actual local profile. UI textures are read only from external data.
 signal profile_changed
 signal back_requested
+const Medicine=preload("res://game/battle_medicine.gd")
+var medicine_rows:Dictionary={}
+const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Sim=preload("res://game/battle_sim.gd")
 const PER_PAGE=40
@@ -21,6 +24,7 @@ var item_index:=""
 var avatar
 var equip_view:Control
 var bag_view:Control
+var slots:Dictionary={}
 var worn:Button
 var control_info:Label
 var stat_values:Array=[]
@@ -49,7 +53,13 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 		backgrounds[key]=_texture(rel,true)
 	item_index=_read("ani/ItemMinIcon.Ani")
 	equip_native=backgrounds.equip!=null;bag_native=backgrounds.bag!=null
-	owned=_inventory();selected=str(owned[0]) if not owned.is_empty() else ""
+	owned=_inventory()
+	for k in owned:
+		if Medicine.FACTS.has(k) and not source.is_empty():
+			var medicine=Medicine.new()
+			if medicine.load_source(source):medicine_rows=medicine.items.duplicate(true)
+			break
+	selected=str(owned[0]) if not owned.is_empty() else ""
 	_build();refresh();_set_model()
 
 func _read(rel:String)->String:
@@ -139,8 +149,11 @@ func _build()->void:
 		var c:int=i/4;var r:=i%4
 		var x:float=[40.,242.,289.,335.][c]
 		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
-		if i==6:
-			worn=b;b.name="CharmSlot";b.tooltip_text="佩符槽 · 单机装备位";b.pressed.connect(_show_worn);_slot(b,true,equip_native)
+		var site: String={6:"charm",7:"wrist",8:"ring",9:"ear"}.get(i,"")
+		if site!="":
+			if site=="charm":worn=b;b.name="CharmSlot"
+			else:b.name=str(site)+"Slot"
+			slots[site]=b;b.pressed.connect(_show_slot.bind(site));_slot(b,true,equip_native)
 		else:
 			b.disabled=true;b.tooltip_text="此槽尚未接入";b.focus_mode=FOCUS_NONE;_slot(b,false,equip_native)
 	avatar=Avatar.new();avatar.name="RealPaperDoll";equip_view.add_child(avatar);avatar.position=Vector2(158,230);avatar.set_height_px(155)
@@ -150,7 +163,7 @@ func _build()->void:
 	for i in 6:
 		if not equip_native:_label(equip_view,labels[i]+"：",Vector2(62.,306.+i*20),Vector2(87,19),15)
 		stat_values.append(_label(equip_view,"",Vector2(120.,306.+i*20),Vector2(95,19),15))
-	_label(equip_view,"换装仅作用于第一主角；其他槽尚未接入。",Vector2(50,448),Vector2(318,33),13)
+	_label(equip_view,"四类饰品作用于第一主角；槽位位置按本机编排。",Vector2(50,448),Vector2(318,33),13)
 	for i in PER_PAGE:
 		var x:=32.+(i%8)*35.;var y:=43.+floori(i/8.)*35.
 		var b:=Button.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i));b.gui_input.connect(_right_click.bind(i))
@@ -175,8 +188,9 @@ func _tap(i:int)->void:
 func _right_click(e:InputEvent,i:int)->void:
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
 		_tap(i);apply_wear();cells[i].accept_event()
-func _show_worn()->void:
-	var idx:=owned.find(str(profile.get("equipped","")))
+func _show_worn()->void:_show_slot("charm")
+func _show_slot(slot:String)->void:
+	var idx:=owned.find(Gear.worn(profile,slot))
 	if idx>=0:page=floori(idx/float(PER_PAGE));selected=owned[idx];refresh()
 func _switch_model()->void:
 	leader=1-leader;_set_model();refresh()
@@ -185,12 +199,13 @@ func _set_model()->void:
 	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle")
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
-func _name(id:String)->String:return str(growth.book.catalog.items.get(id,{}).get("szName","物品 "+id))
+func _name(id:String)->String:return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
+	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
-	if not str(profile.get("equipped","")).is_empty() and profile.equipped==id:return "已佩戴"
-	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "等级不足"
+	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
+	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
 	return ""
 func apply_wear()->void:
 	owned=_inventory()
@@ -200,35 +215,43 @@ func apply_wear()->void:
 	if r.ok:profile_changed.emit()
 	state_note.text=str(r.message);refresh()
 func unwear()->void:
-	var id:=str(profile.get("equipped",""))
-	if id.is_empty() or not id in _inventory() or not growth.book.catalog.items.has(id):return
-	profile.equipped="";profile_changed.emit();state_note.text=_name(id)+" 已卸下，仍在背包中。";refresh()
+	var slot:=Gear.slot_for(selected);var id:=Gear.worn(profile,slot)
+	if id=="" or selected!=id or id not in _inventory():return
+	var r:Dictionary=growth.unequip(profile,slot)
+	if r.ok:profile_changed.emit()
+	state_note.text=str(r.message);refresh()
 func refresh()->void:
-	owned=_inventory();var current:=str(profile.get("equipped",""))
+	owned=_inventory()
 	var pages:=maxi(1,ceili(owned.size()/float(PER_PAGE)));page=clampi(page,0,pages-1)
 	page_info.text=" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()];prev.disabled=page==0;next.disabled=page+1>=pages
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or medicine_rows.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
-		flags[i].text="佩" if not id.is_empty() and id==current else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
-	worn.icon=null if current.is_empty() else _icon(current);worn.text="符" if current.is_empty() or worn.icon==null else ""
-	worn.tooltip_text="佩符槽 · "+("未佩戴" if current.is_empty() else _name(current));worn.disabled=current.is_empty();silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗所得银两"
+		flags[i].text="佩" if not id.is_empty() and Gear.worn(profile,Gear.slot_for(id))==id else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
+	for slot in slots:
+		var id:=Gear.worn(profile,slot);var sb:Button=slots[slot]
+		sb.icon=null if id.is_empty() else _icon(id);sb.text=Gear.SLOTS[slot].left(1) if sb.icon==null else ""
+		sb.tooltip_text="%s槽 · %s"%( [Gear.SLOTS[slot],("未佩戴" if id=="" else _name(id))] )
+		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native)
+	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
 	var who:="第一主角" if leader==0 else "第二主角"
 	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),int(growth.book.values.level_xp)]
 	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if leader==0 else "hero2"]
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=current.is_empty() or not current in owned or not growth.book.catalog.items.has(current)
+	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
 	if selected.is_empty():
 		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"
 	elif growth.book.catalog.items.has(selected):
-		var t:Dictionary=growth.book.catalog.items[selected];var effects:Array=[]
-		for i in 2:
-			var a:=int(t.get("unAttrValueAdd_"+str(i),0));var pct:=int(t.get("unAttrPercentAdd_"+str(i),0))
-			if a!=0 or pct!=0:effects.append("%s上限 +%d、基础值 +%d%%"%[["生命","法力"][i],a,pct])
-		detail.text="%s　×%d　%s\n需 Lv.%d · %s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,int(t.usRequiredLevel),"；".join(effects)]
+		var t:Dictionary=growth.book.catalog.items[selected]
+		detail.text="%s　×%d　%s\n%s · 需Lv.%d · %s\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,Gear.SLOTS[Gear.slot_for(selected)],int(t.usRequiredLevel),Gear.statline(t),Gear.compare(profile,growth.book.catalog.items,selected)]
+		var projected:=Gear.preview_delta(profile,growth.book,selected)
+		if projected!="":detail.text+=" · "+projected
+	elif medicine_rows.has(selected):
+		var m:Dictionary=medicine_rows[selected]
+		detail.text="%s　×%d · 战斗丹药\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]

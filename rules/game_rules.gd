@@ -88,3 +88,6 @@ extends Resource
 @export_range(1,100,1) var hero_initial_level: int = 13
 ## 回合上限判负；单机补充
 @export_range(1,300,1) var max_rounds: int = 60
+
+@export_group("装备结算 · 单机")
+@export_enum("sum_round_once","round_per_slot") var accessory_stack: String = "sum_round_once"

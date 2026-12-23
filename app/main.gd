@@ -150,7 +150,7 @@ func choose_directory(path:String)->void:
 		start_scan(path)
 func start_scan(path:String)->void:
 	if scanning!=null:return
-	source=path;training=false;scan_result={};local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
+	source=path;training=false;scan_result={};sparring_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
 	var e=scanning.start(func():return Catalog.scan(local_root))
 	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
 	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
@@ -163,6 +163,12 @@ func _process(_dt:float)->void:
 			if k!=last_journey_key:last_journey_key=k;track_quest_position(w)
 	if scanning!=null and not scanning.is_alive():
 		var x=scanning.wait_to_finish();scanning=null;scan_result=x
+		if book!=null:
+			var pts=book.hero_training.prepare(source if scan_result.get("ok",false) else "",int(book.values.hero_initial_level))
+			scan_result["player_growth"]={"ok":bool(pts.get("ok",false)),"templates":int(pts.get("count",0)),"message":str(pts.get("message",""))}
+		if book!=null and book.has_method("load_accessories"):
+			var accessories:Dictionary=book.load_accessories(source if scan_result.get("ok",false) else "")
+			scan_result["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
 		if scan_result.get("ok",false):
 			Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
 			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
@@ -176,7 +182,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","market":"本机饰品铺","sparring":"无奖演武","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -230,6 +236,7 @@ func enter_world()->void:
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
 	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
+	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and journey.can_enter(map_id))
 	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
 	if not training and world_view.has_signal("source_quest_requested"):
 		world_view.source_quest_requested.connect(inspect_source_quest)
@@ -345,18 +352,41 @@ func sparring_page()->void:
 	sparring_catalog=logic.new();sparring_catalog.load_local(source);sparring_root=source
 	shell("sparring");var wrap=vbox(margin(panel(body),6),4);var form=picker.new();wrap.add_child(form)
 	form.size_flags_vertical=Control.SIZE_EXPAND_FILL;form.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	form.back_requested.connect(home);form.start_requested.connect(sparring_start);form.setup(sparring_catalog)
+	form.back_requested.connect(home);form.start_requested.connect(sparring_start)
+	if form.has_signal("discovery_requested"):form.connect("discovery_requested",roster_discovery_page)
+	form.setup(sparring_catalog)
 
+func roster_discovery_page()->void:
+	if screen!="sparring" or training or block_save or not scan_result.get("ok",false):return
+	var view_path="res://app/native_roster_browser.gd"
+	if not ResourceLoader.exists(view_path):tell("该版本没有扩展本机物种面板。");return
+	var provision=load(view_path)
+	if provision==null or not provision.can_instantiate():tell("物种面板无法载入。");return
+	shell("roster_discovery");var wrap=vbox(margin(panel(body),6),4);var form=provision.new();wrap.add_child(form)
+	form.size_flags_vertical=Control.SIZE_EXPAND_FILL;form.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	form.back_requested.connect(sparring_page);form.duel_requested.connect(discovered_duel);form.setup(source)
+func discovered_duel(pool,ids:Array)->void:
+	if screen!="roster_discovery" or root_changed_during_discovery(pool):tell("当前资源目录与所选对手不一致，未开战。");return
+	sparring_catalog=pool;sparring_root=source;sparring_start(ids)
+func root_changed_during_discovery(pool)->bool:
+	return pool==null or not pool is RefCounted or not pool.has_method("make_battle") or str(pool.get("root_path")).simplify_path()!=source.simplify_path()
 func sparring_start(ids:Array)->void:
-	if screen!="sparring" or training or block_save or not sparring_backup.is_empty() or sparring_catalog==null or sparring_root!=source:return
+	if not screen in ["sparring","roster_discovery"] or training or block_save or not sparring_backup.is_empty() or sparring_catalog==null or sparring_root!=source:return
+	if not _points_valid_for_battle():return
 	var chosen=sparring_catalog.make_battle(book,profile.duplicate(true),ids,int(Time.get_unix_time_from_system())%2147483000)
 	if not chosen is Dictionary or not chosen.get("ok",false) or not chosen.has("sim") or not chosen.get("avatars") is Dictionary:
 		tell(str(chosen.get("message","原种依赖不齐，不开战。")) if chosen is Dictionary else "演武初始化失败。");return
 	sparring_backup={"sim":sim,"avatars":avatar_ids}
 	sim=chosen.sim;avatar_ids=chosen.avatars
 	shell("battle");battle_layout();tell(str(chosen.get("label","自选演武"))+" · 不计任务、胜场或装备奖励。")
+func _points_valid_for_battle()->bool:
+	if training or not profile.has("hero_training"):return true
+	var x=book.hero_training.status(profile)
+	if not x.ok:tell(str(x.message));return false
+	return true
 func enter_battle()->void:
 	if sim==null or screen=="battle":return
+	if not _points_valid_for_battle():return
 	capture_world();battle_map_id=str(world_record.get("map",""))
 	if not training and world_record.has("cell"):track_quest_position(world_record)
 	shell("battle");sim.start(profile,int(Time.get_unix_time_from_system())%2147483000)
@@ -371,6 +401,7 @@ func battle_layout()->void:
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
 	if not sparring_backup.is_empty():hud.leave_btn.text="返回资源台";hud.leave_btn.tooltip_text="结束演武，返回选择资源的主界面。不会更改存档或发奖励。"
 	action_list=hud.skill_picker;target_list=hud.target_picker;events_bar=hud.summary
 	action_list.item_selected.connect(func(_i):update_targets())
@@ -464,6 +495,18 @@ func equipment_page()->void:
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 
+	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
+		actions.add_child(btn("人物配点",hero_points_page))
+
+func hero_points_page()->void:
+	if training or block_save or book==null or not scan_result.get("ok",false):return
+	var view=load("res://app/hero_points_page.gd");if view==null or not view.can_instantiate():tell("人物配点界面尚不能载入。");return
+	shell("hero_points");var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg)
+	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(equipment_page);pg.applied.connect(func():tell("第一主角配点已保存。"))
+	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
+		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
+		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
 func jewelry_page()->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var path="res://app/jewelry_shop_page.gd"

@@ -47,3 +47,4 @@ reward_item = "110010"
 reward_feed = true
 hero_initial_level = 13
 max_rounds = 60
+accessory_stack = "sum_round_once"

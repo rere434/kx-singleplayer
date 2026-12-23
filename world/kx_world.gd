@@ -55,6 +55,9 @@ var _reachable:=0
 var _epoch:=0.0
 var _route_end:=Vector2i(-1,-1)
 var _occupied:=false
+var _travel_key:=""
+var _travel_domain:=""
+var _travel_gate:Callable
 var _ready_play:=false
 
 func _ready() -> void:
@@ -142,13 +145,25 @@ func list_maps()->Array[Dictionary]:
 	if out.is_empty():out.append({"id":FIXTURE,"name":"练习庭 · 原创占位","availability":"没有读到外部地图；不是原作地图"})
 	return out
 
-func switch_map(id:String)->bool:
+func set_travel_gate(may_enter:Callable)->void:_travel_gate=may_enter
+func switch_map(id:String)->bool:return _install_map(id,Vector2i(-1,-1),"")
+func _install_map(id:String,landing:Vector2i,domain:String)->bool:
 	if id!=FIXTURE and not _available.has(id):return false
 	_s.clear_textures()
 	var result:Dictionary= _synthetic() if id==FIXTURE else _s.read_map(id)
 	if result.has("error"):
 		notice.emit(result.error)
 		return false
+	if landing!=Vector2i(-1,-1):
+		# Check the requested original cell before replacing the current world.
+		var x=landing.x;var y=landing.y
+		if x<0 or y<0 or x>=result.cols or y>=result.rows or result.grid[y*int(result.cols)+x]==0:return false
+		var neighbor=false
+		for step in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var n=landing+step
+			if n.x>=0 and n.y>=0 and n.x<result.cols and n.y<result.rows and result.grid[n.y*int(result.cols)+n.x]!=0:neighbor=true
+		if not neighbor:return false
+	_travel_domain=domain;_travel_key=""
 	_quest=Vector2i(-1,-1)
 	_quest_note=""
 	_poi_cell=Vector2i(-1,-1)
@@ -164,7 +179,7 @@ func switch_map(id:String)->bool:
 		_ref_count+=int(lay.total)
 		_ready_count+=int(lay.present)
 	var midpoint:=Vector2i(int(_m.cols)/2,int(_m.rows)/2)
-	_spawn=_nearest(midpoint)
+	_spawn=_nearest(midpoint) if landing==Vector2i(-1,-1) else landing
 	if _spawn.x<0:
 		notice.emit("该地图没有已识别的可达格")
 		return false
@@ -463,6 +478,7 @@ func _unhandled_key_input(ev:InputEvent)->void:
 		KEY_E:approach_encounter()
 		KEY_G:_show_grid=not _show_grid
 		KEY_F:request_source_quest()
+		KEY_R:use_source_gate()
 		KEY_O:open_poi_view()
 		KEY_M:_mini=not _mini
 		KEY_TAB:leader_next()
@@ -476,6 +492,7 @@ func _ensure_poi_dialog()->void:
 		_poi_dialog.exclusive=true
 		add_child(_poi_dialog)
 		_poi_dialog.point_chosen.connect(_apply_poi)
+		_poi_dialog.route_chosen.connect(prepare_source_gate)
 
 ## Verified native task destination only. No crossing maps, dialogue, settlement or teleport on arrival.
 func navigate_source_quest(logical_id:String,npc_id:String,cell:Vector2i)->bool:
@@ -493,6 +510,7 @@ func navigate_source_quest(logical_id:String,npc_id:String,cell:Vector2i)->bool:
 
 func open_poi_view()->void:
 	if _m.is_empty() or _occupied:return
+	_travel_key=""
 	_ensure_poi_dialog()
 	_poi_cell=Vector2i(-1,-1);_poi_label="";_poi_domain="";_poi_npc=""
 	_poi_dialog.open_for(self,_root)
@@ -500,9 +518,43 @@ func open_poi_view()->void:
 
 func _apply_poi(logical:String,cell:Vector2i,label:String,npc_id:String)->void:
 	if is_reachable_cell(cell):
+		_travel_key=""
 		_poi_cell=cell;_poi_label=label;_poi_domain=logical;_poi_npc=npc_id
 		notice.emit("原图路标 / 地图 ID %s · %s (%d,%d)"%[logical,label,cell.x,cell.y])
 		queue_redraw()
+
+## The game applies its own story gate; no permission callback means no travel.
+func _travel_allowed(id:String)->bool:
+	return _travel_gate.is_valid() and bool(_travel_gate.call(id))
+func gate_info(logical:String,key:String)->Dictionary:
+	if not is_instance_valid(_poi_dialog) or not _poi_dialog._loaded or not _m.get("external",false):return {"ok":false,"reason":"没有本机原地图或路标索引。"}
+	var db=_poi_dialog.db
+	if key.get_slice("-",0)!=logical or not db.maps.has(logical) or db.maps[logical].physical!=_current_id:return {"ok":false,"reason":"当前图不属于所选逻辑图域。"}
+	var q:Dictionary=db.travel.proof(key)
+	if not q.ok:return q
+	if not db.maps.has(q.dest_domain):return {"ok":false,"reason":"缺少目标 GameMap.dat 外键。"}
+	var target:String=db.maps[q.dest_domain].physical
+	if not _available.has(target):return {"ok":false,"reason":"目标 "+target+".dmap 不在本机，不能传送。"}
+	if not is_reachable_cell(q.source_cell):return {"ok":false,"reason":"无法走到原来源脚格。"}
+	if not _travel_allowed(target):return {"ok":false,"reason":"当前进度不允许进入目标。"}
+	q["target"]=target;return q
+func prepare_source_gate(logical:String,key:String)->bool:
+	var q=gate_info(logical,key)
+	if not q.ok or _occupied:
+		notice.emit(str(q.get("reason","战斗中不能寻路。")));return false
+	if not move_to_cell(q.source_cell):return false
+	_apply_poi(logical,q.source_cell,"原路线 · [R] 转场","")
+	_travel_key=key;_travel_domain=logical
+	notice.emit("已核对双向切图脚格，走到指定格后按 R 确认，本机才会转场。")
+	return true
+func use_source_gate()->bool:
+	if _travel_key=="" or _occupied or not _route.is_empty():return false
+	var q=gate_info(_travel_domain,_travel_key)
+	if not q.ok or q.source_cell!=_cell or _poi_domain!=_travel_domain or _poi_cell!=_cell:return false
+	if not _install_map(q.target,q.dest_cell,q.dest_domain):
+		notice.emit("目标原格不通、无出路或目标图资源不完整；未转场。");return false
+	notice.emit("已按原表双向锚点本机转场 · 地图 %s (%d,%d)。非原服传送脚本。"%[q.dest_domain,q.dest_cell.x,q.dest_cell.y])
+	return true
 
 func can_talk_source_quest()->bool:
 	if _occupied or not _route.is_empty() or _poi_npc.is_empty() or _poi_domain.is_empty():return false

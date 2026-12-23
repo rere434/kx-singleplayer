@@ -1,6 +1,10 @@
 extends RefCounted
 ## 校验后整体替换，失败则保留原配置；JSON 只包含标量且不允许引入任意资源。
 const DefaultRules = preload("res://rules/default_rules.tres")
+const Accessories=preload("res://game/accessory_catalog.gd")
+var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
+var legacy_items: Dictionary={}
+var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var catalog: Dictionary = {}
 var encounter: Dictionary = {}
@@ -35,7 +39,8 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 		if good: next[k]=v
 		else: errors.append("非法参数 "+k+" = "+str(v))
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
-	if errors.is_empty(): values=next;schema=s;catalog=cat;encounter=enc
+	if errors.is_empty():
+		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}
 func load_override_file(path:String) -> Dictionary:
 	var content=_json(path)
@@ -61,3 +66,11 @@ func _validate_encounter(enc:Variant,c:Dictionary)->Array:
 		for sk in ai:
 			if not sk in u.skills and sk not in ["attack","defend"]:errors.append("自动行动含未习得技能 "+str(sk))
 	return errors
+
+func load_accessories(source:String)->Dictionary:
+	if catalog.is_empty():return {"ok":false,"count":0,"message":"基础规则尚未载入。"}
+	catalog.items=legacy_items.duplicate(true)
+	var r=Accessories.read_external(source)
+	if r.ok:catalog.items=r.items
+	accessory_status={"ok":r.ok,"count":r.count,"message":r.message}
+	return accessory_status.duplicate()

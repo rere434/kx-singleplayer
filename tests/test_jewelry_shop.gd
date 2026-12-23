@@ -37,7 +37,7 @@ func _run():
 	ck("all 17 real ordered rows",s.ids.size()==17 and s.ids[0]=="111010" and s.ids[16]=="150030" and s.items["121000"].name=="雪绒护腕")
 	ck("two live: hp and mp",s.items["111010"].unAttrPercentAdd_0==4 and s.items["111010"].unAttrValueAdd_0==28 and s.items["110010"].unAttrValueAdd_1==8 and s.items["110010"].unAttrPercentAdd_1==4)
 	var active=s.ids.filter(func(id):return s.items[id].reason=="")
-	ck("15 inspectable entries not saleable",active.size()==2 and s.display_stats("121000")=="攻击 +2% / +5")
+	ck("17 checked accessories use real HP/MP/ATK lanes",active.size()==17 and s.display_stats("121000")=="攻击 +2% / +5")
 	ck("no undocumented sale",not s.sell({},"110010").ok)
 	ck("base146; local59",s.items["111010"].uPrice==146 and s.price("111010")==59)
 	ck("policy rejects arbitrary currency and negative",not s.configure({"currency":"uEmoneyPrice"}).ok and not s.configure({"local_prices":{"111010":-1}}).ok)
@@ -75,7 +75,7 @@ func _run():
 	q=ds.quote(p,"111010");p.gold+=1;var delta=p.duplicate(true)
 	ck("stale balance invalidates confirmation",not ds.commit(p,q.quote.token,persist).ok and p==delta and saves==0);p.gold-=1
 	page.persist_profile=persist;page.changed.connect(func():changed+=1);page.refresh()
-	page.shelf_buttons[6].pressed.emit();ck("display only cannot buy",page.chosen=="120000" and page.buy.disabled and not ds.quote(p,"120000").ok)
+	page.shelf_buttons[1].pressed.emit();ck("underlevel shows requirement and correct unaffordable price",page.chosen=="111020" and page.buy.disabled and not ds.quote(p,"111020").ok and page.panel_info.text.contains("Lv.33"))
 	page.shelf_buttons[0].pressed.emit();page.buy.pressed.emit()
 	ck("real preview no debit",page.confirm.visible and page.token>0 and p.gold==funds and saves==0)
 	page.cancel.pressed.emit();ck("real cancel no mutation",not page.confirm.visible and p.gold==funds and saves==0)

@@ -1,0 +1,14 @@
+{
+  "schema":"kx.hero-points-policy/1",
+  "guide":"https://kx.99.com/guide/feature/attribute_sys.shtml",
+  "profile_key":"hero_training",
+  "default_start_level":13,
+  "highest_verified_level":185,
+  "free_point_types":[1,2],
+  "growth_variant":0,
+  "growth_divisor":1000,
+  "fixed_points_per_level":3,
+  "fixed_weights":[20,20,20,20,20],
+  "free_resets_per_day":1,
+  "note":"Free pool agrees with both source curves in the official level range. Row variant 0 and the equal fixed-point split are local choices; selecting a school profile selects its growth only, not an original class identity."
+}

@@ -319,5 +319,16 @@
     "max": 300,
     "label": "回合上限判负",
     "source": "单机补充"
+  },
+  "accessory_stack": {
+    "default": "sum_round_once",
+    "min": 0,
+    "max": 0,
+    "label": "装备百分比合并后取整，或逐槽按基础值取整再相加",
+    "source": "单机补充；原单件属性有据，跨槽相加与取整未见官服公式",
+    "choices": [
+      "sum_round_once",
+      "round_per_slot"
+    ]
   }
 }

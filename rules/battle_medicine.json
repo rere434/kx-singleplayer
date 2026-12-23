@@ -1,0 +1,10 @@
+{
+  "schema": "kx.singleplayer.medicine/1",
+  "enabled": true,
+  "source_ids": ["1100000", "1100001", "1100006", "1100007"],
+  "actor_target": "active_hero_self",
+  "action_cost": "one_action",
+  "acquisition": "ordinary_first_victory_claim_once",
+  "bundle_each": 1,
+  "note": "本地适配：角色仅自用，占本次行动；普通斗法首胜后手领一次。四种药效和战斗内限制来自官网及本机表。"
+}

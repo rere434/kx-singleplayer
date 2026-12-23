@@ -54,6 +54,10 @@ func run()->void:
 		if i==0:
 			var j=w.find_child("QuestJournalHost",true,false)
 			if not ck(page._back.texture!=null and page._close.icon!=null and page._commit.icon!=null and page._story.visible and page._summary.text.contains("未核实"),"real source speech frame and icons, no misassigned appearance"):finish();return
+			await process_frame
+			var body_extent=Rect2(Vector2.ZERO,Vector2(page._design_size))
+			print("NPC_RECT ",JSON.stringify({"page":str(body_extent),"title":str(page._title.get_global_rect()),"summary":str(page._summary.get_global_rect()),"commit":str(page._commit.get_global_rect()),"goal":str(page._goal.get_rect())}))
+			if not ck(page._summary.get_rect().size.y<50 and body_extent.encloses(page._commit.get_global_rect()) and page._goal.size.y>20,"title and action row fit compact speech window rather than overflow"):finish();return
 			var before_click=JSON.stringify(ui.profile)
 			page._more.pressed.emit()
 			if not ck(page._details.visible and page._source.text.contains("不是逐句NPC台词"),"detail distinguishes original description from missing exact speech"):finish();return
