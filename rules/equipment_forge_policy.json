@@ -1,7 +1,8 @@
 {
   "schema": "kx.local-level-forge/1",
   "enabled": true,
+  "grade_preserving": true,
   "fee_percent": 25,
   "fee_overrides": {},
-  "note": "本机费用 = 相邻白品原表基础价格正差 × fee_percent 向上取整；不是官服原锻造费。70级以前按官网金币100%升级规则，无商城货币或石头。"
+  "note": "本机费用 = 同品质相邻原表基础价格正差 × fee_percent 向上取整；不是官服原锻造费。70级以前按官网金币100%升级规则，无商城货币或石头。"
 }

@@ -1,0 +1,9 @@
+{
+  "enabled":true,
+  "allow_stats_only":true,
+  "initial_rank":1,
+  "silver_per_current_rank":20,
+  "wins_per_rank":1,
+  "apply_order":"percent_then_flat",
+  "rounding":"nearest"
+}

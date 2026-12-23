@@ -27,13 +27,14 @@ static func name_of(b: PackedByteArray) -> String:
 static func v3(b: PackedByteArray,p: int)->Vector3:
 	return Vector3(b.decode_float(p),b.decode_float(p+4),b.decode_float(p+8))
 
-static func mesh_body(b: PackedByteArray) -> Dictionary:
+static func mesh_body(b: PackedByteArray,stride:int=40) -> Dictionary:
+	if b.size()<4 or not stride in [40,52]:return {}
 	var off := 4+b.decode_u32(0)
 	if off+12 > b.size(): return {}
 	# Both opaque and alpha batches are in one vertex/index space.
 	var nv := b.decode_u32(off+4) + b.decode_u32(off+8)
 	off += 12
-	if nv < 1 or nv > 65535 or off + 40*nv + 8 > b.size(): return {}
+	if nv < 1 or nv > 65535 or off + stride*nv + 8 > b.size(): return {}
 	var pos := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var ids := PackedInt32Array()
@@ -50,7 +51,7 @@ static func mesh_body(b: PackedByteArray) -> Dictionary:
 		wt[2*i] = w0 if w1>0.000001 else 1.0
 		wt[2*i+1] = w1 if w1>0.000001 else 0.0
 		max_bone = maxi(max_bone,maxi(ids[2*i],ids[2*i+1]))
-		off+=40
+		off+=stride
 	var nt := b.decode_u32(off)+b.decode_u32(off+4)
 	off+=8
 	if nt<1 or nt>400000 or off+nt*6>b.size(): return {}

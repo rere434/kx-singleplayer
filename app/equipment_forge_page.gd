@@ -46,7 +46,7 @@ func setup(p:Dictionary,source:String)->Dictionary:
 	var head=HBoxContainer.new();add_child(head)
 	label(head,"等级锻造大师 · 本机",24,Color("#f6e4bd")).size_flags_horizontal=SIZE_EXPAND_FILL
 	button(head,"返回人物背包",close)
-	var info=label(self,"装备70级前：按官网低级金币必成规则，无需宝石；本机远程入口、手续费自定。",14,Color("#cce5d7"))
+	var info=label(self,"装备70级前：金币必成，无需宝石；支持已核同品阶饰品，不降品质。手续费为本机规则。",14,Color("#cce5d7"))
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;add_child(scroll)
 	var col=VBoxContainer.new();col.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(col)
@@ -111,11 +111,11 @@ func refresh():
 	ids.sort();page=clampi(page,0,maxi(0,ceili(ids.size()/40.)-1))
 	for i in 40:
 		var id=ids[page*40+i] if page*40+i<ids.size() else "";var b=bag_buttons[i]
-		equipment_icon(b,id);b.disabled=id=="";art.slotstyle(b,id==chosen,id!="" and not system.routes.has(id))
-		b.tooltip_text=("原料 "+system.label(id)+" · "+system.stats(id) if system.routes.has(id) else system.label(id)+" · 本阶段无可升级谱") if id!="" else "空位"
+		equipment_icon(b,id);b.disabled=id=="";art.slotstyle(b,id==chosen,id!="" and system.target(id)=="")
+		b.tooltip_text=("原料 "+system.label(id)+" · "+system.stats(id) if system.target(id)!="" else system.label(id)+" · 本阶段无可升级谱") if id!="" else "空位"
 		badges[i].text=str(int(profile.inventory[id])) if id!="" else ""
 	wallet.text=str(int(profile.get("gold",0)));prior.disabled=page==0;next.disabled=(page+1)*40>=ids.size();pager.text="背包 %d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var dest=str(system.routes.get(chosen,""))
+	var dest=system.target(chosen)
 	equipment_icon(source_item,chosen);source_item.disabled=chosen=="";equipment_icon(dest_item,dest)
 	var reason=system.preview(profile,chosen)
 	upgrade.disabled=token!=0 or not reason.ok;confirm.visible=token!=0;cancel.visible=token!=0

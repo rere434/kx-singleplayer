@@ -1,0 +1,5 @@
+{
+  "schema": "kx.battle-scenery/1",
+  "note": "仅为单机配置：地图与战场的对应不是已证实的原版遇敌表。战场本身须与本机 BINI、BMAP 和网格匹配。",
+  "maps": {"bamboo":"6000","southgate":"6910","hou-pk01":"6990","5topure05-01":"6010"}
+}

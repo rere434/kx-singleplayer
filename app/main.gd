@@ -713,11 +713,18 @@ func _points_valid_for_battle()->bool:
 	if not training:
 		var hand=preload("res://game/iron_weapon.gd").new()
 		var saved_hand=profile.get(hand.KEY,"")
-		if saved_hand is String and hand.hand(profile) not in ["","invalid"]:hand.load_source(source,hand.candidate_look(profile),saved_hand)
-		var state=hand.equipped_state(profile)
-		if not state.ok:
-			tell(str(state.message)+" 未开战、未改档。");return false
-		if state.code=="equipped":book.iron_weapon_facts=hand.record.duplicate(true)
+		var school_weapon=preload("res://game/school_weapon.gd")
+		if school_weapon.eligible(profile):
+			var svc=school_weapon.new()
+			if saved_hand!="":svc.load_catalog(source,profile)
+			var state=svc.equipped_state(profile)
+			if not state.ok:tell(str(state.message)+" 未开战、未改档。");return false
+			if state.code=="equipped":book.iron_weapon_facts=svc.facts_for(svc.hand(profile)).duplicate(true)
+		else:
+			if saved_hand is String and hand.hand(profile) not in ["","invalid"]:hand.load_source(source,hand.candidate_look(profile),saved_hand)
+			var state=hand.equipped_state(profile)
+			if not state.ok:tell(str(state.message)+" 未开战、未改档。");return false
+			if state.code=="equipped":book.iron_weapon_facts=hand.record.duplicate(true)
 	if training or not profile.has("hero_training"):return true
 	var x=book.hero_training.status(profile)
 	if not x.ok:tell(str(x.message));return false
@@ -842,6 +849,10 @@ func battle_layout()->void:
 	if not hunt_session.is_empty() and hunt_session.portrait is Texture2D:stage.set_meta("hunt_portrait",hunt_session.portrait)
 	# Only the ordinary field battle uses the optional, interruptible source-entry transition.
 	stage.set_meta("source_entry",not training and not field_previous.is_empty() and not field_previous.get("custom",false) and hunt_session.is_empty() and sparring_backup.is_empty() and not journey.summary().battle_bound)
+	# Only attach the selected overworld to a real standard/quest encounter; a
+	# no-map exercise, custom encounter, exhibition or hunt does not inherit a stale map.
+	if not training and not field_previous.is_empty() and not field_previous.get("custom",false) and hunt_session.is_empty() and sparring_backup.is_empty():
+		stage.set_meta("battle_scenery_world",battle_map_id)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
@@ -909,8 +920,14 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if snap.battle_id in profile.claimed:
 		if retry!=null:retry.hide()
 		tell("本场胜利已结算，不会重复发放。");return
-	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap)
-	if not loot.get("ok",false):tell(str(loot.get("message","奖励资料无效；没有写档。")));return
+	# Verified local-map drill uses ordinary settlement, unlike freely authored encounters.
+	var ordinary_field=not field_previous.is_empty() and (not field_previous.get("custom",false) or field_previous.get("drill",false)) and not journey.summary().battle_bound
+	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap,ordinary_field)
+	if not loot.get("ok",false):
+		if ordinary_field and preload("res://game/breeder_policy.gd").active(profile):
+			if retry==null:retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
+			retry.show();hud.leave_btn.text="放弃本次未保存奖励"
+		tell(str(loot.get("message","奖励资料无效；没有写档。")));return
 	var quest_won=false if field_previous.get("custom",false) else journey.stage_bound_win(candidate,battle_map_id,snap)
 	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
 	var saved=_commit_mode_candidate(candidate,"battle",source)
@@ -923,6 +940,12 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if quest_won:journey.abandon_battle()
 	if retry!=null:retry.hide()
 	hud.leave_btn.text="返回地图"
+	if int(loot.get("breeder_xp",0))>0 and hud.ftr.get_node_or_null("BreederReward")==null:
+		var mark=HBoxContainer.new();mark.name="BreederReward";hud.ftr.add_child(mark)
+		var tex=preload("res://app/breeder_art.gd").frame(source,"BattleBalance_BimaWenIco",2,"data/interface/battlebalance/nurserygovernessico.dds")
+		if tex!=null:
+			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
+		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
 	tell("战斗胜利，已保存："+str(loot.get("message","")))
 func update_targets()->void:
 	target_list.clear()
@@ -989,6 +1012,8 @@ func equipment_page(purchased_id:String="")->void:
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source)
+	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
+	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
 	if purchased_id!="":page.show_purchase(purchased_id)
 	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
@@ -1009,6 +1034,27 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func breeder_page()->void:
+	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false) or not preload("res://game/breeder_policy.gd").eligible(profile):return
+	shell("breeder");header_tag.text="OFFLINE  /  修行·保育员"
+	var wrap=vbox(margin(panel(body),4),4);var page=preload("res://app/breeder_page.gd").new();page.name="BreederPage";wrap.add_child(page)
+	page.back_requested.connect(equipment_page);page.changed.connect(func():tell("保育员状态已保存于本机。"))
+	page.setup(profile,source,int(book.values.level_xp),_commit_mode_candidate.bind("breeder",source))
+func request_breeder_exit()->void:
+	var B=preload("res://game/breeder_policy.gd")
+	if screen!="world" or training or block_save or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("engaged",false) or not B.active(profile):return
+	if world_view.get_node_or_null("BreederExitConfirm")!=null:return
+	var w=world_view;var root=source;var saved_slot=SLOT;var p=profile
+	var d=ConfirmationDialog.new();d.name="BreederExitConfirm";d.title="退出保育员"
+	d.dialog_text="退出后普通斗法恢复人物经验；已取得保育员等级与已购蛋均保留。"
+	d.ok_button_text="确认退出";d.cancel_button_text="取消";w.add_child(d)
+	d.confirmed.connect(func():
+		if screen=="world" and world_view==w and source==root and SLOT==saved_slot and is_same(p,profile) and not training and not block_save:
+			capture_world();var r=B.change(profile,false,_commit_mode_candidate.bind("world",root));tell(str(r.message))
+		d.queue_free()
+	)
+	d.canceled.connect(d.queue_free);d.close_requested.connect(d.queue_free)
+	d.popup_centered(Vector2i(410,170))
 func school_page()->void:
 	if screen not in ["equipment","world"] or training or block_save or book==null or not scan_result.get("ok",false):return
 	var from_world=screen=="world"

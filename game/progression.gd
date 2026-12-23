@@ -2,6 +2,7 @@ extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
+const Breeder=preload("res://game/breeder_policy.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
@@ -57,7 +58,7 @@ static func actual_pet_ids(p:Dictionary,res:Dictionary)->Array:
 		if pet.get("deployed",false)!=true or pet.get("type_id")!=u.get("source_type") or pet.get("avatar")!=u.get("source_appearance"):continue
 		out.append(id)
 	return out
-func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
+func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
 	if receipt.begins_with("local-bamboo-trial/"):return {"ok":false,"message":"竹境试炼战票不能兑换普通战利品。"}
@@ -82,8 +83,13 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 			for u in res.get("units",[]):
 				if u is Dictionary and u.get("id")=="pet2" and u.get("source_pet_id") in actual and not u.source_pet_id in eligible_actual:eligible_actual.append(u.source_pet_id)
 		for key in eligible_actual:prior_gates[key]=adventure_pet_xp_status(p,p.pets[key])
-	p.claimed.append(receipt);p.wins+=1;p.gold+=v.reward_gold;p.xp+=v.reward_xp
-	while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
+	var training_award=Breeder.divert(p,int(v.reward_xp),int(v.level_xp),ordinary_breeder)
+	if not training_award.ok:return training_award
+	p.claimed.append(receipt);p.wins+=1;p.gold+=v.reward_gold
+	if training_award.diverted:p[Breeder.KEY]=training_award.state
+	else:
+		p.xp+=v.reward_xp
+		while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
 	var journal_awards={}
 	for key in p.pets:
 		var pet=p.pets[key]
@@ -113,12 +119,14 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if Role.demo_pet_rewards(p) and fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	preload("res://game/pet_journal.gd").settled(p,res,initials,journal_awards)
-	var msg="银两 +%d · 角色经验 +%d · 出阵位经验池%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]
+	var hero_xp=0 if training_award.diverted else int(v.reward_xp)
+	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
+	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[v.reward_gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
 	if not stopped.is_empty():
 		var notes=[]
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
 		msg+=" · "+"；".join(notes)
-	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
+	return {"ok":true,"gold":v.reward_gold,"xp":hero_xp,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}
 	var item:Dictionary=book.catalog.items[item_id]

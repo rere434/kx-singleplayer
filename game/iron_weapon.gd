@@ -5,6 +5,7 @@ const Role=preload("res://game/role_creation.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const ID="420000"
+const School=preload("res://game/school_weapon.gd")
 const Sword=preload("res://game/sword_source.gd")
 const Train=preload("res://game/sword_training.gd")
 const RECEIPTS="singleplayer_sword_receipts_v1"
@@ -32,20 +33,24 @@ static func issued(p:Dictionary,id:String)->bool:
 	var v=p.get(RECEIPTS,{})
 	return id==ID or (Sword.sword(id) and v is Dictionary and number(v.get(id),1,1))
 static func hand(p:Dictionary)->String:
+	if School.eligible(p):return School.hand(p)
 	var id=p.get(KEY,"")
 	return id if id is String and (id=="" or issued(p,id)) else "invalid"
 static func available_item(p:Dictionary,id:String=ID)->bool:
+	if School.eligible(p):return School.available(p,id)
 	return p.get("inventory") is Dictionary and number(p.inventory.get(id,0),1,999999) and issued(p,id)
-static func recognized(p:Dictionary,id:String)->bool:return Sword.sword(id) and issued(p,id)
+static func recognized(p:Dictionary,id:String)->bool:return School.issued(p,id) if School.eligible(p) else (Sword.sword(id) and issued(p,id))
 static func fact_id(f:Dictionary)->String:return str(f.get("item_id",ID))
 
 static func mode(p:Dictionary,facts:Dictionary)->String:
+	if School.eligible(p):return School.mode(p,facts)
 	if not eligible(p):return "demo"
 	var id=fact_id(facts)
 	return id if hand(p)==id and available_item(p,id) and facts.get("verified",false) and candidate_look(p)==facts.get("look",0) and number(p.get("level",0),int(facts.get("level",1)),9999) and Train.rank(p,facts.get("local_rules",{}))>=facts.get("required_skill",1) else ""
 static func visual_mode(p:Dictionary,facts:Dictionary)->String:
 	var result=mode(p,facts)
 	if result in ["","demo"]:return result
+	if School.eligible(p):return str(facts.get("visual",""))
 	if result==ID:return result if candidate_look(p)==1 else "iron/3/"+str(facts.get("visual_id",""))
 	return "sword/%d/%s/%s"%[candidate_look(p),result,str(facts.get("visual_id",""))]
 # A real named role (and its companion) must not inherit the old display-team sword.
@@ -54,11 +59,19 @@ static func visual_mode(p:Dictionary,facts:Dictionary)->String:
 static func actor_visual(p:Dictionary,facts:Dictionary,avatar_id:String)->String:
 	if not p.has("created_role"):return "demo"
 	var role=Role.get_role(p)
-	if role.is_empty() or role.get("avatar","")!=avatar_id or not eligible(p):return ""
+	if role.is_empty() or role.get("avatar","")!=avatar_id or (not eligible(p) and not School.eligible(p)):return ""
 	return visual_mode(p,facts)
 func checked_appearance(base:String,p:Dictionary)->Dictionary:
 	if not p.has("created_role"):return {"modes":{"player_0001":"demo","player_0003":"demo"},"ok":true,"message":""}
 	var facts={};var state=_gate(true,"empty","")
+	if School.eligible(p):
+		var service=School.new()
+		if School.hand(p)!="":service.load_catalog(base,p)
+		state=service.equipped_state(p)
+		if state.ok and state.code=="equipped":facts=service.facts_for(School.hand(p))
+		var modes={}
+		for id in Role.AVATARS:modes[id]=actor_visual(p,facts,id)
+		return {"modes":modes,"ok":state.ok,"message":"" if state.ok else state.message}
 	if p.has(KEY) and p.get(KEY)!="":
 		# Only a known successfully worn item can generate model facts.
 		if hand(p) not in ["","invalid"] and eligible(p):load_source(base,candidate_look(p),hand(p))

@@ -46,7 +46,7 @@ func run():
 	write(Smith.LOCAL,'{"enabled":false}'.to_utf8_buffer());ck(not sys.quote(p,"buy").ok and not Smith.new().setup(facts).quote(p,"mend","121000").ok,"new or old UI with disabled policy never spends")
 	write(Smith.LOCAL,'{"stone_silver":0}'.to_utf8_buffer());ck(Smith.read_policy().is_empty(),"invalid silver override, no free material")
 	write(Smith.LOCAL,'{"stone_silver":88}'.to_utf8_buffer());sys=Smith.new().setup(facts);q=sys.quote(p,"buy");ck(q.ok and q.fee==88 and sys.commit(p,q.token,writer).ok and int(p.gold)==211,"optional local silver price honored as silver only")
-	var forge=preload("res://game/equipment_forge.gd").new();forge.load_local(external);ck(not forge.routes.has("120004") and not forge.quote(p,"120004").ok,"ineligible grade not silently downcast in ordinary level forge")
+	var forge=preload("res://game/equipment_forge.gd").new();forge.load_local(external);ck(not forge.routes.has("120004") and forge.target("120004")=="120014" and forge.quote(p,"120004").get("dest","")=="120014","new level forging preserves rank4 without white downcast")
 	path=sandbox.path_join("ini/EquipConvert.ini");orig=FileAccess.get_file_as_bytes(path)
 	write(path,orig.get_string_from_ascii().replace("Quality=4","Quality=3").to_ascii_buffer())
 	ck(not facts.load_local(sandbox,b.catalog.items) and facts.edges.is_empty(),"missing independent grade cap rejects all edges")

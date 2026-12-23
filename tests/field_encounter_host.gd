@@ -19,6 +19,9 @@ func run():
 	var wins=0
 	for map_id in EXPECTED:
 		if not ck(world_pick(map_id) and click("进入斗法") and roster()==EXPECTED[map_id] and ui.sparring_backup.is_empty() and ui.hunt_session.is_empty(),"actual map's own real roster: "+map_id):done();return
+		var p_scene={"bamboo":"6000","southgate":"6910","hou-pk01":"6990","5topure05-01":"6010"}
+		var scenery=ui.stage.diagnostics()
+		if not ck(scenery.original_stage and scenery.battle_scenery.get("world")==map_id and scenery.battle_scenery.get("id")==p_scene[map_id] and scenery.battle_scenery.get("paired",false),"real host loaded this world's configured BINI/BMAP scenery: "+map_id):done();return
 		var looks=[ui.sim.units.enemy1.source_appearance,ui.sim.units.enemy2.source_appearance]
 		if not ck(ui.stage.loaded.enemy1 and ui.stage.loaded.enemy2 and ui.field_label.contains("本机普通遭遇") and ui.header_tag.text.contains("本机普通遭遇"),"both original scene models loaded; locale labelled local"):done();return
 		if map_id=="southgate":

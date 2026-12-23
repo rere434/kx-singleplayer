@@ -76,9 +76,20 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 			var db=preload("res://runtime/content_db.gd").new();db.root_path=root_path
 			if pieces.size()!=4 or pieces[1]!=str(look) or not preload("res://game/sword_source.gd").sword(pieces[2]) or pieces[2]=="420000" or not lk.six(pieces[3]) or lk.look_up(lk.file_map(db),pieces[2],look).get("id","")!=pieces[3]:return _fail("Sword item and explicit look do not agree")
 			files.append(["c3/weapon/"+pieces[3],"v_r_weapon"])
+		elif right_hand.begins_with("school/"):
+			var pieces=right_hand.split("/",true);var look=1 if female else 3
+			var lk=preload("res://game/weapon_look_link.gd");var source=preload("res://game/school_weapon_source.gd")
+			var db=preload("res://runtime/content_db.gd").new();db.root_path=root_path
+			if pieces.size()!=4 or pieces[1]!=str(look) or not source.weapon(pieces[2]) or not lk.six(pieces[3]) or pieces[3].left(3)!=pieces[2].left(3) or lk.look_up(lk.file_map(db),pieces[2],look).get("id","")!=pieces[3]:return _fail("School weapon and explicit source look do not agree")
+			files.append(["c3/weapon/"+pieces[3],"v_r_weapon"])
 		elif right_hand!="":return _fail("No verified right hand for this look")
 
-		_anim_dir="c3/"+sex_code+"/420"
+		_anim_dir="c3/"+sex_code+"/"+(right_hand.split("/")[2].left(3) if right_hand.begins_with("school/") else "420")
+	elif id.begins_with("object_"):
+		var prop:=id.trim_prefix("object_")
+		if prop.length()!=3 or int(prop)<1 or prop!="%03d"%int(prop):return _fail("Invalid local destructible ID")
+		_anim_dir="c3/destroyedrole/"+prop
+		files=[[_anim_dir+"/1","v_body"]]
 	elif id.begins_with("monster_"):
 		var pet_id:=id.trim_prefix("monster_")
 		if pet_id.is_empty() or pet_id.length()>4 or int(pet_id)<1:return _fail("Expected a positive 1–4 digit local monster directory")

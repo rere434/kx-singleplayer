@@ -100,8 +100,11 @@ func open_counter(visit:int)->void:
 	if k=="weapon":
 		var iron=load("res://game/iron_weapon.gd");if iron==null or not iron.can_instantiate():return
 		service=iron.new()
-		var look:int=service.candidate_look(profile)
-		service.load_catalog(source,look if look>0 else 1)
+		var school=preload("res://game/school_weapon.gd")
+		if school.eligible(profile):service=school.new();service.load_catalog(source,profile)
+		else:
+			var look:int=service.candidate_look(profile)
+			service.load_catalog(source,look if look>0 else 1)
 		if service.entries.is_empty():help.text=service.why;return
 	picker.hide();picker.queue_free();picker=null
 	counter=_window(str(r.nickname)+" · "+str(r.label),Vector2i(840,610));var v=_content(counter)

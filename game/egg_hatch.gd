@@ -4,6 +4,7 @@ const Cap=preload("res://game/capture_system.gd")
 const Role=preload("res://game/role_creation.gd")
 const Acq=preload("res://game/pet_acquisition.gd")
 const Index=preload("res://game/egg_catalog.gd")
+const Breeder=preload("res://game/breeder_policy.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const KEY="egg_hatch"
 const SPEC="100110"
@@ -14,6 +15,7 @@ const POLICY="res://rules/hatch_policy.json"
 const OVER="user://egg_hatch.local.json"
 const MAX_TIME=4102444800
 var cfg={}
+var breeder_cfg:Dictionary={}
 var profile:Dictionary={}
 var ledger
 var writer:Callable
@@ -65,7 +67,7 @@ static func auto_policy(d:Dictionary)->bool:return not d.is_empty() and d.get("e
 static func allowed_ids(d:Dictionary)->Array:return d.get("allowed_species",[SPEC]).duplicate() if not d.is_empty() and d.get("enabled",false) else []
 static func apply_index_policy(i,d:Dictionary)->void:i.set_admission(allowed_ids(d),auto_policy(d))
 func setup(root:String,p:Dictionary,births,sink:Callable,local_clock:Callable=Callable(),shared_index=null,ui_deferred:bool=false)->bool:
-	panel_loading=false;panel_root=root;deferred_ui=ui_deferred;panel_default=false
+	panel_loading=false;panel_root=root;deferred_ui=ui_deferred;panel_default=false;breeder_cfg=Breeder.rules()
 	profile=p;ledger=births;writer=sink;clock=local_clock;cfg=rules();evidence={};index=null;selected="";error="";selection_reason=""
 	if not writer.is_valid() or not valid_save(p) or Role.get_role(p).is_empty():error="只支持已正式建角、可原子保存的有效本地存档。";return false
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or p.get("pet_individual_schema")!=ledger.SCHEMA:error="缺少可信物种/六维来源；不购买伪造蛋。";return false
@@ -175,9 +177,11 @@ func quote()->Dictionary:
 	if not d.job.is_empty():return no("孵化槽已有一枚蛋。","busy")
 	if cfg.is_empty() or not cfg.enabled:return no("本机购蛋规则已禁用或无效。","config")
 	if not evidence.get("allowed",false) or not index.permitted(selected) or index.detail(selected).get("state","")!="ready":return no("当前物种不符合本机购蛋策略或可用研习路径。","allow")
-	if int(d.serial)>=100000000 or t+int(cfg.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
+	var adjusted=Breeder.duration(profile,int(cfg.seconds),breeder_cfg)
+	if not adjusted.ok:return no(adjusted.message,"config")
+	if int(d.serial)>=100000000 or t+int(adjusted.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
 	if int(profile.gold)<int(cfg.price_silver):return no("银两不足。","gold")
-	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(cfg.seconds),"species":selected,"binding":evidence.sha256}
+	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256}
 func job()->Dictionary:
 	return state().get("job",{}).duplicate(true)
 func remaining()->int:
@@ -206,6 +210,10 @@ func _refresh_after_reject()->void:
 	if deferred_ui:rescan_panel()
 	else:rescan()
 func buy(expected_price:int,expected_seconds:int,expected_species:String="",expected_binding:String="")->Dictionary:
+	var latest_breeder=Breeder.rules()
+	if latest_breeder!=breeder_cfg:
+		breeder_cfg=latest_breeder
+		if Breeder.eligible(profile) and profile.has(Breeder.KEY):return no("保育员时长规则已变化，请重新核对新报价。","config")
 	if panel_loading:return no("核对中，请等待。","loading")
 	if rules()!=cfg:
 		_refresh_after_reject()

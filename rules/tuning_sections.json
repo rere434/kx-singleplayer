@@ -1,6 +1,52 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "break_course": {
+      "base": "break_course.json",
+      "file": "break_course.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放地图破阵演武"
+        },
+        "strikes": {
+          "type": "int",
+          "min": 1,
+          "max": 6,
+          "label": "演武各物件击破次数"
+        },
+        "height": {
+          "type": "int",
+          "min": 40,
+          "max": 140,
+          "label": "演武物件等效显示高度"
+        },
+        "reach_steps": {
+          "type": "int",
+          "min": 1,
+          "max": 1,
+          "label": "地面演武近战相邻格"
+        },
+        "max_targets": {
+          "type": "int",
+          "min": 1,
+          "max": 6,
+          "label": "每场不同原物件上限"
+        }
+      }
+    },
+    "school_weapon": {
+      "base": "school_weapon_policy.json", "file": "school_weapon.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"开放其他门派武器","source":"单机总开关。"},
+        "allow_stats_only": {"type":"bool","label":"缺原外形时允许真实数值","source":"单机画面策略，始终不借外形。"},
+        "initial_rank": {"type":"int","min":0,"max":1,"label":"本类武器起始熟练","source":"本机起始约定。"},
+        "silver_per_current_rank": {"type":"int","min":1,"max":999,"label":"每当前熟练级的传习银价","source":"本机胜场传习费用。"},
+        "wins_per_rank": {"type":"int","min":1,"max":999,"label":"每级需要的未用普通胜场","source":"本机胜场传习。"},
+        "apply_order": {"type":"enum","choices":["percent_then_flat","flat_then_percent"],"label":"攻击加值顺序","source":"本机算法。"},
+        "rounding": {"type":"enum","choices":["nearest","floor","ceil"],"label":"攻击百分比舍入","source":"本机算法。"}
+      }
+    },
     "wild_drill": {
       "base": "wild_drill.json",
       "file": "wild_drill.local.json",
@@ -143,6 +189,15 @@
           "label": "单机初值评星的五项总权重"
         }
       ]
+    },
+    "breeder": {
+      "base": "breeder_policy.json",
+      "file": "breeder.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"保育员修行启用","source":"单机开关，关闭时保留记录和已购蛋。"},
+        "seconds_per_level": {"type":"int","min":0,"max":2592000,"label":"保育员每级减少的新蛋秒数","source":"官网每级减9秒，单机可调整。"},
+        "min_seconds": {"type":"int","min":1,"max":2592000,"label":"新蛋等待下限","source":"单机安全下限，不增加比下限更短的原基准。"}
+      }
     },
     "battle": {
       "base": "defaults.json",
@@ -1072,11 +1127,16 @@
       "fields": {
         "enabled": {
           "type": "bool",
-          "label": "开放有证白品相邻升级"
+          "label": "开放有证同品质相邻升级"
+        },
+        "grade_preserving": {
+          "type": "bool",
+          "label": "开放不降品的饰品等级成长",
+          "source": "已核对相邻同品原装备行；关闭只限制新保品升级，不动已持有的装备。"
         },
         "fee_percent": {
           "type": "int",
-          "label": "锻造费占两件装备基础价正差的百分数",
+          "label": "锻造费占同品两件装备基础价正差的百分数",
           "min": 1,
           "max": 100,
           "source": "单机设计；<70金币100%成功据官方，但折算手续费比例并非原版"

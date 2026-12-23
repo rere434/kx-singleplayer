@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Standalone runtime view of the actual local profile. UI textures are read only from external data.
 signal profile_changed
 signal back_requested
+signal breeder_requested
 const Medicine=preload("res://game/battle_medicine.gd")
 var medicine_rows:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -45,16 +46,23 @@ var back:Button
 var names_switch:Button
 var model_evidence:Dictionary={}
 const Iron=preload("res://game/iron_weapon.gd")
+const School=preload("res://game/school_weapon.gd")
 var iron=Iron.new()
 var iron_save:Callable
 var iron_counter
 var weapon_slot:Button
+var breeder_allowed:=false
+var breeder_button:BaseButton
 var equip_native:=false
 var bag_native:=false
 
 func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	profile=p;growth=system;source=root_path;leader=clampi(world_lead,0,1)
-	if Iron.eligible(profile):
+	if School.eligible(profile):
+		iron=School.new();growth.book.iron_weapon_facts={}
+		if not source.is_empty():iron.load_catalog(source,profile)
+		if iron.equipped_state(profile).ok:growth.book.iron_weapon_facts=iron.facts_for(School.hand(profile)).duplicate(true)
+	elif Iron.eligible(profile):
 		growth.book.iron_weapon_facts={}
 		if not source.is_empty():iron.load_catalog(source,Iron.candidate_look(profile))
 		if iron.equipped_state(profile).ok:growth.book.iron_weapon_facts=iron.facts_for(Iron.hand(profile)).duplicate(true)
@@ -79,7 +87,7 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 			break
 	selected=str(owned[0]) if not owned.is_empty() else ""
 	_build()
-	if Iron.eligible(profile):
+	if Iron.eligible(profile) or School.eligible(profile):
 		iron_counter=preload("res://app/iron_counter.gd").new();add_child(iron_counter);iron_counter.setup(profile,iron,iron_save)
 		iron_counter.committed.connect(_iron_changed)
 	refresh();_set_model()
@@ -176,7 +184,7 @@ func _build()->void:
 		var x:float=[40.,242.,289.,335.][c]
 		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
 		var site: String={6:"charm",7:"wrist",8:"ring",9:"ear"}.get(i,"")
-		if i==5 and Iron.eligible(profile):
+		if i==5 and (Iron.eligible(profile) or School.eligible(profile)):
 			# First inner column, second cell: native sword silhouette on Equip_BG.
 			weapon_slot=b;b.name="RightHandWeaponSlot";b.expand_icon=true
 			b.pressed.connect(func():
@@ -204,6 +212,10 @@ func _build()->void:
 		stat_values.append(_label(equip_view,"",Vector2(120.,306.+i*20),Vector2(95,19),15))
 	appearance_note=_label(equip_view,"",Vector2(48,445),Vector2(318,37),13)
 	appearance_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if breeder_allowed:
+		breeder_button=preload("res://app/breeder_art.gd").control(source,"Equip_CultivationBtn","data/interface/equip/cultivationbtn","修行 · 保育员")
+		breeder_button.name="BreederOpen";breeder_button.pressed.connect(func():breeder_requested.emit());_place(breeder_button,equip_view,Vector2(273,411),Vector2(111,28))
+
 	for i in PER_PAGE:
 		var x:=32.+(i%8)*35.;var y:=43.+floori(i/8.)*35.
 		var b:=Button.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i));b.gui_input.connect(_right_click.bind(i))
@@ -276,6 +288,7 @@ func _eligible(id:String)->String:
 	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
 	return ""
 func iron_mode_check(id:String,op:String)->Dictionary:
+	if School.eligible(profile):return iron.check_for(profile,id,op)
 	var svc=iron.members.get(id)
 	if svc==null:return {"ok":false,"message":"未核实原剑。"}
 	return svc.check(profile,op,iron.equipped_state(profile).ok)
@@ -335,9 +348,13 @@ func refresh()->void:
 	# Keep actual worn icons/names and visual appearance explicitly separate.
 	var hand=Iron.actor_visual(profile,growth.book.iron_weapon_facts,"player_0001" if leader==0 else "player_0003")
 	appearance_note.text="示范造型（非实际穿戴）" if hand=="demo" else (("右手："+_name(Iron.hand(profile))+" · 原模型" if hand!="" else "右手：无已核实外观")+"\n衣、鞋、带、饰品目前仅属性")
+	if is_instance_valid(breeder_button):breeder_button.visible=main_hero
 	var equipped_names=[]
 	var hand_record:=Iron.hand(profile)
-	if main_hero and hand_record!="" and hand!="demo" and hand=="":equipped_names.append("右手记录未核实，未假挂")
+	if main_hero and School.eligible(profile) and Iron.mode(profile,growth.book.iron_weapon_facts)!="" and hand=="":
+		appearance_note.text="右手："+_name(hand_record)+" · 仅实战属性\n暂无原武器外观/动作，不借剑"
+		equipped_names.append("缺原外形："+str(growth.book.iron_weapon_facts.get("visual_reason","")))
+	elif main_hero and hand_record!="" and hand!="demo" and hand=="":equipped_names.append("右手记录未核实，未假挂")
 	for slot in armor_slots:
 		var worn_id=growth.book.armor.worn(profile,slot) if main_hero else ""
 		if worn_id!="":equipped_names.append(growth.book.armor.LABEL[slot]+"："+_name(worn_id))
@@ -350,8 +367,8 @@ func refresh()->void:
 	if is_instance_valid(weapon_slot):
 		var armed=main_hero and Iron.mode(profile,growth.book.iron_weapon_facts) not in ["","demo"]
 		weapon_slot.disabled=not armed;weapon_slot.icon=_icon(hand_record) if armed else null
-		weapon_slot.text="剑" if armed and weapon_slot.icon==null else ""
-		weapon_slot.tooltip_text="右手 · "+_name(hand_record)+"（点击查看属性）" if armed else "右手 · 未佩戴已核实剑"
+		weapon_slot.text=_name(hand_record).left(1) if armed and weapon_slot.icon==null else ""
+		weapon_slot.tooltip_text="右手 · "+_name(hand_record)+"（点击查看属性）" if armed else "右手 · 未佩戴已核实武器"
 		_slot(weapon_slot,armed and selected==hand_record,equip_native)
 	var who:="第一主角" if main_hero else "第二主角"
 	if main_hero and not created.is_empty():who=created.name
@@ -364,8 +381,10 @@ func refresh()->void:
 	if Iron.recognized(profile,selected):
 		var r=iron.facts_for(selected)
 		clear_wear.disabled=not main_hero or Iron.hand(profile)!=selected or r.is_empty() or not iron_save.is_valid()
-		if r.is_empty():detail.text="%s ×%d · 原剑资料尚未核实。已存记录及背包保留。"%[_name(selected),int(profile.inventory.get(selected,0))]
+		if r.is_empty():detail.text="%s ×%d · 原武器资料尚未核实。已存记录及背包保留。"%[_name(selected),int(profile.inventory.get(selected,0))]
 		else:detail.text="%s ×%d · 主角右手%s。原攻击 +%d%%、固定 +%d；单机：%s，%s。"%[r.name,int(profile.inventory.get(selected,0)),"已佩戴" if Iron.hand(profile)==selected else "未佩戴",r.pct,r.flat,"先固定后百分比" if r.local_rules.apply_order=="flat_then_percent" else "先百分比后固定",{"nearest":"最近整数","floor":"向下取整","ceil":"向上取整"}[r.local_rules.rounding]]
+		if School.eligible(profile) and not r.is_empty():
+			detail.text+="\n"+("仅实战属性："+str(r.visual_reason) if r.visual=="" else "原模型/本类动作已验证。")
 	elif growth.book.armor.rows.has(selected):
 		var ar=growth.book.armor.rows[selected];var old_id=growth.book.armor.worn(profile,ar.slot)
 		clear_wear.disabled=not main_hero or old_id!=selected or not iron_save.is_valid()

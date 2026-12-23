@@ -4,13 +4,16 @@ const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Armor=preload("res://game/local_armor.gd")
+const Quality=preload("res://game/quality_source.gd")
 const BASE="res://rules/equipment_forge_policy.json"
 const LOCAL="user://equipment_forge.local.json"
 const RELS=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","shop.dat"],["ini","EquipImprove.dat"]]
 var root=""
 var armor=Armor.new()
 var goods={}
-var routes={}
+var routes={} # Existing white-grade paths; do not change existing clients/tests.
+var graded_routes={}
+var grades=Quality.new()
 var source_files=[]
 var policy={}
 var pending={}
@@ -29,16 +32,16 @@ static func read_policy()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["enabled","fee_percent","fee_overrides"]:return {}
+			if k not in ["enabled","fee_percent","fee_overrides","grade_preserving"]:return {}
 			c[k]=o[k]
-	if not c.get("enabled") is bool or not Role._exact_int(c.get("fee_percent"),1,100) or not c.get("fee_overrides") is Dictionary:return {}
+	if not c.get("enabled") is bool or not c.get("grade_preserving") is bool or not Role._exact_int(c.get("fee_percent"),1,100) or not c.get("fee_overrides") is Dictionary:return {}
 	for k in c.fee_overrides:
-		if not id_ok(k) or not Role._exact_int(c.fee_overrides[k],1,1000000):return {}
+		if not (id_ok(k) or (k is String and Gear.slot_for(k)!="" and k.right(1) in ["1","2","3","4"])) or not Role._exact_int(c.fee_overrides[k],1,1000000):return {}
 	return c
 func refuse(s:String)->Dictionary:
-	error=s;routes={};goods={};source_files=[];return bad(s,"source")
+	error=s;routes={};graded_routes={};goods={};source_files=[];grades=Quality.new();return bad(s,"source")
 func load_local(path:String)->Dictionary:
-	root=path;goods={};routes={};source_files=[];cancel();error="";policy=read_policy()
+	root=path;goods={};routes={};graded_routes={};grades=Quality.new();source_files=[];cancel();error="";policy=read_policy()
 	if policy.is_empty() or not policy.enabled:return refuse("本机锻造策略关闭或无效；没有改动装备。")
 	if path.is_empty() or not path.is_absolute_path():return refuse("缺少本机展开资料。")
 	var db=Db.new();db.root_path=root;var limits=[128,2097152,33554432,2097152,2097152]
@@ -80,10 +83,28 @@ func load_local(path:String)->Dictionary:
 		var a=goods[id];var b=goods[next]
 		if a.kind!=b.kind or a.slot!=b.slot or a.stat!=b.stat or a.level<1 or b.level<=a.level or b.level>=70 or a.price<1 or b.price<=a.price or a.pct<0 or a.fixed<0 or b.pct<a.pct or b.fixed<a.fixed or (b.pct==a.pct and b.fixed==a.fixed):continue
 		routes[id]=next
+	# A separate grade proof never allows an ordinary white endpoint to turn into a graded one.
+	# Keeping the old graph independent means missing grade corroboration cannot invent or delete white routes.
+	if r.ok and grades.load_local(path,r.items):
+		for id in grades.items:
+			var row=grades.items[id]
+			if row.quality_rank==0:continue
+			var stat=0 if id.left(3) in ["111","120","150"] else (1 if id.left(3)=="110" else 2)
+			goods[id]={"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"price":int(row.uPrice),"slot":row.slot,"kind":"accessory","stat":["hp","mp","atk"][stat],"pct":int(row["unAttrPercentAdd_"+str(stat)]),"fixed":int(row["unAttrValueAdd_"+str(stat)]),"quality_rank":row.quality_rank}
+		if policy.grade_preserving:
+			for base in routes:
+				if goods[base].kind!="accessory":continue
+				for rank in range(1,5):
+					var id=str(int(base)+rank);var target=str(int(routes[base])+rank)
+					if not goods.has(id) or not goods.has(target):continue
+					var a=goods[id];var b=goods[target]
+					if a.quality_rank!=rank or b.quality_rank!=rank or a.slot!=b.slot or a.stat!=b.stat or a.level!=goods[base].level or b.level!=goods[routes[base]].level or b.price<=a.price or b.pct<a.pct or b.fixed<a.fixed or (b.pct==a.pct and b.fixed==a.fixed):continue
+					graded_routes[id]=target
 	for id in policy.fee_overrides:
-		if not routes.has(id):return refuse("费用覆盖包含没有核实的装备边 "+id)
+		if target(id)=="":return refuse("费用覆盖包含没有核实的装备边 "+id)
 	if routes.is_empty() or not current(true):return refuse("未找到两个都在原表及既有可穿目录的连续低级阶段。")
-	return {"ok":true,"count":routes.size(),"message":"已核实 %d 段普通低级等级谱。"%routes.size()}
+	return {"ok":true,"count":routes.size(),"graded_count":graded_routes.size(),"message":"已核实 %d 段白品、%d 段保持品质的低级等级谱。"%[routes.size(),graded_routes.size()]}
+func target(id:String)->String:return str(routes.get(id,graded_routes.get(id,"")))
 func current(deep:bool=false)->bool:
 	if source_files.size()!=RELS.size() or read_policy()!=policy:return false
 	var db=Db.new();db.root_path=root
@@ -96,32 +117,39 @@ func worn(p:Dictionary,id:String)->String:
 	var r=goods[id]
 	return Gear.worn(p,r.slot) if r.kind=="accessory" else armor.worn(p,r.slot)
 func fee(id:String)->int:
-	if not routes.has(id):return 0
-	return int(policy.fee_overrides.get(id,maxi(1,ceili(float(goods[routes[id]].price-goods[id].price)*float(policy.fee_percent)/100.0))))
+	var dest=target(id)
+	if dest=="":return 0
+	return int(policy.fee_overrides.get(id,maxi(1,ceili(float(goods[dest].price-goods[id].price)*float(policy.fee_percent)/100.0))))
 func label(id:String)->String:
 	if not goods.has(id):return id
 	var r=goods[id]
-	return "%s · Lv.%d"%[r.name,r.level]
+	return "%s · Lv.%d%s"%[r.name,r.level," · 品质"+str(r.quality_rank) if r.has("quality_rank") else ""]
 func stats(id:String)->String:
 	if not goods.has(id):return ""
 	var r=goods[id]
 	return "%s +%d%% / +%d"%[{"hp":"生命","mp":"法力","atk":"攻击","def":"防御","spd":"敏捷"}[r.stat],r.pct,r.fixed]
 func preview(p:Dictionary,id:String)->Dictionary:
-	if not routes.has(id):
-		return bad("该物品不是已核实的白品低级可升级装备。","route")
+	var dest=target(id)
+	if dest=="":
+		return bad("该物品不是已核实的低级同品次装备。","route")
+	if graded_routes.has(id) and not grades.current():return bad("品质来源已改变；无法保品升级。","source")
 	if not current():return bad("原表或本机费用已改变，请退出重新打开。","source")
 	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not uint(p.get("gold"),1000000000) or not Role._exact_int(p.get("level"),1,100000):return bad("须正式人物及有效余额、背包。","profile")
-	var dest=routes[id];var a=goods[id];var b=goods[dest];var have=p.inventory.get(id,0);var owns_dest=p.inventory.get(dest,0)
+	var a=goods[id];var b=goods[dest];var have=p.inventory.get(id,0);var owns_dest=p.inventory.get(dest,0)
 	if not Role._exact_int(have,1,999999) or not uint(owns_dest,999998):return bad("需要实际持有源装备，或目标库存异常。","stock")
+	for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
+		if p.has(k):
+			var rec=p[k]
+			if not ((rec is Dictionary or rec is Array) and rec.is_empty()):return bad("存在未核实的已绑定或锁定记录，不能消耗。","lock")
 	var raw_slot=p.get("equipment_slots",{}) if a.kind=="accessory" else p.get(Armor.KEY,{})
 	if not raw_slot is Dictionary:return bad("当前部位记录异常，未改档。","slot")
 	var old=p.get("equipped","") if a.kind=="accessory" and a.slot=="charm" else raw_slot.get(a.slot,"")
 	# Do not silently replace or remove an inconsistent existing worn reference.
-	if not old is String or (old!="" and worn(p,id)!=old):return bad("当前佩戴记录未核实，需修复后再锻造。","slot")
+	if not old is String or (old!="" and (worn(p,id)!=old or not Gear.owned(p,old))):return bad("当前佩戴记录未核实，需修复后再锻造。","slot")
 	if int(p.level)<int(b.level):return bad("需人物 Lv.%d（当前%d）。本机不提前锻造成无法穿的装备。"%[b.level,int(p.level)],"level")
 	var cost=fee(id)
 	if int(p.gold)<cost:return bad("银两不足：需%d，当前%d。"%[cost,int(p.gold)],"funds")
-	return {"ok":true,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"message":"必成等级锻造 · 扣 %d 单机银两，消耗1件原装备，变为1件目标。"%cost}
+	return {"ok":true,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]}
 func quote(p:Dictionary,id:String)->Dictionary:
 	cancel();var q=preview(p,id)
 	if not q.ok:return q
@@ -131,7 +159,7 @@ func cancel()->void:pending={};bound={}
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or token!=int(pending.token) or not writer.is_valid():return bad("升级确认已过期或不可写。","stale")
 	var q=pending.duplicate(true);cancel()
-	if not current(true):return bad("来源、政策或价格已改变，未支付。","source")
+	if not current(true) or (graded_routes.has(q.id) and not grades.current(true)):return bad("来源、政策或价格已改变，未支付。","source")
 	var fresh=preview(p,q.id);var original=q.duplicate(true);original.erase("token")
 	if not fresh.ok or fresh!=original:return bad("等级、钱包、库存或穿戴改变，请重新核对。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)-q.fee

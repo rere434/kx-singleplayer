@@ -36,7 +36,11 @@ var epoch:=0.
 var bottom:Array=[]
 var custom_fields_button:Button
 var drill_button:Button
+var object_button:Button
 var talk_button:Button
+var breeder_marker:HBoxContainer
+var breeder_label:Label
+var breeder_exit:BaseButton
 var map_title:=Label.new()
 var coord_label:=Label.new()
 var changes:String=""
@@ -148,9 +152,23 @@ func setup(app,world)->void:
 	if not host.training and not host.block_save and host.has_method("open_wild_drill") and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
 		drill_button=_subbutton(drawer,"本图练功","从本机可用物种中挑选对手；先步行到点再挑战",func():toggle_map();host.open_wild_drill(),8,106 if is_instance_valid(custom_fields_button) else 74,184,28)
 		drill_button.name="OpenWildDrill"
+		var exercise=preload("res://world/break_course.gd").new()
+		add_child(exercise);exercise.setup(self,w,host)
+		object_button=_subbutton(drawer,"破阵演武","在当前地图近处安放原物件，走近后亲自击破；单机演武不掉物。",func():toggle_map();exercise.toggle_course(),8,139 if is_instance_valid(custom_fields_button) else 107,184,28)
+		object_button.name="OpenBreakCourse"
+
 
 	logs=_label(13,TEXT);logs.name="LocalMessages";logs.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;logs.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;logs.max_lines_visible=28;add_child(logs)
 	talk_button=_button("交谈 [F]",w.request_source_quest);talk_button.tooltip_text="在蓝色原图任务NPC身边交谈";add_child(talk_button)
+	if not host.training and not host.block_save and preload("res://game/breeder_policy.gd").eligible(host.profile):
+		var art=preload("res://app/breeder_art.gd")
+		breeder_marker=HBoxContainer.new();breeder_marker.name="BreederStatus";breeder_marker.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(breeder_marker)
+		var tex=art.frame(w._root,"StatusIcon_NurseryGIco",0,"data/interface/statusicon/nurserygovernessico.dds")
+		if tex!=null:
+			var icon=TextureRect.new();icon.texture=tex;icon.custom_minimum_size=Vector2(22,22);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;breeder_marker.add_child(icon)
+		breeder_label=_label(14,GOLD);breeder_marker.add_child(breeder_label)
+		breeder_exit=art.control(w._root,"Nazarite_ExitFeedPetBtn","data/interface/nazarite/exitfeedpetbtn","退出保育员");breeder_exit.name="BreederExit";breeder_exit.pressed.connect(host.request_breeder_exit);add_child(breeder_exit)
+		breeder_marker.hide();breeder_exit.hide()
 	for i in 2:
 		var nm=_label(15 if i==0 else 13);add_child(nm);names.append(nm)
 		var met=_label(12,GOLD);add_child(met);meter_labels.append(met)
@@ -168,7 +186,6 @@ func setup(app,world)->void:
 		var trip=preload("res://world/local_travel_host.gd").new();add_child(trip);trip.setup(self,w,host)
 func _layout()->void:
 	if not is_instance_valid(w):return
-	if is_instance_valid(atlas):atlas.place_in(size)
 	var compact=size.x<1040
 	dock_width=clampf(size.x*.136,123,180) if dock_open else 0.
 	_bounds(dock_block,0,0,maxf(1,dock_width),size.y-55);dock_block.visible=dock_open
@@ -180,8 +197,11 @@ func _layout()->void:
 	_bounds(shelf,maxf(6,size.x-ww-12),size.y-66,ww,62)
 	for i in bottom.size():
 		var p=bottom[i];_bounds(p[0],i*_bottom_width,0,_bottom_width-2,59);_bounds(p[1],5,4,_bottom_width-12,30);_bounds(p[2],0,36,_bottom_width-2,19)
-	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0))
+	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0)+(33 if is_instance_valid(object_button) else 0))
+	if is_instance_valid(atlas):atlas.place_in(size)
 	_bounds(talk_button,size.x-130,size.y-109,115,31)
+	if is_instance_valid(breeder_marker):
+		_bounds(breeder_marker,size.x-206,58,196,23);_bounds(breeder_exit,size.x-260,size.y-109,122,31)
 	_bounds(logs,8,40,maxf(10,dock_width-17),maxf(95,size.y-110));logs.visible=dock_open
 	for i in names.size():
 		var x:float=size.x-156 if i==0 else size.x-365
@@ -189,6 +209,11 @@ func _layout()->void:
 		_bounds(names[i],x,y,179,22);_bounds(meter_labels[i],x,y+23,180,19)
 	queue_redraw()
 func _refresh()->void:
+	if is_instance_valid(breeder_marker):
+		var B=preload("res://game/breeder_policy.gd")
+		var show=B.active(host.profile);breeder_marker.visible=show;breeder_exit.visible=show;breeder_exit.disabled=w.state().get("engaged",false)
+		if show:breeder_label.text="保育员 · Lv.%d"%int(B.state(host.profile).level)
+
 	if w._m.is_empty():return
 	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
 	if last_map!=w._current_id:

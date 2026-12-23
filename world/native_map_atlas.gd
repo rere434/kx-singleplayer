@@ -82,7 +82,7 @@ func layout()->void:
 	if not is_instance_valid(w) or not is_instance_valid(go) or size.x<20:return
 	var vw=h.size;var sz=panel_size(vw);var width=sz.x;var height=sz.y;var xx=(vw.x-width)*.5
 	if vw.x<1040:xx=maxf(10,minf(xx,vw.x-200-width))
-	position=Vector2(xx,maxf(124,(vw.y-height)*.48));size=Vector2(width,height)
+	position=Vector2(xx,maxf(h.drawer.get_rect().end.y+6,maxf(124,(vw.y-height)*.48)));size=Vector2(width,height)
 	field=Rect2(10,45,size.x-20,size.y-132)
 	var aspect=portrait.get_size().aspect() if portrait!=null else Vector2(w._m.get("picture",Vector2(1,1))).aspect()
 	var fit_width=minf(field.size.x,field.size.y*aspect);var fit=Vector2(fit_width,fit_width/maxf(.001,aspect));board=Rect2(field.get_center()-fit*.5,fit)
@@ -94,7 +94,7 @@ func place_in(hud_size:Vector2)->void:
 	if hud_size.x<=5:return
 	var sz=panel_size(hud_size);var width=sz.x;var height=sz.y;var xx=(hud_size.x-width)*.5
 	if hud_size.x<1040:xx=maxf(10,minf(xx,hud_size.x-200-width))
-	position=Vector2(xx,maxf(124,(hud_size.y-height)*.48));size=Vector2(width,height);layout()
+	position=Vector2(xx,maxf(h.drawer.get_rect().end.y+6,maxf(124,(hud_size.y-height)*.48)));size=Vector2(width,height);layout()
 func plot()->void:
 	if not is_instance_valid(go):return
 	for n in pins:n.hide();remove_child(n);n.queue_free()

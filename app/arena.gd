@@ -1,7 +1,9 @@
 extends Control
-## Arena 6000: supplied floor + skydome, original C3 coordinates, UV, triangles and bind pose.
+## Selected native battle stage: owner-supplied geometry, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+const Scenery=preload("res://world/battle_scenery.gd")
+var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
@@ -15,6 +17,7 @@ const JianqiMotion=preload("res://fx/jianqi_motion.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
 const EntryMotion=preload("res://fx/entry_motion.gd")
 const FINAL_FOCUS=Vector3(-75,150,-35)
+var stage_focus:=FINAL_FOCUS
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
 const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
@@ -68,17 +71,30 @@ class Overlay extends Node2D:
 		if is_instance_valid(owner_arena):owner_arena.paint(self,front)
 
 func _make_geo(root_path:String)->bool:
-	if root_path.is_empty():return false
+	scenery=Scenery.load_selection(str(get_meta("battle_scenery_world","")))
+	if root_path.is_empty() or not scenery.ok:return false
+	var stage_id=str(scenery.id)
+	scenery.paired=Scenery.checked_pair(root_path,stage_id)
+	if not scenery.paired:
+		if stage_id!="6000" or not Scenery.legacy_no_folder(root_path):
+			scenery.error="BINI/BMAP 缺失或不匹配";return false
 	var geom=[]
-	for i in [1,2]:
-		var rel="c3/3dbattle/6000/"+str(i)
+	for i in range(1,int(scenery.parts)+1):
+		var rel="c3/3dbattle/"+stage_id+"/"+str(i)
+		scenery.error="缺少或不支持网格/贴图 "+str(i)
 		var model=preload("res://runtime/local_path.gd").file(root_path,rel+".c3")
 		var skin=preload("res://runtime/local_path.gd").file(root_path,rel+".dds")
 		if model.is_empty() or skin.is_empty():return false
 		var raw=Reader.layout(model)
+		if stage_id=="6010" and i==2:
+			# Its PHY3 positions/UV/weights match PHY4; each vertex also stores a
+			# 12-byte normal. Only this static one-bone crystal mesh is validated.
+			var cs=Reader.chunks(model)
+			if cs.size()!=2 or cs[0][0]!="PHY3" or Reader.name_of(cs[0][1])!="v_body" or cs[1][0]!="MOTI":return false
+			raw={"body":Reader.mesh_body(cs[0][1],52),"names":PackedStringArray(["v_body"]),"motions":[cs[1][1]]}
 		if raw.is_empty() or raw.body.is_empty():return false
 		var m=Reader.block_for(raw,"v_body",raw.names.find("v_body"),1)
-		if m.is_empty():return false
+		if m.is_empty() or int(raw.body.max_bone)!=0:return false
 		var img:=Image.new();var f:=FileAccess.open(skin,FileAccess.READ)
 		if not f or f.get_length()<128 or f.get_length()>20000000:return false
 		var blob=f.get_buffer(f.get_length())
@@ -90,16 +106,26 @@ func _make_geo(root_path:String)->bool:
 		arr[Mesh.ARRAY_VERTEX]=Reader.skinned(raw.body,Reader.at_frame(m,0));arr[Mesh.ARRAY_INDEX]=raw.body.index;arr[Mesh.ARRAY_TEX_UV]=raw.body.uv
 		var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 		var mat=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.cull_mode=BaseMaterial3D.CULL_DISABLED;mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		# Cut out leaf/prop holes, keep the translucent water plane blended; never
+		# allow opaque black from an atlas to obscure the entire diorama.
+		if (stage_id in ["6910","6990"] and i==2) or (stage_id=="6010" and i==3):mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR;mat.alpha_scissor_threshold=.25
+		if stage_id=="6910" and i==3:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_texture=ImageTexture.create_from_image(img)
 		geom.append([mesh,mat,arr[Mesh.ARRAY_VERTEX].size(),arr[Mesh.ARRAY_INDEX].size()/3])
-	arena_vp=SubViewport.new();arena_vp.name="Arena6000MeshViewport";arena_vp.own_world_3d=true
+	scenery.erase("error")
+	arena_vp=SubViewport.new();arena_vp.name="Arena"+stage_id+"MeshViewport";arena_vp.own_world_3d=true
 	arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE;arena_vp.size=Vector2i(960,640);add_child(arena_vp)
 	var n=Node3D.new();arena_vp.add_child(n)
 	for g in geom:
 		var mi=MeshInstance3D.new();mi.mesh=g[0];mi.material_override=g[1];n.add_child(mi);bg_meshes.append({"vertices":g[2],"triangles":g[3]})
 	var cam=Camera3D.new();cam.fov=51.;cam.far=10000.;cam.near=1.;n.add_child(cam)
-	cam.look_at_from_position(Vector3(400,450,1050),FINAL_FOCUS,Vector3.UP);cam.current=true;stage_camera=cam
-	back=TextureRect.new();back.name="Original6000Geometry";back.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var eye=Vector3(400,450,1050)
+	if stage_id=="6990":
+		# This mesh is a low courtyard with no sky dome. Aim down at its real
+		# floor rather than inventing a sky or exposing the empty viewport.
+		eye=Vector3(400,710,1050);stage_focus=Vector3(-75,-200,-35)
+	cam.look_at_from_position(eye,stage_focus,Vector3.UP);cam.current=true;stage_camera=cam
+	back=TextureRect.new();back.name="Original"+stage_id+"Geometry";back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=0
 	return true
 
@@ -124,7 +150,9 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(PartyCast.OUTCOME)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
-	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
+	if not root_path.is_empty() and not tex_flags.get("fallback",false):
+		scenery.music_ref=Scenery.music(root_path,str(scenery.get("id","")),bool(scenery.get("paired",false)))
+		if not scenery.music_ref.is_empty():_music_ok=sk_fx.audio.music(scenery.music_ref)
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
 	resized.connect(_layout);_layout();update_state(snap)
 	entry_pending=bool(get_meta("source_entry",false)) and is_instance_valid(stage_camera)
@@ -190,7 +218,7 @@ func _begin_entry():
 	var seats={}
 	for u in source_state.get("units",[]):
 		if actors.has(u.id):seats[u.id]={"foot":_foot(u.id),"height":_height(u.id)}
-	if not entry_motion.prepare(_appearance_root,stage_camera,FINAL_FOCUS,size,seats):return
+	if not entry_motion.prepare(_appearance_root,stage_camera,stage_focus,size,seats):return
 	entry_started=Time.get_ticks_msec()
 	arena_vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	apply_entry(entry_motion.pose(entry_motion.start_ms))
@@ -471,7 +499,8 @@ func paint(c:Node2D,front:bool):
 	if front:
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
-		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
+		var footer:="战斗场景 %s · %s · 本机选景"%[scenery.get("id",""),scenery.get("title","")] if not tex_flags.get("fallback",false) else "训练格 · %s"%scenery.get("error","未载入原场景")
+		if not tex_flags.get("fallback",false) and not scenery.get("paired",false):footer+=" · 仅网格，缺战图表"
 		if not starter_faces.is_empty():footer+="   ◇ 原生宠：原头像代演（非原动作）"
 		if hunt_face_count>0:footer+="   ◇ 目标外观 · 原头像（非原动作）"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
@@ -532,4 +561,4 @@ func _exit_tree()->void:
 		sk_fx.audio.shutdown()
 
 func diagnostics()->Dictionary:
-	return {"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"avatar_sources":actor_sources,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}
+	return {"battle_scenery":scenery.duplicate(true),"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"avatar_sources":actor_sources,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}
