@@ -31,6 +31,8 @@ var stat_values:Array=[]
 var silver:Label
 var detail:Label
 var state_note:Label
+var receipt_note:Label
+var receipt_item:=""
 var model_hint:Label
 var page_info:Label
 var prev:Button
@@ -79,7 +81,7 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 		iron_counter.committed.connect(_iron_changed)
 	refresh();_set_model()
 func _iron_changed():
-	selected=Iron.ID;_set_model();refresh()
+	receipt_item="";selected=Iron.ID;_set_model();refresh()
 
 
 func _read(rel:String)->String:
@@ -202,15 +204,26 @@ func _build()->void:
 	var nav:=HBoxContainer.new();info.add_child(nav);nav.alignment=BoxContainer.ALIGNMENT_CENTER
 	prev=_button("‹",nav,_change.bind(-1));page_info=Label.new();nav.add_child(page_info);next=_button("›",nav,_change.bind(1))
 	detail=Label.new();info.add_child(detail);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(321,66);detail.add_theme_font_size_override("font_size",15)
+	receipt_note=Label.new();receipt_note.name="PurchaseMarker";nav.add_child(receipt_note)
+	receipt_note.visible=false;receipt_note.custom_minimum_size.x=177;receipt_note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;receipt_note.mouse_filter=MOUSE_FILTER_IGNORE
+	receipt_note.add_theme_color_override("font_color",Color("#f9dc90"));receipt_note.add_theme_font_size_override("font_size",15)
 	var acts:=HBoxContainer.new();info.add_child(acts);acts.alignment=BoxContainer.ALIGNMENT_CENTER
 	wear=_button("佩戴",acts,apply_wear);clear_wear=_button("卸下",acts,unwear);names_switch=_button("另一位角色",acts,_switch_model);back=_button("返回",acts,func():back_requested.emit())
 	state_note=Label.new();info.add_child(state_note);state_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;state_note.add_theme_font_size_override("font_size",13);state_note.add_theme_color_override("font_color",Color("#ead3a0"))
+# Local convenience only: do not save or infer recency from IDs or timestamps.
+func show_purchase(id:String)->void:
+	owned=_inventory()
+	var i:=owned.find(id)
+	if id.is_empty() or i<0:return
+	receipt_item=id;selected=id;page=floori(i/float(PER_PAGE));refresh()
 func _change(delta:int)->void:
+	receipt_item=""
 	page=clampi(page+delta,0,maxi(0,ceili(owned.size()/float(PER_PAGE))-1))
 	selected=str(owned[page*PER_PAGE]) if page*PER_PAGE<owned.size() else "";refresh()
 func _tap(i:int)->void:
 	var idx:=page*PER_PAGE+i
-	if idx>=0 and idx<owned.size():selected=str(owned[idx]);refresh()
+	if idx>=0 and idx<owned.size():
+		selected=str(owned[idx]);receipt_item="";refresh()
 func _right_click(e:InputEvent,i:int)->void:
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
 		_tap(i);apply_wear();cells[i].accept_event()
@@ -258,14 +271,19 @@ func unwear()->void:
 func refresh()->void:
 	owned=_inventory()
 	var pages:=maxi(1,ceili(owned.size()/float(PER_PAGE)));page=clampi(page,0,pages-1)
-	page_info.text=" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()];prev.disabled=page==0;next.disabled=page+1>=pages
+	var is_recent:=receipt_item!="" and selected==receipt_item and selected in owned
+	page_info.text=(" %d / %d "%[page+1,pages]) if is_recent else (" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()])
+	prev.disabled=page==0;next.disabled=page+1>=pages;receipt_note.visible=is_recent
+	if is_recent:
+		receipt_note.text="刚买到 · %s　共 %d"%[_name(selected),int(profile.inventory[selected])];receipt_note.tooltip_text=receipt_note.text
+
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
 		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or medicine_rows.has(id) or (id==Iron.ID and not iron.record.is_empty()) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
-		flags[i].text="佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (id==Iron.ID and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
+		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (id==Iron.ID and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
 	for slot in slots:
 		var id:=Gear.worn(profile,slot);var sb:Button=slots[slot]
 		sb.icon=null if id.is_empty() else _icon(id);sb.text=Gear.SLOTS[slot].left(1) if sb.icon==null else ""

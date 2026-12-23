@@ -1,6 +1,9 @@
 extends VBoxContainer
 ## Independent scene. The host handles navigation, sim and economy isolation.
 signal start_requested(ids:Array)
+signal pet_trial_requested(ids:Array)
+var art_trial:Button
+var art_ready=false
 signal back_requested
 signal discovery_requested
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -67,8 +70,11 @@ func _build():
 		var reset=_button(btns,"待机",_act.bind(i,"idle"))
 		cards.append({"select":box,"native":av,"stage":st,"tag":tag,"info":info,"compat":compat,"attack":attack,"reset":reset,"row":{},"ready":false})
 		box.item_selected.connect(func(_j):_choose(i))
-	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);status=_label(footer,"",15,MIST);footer.add_child(_end())
+	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);art_trial=_button(footer,"借宠试神技",func():pet_trial_requested.emit(_ids()));art_trial.disabled=true;art_trial.tooltip_text="只在无奖演武借用火云老道与孙悟空，各有一级神技；不改变你的宠物或门派。";status=_label(footer,"",15,MIST);footer.add_child(_end())
 	_label(self,"选择页和站位数值为单机设计；外观、贴图和动作读本机。地图上的「抓蛋宠区域」不是这里的刷怪表。",13,MIST,true)
+func show_pet_trial(arts):
+	art_ready=arts!=null and arts.rows.size()==2 and catalog!=null and catalog.rows.has("200110") and catalog.rows.has("211300")
+	_refresh()
 func _populate():
 	if not _built:return
 	rows=catalog.options() if catalog!=null and catalog.has_method("options") else []
@@ -108,6 +114,7 @@ func _ids()->Array:
 func _refresh():
 	if launch==null:return
 	var ids:=_ids();launch.disabled=ids.size()!=2 or ids[0]==ids[1]
+	if art_trial!=null:art_trial.disabled=launch.disabled or not art_ready
 	if rows.size()<2:status.text="未找到两种可用原物种。"
 	elif ids.size()!=2:status.text="模型尚未就绪。"
 	elif ids[0]==ids[1]:status.text="请选择不同的两种对手。"

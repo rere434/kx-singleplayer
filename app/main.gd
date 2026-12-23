@@ -420,6 +420,9 @@ func enter_world()->void:
 					capture_world();return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.setup(source,profile,world_view)
+				var arrival=preload("res://app/arrival_guide.gd").new()
+				world_view.add_child(arrival)
+				arrival.setup(self,world_view,j)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
 
 func _commit_field_cage(candidate:Dictionary,marker,expected_world,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
@@ -459,6 +462,7 @@ func capture_page(tab_index:int=0)->void:
 	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	page.profile_changed.connect(save);page.back_requested.connect(enter_world)
 	if book!=null and "native_traits" in book and "traits" in page:page.traits=book.native_traits
+	page.pet_arts=book.pet_arts
 	page.birth_ledger=growth.initials;page.persist_profile=_commit_mode_candidate.bind("capture",source)
 	page.setup(profile,source)
 	if page.has_signal("taming_requested"):page.taming_requested.connect(taming_page)
@@ -557,9 +561,9 @@ func sparring_page()->void:
 	sparring_catalog=logic.new();sparring_catalog.load_local(source);sparring_root=source
 	shell("sparring");var wrap=vbox(margin(panel(body),6),4);var form=picker.new();wrap.add_child(form)
 	form.size_flags_vertical=Control.SIZE_EXPAND_FILL;form.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	form.back_requested.connect(home);form.start_requested.connect(sparring_start)
+	form.back_requested.connect(home);form.start_requested.connect(sparring_start);form.pet_trial_requested.connect(sparring_start.bind(true))
 	if form.has_signal("discovery_requested"):form.connect("discovery_requested",roster_discovery_page)
-	form.setup(sparring_catalog)
+	form.setup(sparring_catalog);form.show_pet_trial(book.pet_arts)
 
 func roster_discovery_page()->void:
 	if screen!="sparring" or training or block_save or not scan_result.get("ok",false):return
@@ -575,10 +579,11 @@ func discovered_duel(pool,ids:Array)->void:
 	sparring_catalog=pool;sparring_root=source;sparring_start(ids)
 func root_changed_during_discovery(pool)->bool:
 	return pool==null or not pool is RefCounted or not pool.has_method("make_battle") or str(pool.get("root_path")).simplify_path()!=source.simplify_path()
-func sparring_start(ids:Array)->void:
+func sparring_start(ids:Array,pet_trial:bool=false)->void:
 	if not screen in ["sparring","roster_discovery"] or training or block_save or not sparring_backup.is_empty() or sparring_catalog==null or sparring_root!=source:return
 	if not _points_valid_for_battle():return
-	var chosen=sparring_catalog.make_battle(book,profile.duplicate(true),ids,int(Time.get_unix_time_from_system())%2147483000)
+	var seed_=int(Time.get_unix_time_from_system())%2147483000
+	var chosen=preload("res://game/pet_art_trial.gd").make(sparring_catalog,book,profile,ids,seed_) if pet_trial and screen=="sparring" else sparring_catalog.make_battle(book,profile.duplicate(true),ids,seed_)
 	if not chosen is Dictionary or not chosen.get("ok",false) or not chosen.has("sim") or not chosen.get("avatars") is Dictionary:
 		tell(str(chosen.get("message","原种依赖不齐，不开战。")) if chosen is Dictionary else "演武初始化失败。");return
 	sparring_backup={"sim":sim,"avatars":avatar_ids}
@@ -771,13 +776,14 @@ func save()->void:
 	if training:tell("原创练习场不写真实进度。");return
 	if block_save or profile.is_empty():tell("存档锁定，先处理版本或错误。");return
 	var r=Disk.write_json(SLOT,Disk.pack_slot(profile,world_record,str(scan_result.get("version",""))));tell("已保存本机进度" if r.ok else str(r.message))
-func equipment_page()->void:
+func equipment_page(purchased_id:String="")->void:
 	shell("equipment")
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
+	if purchased_id!="":page.show_purchase(purchased_id)
 	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
@@ -815,7 +821,7 @@ func hero_points_page()->void:
 func grocery_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("grocery");header_tag.text="OFFLINE  /  杂货商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/grocery_shop_page.gd").new();pg.name="GroceryShop";box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("grocery",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("grocery",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func jewelry_page()->void:
 	if training or block_save or not scan_result.get("ok",false):return
@@ -828,7 +834,7 @@ func jewelry_page()->void:
 	pg.persist_profile=func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不允许写入。"}
 		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
-	pg.changed.connect(func():tell("购买已写入本机存档。"));pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+	pg.changed.connect(func():tell("购买已写入本机存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_page()->void:
 	shell("pets")

@@ -693,6 +693,31 @@
           "source": "单机教学成本，不替换官方技能强度、人物等级与前置。"
         }
       }
+    },
+    "pet_art_lesson": {
+      "base": "pet_art_lessons.json",
+      "file": "pet_art_lessons.local.json",
+      "fields": {
+        "allow_local_lesson": {
+          "type": "bool",
+          "label": "允许已入册个体在本机试修",
+          "source": "单机入口；原作神技一级要求飞升一阶，开关不授予飞升资格。关闭仅禁止新增试修。"
+        },
+        "required_wins": {
+          "type": "int",
+          "min": 0,
+          "max": 99999,
+          "label": "试修要求普通胜场",
+          "source": "单机替代门槛，不是原服飞升规则；无奖演武不计。"
+        },
+        "silver_fee": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "每个个体试修一次的银两",
+          "source": "单机价格；一只学会不代表同物种其它宠已学。"
+        }
+      }
     }
   }
 }

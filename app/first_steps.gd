@@ -61,7 +61,7 @@ static func first_background_issue(path:String,scan:Dictionary)->String:
 	for i in [1,2]:
 		for ext in [".c3",".dds"]:
 			var p="c3/3dbattle/6000/"+str(i)+ext
-			if Index.resolve_relative(path,p,scan)=="" or not FileAccess.file_exists(path.path_join(p)):return p
+			if Index.resolve_relative(path,p,scan)=="":return p
 	return ""
 
 static func audit(path:String,supp:String,id:String,scan:Dictionary)->String:

@@ -2,6 +2,8 @@ extends VBoxContainer
 ## Shop_BG from Control.Ani is the ordinary NPC shelf; never treat the premium sale button as NPC resale.
 signal changed
 signal back_requested
+# Only set after a committed, persisted purchase. Browsing, wearing and cancellations do not touch it.
+var last_bought:=""
 var persist_profile:=Callable()
 var site_note:=""
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -176,7 +178,8 @@ func drop_quote():system.cancel();token=0;status.text="已取消；没有扣款�
 func pay():
 	var t=token;token=0
 	var r=system.commit(profile,t,persist_profile)
-	if r.get("changed",false):changed.emit()
+	if r.get("ok",false) and r.get("changed",false) and str(r.get("code",""))=="bought":
+		last_bought=str(r.get("id",""));changed.emit()
 	msg(r)
 func wear():
 	var r=system.wear(profile,chosen,persist_profile)

@@ -3,6 +3,7 @@ extends RefCounted
 const DefaultRules = preload("res://rules/default_rules.tres")
 const Accessories=preload("res://game/accessory_catalog.gd")
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
+var pet_arts=preload("res://game/pet_arts.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
 var legacy_items: Dictionary={}
 var combat_school_advanced:Dictionary={}
@@ -24,6 +25,7 @@ func snapshot_for_battle(target)->void:
 	target.accessory_status=accessory_status.duplicate(true)
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
 	target.native_traits=native_traits
+	target.pet_arts=pet_arts
 	target.school_training=school_training
 	target.hero_training=hero_training
 	target.combat_school_advanced=combat_school_advanced.duplicate()
@@ -88,6 +90,7 @@ func _validate_encounter(enc:Variant,c:Dictionary)->Array:
 	return errors
 
 func load_native_traits(source:String)->Dictionary:
+	pet_arts.load_local(source)
 	return native_traits.load_local(source)
 
 func load_accessories(source:String)->Dictionary:

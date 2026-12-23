@@ -2,6 +2,7 @@ extends Control
 ## Arena 6000: supplied floor + skydome, original C3 coordinates, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
@@ -51,15 +52,17 @@ class Overlay extends Node2D:
 
 func _make_geo(root_path:String)->bool:
 	if root_path.is_empty():return false
-	var dir=root_path.path_join("c3/3dbattle/6000")
 	var geom=[]
 	for i in [1,2]:
-		var base=dir.path_join(str(i))
-		var raw=Reader.layout(base+".c3")
+		var rel="c3/3dbattle/6000/"+str(i)
+		var model=preload("res://runtime/local_path.gd").file(root_path,rel+".c3")
+		var skin=preload("res://runtime/local_path.gd").file(root_path,rel+".dds")
+		if model.is_empty() or skin.is_empty():return false
+		var raw=Reader.layout(model)
 		if raw.is_empty() or raw.body.is_empty():return false
 		var m=Reader.block_for(raw,"v_body",raw.names.find("v_body"),1)
 		if m.is_empty():return false
-		var img:=Image.new();var f:=FileAccess.open(base+".dds",FileAccess.READ)
+		var img:=Image.new();var f:=FileAccess.open(skin,FileAccess.READ)
 		if not f or f.get_length()<128 or f.get_length()>20000000:return false
 		var blob=f.get_buffer(f.get_length())
 		if blob.slice(0,4).get_string_from_ascii()!="DDS " or blob.decode_u32(12)>4096 or blob.decode_u32(16)>4096:return false
@@ -123,6 +126,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fx-cache="):fx_cache=a.trim_prefix("--fx-cache=")
 	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
+	NativePetPresentation.install(sk_fx,root_path)
 	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
 	resized.connect(_layout);_layout();update_state(snap)
@@ -230,6 +234,10 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if NativePetPresentation.NAMES.has(s):
+			if k=="cast":NativePetPresentation.present(self,events,event_i)
+			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
+			continue
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			var source_motion=-1;var more_motions:Array=[]
@@ -284,6 +292,7 @@ func play_events(events:Array)->void:
 				_pop(target_id,label,c,float(n%3)*13.))
 	_repaint()
 func _skill_name(id:String)->String:
+	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])
 	if SchoolPresentation.NAMES.has(id):return str(SchoolPresentation.NAMES[id])
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)

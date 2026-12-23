@@ -30,6 +30,10 @@ class Ring extends Control:
 			var radius=minf(v.x*.36,102.)*(1.-j*.17)
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
+var pet_arts
+var art_button:Button
+var art_confirm:ConfirmationDialog
+var art_quote={}
 var traits
 var birth_ledger
 var issuer=preload("res://game/pet_acquisition.gd").new()
@@ -199,10 +203,23 @@ func build_roster():
 	var listbox=card(p);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
 	pet_picker=make_picker(listbox);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
-	var ops=VBoxContainer.new();fl.add_child(ops);btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
+	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
+	art_confirm=ConfirmationDialog.new();art_confirm.title="单机神技研习";art_confirm.ok_button_text="确认研习";art_confirm.cancel_button_text="取消";add_child(art_confirm)
+	art_confirm.confirmed.connect(_commit_art);art_confirm.canceled.connect(func():art_quote={})
+	btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
 	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
 	p.add_child(prose("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
+func _preview_art():
+	if pet_arts==null or not attached or tab_idx!=2 or art_confirm.visible:return
+	art_quote=pet_arts.offer(user_profile,picked_pet)
+	if not art_quote.ok:status.text=art_quote.message;art_quote={};return
+	art_confirm.dialog_text="%s · %s\n%s\n本次 %d 银两，现有 %d 银两。" % [user_profile.pets[picked_pet].name,pet_arts.rows[art_quote.skill].name,art_quote.message,art_quote.fee,art_quote.wallet]
+	art_confirm.popup_centered(Vector2i(500,180))
+func _commit_art():
+	var q=art_quote.duplicate(true);art_quote={}
+	if not attached or tab_idx!=2 or q.get("key")!=picked_pet or not is_visible_in_tree():return
+	on_result(pet_arts.learn(user_profile,q,persist_profile));refresh()
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
 	if id=="":return
@@ -397,6 +414,11 @@ func render_details():
 	var cur=issuer.describe(p)
 	if not cur.is_empty():pet_stats.tooltip_text=cur
 	if not p.is_empty() and not cur.is_empty():pet_stats.text+="\n"+cur.get_slice("\n",1)
+	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
+	if art_button.visible:
+		var off=pet_arts.offer(user_profile,picked_pet)
+		art_button.disabled=not off.ok;art_button.text="研习本宠神技" if off.ok else "本宠神技 · "+str(off.message)
+		art_button.tooltip_text=off.message
 	btn_recall.disabled=p.is_empty() or not p.get("deployed",false)
 	btn_recall.text="仍要召回" if confirm_recall==picked_pet and confirm_recall!="" else "召回到储备"
 	if p.is_empty():btn_deploy.disabled=true;pet_reason.text="";return

@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
 const Iron=preload("res://game/iron_weapon.gd")
@@ -17,11 +18,12 @@ var round_no:int=0
 var battle_id:String=""
 var pos:int=0
 var last_message:String=""
+var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var _v:Dictionary
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
-	_school_rows={}
+	_school_rows={};_pet_rows={}
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -76,6 +78,12 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
+		if id in ["pet1","pet2"] and not active.is_empty():
+			var art=book.pet_arts.pet_row(active)
+			if not art.is_empty() and art.appearance==visual:
+				_pet_rows[art.id]=art
+				if not art.id in u.skills:u.skills.append(art.id)
+		if u.side=="enemy" and visual.begins_with("monster_") and book.pet_arts.monster_types.has(source_type):u.original_monster_target=true
 		if id=="hero1" and Iron.eligible(profile):u.right_hand=Iron.visual_mode(profile,book.iron_weapon_facts)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
@@ -88,6 +96,7 @@ func snapshot()->Dictionary:
 func _skill(id:String)->Dictionary:
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
+	if _pet_rows.has(id):return _pet_rows[id].duplicate(true)
 	if _school_rows.has(id):return _school_rows[id].duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
@@ -123,6 +132,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 	if int(u.get("huabing",0))>0:total=roundi(total*.90)
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
+	total=PetArt.incoming(v,total)
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -161,18 +171,24 @@ func _advance(e:Array):
 		u.guard=false
 		if u.bleed>0:
 			u.bleed-=1
-			var loss:=mini(u.hp,int(u.bleed_power));u.hp-=loss
+			var loss:=mini(u.hp,PetArt.incoming(u,int(u.bleed_power)));u.hp-=loss
 			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
 			if u.hp<=0:_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360");_check_end();continue
+		var stunned=int(u.get("pet_stun",0))>0
+		if stunned:u.pet_stun=int(u.pet_stun)-1
 		if u.get("fatigue_phase",0)>0:
 			if u.fatigue_phase==2:
 				u.fatigue_phase=1;u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
 				_ev(e,"skip",actor,actor,"600008");_age(u);continue
 			u.fatigue_phase=0;u.fatigue_pct=0
+		if stunned:
+			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
+			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
 		if u.sleep>0 or u.bind>0:
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
 func _age(u):
+	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
@@ -186,9 +202,11 @@ func act(id:String,target:String)->Dictionary:
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if PetArt.DEFINITIONS.has(id):e[-1].rank=1
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 	match id:
+		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
 			# Local formation adjacency, not the original client’s tile footprint.

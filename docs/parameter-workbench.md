@@ -34,3 +34,5 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 **竹林驯宠／洞窟清剿**：例如 `py -3 tools/tune_rules.py preview --section field_taming --set chance_bp=5000` 将这次单机相遇的基础机会调为50%；`py -3 tools/tune_rules.py preview --section cave_patrol --set entry_policy=strict` 恢复清剿的严格入场条件。它们不改变官方证实的怪物、坐标、击退数量，亦不把样本没有的前置3605补记为完成。
 
 蓬莱一级学费继续用 `school`；二阶单独用 `penglai_rank`，例如 `py -3 tools/tune_rules.py preview --section penglai_rank --set fees.200005=30`。另一招的二阶费用自动补齐。
+
+**幻兽神技试修**：`py -3 tools/tune_rules.py preview --section pet_art_lesson --set required_wins=2 --set silver_fee=60`。关闭 `allow_local_lesson` 只停新教学，不清除旧档已学个体；试修不是原服飞升。
