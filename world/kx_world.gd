@@ -1,5 +1,6 @@
 extends Control
 ## Exploration / physical map viewport. No scene asset is kept in this repository.
+signal quest_journal_requested
 signal encounter_requested
 signal source_quest_requested(logical_map:String,npc_id:String,cell:Vector2i)
 signal map_changed(id:String)
@@ -30,6 +31,7 @@ var _actor_keys=["player_0001","player_0003"]
 var _plane:=Node2D.new()
 var _demo_marker:Polygon2D
 var _mini:=false
+var _full_hud:=false
 var _show_grid:=false
 var _ready_count:=0
 var _ref_count:=0
@@ -111,6 +113,11 @@ func _ready() -> void:
 	resized.connect(_update_view)
 	_ready_play=true
 	if not _m.is_empty(): _rebuild_nodes()
+
+func set_fullscreen_hud(on:bool)->void:
+	_full_hud=on
+	_label.visible=not on;_caption.visible=not on;_poi_button.visible=not on
+	_update_view()
 
 func set_avatar_enabled(enabled:bool)->void:
 	_avatar_enabled=enabled
@@ -378,7 +385,7 @@ func _update_view()->void:
 	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
 	if _show_grid:_caption.text+="   ·   当前格 (%d,%d)"%[_cell.x,_cell.y]
 	_poi_button.position=Vector2(maxf(8,size.x-_poi_button.size.x-12),maxf(0,size.y-_poi_button.size.y-6))
-	_poi_talk.visible=not _poi_npc.is_empty()
+	_poi_talk.visible=not _full_hud and not _poi_npc.is_empty()
 	if _poi_talk.visible:
 		_poi_talk.disabled=not can_talk_source_quest()
 		_poi_talk.text="靠近路标后交谈 [F]" if _poi_talk.disabled else "交谈 [F]"
@@ -463,13 +470,30 @@ func _unhandled_key_input(ev:InputEvent)->void:
 	get_viewport().set_input_as_handled()
 	_update_view()
 
-func open_poi_view()->void:
-	if _m.is_empty() or _occupied:return
-	if not _poi_dialog:
+func _ensure_poi_dialog()->void:
+	if not is_instance_valid(_poi_dialog):
 		_poi_dialog=preload("res://world/poi_view.gd").new()
 		_poi_dialog.exclusive=true
 		add_child(_poi_dialog)
 		_poi_dialog.point_chosen.connect(_apply_poi)
+
+## Verified native task destination only. No crossing maps, dialogue, settlement or teleport on arrival.
+func navigate_source_quest(logical_id:String,npc_id:String,cell:Vector2i)->bool:
+	if _occupied or _m.is_empty() or not _m.get("external",false) or not is_reachable_cell(cell) or npc_id in ["","0"]:return false
+	_ensure_poi_dialog()
+	if _poi_dialog._worker!=null:return false
+	if not _poi_dialog._loaded or _poi_dialog._root!=_root:
+		_poi_dialog.db.load_local(_root);_poi_dialog._root=_root;_poi_dialog._loaded=true
+	for r in _poi_dialog.db.cards(self,logical_id):
+		if str(r.kind)!="原NPC图标" or str(r.get("npc_id",""))!=npc_id or r.get("quests",[]).is_empty() or not r.reachable:continue
+		if r.cell!=[cell.x,cell.y] or not move_to_cell(cell):continue
+		_apply_poi(logical_id,cell,str(r.label),npc_id)
+		return true
+	return false
+
+func open_poi_view()->void:
+	if _m.is_empty() or _occupied:return
+	_ensure_poi_dialog()
 	_poi_cell=Vector2i(-1,-1);_poi_label="";_poi_domain="";_poi_npc=""
 	_poi_dialog.open_for(self,_root)
 	queue_redraw()
@@ -496,6 +520,10 @@ func request_source_quest()->bool:
 	return true
 
 func _mini_rect()->Rect2:
+	if _full_hud:
+		var pw:float=minf(580.,size.x*0.56)
+		var ph:float=minf(size.y*0.48,pw*_m.picture.y/_m.picture.x)
+		return Rect2((size-Vector2(pw,ph))*.5,Vector2(pw,ph))
 	var aspect:float=_m.picture.x/_m.picture.y
 	var ww:=minf(200,size.x*0.30)
 	return Rect2(size.x-ww-15,42,ww,minf(144,ww/aspect))

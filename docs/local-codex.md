@@ -21,3 +21,6 @@
 * 若本地另有明确映射证据，可用 --bridge FILE 指定 UTF-8 TSV；或置于外部根 ini/sdb_tsv/PetCodexBridge.tsv 并传 --local-root。必须含 official_codex_pid、source_ref（具体证明该关系的原记录/字段）；可选 model_id、name、category、attribute_category、core_category、initial_hp_min / initial_hp_max 等同语义字段。无明确来源不要猜测生成此表。
 
 回归：py tests/codex/test_import.py。测试仅在临时目录用原创合成小表。真实输入单XLSX、单ZIP、双源均得到相同124个宠物摘要；11表合计15002行，双源零冲突，当前本地根无明确PID桥。这不代表原游全部版本，更不等于其中每个模型/技能已实装。
+
+### 离线宝典页与客户端捕捉图鉴不同
+对照[官网目录](https://kx.99.com/guide/petbd/mulu.shtml)和[单个幻兽详情](https://kx.99.com/guide/petbd/pet.shtml?pid=113)，离线页支持搜索、类别／地图／官职三个选择器（可筛官方未列者），按星级查看本机导出的技能节点，并清楚显示形态数量、初始区间、内丹与飞升神技是否收录。技能来自同一导入快照的星级速查伴随表；不读取表中链接，也不将官网所列技能计为本机已学习。数据缺失不会根据模型号、形态数或附近条目猜测。界面是离线查询辅助，不自称游戏内捕捉图鉴。

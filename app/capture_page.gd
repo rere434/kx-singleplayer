@@ -8,7 +8,7 @@ const GOLD=Color("#edd49b")
 const JADE=Color("#abe8cc")
 const MIST=Color("#bdcec7")
 const WARN=Color("#ffc492")
-const INK=Color("#162f2c")
+const INK=Color("#453729")
 class Ring extends Control:
 	func _draw():
 		var v=size
@@ -62,6 +62,8 @@ var btn_capture:Button
 var btn_leave:Button
 var btn_next:Button
 var cage_picker:ItemList
+var cage_capacity_label:Label
+var cage_grid:GridContainer
 var cage_stats:Label
 var btn_open:Button
 var btn_roster:Button
@@ -71,37 +73,54 @@ var pet_reason:Label
 var btn_deploy:Button
 var btn_recall:Button
 var panels:Array[Control]=[]
+var seat_buttons:Array[Button]=[]
+var carry_count:Label
+var type_looks:Dictionary={}
+var faces:Dictionary={}
+var face_cache:Dictionary={}
+var control_faces:Dictionary={}
+var control_textures:Dictionary={}
 var _layout_done=false
 
 func lbl(s:String,pt:int=15,col:Color=MIST)->Label:
 	var v=Label.new();v.text=s;v.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_theme_font_size_override("font_size",pt);v.add_theme_color_override("font_color",col)
 	return v
 func button(t:String,cb:Callable,p:Node)->Button:
-	var b=Button.new();b.text=t;b.custom_minimum_size.y=33;b.pressed.connect(cb);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;p.add_child(b);return b
+	var b=Button.new();b.text=t;b.custom_minimum_size.y=33;b.pressed.connect(cb);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;paint_button(b);p.add_child(b);return b
 func hbox(p:Node)->HBoxContainer:
 	var h=HBoxContainer.new();h.add_theme_constant_override("separation",9);p.add_child(h);return h
 func card(p:Node)->VBoxContainer:
 	var outer=PanelContainer.new();outer.size_flags_horizontal=SIZE_EXPAND_FILL
-	var sty=StyleBoxFlat.new();sty.bg_color=INK;sty.set_corner_radius_all(8);sty.content_margin_left=13;sty.content_margin_right=13;sty.content_margin_top=8;sty.content_margin_bottom=8
+	var sty=StyleBoxFlat.new();sty.bg_color=INK;sty.set_corner_radius_all(3);sty.border_color=Color("#88704e");sty.set_border_width_all(1);sty.content_margin_left=13;sty.content_margin_right=13;sty.content_margin_top=8;sty.content_margin_bottom=8
 	outer.add_theme_stylebox_override("panel",sty);p.add_child(outer);var inner=VBoxContainer.new();inner.add_theme_constant_override("separation",5);outer.add_child(inner);return inner
 func _ready():ui_layout()
+func box(bg:Color,edge:Color,rad:int=3,pad:int=6)->StyleBoxFlat:
+	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=edge;s.set_border_width_all(1);s.set_corner_radius_all(rad);s.content_margin_left=pad;s.content_margin_right=pad;s.content_margin_top=4;s.content_margin_bottom=4;return s
+func paint_button(b:Button,rail:bool=false)->void:
+	b.add_theme_stylebox_override("normal",box(Color("#637579") if rail else Color("#594038"),Color("#a4afb1") if rail else Color("#bc9968"),3,8))
+	b.add_theme_stylebox_override("hover",box(Color("#81908c") if rail else Color("#755042"),Color("#f3cd91"),3,8))
+	b.add_theme_stylebox_override("pressed",box(Color("#843f32"),Color("#f1bf7b"),3,8))
+	b.add_theme_stylebox_override("disabled",box(Color("#393737"),Color("#5f5a58"),3,8))
+	b.add_theme_color_override("font_color",Color("#ffedc9"));b.add_theme_color_override("font_disabled_color",Color("#abaca4"))
 func ui_layout():
 	if _layout_done:return
 	_layout_done=true;size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
-	var top=hbox(self);var title=lbl("驭兽庭",23,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
-	back=button("返回探索",func():back_requested.emit(),top)
-	var nav=hbox(self)
-	for i in 3:
-		var idx=i
-		var tab=button(["①　捕兽演练","②　幻兽牢笼","③　储备 / 出征"][i],func():select_tab(idx),nav)
-		tab.toggle_mode=true;tabs.append(tab)
-	meta=lbl("",13);meta.size_flags_horizontal=SIZE_EXPAND_FILL;meta.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;nav.add_child(meta)
-	var scroll=ScrollContainer.new();scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
+	var barrel=PanelContainer.new();barrel.name="BeastLedger";barrel.size_flags_horizontal=SIZE_SHRINK_CENTER;barrel.size_flags_vertical=SIZE_EXPAND_FILL;barrel.custom_minimum_size.x=730
+	barrel.add_theme_stylebox_override("panel",box(Color("#292721"),Color("#ba935c"),5,9));add_child(barrel)
+	var inset=VBoxContainer.new();inset.add_theme_constant_override("separation",5);barrel.add_child(inset)
+	var top=hbox(inset);var fleuron=lbl("◆",18,GOLD);top.add_child(fleuron);var title=lbl("幻  兽  信  息",22,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
+	meta=lbl("",13,Color("#f2d7b3"));top.add_child(meta);back=button("返回探索",func():back_requested.emit(),top)
+	var body=hbox(inset);body.size_flags_vertical=SIZE_EXPAND_FILL
+	var rail=VBoxContainer.new();rail.custom_minimum_size.x=64;rail.add_theme_constant_override("separation",4);body.add_child(rail)
+	tabs.resize(3)
+	for idx in [2,1,0]:
+		var t=button(["捕兽演练","牢笼","出征"][idx],select_tab.bind(idx),rail);t.toggle_mode=true;paint_button(t,true);t.custom_minimum_size.y=49;tabs[idx]=t
+	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	page_stack=VBoxContainer.new();page_stack.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(page_stack)
 	for i in 3:
-		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",7);page_stack.add_child(pane);panels.append(pane);pane.visible=i==0
+		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
 	build_training();build_cages();build_roster()
-	status=lbl("选定本地档后开始。",15,JADE);add_child(status)
+	status=lbl("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]
 	intro=lbl("演练规则、捕获概率与奖励为单机设计，不代表原服地图刷新或掉落。",14);p.add_child(intro)
@@ -118,26 +137,134 @@ func build_training():
 	btn_next=button("查看刚捕获的牢笼  →",func():select_tab(1),right)
 	right.add_child(lbl("人物回合行动。失败可以继续，成功只入笼；使用牢笼后才成为自有幻兽。",13))
 	p.add_child(lbl("来源：怪物与幻兽表用于核对名称、类型与外观。CaptureReq 原列没有可确认的捕获资格释义，不能据此断言原服可抓。",12))
+func make_picker(p:Control,cols:int=6)->ItemList:
+	var picker:=ItemList.new();picker.max_columns=cols;picker.same_column_width=true;picker.fixed_column_width=81;picker.fixed_icon_size=Vector2i(50,50);picker.icon_mode=ItemList.ICON_MODE_TOP
+	picker.custom_minimum_size=Vector2(200,90);picker.add_theme_constant_override("h_separation",5);picker.add_theme_constant_override("v_separation",3);picker.add_theme_font_size_override("font_size",13)
+	picker.add_theme_stylebox_override("panel",box(Color("#383129"),Color("#88745b")));picker.add_theme_stylebox_override("selected",box(Color("#57493b"),Color("#f7d58d")));picker.add_theme_stylebox_override("selected_focus",box(Color("#654f35"),Color("#ffdd83")))
+	picker.add_theme_color_override("font_color",Color("#f3dfb6"));p.add_child(picker);return picker
 func build_cages():
-	var p=panels[1];p.add_child(lbl("已捕获，不等于已拥有",21,GOLD));p.add_child(lbl("选中一只牢笼，使用后把这只幻兽收入储备。不会替换出征位。",14))
-	var row=hbox(p);var left=card(row);var right=card(row)
-	cage_picker=ItemList.new();cage_picker.custom_minimum_size=Vector2(155,142);left.add_child(cage_picker)
-	cage_picker.item_selected.connect(func(i):picked_cage=str(cage_picker.get_item_metadata(i));render_details())
-	cage_stats=lbl("",15);right.add_child(cage_stats);btn_open=button("使用选中牢笼",open_cage,right);btn_roster=button("查看储备 / 出征  →",func():select_tab(2),right)
+	var p=panels[1];p.add_child(lbl("捕捉牢笼",20,GOLD));p.add_child(lbl("先入笼，再放出。只在放出后加入储备，不会替换出征位。",14))
+	var shell=card(p);cage_capacity_label=lbl("",15,GOLD);shell.add_child(cage_capacity_label);cage_grid=GridContainer.new();cage_grid.columns=3;shell.add_child(cage_grid);cage_picker=make_picker(shell)
+	cage_picker.item_selected.connect(func(i):picked_cage=str(cage_picker.get_item_metadata(i));pick_cage_card(picked_cage))
+	cage_stats=lbl("",15);shell.add_child(cage_stats)
+	var row=hbox(shell);btn_open=button("放出",open_cage,row);btn_open.tooltip_text="使用选中的幻兽牢笼，放入储备名册";btn_roster=button("查看储备 / 出征  →",func():select_tab(2),row)
+	btn_open.mouse_entered.connect(choose_cage_frame.bind(3));btn_open.mouse_exited.connect(choose_cage_frame.bind(0));btn_open.button_down.connect(choose_cage_frame.bind(1));btn_open.button_up.connect(choose_cage_frame.bind(0))
+func fill_cage_slots()->void:
+	if cage_grid==null:return
+	for old in cage_grid.get_children():
+		cage_grid.remove_child(old);old.queue_free()
+	var cap=int(system.cfg.local.cage_capacity)
+	cage_capacity_label.text="牢笼空间　%d / %d　　　剩余空间　%d"%[cage_rows.size(),cap,maxi(0,cap-cage_rows.size())]
+	# This demo's 6 slots are two rows of three (the reference shows five columns / 10).
+	if selected(cage_rows,picked_cage).is_empty():picked_cage="" if cage_rows.is_empty() else str(cage_rows[0].id)
+	for i in mini(cap,36):
+		var p:Dictionary=cage_rows[i] if i<cage_rows.size() else {}
+		var id=str(p.get("id",""))
+		var b=Button.new();b.custom_minimum_size=Vector2(100,52);b.size_flags_horizontal=SIZE_EXPAND_FILL;paint_button(b);cage_grid.add_child(b)
+		b.text="空位　%02d"%(i+1) if p.is_empty() else str(p.name);b.icon=face_for(p);b.add_theme_constant_override("icon_max_width",41);b.disabled=p.is_empty();b.toggle_mode=not p.is_empty()
+		b.set_pressed_no_signal(not p.is_empty() and id==picked_cage);b.set_meta("cage_id",id)
+		if not p.is_empty():b.tooltip_text="选定笼中幻兽 "+str(p.name);b.pressed.connect(pick_cage_card.bind(id))
+	if cap>36:cage_capacity_label.text+="　（每页 36，更多见名单）"
+	if cap>36:
+		# Only a custom capacity above demo policy needs the complete accessible list.
+		cage_picker.show();picked_cage=fill_list(cage_picker,cage_rows,picked_cage,true)
+	else:cage_picker.hide()
+func pick_cage_card(id:String)->void:
+	picked_cage=id
+	for b in cage_grid.get_children():
+		b.set_pressed_no_signal(id!="" and str(b.get_meta("cage_id",""))==id)
+	render_details()
+func choose_cage_frame(state:int=0)->void:
+	if not is_instance_valid(btn_open):return
+	var idx=2 if btn_open.disabled else state
+	var tex:Texture2D=control_textures.get(idx,null)
+	if tex!=null:btn_open.icon=tex
 func build_roster():
-	var p=panels[2];p.add_child(lbl("幻兽名册",21,GOLD));p.add_child(lbl("出征位数为单机规则。指南限制：忠诚低于60，或幻兽等级超过主人10级，不能新出征。",14))
-	var row=hbox(p);var left=card(row);var right=card(row)
-	pet_picker=ItemList.new();pet_picker.custom_minimum_size=Vector2(155,146);left.add_child(pet_picker)
-	pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
-	pet_stats=lbl("",15);right.add_child(pet_stats);pet_reason=lbl("",13,WARN);right.add_child(pet_reason)
-	var ops=hbox(right);btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
+	var p=panels[2]
+	var line=hbox(p);var title=lbl("出征阵列",19,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;line.add_child(title);line.add_child(lbl("单机双席　／　队伍编排",13))
+	var seats=hbox(p)
+	for i in 2:
+		var wrap=card(seats);var h=hbox(wrap);var heading=lbl(["主将","副将"][i],19,GOLD);h.add_child(heading)
+		h.add_child(lbl(["第一出征位","第二出征位"][i],12))
+		var b=button("",pick_seat.bind(i),wrap);b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_constant_override("icon_max_width",54);b.custom_minimum_size=Vector2(115,64);b.alignment=HORIZONTAL_ALIGNMENT_LEFT;seat_buttons.append(b)
+	var listbox=card(p);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
+	pet_picker=make_picker(listbox);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
+	var foot=card(p);var fl=hbox(foot);pet_stats=lbl("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
+	var ops=VBoxContainer.new();fl.add_child(ops);btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
+	pet_reason=lbl("",13,WARN);foot.add_child(pet_reason)
+	p.add_child(lbl("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
+func pick_seat(i:int)->void:
+	var id=str(seat_buttons[i].get_meta("pet_id",""))
+	if id=="":return
+	for j in pet_picker.item_count:
+		if str(pet_picker.get_item_metadata(j))==id:
+			pet_picker.select(j);pet_picker.ensure_current_is_visible();pet_picker.item_selected.emit(j);return
+func redraw_seats(party:Array)->void:
+	var by_slot={}
+	for e in party:by_slot[str(e.get("field_slot",""))]=e
+	for i in 2:
+		var b:Button=seat_buttons[i];var q:Dictionary=by_slot.get("pet"+str(i+1),{})
+		b.icon=face_for(q);b.disabled=q.is_empty();b.set_meta("pet_id",str(q.get("id","")));b.text="空席" if q.is_empty() else "%s\nLv.%s　%d★"%[q.name,int(q.level),int(q.get("total_stars",0))]
+		b.tooltip_text="可从下方选择储备幻兽出征" if q.is_empty() else "选定 "+str(q.name)
+	carry_count.text="%d 只　·　点击头像选定"%roster_rows.size()
+func index_portraits()->void:
+	type_looks.clear();faces.clear();face_cache.clear();control_faces.clear();control_textures.clear()
+	if root_path=="":return
+	var bytes=read_limited("ini/EudemonType.ini",3*1024*1024)
+	for l in bytes.get_string_from_ascii().split("\n",false):
+		var f=l.strip_edges().split("\t",true)
+		if f.size()>80 and f[0].is_valid_int() and f[79].is_valid_int():type_looks[f[0]]=str(int(f[79]))
+	var section=""
+	for l in read_limited("ani/EudemonFace.ani",3*1024*1024).get_string_from_ascii().split("\n",false):
+		var t=l.strip_edges()
+		if t.begins_with("["):section=t.trim_prefix("[").trim_suffix("]").trim_prefix("Face")
+		elif t.begins_with("Frame0=") and section.is_valid_int():
+			var rel=t.trim_prefix("Frame0=").replace("\\","/").to_lower()
+			if rel.begins_with("data/eudemonface/") and rel.get_file()==rel.trim_prefix("data/eudemonface/"):faces[section]=rel
+	var key=""
+	for l in read_limited("ani/Control.Ani",3*1024*1024).get_string_from_ascii().split("\n",false):
+		var t=l.strip_edges()
+		if t.begins_with("["):key=t.trim_prefix("[").trim_suffix("]")
+		elif key=="Public_UseBtn" and t.begins_with("Frame"):
+			var pair=t.split("=",true,1)
+			if pair.size()==2 and pair[0] in ["Frame0","Frame1","Frame2","Frame3"]:
+				var rel=pair[1].replace("\\","/").to_lower()
+				if rel.begins_with("data/interface/public/") and rel.get_file()==rel.trim_prefix("data/interface/public/"):control_faces[pair[0]]=rel
+	for i in 4:
+		var rel=str(control_faces.get("Frame"+str(i),""))
+		if rel!="":control_textures[i]=read_dds(rel,true)
+func read_limited(rel:String,limit:int)->PackedByteArray:
+	if rel.is_absolute_path() or rel.contains(":") or rel.contains(".."):return PackedByteArray()
+	var full=root_path.path_join(rel)
+	if not FileAccess.file_exists(full):return PackedByteArray()
+	var f=FileAccess.open(full,FileAccess.READ)
+	if f==null or f.get_length()>limit:return PackedByteArray()
+	return f.get_buffer(f.get_length())
+func read_dds(rel:String,trim:bool=false)->Texture2D:
+	var b:PackedByteArray=read_limited(rel,1024*1024)
+	if b.size()<128 or b.slice(0,4).get_string_from_ascii()!="DDS " or b.decode_u32(12)>512 or b.decode_u32(16)>512:return null
+	var im=Image.new()
+	if im.load_dds_from_buffer(b)!=OK or (im.is_compressed() and im.decompress()!=OK):return null
+	if trim and im.get_used_rect().has_area():im=im.get_region(im.get_used_rect())
+	return ImageTexture.create_from_image(im)
+func face_for(p:Dictionary)->Texture2D:
+	var id=str(type_looks.get(str(p.get("type_id","")),""))
+	if not faces.has(id):return null
+	if not face_cache.has(id):face_cache[id]=read_dds(faces[id])
+	return face_cache[id]
+func cage_button_skin()->void:
+	var img:Texture2D=control_textures.get(2 if btn_open.disabled else 0,null)
+	if img!=null:
+		btn_open.text="";btn_open.icon=img;btn_open.accessibility_name="放出";btn_open.add_theme_constant_override("icon_max_width",61)
+	else:
+		btn_open.text="放出";btn_open.accessibility_name="放出";btn_open.icon=null
 func position_actor():
 	if avatar!=null and is_instance_valid(avatar):
 		avatar.position=Vector2(field.size.x*.55,field.size.y*.82)
 		avatar.set_height_px(clampf(field.size.y*.64,65.,128.))
 func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
-	user_profile=p;root_path=asset_root;system=policy if policy!=null else Capture.new()
+	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
 	var result=system.attach_profile(p)
 	attached=result.ok;response={};tab_idx=0;picked_pet="";picked_cage="";confirm_recall=""
 	model_evidence={};avatar.hide();model_note.text=""
@@ -152,8 +279,8 @@ func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 		model_evidence=avatar.info();model_note.text="原 C3 模型与贴图 · "+uid+" · 实时待机";avatar.show();position_actor()
 	else:model_note.text="未载入此幻兽的原模型；演练仍可进行。"
 	on_result(result,false)
-	select_tab(0)
-	status.text="先开始演练，尝试直接捕捉，或安抚后再捕捉。"
+	select_tab(2)
+	status.text="点击主将、副将或下方宠物头像选定；选左边「捕兽演练」可捕捉新宠。"
 	return result
 func select_tab(idx:int):
 	if idx<0 or idx>2 or not attached:return
@@ -212,7 +339,7 @@ func fill_list(where:ItemList,rows:Array,id:String,is_cage:bool)->String:
 	where.clear();var chosen=-1
 	for pet in rows:
 		var tag="笼中" if is_cage else (str(deployed_slots.get(str(pet.id),"出征")) if pet.deployed else "储备")
-		var i=where.add_item("［%s］%s   Lv.%d"%[tag,pet.name,pet.level]);where.set_item_metadata(i,str(pet.id));where.set_item_tooltip(i,str(pet.id))
+		var i=where.add_item(str(pet.name).trim_suffix("·副宠"),face_for(pet));where.set_item_metadata(i,str(pet.id));where.set_item_tooltip(i,"%s · Lv.%d · %s · %s"%[pet.name,pet.level,tag,pet.id])
 		if str(pet.id)==id:chosen=i
 	if where.item_count==0:return ""
 	if chosen<0:chosen=0
@@ -236,8 +363,8 @@ func refresh():
 	for entry in party:
 		deployed_slots[str(entry.id)]={"pet1":"出征①","pet2":"出征②"}.get(str(entry.get("field_slot","")),"出征")
 	meta.text="笼 %d/%d　·　出征 %d/%d"%[cage_rows.size(),cfg.cage_capacity,party.size(),cfg.field_slots]
-	picked_cage=fill_list(cage_picker,cage_rows,picked_cage,true);picked_pet=fill_list(pet_picker,roster_rows,picked_pet,false)
-	render_details()
+	fill_cage_slots();picked_pet=fill_list(pet_picker,roster_rows,picked_pet,false)
+	redraw_seats(party);render_details()
 func pct(bp)->String:
 	var val=int(bp)
 	return str(int(val/100.)) if val%100==0 else "%.2f"%(val/100.)
@@ -250,8 +377,9 @@ func render_details():
 	cage_stats.text="牢笼里还没有幻兽。回演练页捕捉一只。" if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
 	var full=roster_rows.size()>=int(system.cfg.local.pet_capacity)
 	btn_open.disabled=c.is_empty() or full
+	cage_button_skin()
 	if full and not c.is_empty():cage_stats.text+="\n名册已满，本笼保留。"
-	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n档内编号："+str(p.id)
+	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n编号："+str(p.id)
 	btn_recall.disabled=p.is_empty() or not p.get("deployed",false)
 	btn_recall.text="仍要召回" if confirm_recall==picked_pet and confirm_recall!="" else "召回到储备"
 	if p.is_empty():btn_deploy.disabled=true;pet_reason.text="";return

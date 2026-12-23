@@ -15,6 +15,9 @@ func finish()->void:
 	if is_instance_valid(ui):ui.free()
 	print("FIELD_UI_TEST ",JSON.stringify({"passed":passed,"failed":failures,"receipt":stations}))
 	quit(0 if failures.is_empty() else 1)
+func press_release(pg)->bool:
+	if not pg.btn_open.is_visible_in_tree() or pg.btn_open.disabled:return false
+	pg.btn_open.pressed.emit();return true
 func run()->void:
 	root.size=Vector2i(1280,800)
 	var isolation=OS.get_environment("KX_FIELD_UI_HOME").simplify_path()
@@ -26,7 +29,7 @@ func run()->void:
 	if not ck(await start_host(),"entered genuine map UI"):finish();return
 	if not ck(click("捕兽与出征") and ui.screen=="capture","world to capture panel"):finish();return
 	var pg=cap_control(ui.body);if not ck(pg!=null and pg.attached and not pg.model_evidence.is_empty(),"real local capture model loaded"):finish();return
-	if not ck(click("开始演练") and click("安抚目标") and click("安抚目标"),"weaken twice"):finish();return
+	if not ck(click("捕兽演练") and click("开始演练") and click("安抚目标") and click("安抚目标"),"weaken twice"):finish();return
 	# Exercise the actual UI RNG; no forged profile, seed or victory.
 	for _i in 30:
 		if pg.system.training_state().get("result","")=="caught":break
@@ -34,7 +37,7 @@ func run()->void:
 	if not ck(pg.system.training_state().get("result","")=="caught" and pg.cage_rows.size()==1,"captured through real button"):finish();return
 	var id:String=pg.cage_rows[0].id
 	ck(disk().profile.capture.cages.has(id) and not disk().profile.pets.has(id),"capture saves cage only")
-	if not ck(click("查看刚捕获的牢笼  →") and click("使用选中牢笼") and not disk().profile.capture.cages.has(id),"cage used and persisted"):finish();return
+	if not ck(click("查看刚捕获的牢笼  →") and press_release(pg) and not disk().profile.capture.cages.has(id),"cage used and persisted"):finish();return
 	ck(disk().profile.pets.has(id) and not disk().profile.pets[id].deployed,"released pet is reserve")
 	if not ck(click("查看储备 / 出征  →") and pet_id_to_item(pg.pet_picker,"pet1"),"select predeployed high-level pet1"):finish();return
 	pg.btn_recall.pressed.emit()

@@ -5,7 +5,9 @@ signal target_picked(id: String)
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
-const FEET={"hero1":Vector2(.325,.66),"hero2":Vector2(.22,.49),"pet1":Vector2(.17,.79),"pet2":Vector2(.42,.86),"enemy1":Vector2(.76,.72),"enemy2":Vector2(.82,.49)}
+# Official battle screenshots place enemies upper left and allies on the lower right.
+# Ratios are our responsive staging, not extracted or asserted client coordinates.
+const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
 const HEIGHT={"hero1":.203,"hero2":.177,"pet1":.164,"pet2":.174,"enemy1":.236,"enemy2":.189}
 const GOLD=Color("#f5db9e")
 const JADE=Color("#a9ecbd")
@@ -23,6 +25,7 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var selected:String=""
+var legal: Array=[]
 var flags:Dictionary={}
 var tips:Array=[]
 var graph_ready:=false
@@ -88,7 +91,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		var real:bool=not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
 		loaded[uid]=real
 		if real:
-			av.set_facing(1 if u.side=="ally" else -1)
+			av.set_facing(-1 if u.side=="ally" else 1)
 		else:
 			av.hide();missing_units+=1
 	sk_fx=Fx.new();sk_fx.name="OriginalSkillFX";add_child(sk_fx);sk_fx.z_index=10
@@ -117,6 +120,7 @@ func _repaint():
 func _foot(id:String)->Vector2:return size*Vector2(FEET.get(id,Vector2(.5,.5)))
 func _height(id:String)->float:return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
 func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
+func show_legal_targets(ids:Array)->void:legal=ids.duplicate();_repaint()
 func highlight_target(id:String)->void:selected=id;_repaint()
 func _gui_input(ev:InputEvent):
 	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
@@ -124,7 +128,7 @@ func _gui_input(ev:InputEvent):
 		for u in source_state.get("units",[]):
 			var h:=_height(u.id);var dist:float=ev.position.distance_to(_chest(u.id))
 			if u.hp>0 and dist<minf(h*.60,55) and dist<near:near=dist;best=u.id
-		if not best.is_empty():highlight_target(best);target_picked.emit(best);accept_event()
+		if not best.is_empty():target_picked.emit(best);accept_event()
 func update_state(snap:Dictionary)->void:
 	var last_result=str(source_state.get("result",""))
 	source_state=snap.duplicate(true)
@@ -170,7 +174,7 @@ func play_events(events:Array)->void:
 			if not actors.has(dst):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
-			var c:Color=Color("#bcffb0") if k in ["heal","buff","guard"] else (Color("#ffbd8d") if k in ["damage","bleed"] else Color("#ded0ff"))
+			var c:Color=Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(elapsed+n*.15,func():
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
@@ -209,10 +213,7 @@ func paint(c:Node2D,front:bool):
 	var w:=size.x;var h:=size.y
 	if w<40 or h<40:return
 	if front:
-		c.draw_rect(Rect2(0,0,w,47),Color(.03,.12,.105,.86))
-		c.draw_line(Vector2(0,47),Vector2(w,47),Color(GOLD,.85),1.2)
-		_text(c,Vector2(19,30),"竹 境 试 炼",22,GOLD)
-		_text(c,Vector2(maxf(170,w-140),29),"第 %02d 回合"%int(source_state.get("round",1)),17,Color.WHITE)
+		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
 		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
@@ -225,21 +226,25 @@ func paint(c:Node2D,front:bool):
 		var color:=JADE if u.side=="ally" else ROSE
 		if not front:
 			_oval(c,p+Vector2(0,2),hh*.30,hh*.086,Color(0,.08,.06,.38))
-			if is_turn or is_sel:_oval(c,p,hh*.35,hh*.11,(GOLD if is_turn else color),true)
+			if is_sel or id in legal:_oval(c,p,hh*.38,hh*.12,(GOLD if is_sel else Color("#98ebec")),true)
 			continue
 		if not loaded.get(id,false):
 			var fp:=p-Vector2(0,hh*.38)
 			var diamond:=PackedVector2Array([fp+Vector2(0,-hh*.26),fp+Vector2(hh*.16,-hh*.04),fp+Vector2(hh*.1,hh*.22),fp+Vector2(-hh*.1,hh*.22),fp+Vector2(-hh*.16,-hh*.04)])
 			c.draw_colored_polygon(diamond,Color("#294944") if u.side=="ally" else Color("#583d3b"));diamond.append(diamond[0]);c.draw_polyline(diamond,color,2.,true)
 			_text(c,fp+Vector2(0,7),str(u.name).left(1),20,color,true)
-		var z:=clampf(w/900.,.70,1.1);var bw:=70.*z;var y:=maxf(53,p.y-hh-14)
-		var badge=Rect2(p.x-bw*.68,y-13,bw*1.36,18)
-		c.draw_rect(badge,Color(.04,.12,.11,.78))
-		_text(c,Vector2(p.x,y+1),str(u.name) if u.hp>0 else str(u.name)+" · 倒",maxi(11,roundi(13*z)),Color.WHITE if u.hp>0 else Color.LIGHT_GRAY,true)
-		c.draw_rect(Rect2(p.x-bw*.5,y+6,bw,4),Color("#263731"))
-		c.draw_rect(Rect2(p.x-bw*.5,y+6,bw*clampf(float(u.hp)/maxf(u.max_hp,1),0,1),4),color)
-		if is_turn:
-			_text(c,Vector2(p.x,y-17),"行动中",11,GOLD,true)
+		var z:=clampf(w/1000.,.72,1.05);var bw:=56.*z;var y:=maxf(26,p.y-hh-2)
+		var bar=Rect2(p.x-bw*.5,y,bw,5)
+		c.draw_rect(bar.grow(1),Color("#251e2c"))
+		c.draw_rect(bar,Color("#562c3c"))
+		var life:=clampf(float(u.hp)/maxf(u.max_hp,1),0,1)
+		c.draw_rect(Rect2(bar.position,Vector2(bw*life,bar.size.y)),Color("#ff586b"))
+		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
+		_text(c,Vector2(p.x,p.y+maxf(14,h*.025)),str(u.name) if u.hp>0 else str(u.name)+" · 倒",maxi(12,roundi(14*z)),color if u.hp>0 else Color.LIGHT_GRAY,true)
+		if is_turn and u.hp>0 and str(source_state.get("result","")).is_empty():
+			var tip=Vector2(p.x,y-7)
+			c.draw_colored_polygon(PackedVector2Array([tip+Vector2(-6,-16),tip+Vector2(6,-16),tip+Vector2(6,-10),tip+Vector2(11,-10),tip,tip+Vector2(-11,-10),tip+Vector2(-6,-10)]),Color("#ff7073"))
+
 	if front:
 		for pop in tips:
 			var p:=_chest(pop.id)+Vector2(pop.offset,-8.-pop.age*45.)

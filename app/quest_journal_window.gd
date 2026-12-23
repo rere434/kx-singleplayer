@@ -1,0 +1,127 @@
+extends Window
+## Labels/text are native controls; local DDS is the visual skin. No remote actions are performed here.
+signal navigate(id:String)
+const INK=Color("#402516")
+const RED=Color("#822b12")
+var model
+var skin
+var tab="available"
+var selected:Dictionary={}
+var sections:Dictionary={}
+var pages:Dictionary={}
+var controls:Control
+var listing:ItemList
+var quest_name:Label
+var info:RichTextLabel
+var goal:RichTextLabel
+var prize:RichTextLabel
+var footer:Label
+var accept_go:Button
+var continue_go:Button
+var go:Button
+var code:Label
+var data_btn:Button
+var status_note:Label
+var hover_note:=""
+var can_route:Callable
+var _choices:Array=[]
+func _place(n:Control,x:float,y:float,w:float,h:float)->void:
+	controls.add_child(n);n.position=Vector2(x,y);n.size=Vector2(w,h)
+func _paper(fill:Color,rim:Color,margin_:int=0)->StyleBoxFlat:
+	var s=StyleBoxFlat.new();s.bg_color=fill;s.border_color=rim;s.set_border_width_all(1);s.set_corner_radius_all(5)
+	s.content_margin_left=margin_;s.content_margin_right=margin_;return s
+func _ink(t:Control)->void:
+	t.add_theme_color_override("font_color",INK);t.add_theme_color_override("default_color",INK);t.add_theme_font_size_override("font_size",16);t.add_theme_font_size_override("normal_font_size",16)
+func _sprite(stem:String,x:int,y:int,w:int,h:int)->bool:
+	var tx=skin.image(stem)
+	if tx==null:return false
+	var n=TextureRect.new();n.mouse_filter=Control.MOUSE_FILTER_IGNORE;n.texture=tx;n.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;n.stretch_mode=TextureRect.STRETCH_SCALE;_place(n,x,y,w,h);return true
+func _txt(title_:String,x:int,y:int,w:int,h:int,font_:int=16)->Label:
+	var n=Label.new();n.text=title_;_ink(n);n.add_theme_font_size_override("font_size",font_);n.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	n.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;_place(n,x,y,w,h);return n
+func _button(t:String,x:int,y:int,w:int,h:int,call_:Callable,stem:String="")->Button:
+	var b=Button.new();b.text=t;b.accessibility_name=t;b.tooltip_text=t;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	for k in ["normal","hover","pressed","disabled"]:
+		b.add_theme_stylebox_override(k,_paper(Color("#e9bb80") if k!="hover" else Color("#f9d99b"),Color("#a06444")))
+		b.add_theme_color_override("font_color" if k=="normal" else "font_"+k+"_color",INK)
+	if stem!="" and skin.image(stem)!=null:
+		b.text=""
+		for k in ["normal","hover","pressed","disabled"]:
+			var sb=StyleBoxTexture.new();sb.texture=skin.image(stem);b.add_theme_stylebox_override(k,sb)
+			if k=="pressed":sb.modulate_color=Color(.84,.86,.88)
+			if k=="hover":sb.modulate_color=Color(1.07,1.07,1.07)
+			if k=="disabled":sb.modulate_color=Color(.78,.78,.78,.78)
+	_place(b,x,y,w,h);b.pressed.connect(call_);return b
+func _body(x:int,y:int,w:int,h:int)->RichTextLabel:
+	var r=RichTextLabel.new();r.bbcode_enabled=false;r.scroll_active=true;r.selection_enabled=true;r.add_theme_stylebox_override("normal",StyleBoxEmpty.new());_ink(r);_place(r,x,y,w,h);return r
+func setup(m,s,route:Callable)->void:
+	model=m;skin=s;can_route=route
+	title="任务列表 · 本机线索";size=Vector2i(676,503);min_size=Vector2i(318,236);borderless=true;visible=false;exclusive=true;transient=true;unresizable=false
+	content_scale_size=Vector2i(676,503);content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS;content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
+	close_requested.connect(hide)
+	window_input.connect(func(ev):
+		if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode==KEY_ESCAPE or (ev.keycode==KEY_Q and ev.alt_pressed)):
+			hide();set_input_as_handled())
+	controls=Control.new();add_child(controls);controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var paper=ColorRect.new();paper.color=Color("#cb965a");paper.mouse_filter=Control.MOUSE_FILTER_IGNORE;_place(paper,0,0,676,503)
+	var has_bg=_sprite("missionbg1",15,0,647,458);_sprite("missionbg2",661,0,15,458)
+	if not has_bg:
+		_txt("任务列表 · 缺少原底板",250,0,350,34,23)
+		for rect in [Rect2(42,51,222,351),Rect2(279,51,360,115),Rect2(279,170,360,117),Rect2(279,291,360,112)]:
+			var p=Panel.new();p.mouse_filter=Control.MOUSE_FILTER_IGNORE;p.add_theme_stylebox_override("panel",_paper(Color("#ddae77"),Color("#b98455")));_place(p,rect.position.x,rect.position.y,rect.size.x,rect.size.y)
+	for st in [["active","已接","currentnormal"],["available","可接","acceptablenormal"],["done","完成","completebtnnormal"]]:
+		var y=58+pages.size()*81
+		var b=_button(st[1],0,y,29,78,select_tab.bind(st[0]),st[2]);pages[st[0]]=b;b.tooltip_text="本机线索 · "+st[1]
+	data_btn=_button("查资料",538,8,85,27,select_tab.bind("archive"));data_btn.add_theme_font_size_override("font_size",13);data_btn.tooltip_text="查看本地图相关原表任务；不能在此接取"
+	listing=ItemList.new();listing.name="QuestTitles";listing.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	var on=_paper(Color("#dc8791"),Color("#fff1ce"));listing.add_theme_stylebox_override("selected",on);listing.add_theme_stylebox_override("selected_focus",on)
+	listing.add_theme_color_override("font_color",INK);listing.add_theme_color_override("font_selected_color",INK);listing.add_theme_font_size_override("font_size",15)
+	_place(listing,49,65,217,331);listing.item_selected.connect(_choose)
+	code=_txt("本机线索",50,38,213,25,15)
+	quest_name=_txt("◆  任务介绍",284,50,321,25);quest_name.add_theme_color_override("font_color",RED)
+	_txt("◆  任务目标",284,169,278,25).add_theme_color_override("font_color",RED)
+	_txt("◆  任务奖励",284,287,278,25).add_theme_color_override("font_color",RED)
+	info=_body(285,77,339,76);goal=_body(285,196,339,79);prize=_body(285,316,339,73)
+	footer=_txt("",43,410,217,32,14)
+	continue_go=_button("继续任务",281,412,114,32,_go,"continuebtnnormal");continue_go.name="QuestNavigate"
+	accept_go=_button("前往委托人",281,412,114,32,_go,"accepttaskbtnnormal");accept_go.name="QuestApproachIssuer"
+	accept_go.tooltip_text="前往委托人；抵达后按 F，不在日志内接取"
+	go=continue_go
+	var close=_button("关闭",564,413,67,29,hide);close.add_theme_font_size_override("font_size",14)
+	status_note=_txt("",10,458,653,42,14);status_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+func show_journal()->void:
+	hover_note=""
+	var f=int(model.phase())
+	select_tab("available" if f==0 or f==2 else ("done" if f==4 else ("active" if f>=0 else "archive")))
+	# The checked 2009 client screen docks the journal at the lower left, not mid-screen.
+	var usable=get_parent().get_viewport().get_visible_rect().size
+	var k=minf(1.,minf((usable.x-14.)/676.,(usable.y-14.)/503.))
+	var target=Vector2i(maxi(320,roundi(676*k)),maxi(238,roundi(503*k)))
+	popup(Rect2i(Vector2i(8,maxi(7,int(usable.y)-target.y-8)),target))
+func select_tab(key:String)->void:
+	if key not in ["active","available","done","archive"]:return
+	tab=key;go=accept_go if tab=="available" else continue_go
+	accept_go.visible=tab=="available";continue_go.visible=not accept_go.visible
+	_choices=model.rows_for(tab);listing.clear();selected={};hover_note=""
+	for k in pages:pages[k].modulate=Color(1.1,1.05,.96) if k==tab else Color(.8,.79,.8)
+	code.text={"active":"已接 · 仅本机线索","available":"可接 · 仅本机线索","done":"完成 · 仅本机线索","archive":"原表资料 · 不可接取"}[tab]
+	for r in _choices:listing.add_item(str(r.name))
+	footer.text=("资料记录：%d" if tab=="archive" else "线索条目：%d")%_choices.size()
+	if _choices.size()>0:listing.select(0);_choose(0)
+	else:
+		quest_name.text="◆  任务介绍";info.text="此栏暂无记录。";goal.text="可查看其他页签或原表资料。";prize.text="—";go.disabled=true
+		status_note.text="服务器任务是否接取或完成不可知。本页只记本机线索。"
+func _choose(i:int)->void:
+	if i<0 or i>=_choices.size():return
+	selected=_choices[i]
+	var r=selected
+	quest_name.text="◆  "+str(r.name)
+	info.text=model.clean(str(r.get("content","未提供")))
+	var dest=model.destination() if tab!="archive" and tab!="done" and model.current_id()==r.id else {}
+	goal.text=model.clean_goal(str(r.get("intentiondesp","目标未列"))) if dest.is_empty() else "下一步：%s　(%d, %d)\n须走近并亲自交谈。"%[dest.name,dest.cell[0],dest.cell[1]]
+	prize.text=model.clean(str(r.get("prize","未列奖励")))+"\n原表预览，本机不发。"
+	go.disabled=dest.is_empty() or not can_route.call()
+	status_note.text=("资料预览 · 原表等级 %s～%s，前置 %s｜不可在资料页接取或发奖。"%[r.get("lv_min","未列"),r.get("lv_max","未列"),r.get("prequest","未列")]) if tab=="archive" else ("线索重演不等于原版解锁。"+("先从地图选择可达的同一场景，不能跨图代传。" if not dest.is_empty() and not can_route.call() else ("按钮只领路，抵达后按 F 与委托人交谈。" if tab=="available" else "“继续”只寻路，抵达后按 F。")))
+func _go()->void:
+	if not selected.is_empty() and not go.disabled and tab in ["active","available"]:
+		navigate.emit(str(selected.id))

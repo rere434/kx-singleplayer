@@ -217,6 +217,8 @@ func texture(file:String) -> Texture2D:
 		"dds":
 			if b.size()>=128 and b.decode_u32(0)==0x20534444 and b.decode_u32(12)*b.decode_u32(16)<=16777216:
 				err=im.load_dds_from_buffer(b)
+		"tga":
+			if b.size()>=18 and b.decode_u16(12)>0 and b.decode_u16(14)>0 and b.decode_u16(12)*b.decode_u16(14)<=16777216:err=im.load_tga_from_buffer(b)
 		"jpg","jpeg":err=im.load_jpg_from_buffer(b)
 		"png":err=im.load_png_from_buffer(b)
 	var tex:Texture2D=null

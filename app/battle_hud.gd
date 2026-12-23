@@ -1,0 +1,183 @@
+extends Control
+## Original-compatible stage interaction, not a copy of server adjudication.
+## Sprites are resolved exclusively from the player's own extracted directory.
+signal choose(id:String)
+signal submit
+signal change_auto
+signal leave
+signal cancelled
+var art_root:=""
+var modes:="order"
+var chosen:=""
+var actions:Array=[]
+var snap:Dictionary={}
+var auto_on:=false
+var execution_until:=0
+var cast_lock:=false
+var board:Control
+var sidebar:Control
+var backplate:TextureRect
+var choice_box:PanelContainer
+var menu:VBoxContainer
+var name_line:Label
+var prompt:Label
+var badge:Label
+var auto_btn:Button
+var leave_btn:Button
+var skills_btn:Button
+var basic_btn:Button
+var exit_aim:Button
+var list_mode:Button
+var buttons:Dictionary={}
+var textures:Dictionary={}
+var ext_count:=0
+var summary:Label
+var skill_picker:OptionButton
+var target_picker:OptionButton
+var manual:VBoxContainer
+var ftr:HBoxContainer
+var fallback_bg:Panel
+const JADE=Color("#bdffef")
+const PALE=Color("#f1fcff")
+const RIM=Color("#5788a1")
+const BLUE=Color("#162f47ed")
+
+func flat(bg:Color,rim:Color,r:=5)->StyleBoxFlat:
+	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=rim;s.set_border_width_all(1);s.set_corner_radius_all(r);s.content_margin_left=8;s.content_margin_right=8;s.content_margin_top=3;s.content_margin_bottom=3
+	return s
+func tag(t:String,sz:int,color:Color)->Label:
+	var q=Label.new();q.text=t;q.add_theme_font_size_override("font_size",sz);q.add_theme_color_override("font_color",color);q.add_theme_color_override("font_outline_color",Color("#10212cbf"));q.add_theme_constant_override("outline_size",3);q.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return q
+func image_for(stem:String)->Texture2D:
+	if art_root.is_empty() or stem.is_empty():return null
+	if textures.has(stem):return textures[stem]
+	var path=art_root.path_join("data/interface/fight").path_join(stem+".dds")
+	if not FileAccess.file_exists(path):return null
+	var f=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<128 or f.get_length()>2097152:return null
+	var d=f.get_buffer(f.get_length())
+	if d.slice(0,4).get_string_from_ascii()!="DDS " or d.decode_u32(12)>1024 or d.decode_u32(16)>1024:return null
+	var im=Image.new()
+	if im.load_dds_from_buffer(d)!=OK or (im.is_compressed() and im.decompress()!=OK):return null
+	var rc=im.get_used_rect()
+	if rc.size.x==0 or rc.size.y==0:return null
+	var result=ImageTexture.create_from_image(im.get_region(rc));textures[stem]=result;ext_count+=1;return result
+
+func button(parent:Control,t:String,cb:Callable,stem:="",hint:="",disabled_now:=false)->Button:
+	var b=Button.new();b.text=t;b.accessibility_name=t;b.tooltip_text=hint;b.disabled=disabled_now;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.add_theme_font_size_override("font_size",14);b.add_theme_stylebox_override("normal",flat(BLUE,RIM));b.add_theme_stylebox_override("hover",flat(Color("#285976"),JADE));b.add_theme_stylebox_override("pressed",flat(Color("#143046"),JADE))
+	b.add_theme_stylebox_override("disabled",flat(Color("#283744"),Color("#4f6570")));b.add_theme_color_override("font_color",PALE)
+	if not stem.is_empty():
+		var original=image_for(stem+"normal")
+		if original!=null:
+			for pair in [["normal","normal"],["hover","emboss"],["pressed","click"],["disabled","unclick"]]:
+				var t2=image_for(stem+str(pair[1]))
+				if not t2:t2=original
+				var sb=StyleBoxTexture.new();sb.texture=t2;sb.content_margin_left=0;sb.content_margin_right=0;sb.content_margin_top=0;sb.content_margin_bottom=0;b.add_theme_stylebox_override(pair[0],sb)
+			for key in ["font_color","font_hover_color","font_pressed_color","font_disabled_color","font_focus_color","font_hover_pressed_color"]:
+				b.add_theme_color_override(key,Color.TRANSPARENT)
+			b.set_meta("source_stem",stem);b.set_meta("source_dimensions",original.get_size())
+	b.add_theme_stylebox_override("focus",flat(Color.TRANSPARENT,Color("#feeb92"),3))
+	parent.add_child(b);b.pressed.connect(cb);buttons[t]=b
+	return b
+func rect(n:Control,x:float,y:float,w:float,h:float)->void:n.position=Vector2(x,y);n.size=Vector2(w,h)
+func add_menu(t:String,cb:Callable,stem:String,y:int,hint:String,locked:=false)->Button:
+	var q=button(sidebar,t,cb,stem,hint,locked);rect(q,76,y,77,26);return q
+func setup(root_path:String)->void:
+	name="BattleHUD";art_root=root_path;mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board=Control.new();board.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(board)
+	sidebar=Control.new();sidebar.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.add_child(sidebar)
+	fallback_bg=Panel.new();fallback_bg.add_theme_stylebox_override("panel",flat(Color("#174f6bc4"),Color("#57a7b9b5"),7));fallback_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;sidebar.add_child(fallback_bg);rect(fallback_bg,0,10,158,196)
+	backplate=TextureRect.new();backplate.texture=image_for("mainlongbg");backplate.mouse_filter=Control.MOUSE_FILTER_IGNORE;backplate.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;sidebar.add_child(backplate);rect(backplate,0,0,174,208);fallback_bg.visible=backplate.texture==null
+	badge=tag("",13,Color("#fff1c9"));badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;sidebar.add_child(badge);rect(badge,128,6,35,25)
+	skills_btn=add_menu("法术",func():open_mode("magic"),"mana",37,"展开当前行动者的实际技能")
+	add_menu("捕捉",func():pass,"catch",66,"本场敌人未验证可捕。到探索界面的「捕兽与出征」参加独立演练。",true)
+	add_menu("防御",func():choose.emit("defend"),"defence",95,"防御并回复法力，立即在自己身上生效")
+	add_menu("辅助",func():open_mode("assist"),"assistantbtn",124,"查看物品状态及无鼠标点选的指令列表")
+	add_menu("逃跑",func():open_mode("escape"),"escape",153,"退出本地战斗，不算胜利；不模拟原服逃跑率")
+	auto_btn=button(board,"自动 / 手动",func():change_auto.emit(),"auto","切换自动/手动战斗");rect(auto_btn,8,11,100,26)
+	choice_box=PanelContainer.new();choice_box.name="CommandDetail";choice_box.add_theme_stylebox_override("panel",flat(BLUE,RIM));add_child(choice_box)
+	menu=VBoxContainer.new();menu.add_theme_constant_override("separation",3);choice_box.add_child(menu)
+	ftr=HBoxContainer.new();ftr.name="LocalShortcuts";ftr.add_theme_constant_override("separation",4);ftr.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(ftr)
+	basic_btn=button(ftr,"普攻",func():choose.emit("attack"),"generalattackbtn","选定普攻，再点一个敌人")
+	list_mode=button(ftr,"指令列表",func():open_mode("list"),"","键盘备用：从真实技能和合法目标列表选择")
+	leave_btn=button(ftr,"返回地图",func():leave.emit(),"","本地快捷返回；未胜利不会发放奖励")
+	basic_btn.custom_minimum_size=Vector2(68,24)
+	summary=tag("",16,Color("#fff2af"));summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(summary)
+	manual=VBoxContainer.new();manual.add_theme_constant_override("separation",4);menu.add_child(manual)
+	skill_picker=OptionButton.new();skill_picker.name="CommandPicker";manual.add_child(skill_picker)
+	target_picker=OptionButton.new();target_picker.name="TargetPicker";manual.add_child(target_picker)
+	var apply=button(manual,"施放所选技能",func():submit.emit(),"","执行列表中当前选择的合法行动");apply.name="CommitFromList"
+	resized.connect(layout);layout();open_mode("order")
+func wipe_dynamic():
+	for n in menu.get_children():
+		if n!=manual:menu.remove_child(n);n.queue_free()
+func menu_button(t:String,f:Callable,why:="",inactive:=false):
+	var b=button(menu,t,f,"",why,inactive);b.alignment=HORIZONTAL_ALIGNMENT_LEFT;return b
+func open_mode(next:String):
+	modes=next
+	if next!="aim":chosen=""
+	if not is_instance_valid(menu):return
+	wipe_dynamic();manual.visible=next=="list"
+	var title=tag({"magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
+	if next=="magic":
+		for a in actions:
+			var k=str(a.id)
+			if k in ["defend","attack"]:continue
+			var item=menu_button("%s　·　%d 法力"%[a.name,a.cost],choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
+		if menu.get_child_count()==2:menu.add_child(tag("当前没有可施放的法术",13,PALE))
+	elif next=="assist":
+		menu_button("道具　·　未接入",func():pass,"无战中物品使用规则，不扣物品、不消耗回合。",true)
+		menu_button("打开指令列表",func():open_mode("list"))
+	elif next=="escape":
+		menu_button("离开，不领取奖励",func():leave.emit())
+	elif next=="aim":
+		menu.add_child(tag("点击场上亮框标识的目标",13,PALE))
+		var alt=menu_button("用列表选目标",func():open_mode("list"));alt.tooltip_text="键盘操作或目标重叠时可用"
+	if next!="order":
+		exit_aim=menu_button("取消",cancel_command)
+	layout();paint_mode()
+func arm(id:String):
+	open_mode("aim");chosen=id
+func cancel_command():
+	open_mode("order");cancelled.emit()
+func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
+	snap=snapshot;actions=opts;auto_on=auto
+	if reset:open_mode("order")
+	badge.text="";var active_name=""
+	for u in snap.get("units",[]):
+		if u.id==snap.get("actor",""):
+			active_name=u.name;badge.text=active_name.left(1);break
+	summary.text=""
+	if not str(snap.get("result","")).is_empty():
+		summary.text="胜　利" if str(snap.result)=="win" else "战斗结束"
+	elif auto_on:summary.text="自动战斗中"
+	elif str(snap.get("actor","")).begins_with("enemy"):summary.text="敌方行动"
+	auto_btn.tooltip_text="自动已开，点击改手动" if auto else "自动已关，点击启用自动"
+	paint_mode()
+func performing(seconds:float):
+	execution_until=Time.get_ticks_msec()+roundi(seconds*1000);cast_lock=true;paint_mode()
+func paint_mode():
+	if not is_instance_valid(board):return
+	var done=not str(snap.get("result","")).is_empty()
+	var player=not str(snap.get("actor","")).begins_with("enemy")
+	var usable=not done and not auto_on and player and not cast_lock
+	board.visible=not done;sidebar.visible=usable and modes=="order"
+	auto_btn.visible=not done
+	choice_box.visible=usable and modes!="order"
+	basic_btn.visible=usable and modes=="order";list_mode.visible=usable and modes=="order"
+	leave_btn.visible=true
+func _process(_dt:float):
+	if cast_lock and Time.get_ticks_msec()>=execution_until:
+		cast_lock=false;paint_mode()
+func _unhandled_key_input(e:InputEvent):
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE and modes!="order" and not cast_lock:
+		cancel_command();get_viewport().set_input_as_handled()
+func layout():
+	if not is_instance_valid(ftr):return
+	var x=maxf(1,size.x-185);var y=6.0
+	rect(board,x,y,174,212);rect(sidebar,0,0,174,212)
+	var h=choice_box.get_combined_minimum_size().y;var w=minf(maxf(choice_box.get_combined_minimum_size().x,204),maxf(204,size.x*.42))
+	rect(choice_box,size.x-w-13,47,w,h)
+	ftr.position=Vector2(10,maxf(1,size.y-ftr.get_combined_minimum_size().y-28))
+	rect(summary,size.x*.31,size.y*.14,size.x*.38,33)

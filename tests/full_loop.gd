@@ -111,13 +111,30 @@ func _run()->void:
 	check("two heroes two pets two enemies",arena.avatars.size()==6 and not false in arena.avatars.values() and sim.units.size()==6)
 	var hp0=int(sim.units.hero1.max_hp);var mp0=int(sim.units.hero1.max_mp)
 	var battle_id=str(sim.battle_id)
+	var hud=stage.get_node("BattleHUD")
+	check("source HUD and side layout",hud.ext_count>=6 and hud.skills_btn.has_meta("source_stem") and stage._foot("enemy1").x<stage._foot("hero1").x and stage._foot("enemy1").y<stage._foot("hero1").y)
 	for i in 10:
 		if sim.actor=="hero1":break
 		if str(sim.actor).begins_with("enemy"):ui.advance_auto()
 		else:
-			if not pick(ui.action_list,"defend") or not click("施放所选技能"):break
+			await create_timer(.45).timeout
+			if not click("防御"):break
 		ui.auto_t.stop()
-	if not check("legal selection via skill menu",sim.actor=="hero1" and pick(ui.action_list,"760023")):finish("skill menu");return
+	await create_timer(.46).timeout
+	var before_menu=sim.snapshot()
+	var has_catch=hud.buttons["捕捉"].disabled
+	var assist=click("辅助") and hud.buttons["道具　·　未接入"].disabled and click("取消")
+	check("unsupported catch/items visibly disabled",has_catch and assist)
+	check("cancel menu does not advance",sim.snapshot()==before_menu)
+	var open=click("法术");var picked_skill=false
+	for skill in hud.menu.get_children():
+		if skill.get_meta("skill_id","")=="760023" and skill.is_visible_in_tree():
+			skill.pressed.emit();picked_skill=true;break
+	check("native command armed and all legal units exposed",open and picked_skill and hud.chosen=="760023" and stage.legal==sim.targets("760023"))
+	stage.target_picked.emit("hero1")
+	check("friendly cannot be picked for enemy skill",sim.snapshot()==before_menu and hud.chosen=="760023")
+	check("cancel aiming costs nothing",click("取消") and sim.snapshot()==before_menu and stage.legal.is_empty())
+	if not check("legal selection via skill menu",sim.actor=="hero1" and click("指令列表") and ui.action_list.is_visible_in_tree() and pick(ui.action_list,"760023")):finish("skill menu");return
 	var allowed=[]
 	for i in ui.target_list.item_count:allowed.append(str(ui.target_list.get_item_metadata(i)))
 	if not check("candidate targets are exactly two enemies",allowed.size()==2 and "enemy1" in allowed and "enemy2" in allowed and pick(ui.target_list,"enemy2")):finish("target selection");return
@@ -134,7 +151,14 @@ func _run()->void:
 	var fx=stage.sk_fx
 	cues.clear();fx.action_cue.connect(func(sk,phase,act):cues.append([sk,phase,act]))
 	var show0=int(fx.issued_fx);var snd0=int(fx.issued_sounds)
-	check("cast button sent",click("施放所选技能"))
+	check("cancel list",click("取消"))
+	check("open normal magic panel",click("法术"))
+	for skill in hud.menu.get_children():
+		if skill.get_meta("skill_id","")=="760023" and skill.is_visible_in_tree():skill.pressed.emit();break
+	var hit_actor=InputEventMouseButton.new();hit_actor.button_index=MOUSE_BUTTON_LEFT;hit_actor.pressed=true;hit_actor.position=stage._chest("enemy2")
+	stage._gui_input(hit_actor)
+	check("cast via battlefield target and command hidden during execution",hud.cast_lock and not hud.sidebar.visible)
+
 	ui.auto_t.stop()
 	var route=fx.describe("760023")
 	evidence.cast={"skill":"760023","target":"enemy2","cost":cost,"mp_before":mp,"mp_after":sim.units.hero1.mp,"enemy2_before":h2,"enemy2_after":sim.units.enemy2.hp,"enemy1_unchanged":int(sim.units.enemy1.hp)==h1}
@@ -169,8 +193,10 @@ func _run()->void:
 		reference[attribute]=int(reference[attribute])+floori(maxf(0,float(p.pets.feed1.attrs[attribute])-float(reference[attribute]))*.75)
 	evidence.fusion={"before":preview.get("before"),"gains":preview.get("gains"),"expected_after":reference}
 	check("75% positive-delta preview is non-mutating",p==before_pet and preview.get("ok",false) and is_equal_approx(float(preview.rate),.75) and preview.after==reference)
+	check("choose a real auxiliary and preview without consuming",click("选择 火云老道·副宠") and p==before_pet)
+	check("arming the irreversible action does not consume",click("幻化") and p==before_pet)
 	check("consumed only selected auxiliary",click("确认消耗副宠并幻化") and not p.pets.has("feed1") and p.pets.has("pet2") and p.pets.pet1.attrs==reference)
-	check("battle loot can be equipped",click("装备 "+item) and p.equipped==item)
+	check("battle loot can be equipped",click("装备与战利品") and click("佩戴") and p.equipped==item)
 	evidence.equipped=item
 	check("save and backup created",FileAccess.file_exists(SLOT) and FileAccess.file_exists(SLOT+".bak"))
 	if not click("返回探索"):finish("pet return control");return

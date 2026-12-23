@@ -34,12 +34,18 @@ func run():
 	var u=UI.new();root.size=Vector2i(1100,700);root.add_child(u);u.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var logic=Core.new();u.profile_changed.connect(func():dirty+=1);u.back_requested.connect(func():backs+=1)
 	var ready_=u.setup(p,src,logic)
-	ck(ready_.ok and dirty==1 and u.tab_idx==0,"first attach notifies save owner exactly once")
+	ck(ready_.ok and dirty==1 and u.tab_idx==2,"first attach notifies save owner exactly once")
 	await process_frame;await process_frame
+	ck(u.panels[2].visible and u.seat_buttons[0].get_meta("pet_id")=="pet1" and u.seat_buttons[1].get_meta("pet_id")=="pet2","opens with two actual field seats, not five fictional groups")
+	ck(press(u.seat_buttons[1]) and u.picked_pet=="pet2","click visible deputy portrait selects tree")
+	ck(press(u.tabs[0]) and u.tab_idx==0,"left capture navigation")
 	ck(u.btn_capture.disabled and not u.btn_begin.disabled,"capture cannot start outside a turn")
 	var mesh={}
 	if src!="":
 		mesh=u.model_evidence
+		ck(u.type_looks["200110"]=="101" and u.type_looks["311700"]=="146" and u.faces["101"]=="data/eudemonface/00101.dds" and u.faces["146"]=="data/eudemonface/00146.dds","both local types map via the actual face ANI sections")
+		ck(u.seat_buttons[0].icon!=null and u.seat_buttons[1].icon!=null and u.seat_buttons[0].icon!=u.seat_buttons[1].icon and u.seat_buttons[0].icon.get_width()==64,"two different real DDS party portraits")
+		ck(u.control_textures[0]!=null and u.control_textures[0].get_width()>20 and u.control_faces.Frame0=="data/interface/public/usebtnnormal.dds","native cage release button traced from control ANI")
 		ck(mesh.get("native",false) and mesh.id=="monster_101" and mesh.path.ends_with("/101/100.c3") and mesh.parts.size()==1 and mesh.parts[0].vertices>0,"original mesh, proper idle clip and material loaded")
 		ck(u.avatar._parts[0].material.albedo_texture.get_width()>0,"original DDS used")
 		var f0=u.avatar.info().frame;await create_timer(.20).timeout
@@ -54,6 +60,7 @@ func run():
 	ck(press(u.btn_capture) and u.response.code=="caught" and u.cage_rows.size()==1 and dirty==2,"success creates single saved cage")
 	var id=str(u.picked_cage);ck(not p.pets.has(id) and u.btn_capture.disabled and u.btn_next.visible,"caught is not owned yet")
 	ck(press(u.btn_next) and u.tab_idx==1 and u.cage_stats.text.contains("火云老道"),"see selected cage identity")
+	ck(u.cage_grid.get_child_count()==6 and u.cage_capacity_label.text.contains("1 / 6") and press(u.cage_grid.get_child(0)) and u.picked_cage==id,"actual six-cell grid chooses captured pet, empty cells disabled")
 	ck(press(u.btn_open) and u.cage_rows.is_empty() and not p.pets[id].deployed and dirty==3,"selected cage moves to reserves only")
 	ck(press(u.btn_roster) and u.tab_idx==2 and u.picked_pet==id and u.btn_deploy.disabled and u.pet_reason.text.contains("已满"),"captured reserve preselected; full slots visibly blocked")
 	ck(choose(u.pet_picker,"pet1") and press(u.btn_recall) and u.btn_recall.text=="仍要召回" and dirty==3 and p.pets.pet1.deployed,"unsafe-to-redeploy starter requires second confirmation")

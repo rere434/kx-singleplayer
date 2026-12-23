@@ -34,6 +34,21 @@ func pick_map(map_id:String)->bool:
 	var i:=map_index(map_id)
 	ui.map_picker.select(i);ui.map_picker.item_selected.emit(i)
 	return str(ui.world_view.state().map)==map_id
+func check_hud_contract()->void:
+	var w=ui.world_view
+	var hud=w.get_node_or_null("ExplorationHUD")
+	if not ck(hud!=null and hud.is_visible_in_tree(),"playable HUD in full world"):return
+	await process_frame;await process_frame
+	ck(ui.column.get_parent().get_theme_constant("margin_left")==0 and not ui.foot.visible and not ui.header_tag.get_parent().visible and ui.body.get_child_count()==1,"world has no old shell margins/sidebar")
+	ck(hud.get_rect().size.is_equal_approx(w.size) and w.size.x>=root.get_visible_rect().size.x-2,"world fills actual viewport")
+	ck(hud.radar.position.x<w.size.x*.28 and hud.shelf.position.y>w.size.y*.84 and hud.names[0].position.x>w.size.x*.69,"reference corner anchors")
+	ck(not hud.shelf.get_rect().intersects(hud.logs.get_rect()) and not hud.track.get_rect().intersects(hud.radar.get_rect()),"HUD interaction regions do not overlap")
+	ck(hud.status_names.hero==ui.book.encounter.units[w._avatar_index].name and int(hud.status_names.deployed)==2 and hud.meter_labels[0].text.contains(str(ui.profile.xp)),"status reads profile instead of dummy HP")
+	ck(hud.skin.has("Main_HeroBG") and hud.skin.has("Main_TaskBtn") and hud.skin.has("Main_MainBG1") and hud.pet_faces.get("200110")!=null,"resolved original ANI skins and verified pet portrait")
+	ck(not hud.drawer.visible and click("地图") and hud.drawer.visible and w._mini and ui.map_picker.is_visible_in_tree(),"actual map button opens navigation + choices")
+	ck(click("×") and not hud.drawer.visible and not w._mini,"actual map close restores scene")
+	var old=w.state().avatar;w.leader_next();hud._refresh();ck(old!=w.state().avatar and hud.names[0].text.contains(ui.book.encounter.units[w._avatar_index].name),"swapping leader changes real HUD name")
+	w.leader_next();hud._refresh()
 func start_host()->bool:
 	ui=load("res://app/main.tscn").instantiate()
 	root.add_child(ui)
@@ -60,6 +75,7 @@ func run()->void:
 		if arg.begins_with("--asset-root="):external=arg.trim_prefix("--asset-root=")
 	if not ck(external.is_absolute_path() and DirAccess.dir_exists_absolute(external),"explicit external root"):finish();return
 	if not ck(await start_host(),"real host home to exploration"):finish();return
+	await check_hud_contract()
 	var ids=["bamboo","southgate","hou-pk01","5topure05-01"]
 	ck(ui.journey.summary().status=="idle" and enabled_map(ids[3]),"not yet accepted free roam")
 	if not ck(click("接取四境传笺") and ui.journey.summary().status=="seek","accept by button"):finish();return

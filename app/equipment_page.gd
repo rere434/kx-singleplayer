@@ -1,0 +1,234 @@
+extends VBoxContainer
+## Standalone runtime view of the actual local profile. UI textures are read only from external data.
+signal profile_changed
+signal back_requested
+const Avatar=preload("res://units/unit_avatar.gd")
+const Sim=preload("res://game/battle_sim.gd")
+const PER_PAGE=40
+var profile:Dictionary
+var growth
+var source:=""
+var selected:=""
+var leader:=0
+var page:=0
+var owned:Array=[]
+var cells:Array=[]
+var quantities:Array=[]
+var flags:Array=[]
+var backgrounds:Dictionary={}
+var icon_cache:Dictionary={}
+var item_index:=""
+var avatar
+var equip_view:Control
+var bag_view:Control
+var worn:Button
+var control_info:Label
+var stat_values:Array=[]
+var silver:Label
+var detail:Label
+var state_note:Label
+var model_hint:Label
+var page_info:Label
+var prev:Button
+var next:Button
+var wear:Button
+var clear_wear:Button
+var back:Button
+var names_switch:Button
+var model_evidence:Dictionary={}
+var equip_native:=false
+var bag_native:=false
+
+func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
+	profile=p;growth=system;source=root_path;leader=clampi(world_lead,0,1)
+	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
+	var content:=_read("ani/Control.Ani")
+	var pattern_map={"equip":"Equip_BG","bag":"Pack_BG","title":"Equip_CharEquipTitle"}
+	for key in pattern_map:
+		var rel:=_frame0(content,pattern_map[key], "data/interface/")
+		backgrounds[key]=_texture(rel,true)
+	item_index=_read("ani/ItemMinIcon.Ani")
+	equip_native=backgrounds.equip!=null;bag_native=backgrounds.bag!=null
+	owned=_inventory();selected=str(owned[0]) if not owned.is_empty() else ""
+	_build();refresh();_set_model()
+
+func _read(rel:String)->String:
+	if source.is_empty() or not FileAccess.file_exists(source.path_join(rel)):return ""
+	var f:=FileAccess.open(source.path_join(rel),FileAccess.READ)
+	if f==null or f.get_length()>12*1024*1024:return ""
+	return f.get_buffer(f.get_length()).get_string_from_ascii()
+
+func _frame0(txt:String,section:String,prefix:String)->String:
+	var needle:="["+section+"]"
+	var start:=txt.find(needle)
+	if start<0 or (start>0 and txt.unicode_at(start-1)!=10):return ""
+	for ln in txt.substr(start+needle.length(),330).split("\n"):
+		ln=ln.strip_edges()
+		if ln.begins_with("["):break
+		if ln.begins_with("Frame0="):
+			var rel:=ln.trim_prefix("Frame0=").strip_edges().replace("\\","/").to_lower()
+			if rel.begins_with(prefix) and rel.ends_with(".dds") and not rel.contains("..") and not rel.contains(":"):return rel
+			break
+	return ""
+
+func _texture(rel:String,crop:bool=false)->Texture2D:
+	if rel.is_empty() or source.is_empty():return null
+	var path:=source.path_join(rel)
+	if not FileAccess.file_exists(path):return null
+	var f:=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()>8*1024*1024:return null
+	var data:=f.get_buffer(f.get_length())
+	if data.size()<128 or data.slice(0,4).get_string_from_ascii()!="DDS " or data.decode_u32(12)>1536 or data.decode_u32(16)>1536:return null
+	var img:=Image.new()
+	if img.load_dds_from_buffer(data)!=OK or img.is_empty():return null
+	if img.is_compressed() and img.decompress()!=OK:return null
+	if crop:
+		var r:=img.get_used_rect()
+		if r.size.x==0 or r.size.y==0:return null
+		img=img.get_region(r)
+	return ImageTexture.create_from_image(img)
+
+func _icon(id:String)->Texture2D:
+	if not icon_cache.has(id):
+		icon_cache[id]=_texture(_frame0(item_index,"Item"+id,"data/itemminicon/")) if id.is_valid_int() and id.length()<=12 else null
+	return icon_cache[id]
+
+func _inventory()->Array:
+	var a:Array=[]
+	if profile.get("inventory") is Dictionary:
+		for k in profile.inventory:
+			var count=profile.inventory[k]
+			if k is String and (count is int or count is float) and count>0 and floor(float(count))==float(count):a.append(k)
+	a.sort();return a
+
+func _place(n:Control,host:Control,pos:Vector2,dim:Vector2)->void:
+	host.add_child(n);n.position=pos;n.size=dim
+func _label(host:Control,s:String,pos:Vector2,dim:Vector2,fs:int=15,ink:Color=Color("#382417"))->Label:
+	var l:=Label.new();_place(l,host,pos,dim);l.text=s;l.add_theme_font_size_override("font_size",fs);l.add_theme_color_override("font_color",ink);l.mouse_filter=MOUSE_FILTER_IGNORE
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;return l
+func _button(s:String,host:Node,cb:Callable)->Button:
+	var b:=Button.new();b.text=s;host.add_child(b);b.pressed.connect(cb);return b
+func _skin(n:Control,tex:Texture2D,dim:Vector2,fallback:String)->void:
+	n.custom_minimum_size=dim;n.size=dim
+	if tex!=null:
+		var t:=TextureRect.new();_place(t,n,Vector2.ZERO,dim);t.texture=tex;t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.mouse_filter=MOUSE_FILTER_IGNORE
+	else:
+		var r:=ColorRect.new();_place(r,n,Vector2.ZERO,dim);r.color=Color("#d4ae7e");r.mouse_filter=MOUSE_FILTER_IGNORE
+		_label(n,fallback,Vector2(16,4),Vector2(dim.x-32,30),20)
+func _box(bg:Color,edge:Color,width:int)->StyleBoxFlat:
+	var s:=StyleBoxFlat.new();s.bg_color=bg;s.border_color=edge;s.set_border_width_all(width);s.set_corner_radius_all(3);s.set_content_margin_all(2);return s
+func _slot(n:Button,active:bool,native:bool)->void:
+	var fill:=Color(0,0,0,0) if native else Color("#704c37");var edge:=Color("#e1b785")
+	n.add_theme_stylebox_override("normal",_box(fill,Color("#ffe181") if active else edge,2 if active else (0 if native else 1)))
+	n.add_theme_stylebox_override("disabled",_box(fill,edge,0 if native else 1))
+	n.add_theme_stylebox_override("hover",_box(Color(1,.83,.47,.13),Color("#fff0ad"),2))
+	n.add_theme_stylebox_override("pressed",_box(Color(1,.8,.5,.24),Color("#fff0ad"),2));n.expand_icon=true
+func _build()->void:
+	var sc:=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.size_flags_horizontal=SIZE_EXPAND_FILL
+	var mid:=CenterContainer.new();sc.add_child(mid);mid.size_flags_horizontal=SIZE_EXPAND_FILL;mid.size_flags_vertical=SIZE_EXPAND_FILL
+	var row:=HBoxContainer.new();mid.add_child(row);row.add_theme_constant_override("separation",16)
+	equip_view=Control.new();equip_view.name="CharacterEquipment";row.add_child(equip_view);_skin(equip_view,backgrounds.equip,Vector2(399,499),"人物装备")
+	bag_view=Control.new();bag_view.name="PlayerPack";row.add_child(bag_view);bag_view.custom_minimum_size=Vector2(345,499)
+	var bg:=Control.new();bag_view.add_child(bg);_skin(bg,backgrounds.bag,Vector2(344,312),"背包")
+	if equip_native:
+		if backgrounds.title!=null:
+			var t:=TextureRect.new();_place(t,equip_view,Vector2(137,7),Vector2(124,30));t.texture=backgrounds.title;t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.mouse_filter=MOUSE_FILTER_IGNORE
+		else:_label(equip_view,"人物装备",Vector2(162,6),Vector2(130,28),18)
+	# Readable locked slots do not imply that undocumented paper-doll slots are functional.
+	for i in 16:
+		var c:int=i/4;var r:=i%4
+		var x:float=[40.,242.,289.,335.][c]
+		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
+		if i==6:
+			worn=b;b.name="CharmSlot";b.tooltip_text="佩符槽 · 单机装备位";b.pressed.connect(_show_worn);_slot(b,true,equip_native)
+		else:
+			b.disabled=true;b.tooltip_text="此槽尚未接入";b.focus_mode=FOCUS_NONE;_slot(b,false,equip_native)
+	avatar=Avatar.new();avatar.name="RealPaperDoll";equip_view.add_child(avatar);avatar.position=Vector2(158,230);avatar.set_height_px(155)
+	model_hint=_label(equip_view,"人物模型未载入",Vector2(88,126),Vector2(149,45),13);model_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	control_info=_label(equip_view,"",Vector2(46,231),Vector2(312,47),14)
+	var labels=["生命","法力","攻击","防御","敏捷","幸运"]
+	for i in 6:
+		if not equip_native:_label(equip_view,labels[i]+"：",Vector2(62.,306.+i*20),Vector2(87,19),15)
+		stat_values.append(_label(equip_view,"",Vector2(120.,306.+i*20),Vector2(95,19),15))
+	_label(equip_view,"换装仅作用于第一主角；其他槽尚未接入。",Vector2(50,448),Vector2(318,33),13)
+	for i in PER_PAGE:
+		var x:=32.+(i%8)*35.;var y:=43.+floori(i/8.)*35.
+		var b:=Button.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i));b.gui_input.connect(_right_click.bind(i))
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cells.append(b)
+		var q:=_label(b,"",Vector2(1,14),Vector2(30,17),11,Color.WHITE);q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;q.add_theme_color_override("font_outline_color",Color.BLACK);q.add_theme_constant_override("outline_size",4);quantities.append(q)
+		var flag:=_label(b,"",Vector2.ZERO,Vector2(18,14),10,Color("#8cf7aa"));flag.add_theme_constant_override("outline_size",3);flags.append(flag)
+	silver=_label(bg,"",Vector2(52,224),Vector2(81,19),13)
+	for i in 3:_label(bg,"—",Vector2(53,242+i*17),Vector2(64,16),12)
+	var info:=VBoxContainer.new();_place(info,bag_view,Vector2(8,315),Vector2(328,176));info.add_theme_constant_override("separation",4)
+	var nav:=HBoxContainer.new();info.add_child(nav);nav.alignment=BoxContainer.ALIGNMENT_CENTER
+	prev=_button("‹",nav,_change.bind(-1));page_info=Label.new();nav.add_child(page_info);next=_button("›",nav,_change.bind(1))
+	detail=Label.new();info.add_child(detail);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(321,66);detail.add_theme_font_size_override("font_size",15)
+	var acts:=HBoxContainer.new();info.add_child(acts);acts.alignment=BoxContainer.ALIGNMENT_CENTER
+	wear=_button("佩戴",acts,apply_wear);clear_wear=_button("卸下",acts,unwear);names_switch=_button("另一位角色",acts,_switch_model);back=_button("返回",acts,func():back_requested.emit())
+	state_note=Label.new();info.add_child(state_note);state_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;state_note.add_theme_font_size_override("font_size",13);state_note.add_theme_color_override("font_color",Color("#ead3a0"))
+func _change(delta:int)->void:
+	page=clampi(page+delta,0,maxi(0,ceili(owned.size()/float(PER_PAGE))-1))
+	selected=str(owned[page*PER_PAGE]) if page*PER_PAGE<owned.size() else "";refresh()
+func _tap(i:int)->void:
+	var idx:=page*PER_PAGE+i
+	if idx>=0 and idx<owned.size():selected=str(owned[idx]);refresh()
+func _right_click(e:InputEvent,i:int)->void:
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
+		_tap(i);apply_wear();cells[i].accept_event()
+func _show_worn()->void:
+	var idx:=owned.find(str(profile.get("equipped","")))
+	if idx>=0:page=floori(idx/float(PER_PAGE));selected=owned[idx];refresh()
+func _switch_model()->void:
+	leader=1-leader;_set_model();refresh()
+func _set_model()->void:
+	var id:="player_0001" if leader==0 else "player_0003"
+	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle")
+	avatar.visible=ok;model_hint.visible=not ok
+	model_evidence=avatar.info() if ok else {"native":false}
+func _name(id:String)->String:return str(growth.book.catalog.items.get(id,{}).get("szName","物品 "+id))
+func _eligible(id:String)->String:
+	if not id in owned:return "请选择已获得的物品。"
+	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
+	if not str(profile.get("equipped","")).is_empty() and profile.equipped==id:return "已佩戴"
+	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "等级不足"
+	return ""
+func apply_wear()->void:
+	owned=_inventory()
+	var reason:=_eligible(selected)
+	if not reason.is_empty():state_note.text=reason;refresh();return
+	var r:Dictionary=growth.equip(profile,selected)
+	if r.ok:profile_changed.emit()
+	state_note.text=str(r.message);refresh()
+func unwear()->void:
+	var id:=str(profile.get("equipped",""))
+	if id.is_empty() or not id in _inventory() or not growth.book.catalog.items.has(id):return
+	profile.equipped="";profile_changed.emit();state_note.text=_name(id)+" 已卸下，仍在背包中。";refresh()
+func refresh()->void:
+	owned=_inventory();var current:=str(profile.get("equipped",""))
+	var pages:=maxi(1,ceili(owned.size()/float(PER_PAGE)));page=clampi(page,0,pages-1)
+	page_info.text=" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()];prev.disabled=page==0;next.disabled=page+1>=pages
+	for i in PER_PAGE:
+		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
+		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) else "?")
+		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
+		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
+		flags[i].text="佩" if not id.is_empty() and id==current else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
+	worn.icon=null if current.is_empty() else _icon(current);worn.text="符" if current.is_empty() or worn.icon==null else ""
+	worn.tooltip_text="佩符槽 · "+("未佩戴" if current.is_empty() else _name(current));worn.disabled=current.is_empty();silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗所得银两"
+	var who:="第一主角" if leader==0 else "第二主角"
+	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),int(growth.book.values.level_xp)]
+	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if leader==0 else "hero2"]
+	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
+	for i in 6:stat_values[i].text=str(numbers[i])
+	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
+	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=current.is_empty() or not current in owned or not growth.book.catalog.items.has(current)
+	if selected.is_empty():
+		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"
+	elif growth.book.catalog.items.has(selected):
+		var t:Dictionary=growth.book.catalog.items[selected];var effects:Array=[]
+		for i in 2:
+			var a:=int(t.get("unAttrValueAdd_"+str(i),0));var pct:=int(t.get("unAttrPercentAdd_"+str(i),0))
+			if a!=0 or pct!=0:effects.append("%s上限 +%d、基础值 +%d%%"%[["生命","法力"][i],a,pct])
+		detail.text="%s　×%d　%s\n需 Lv.%d · %s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,int(t.usRequiredLevel),"；".join(effects)]
+	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]
