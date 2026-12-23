@@ -19,8 +19,15 @@ static func config()->Dictionary:
 		if not patch is Dictionary:return {}
 		for k in patch:
 			if not a.has(k):return {}
-			a[k]=patch[k]
-	if not a.get("enabled") is bool or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,3):return {}
+			if k=="tier_prices":
+				if not a[k] is Dictionary or not patch[k] is Dictionary:return {}
+				for rank in patch[k]:
+					if not a[k].has(rank):return {}
+					a[k][rank]=patch[k][rank]
+			else:a[k]=patch[k]
+	if not a.get("enabled") is bool or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,State.NORMAL_MAX) or not a.get("tier_prices") is Dictionary or a.tier_prices.size()!=10:return {}
+	for rank in range(2,12):
+		if not State.number(a.tier_prices.get(str(rank)),1,1000000):return {}
 	return a
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
 func setup(path:String,proof=null)->bool:
@@ -29,65 +36,84 @@ func setup(path:String,proof=null)->bool:
 	facts=Source.new();return facts.load_local(path)
 func cancel():
 	pending={};bound={}
-func preview(p:Dictionary,op:String,id:String="")->Dictionary:
+func price(rank:int)->int:
+	return int(policy.get("pack_silver",0)) if rank==1 else int(policy.get("tier_prices",{}).get(str(rank),0))
+func stone_points(rank:int)->int:
+	return int(policy.get("points_per_stone",0)) if rank==1 else int(facts.material_tiers.get(str(rank),{}).get("points",0))
+func preview(p:Dictionary,op:String,id:String="",material_rank:int=1)->Dictionary:
 	if not facts.current() or policy.is_empty() or policy!=config() or not policy.enabled:return no("原追加表或本机策略未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("需要正式有效人物。","profile")
 	var a=State.inspect(p)
 	if not State.valid_material(p,a):return no("追加材料或个体凭据异常；不自动重设旧库存。","stock")
-	var msg="";var fee=0;var result={}
+	if not facts.tier_current(material_rank):return no("该级补天石礼包、累计值或原物品来源未核。","tier")
+	var pack_qty=State.material_quantity(a,"packs",material_rank);var stone_qty=State.material_quantity(a,"stones",material_rank)
+	var pts_added=stone_points(material_rank);var pack_id=State.pack_id(material_rank)
+	var msg="";var fee=0;var result={};var overflow=0
 	if op=="buy":
-		fee=int(policy.pack_silver)
-		if int(p.gold)<fee or a.packs>=999999:return no("银两不足或礼包已满。","money")
-		msg="本机采购 +1补天石礼包一份，扣%d银；不是灵石原价。"%fee
+		fee=price(material_rank)
+		if fee<1 or int(p.gold)<fee or pack_qty>=999999:return no("银两不足或此级礼包已满。","money")
+		msg="本机采购 +%d补天石礼包一份，扣%d银；不是灵石原价。"%[material_rank,fee]
 	elif op=="open":
-		if a.packs<1 or a.stones>=999999:return no("需真实采购的礼包，或石头库存已满。","pack")
-		msg="消耗一份礼包，取得有+1凭据的补天石一枚，不多发。"
+		if pack_qty<1 or State.total_stones(a)>=999999:return no("需真实采购的该级礼包，或石头库存已满。","pack")
+		msg="消耗一份+%d礼包，取得有独立+%d凭据的补天石一枚，不多发。"%[material_rank,material_rank]
 	elif op=="add":
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("请选择持有且可穿戴的已核装备。","item")
 		var gate=facts.role_issue(p,id)
 		if gate!="":return no(gate,"role")
 		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽；先特殊修理。","durability")
-		if int(a.stones)<1:return no("先购礼包并开出一枚已核+1补天石。","gem")
+		if stone_qty<1:return no("先购礼包并开出一枚有独立+%d凭据的补天石。"%material_rank,"gem")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):
 				var rec=p[k]
 				if not ((rec is Dictionary or rec is Array) and rec.is_empty()):return no("存在未核绑定或锁定状态；不消耗材料。","lock")
 		var old=a.pieces.get(id,{"uid":a.next,"rank":0,"points":0})
 		var rank=int(old.rank);var pts=int(old.points)
-		if rank>=int(policy.max_rank):return no("已达本机低阶追加范围；不继续收费。","rank")
+		if rank>=int(policy.max_rank):return no("已达本机普通追加上限；不继续收费。","rank")
 		var need=int(facts.thresholds.get(str(rank),0))
-		if need<1 or pts>=need or (not a.pieces.has(id) and a.next>=1000000000):return no("现有追加进度无法核对。","rank")
-		pts+=int(policy.points_per_stone)
-		if pts>=need:
-			rank+=1;pts-=need
-		if rank==int(policy.max_rank):pts=0
+		if need<1 or pts>=need or pts_added<1 or not facts.supports_piece(id,old) or (not a.pieces.has(id) and a.next>=1000000000):return no("现有追加进度或实际原阶无法核对。","rank")
+		var bonus=facts.row(id).bonus
+		pts+=pts_added
+		while rank<int(policy.max_rank):
+			need=int(facts.thresholds.get(str(rank),0))
+			if need<1 or not bonus.has(str(rank+1)):return no("下一实际追加阶原谱缺证；不消耗任何材料。","rank")
+			if pts<need:break
+			pts-=need;rank+=1
+			# Leaving exactly zero points at the verified rank is legal even if
+			# the next source row has not been supplied.
+			if pts==0:break
+		if rank==int(policy.max_rank):overflow=pts;pts=0
 		result=old.duplicate(true);result.uid=int(old.uid);result.rank=rank;result.points=pts
-		msg="只追加此ID的标记个体 #%d：+%d（%d点）→ +%d（%d点）。消耗1枚+1石，不改变品级/等级；普通同ID其余件不受影响。"%[old.uid,old.rank,old.points,rank,pts]
+		msg="只追加此ID的标记个体 #%d：+%d（%d点）→ +%d（%d点）。消耗1枚+%d石（本机进度%d点），不改变品级/等级；普通同ID其余件不受影响。"%[old.uid,old.rank,old.points,rank,pts,material_rank,pts_added]+("已达当前普通上限，明确舍弃%d剩余点。请核对后确认。"%overflow if overflow>0 else "")
 	else:return no("未知操作。")
-	return {"ok":true,"message":msg,"op":op,"id":id,"fee":fee,"piece":result}
-func quote(p:Dictionary,op:String,id:String="")->Dictionary:
-	cancel();var r=preview(p,op,id)
+	return {"ok":true,"message":msg,"op":op,"id":id,"fee":fee,"piece":result,"material_rank":material_rank,"pack_id":pack_id,"points_added":pts_added,"overflow":overflow}
+func quote(p:Dictionary,op:String,id:String="",material_rank:int=1)->Dictionary:
+	cancel();var r=preview(p,op,id,material_rank)
 	if not r.ok:return r
 	serial+=1;bound=p;pending={"quote":r.duplicate(true),"snap":p.duplicate(true),"serial":serial}
 	r.token=serial;return r
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("此追加确认已作废。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.current(true) or (q.op=="add" and (not facts.item_current(q.id,true) or facts.role_issue(p,q.id,true)!="")):return no("本机档或原表已变化；未支付。","stale")
-	var again=preview(p,q.op,q.id)
+	if p!=snap or not facts.tier_current(q.material_rank,true) or (q.op=="add" and (not facts.item_current(q.id,true) or facts.role_issue(p,q.id,true)!="")):return no("本机档或原表已变化；未支付。","stale")
+	var again=preview(p,q.op,q.id,q.material_rank)
 	if not again.ok or again!=q:return no("条件已变化；请重新核对。","changed")
 	var x=p.duplicate(true);var a=State.inspect(x).duplicate(true)
+	var grade=int(q.material_rank);var pack_qty=State.material_quantity(a,"packs",grade);var stone_qty=State.material_quantity(a,"stones",grade)
 	if q.op=="buy":
-		x.gold=int(x.gold)-q.fee;a.packs=int(a.packs)+1
+		x.gold=int(x.gold)-q.fee;State.material_set(a,"packs",grade,pack_qty+1)
 	elif q.op=="open":
-		a.packs=int(a.packs)-1;a.stones=int(a.stones)+1
+		State.material_set(a,"packs",grade,pack_qty-1);State.material_set(a,"stones",grade,stone_qty+1)
 	else:
-		a.stones=int(a.stones)-1
+		State.material_set(a,"stones",grade,stone_qty-1)
 		if not a.pieces.has(q.id):a.next=int(a.next)+1
 		a.pieces[q.id]=q.piece
-	for pair in [[State.PACK,a.packs],[State.STONE,a.stones]]:
-		if int(pair[1])==0:x.inventory.erase(pair[0])
-		else:x.inventory[pair[0]]=int(pair[1])
+	for rank in range(1,12):
+		var qty=State.material_quantity(a,"packs",rank);var pack=State.pack_id(rank)
+		if qty==0:x.inventory.erase(pack)
+		else:x.inventory[pack]=qty
+	var total=State.total_stones(a)
+	if total==0:x.inventory.erase(State.STONE)
+	else:x.inventory[State.STONE]=total
 	x[State.KEY]=a
 	if not State.valid_material(x,State.inspect(x)):return no("生成追加账本不合法。","stock")
 	var saved=writer.call(x.duplicate(true))

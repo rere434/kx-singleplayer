@@ -18,6 +18,7 @@ const Assist=preload("res://game/school_assistance.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const Vital=preload("res://game/vital_draughts.gd")
+const SleepDraught=preload("res://game/sleep_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -369,7 +370,8 @@ func _advance(e:Array):
 			pos=0;round_no+=1
 			# Original next-turn temporary agility; only sort affected round(s).
 			# Preserve all old order behavior when nobody used this skill.
-			for v in units.values():Followup.expire(v,round_no-1)
+			for v in units.values():
+				Followup.expire(v,round_no-1);SleepDraught.expire(v,round_no)
 			var old_thunder=thunder_sorted_round
 			thunder_sorted_round=units.values().any(func(x):return Followup.ready_release(x,round_no))
 			# Agility effects influence only the next complete initiative round.

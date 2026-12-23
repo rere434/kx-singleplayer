@@ -23,7 +23,8 @@ func go():
 		var low=p.duplicate(true);low.level=m.rows[id].level-1;ck(not m.quote(low,id).ok,"actual prerequisite held but original level too low")
 		var q=m.quote(p,id);var old=p.duplicate(true);var fee=int(m.cfg.fees[id])
 		ck(q.ok and not m.commit(p,q.token,func(_v):return {"ok":false}).ok and p==old,"failed store no fee")
-		if not ck(learn(m,p,id) and int(p.gold)==int(old.gold)-fee and not m.quote(p,id).ok,"one legitimate grade and no duplicate"):finish();return
+		q=m.quote(p,id)
+		if not ck(q.ok and m.commit(p,q.token,func(_v):return {"ok":true}).ok and int(p.gold)==int(old.gold)-fee and int(m.read(p).known[id])==1 and not m.commit(p,q.token,func(_v):return {"ok":true}).ok,"one legitimate grade and no repeated receipt"):finish();return
 	p=JSON.parse_string(JSON.stringify(p))
 	var sim=Sim.new().setup(b);sim.start(p,19);focus(sim,"hero1")
 	var u=sim.units.hero1;var v=sim.units.hero2;var enemy=sim.units.enemy1;var base=v.duplicate(true)

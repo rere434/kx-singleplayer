@@ -55,7 +55,7 @@ var source_cues=SourceCues.new()
 var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
 var native_array_refs:Dictionary={}
-var control_refs:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
+var graded_status:Dictionary={};var control_refs:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
 var selected:String=""
 var hover_target:=""
 var legal: Array=[]
@@ -181,7 +181,8 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	native_array_refs=SecondarySchool.direct_array_refs(root_path)
 	control_refs.clear();control_attempted.clear();control_pending.clear()
-	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
+	graded_status=SecondarySchool.graded_status_refs(root_path)
+	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys()+["200007"]:
 		var ref=SecondarySchool.control_status_ref(root_path,k)
 		if not ref.is_empty():control_refs[k]=ref
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
@@ -364,11 +365,18 @@ func update_state(snap:Dictionary)->void:
 	_sync_control_layers()
 	_repaint()
 
-func _control_key(unit:String,id:String)->String:
+func _exact_status_ref(id:String,rank_:int,periodic:bool=false)->Dictionary:
+	if SecondarySchool.GRADED_STATUS.has(id):
+		if rank_==1:
+			return (hot_event_ref if id=="200024" else dew_event_ref if id=="200083" else {}) if periodic else control_refs.get(id,{})
+		return graded_status.get(id+":"+str(rank_),{}).get("event" if periodic else "state",{})
+	return control_refs.get(id,{}) if rank_==1 and not periodic else {}
+
+func _control_key(unit:String,id:String,rank_:int=1)->String:
 	# Different legitimate statuses can use the exact same source group
 	# (blood poison and tiger injury). One identical layer per seat avoids
 	# decorative duplication; either real remaining state keeps it alive.
-	return unit+":"+str(control_refs.get(id,{}).get("name",id))+":"+str(_seat_generation.get(unit,0))
+	return unit+":"+str(_exact_status_ref(id,rank_).get("name",id))+":"+str(_seat_generation.get(unit,0))
 func _sync_control_layers()->void:
 	if not is_instance_valid(sk_fx):return
 	var wanted={}
@@ -376,18 +384,21 @@ func _sync_control_layers()->void:
 		var uid=str(u.get("id",""))
 		if not actors.has(uid):continue
 		for id in SecondarySchool.lasting_states(u):
-			if not control_refs.has(id):continue
-			var key=_control_key(uid,id)
+			var rank_=SecondarySchool.state_rank(u,id)
+			var ref=_exact_status_ref(id,rank_)
+			if ref.is_empty():continue
+			var key=_control_key(uid,id,rank_)
 			wanted[key]=true
 			if control_pending.has(key):continue
 			# Missing art is reported once per contiguous true life/status.
 			if control_attempted.has(key) and not bool(control_attempted[key]):continue
-			control_attempted[key]=sk_fx.status_layer(id,key,control_refs[id],_chest(uid))
+			control_attempted[key]=sk_fx.status_layer(id,key,ref,_chest(uid))
 	for key in control_attempted.keys():
 		if not wanted.has(key):control_attempted.erase(key)
 	sk_fx.prune_status(wanted)
-func _stage_control_result(id:String,uid:String,delay:float)->void:
-	var key=_control_key(uid,id)
+func _stage_control_result(id:String,uid:String,delay:float,rank_:int=1)->void:
+	if _exact_status_ref(id,rank_).is_empty():return
+	var key=_control_key(uid,id,rank_)
 	control_serial+=1;var serial=control_serial;control_pending[key]=serial
 	# Do not show status art before the actual native first impact.
 	var pending=create_tween();pending.tween_interval(delay)
@@ -488,7 +499,7 @@ func play_events(events:Array)->void:
 			continue
 		if SecondarySchool.hot_tick(e):
 			if not actors.has(dst):continue
-			var tick_target:String=dst;var tick_skill:String=s;var name_:String="玉清" if s=="200024" else "甘露";var ref:Dictionary=hot_event_ref if s=="200024" else dew_event_ref;var text:String=(name_+" +%d"%amount) if amount>0 else (name_+" · 生命已满")
+			var tick_target:String=dst;var tick_skill:String=s;var name_:String="玉清" if s=="200024" else "甘露";var ref:Dictionary=_exact_status_ref(s,NativePetPresentation.rank(e),true);var text:String=(name_+" +%d"%amount) if amount>0 else (name_+" · 生命已满")
 			var slot:int=cnts.get(dst,0);cnts[dst]=slot+1
 			_after(maxf(.15,float(status_delays.get(dst,0.))+.12),func():
 				if flags[tick_target].has("ko"):return
@@ -535,14 +546,15 @@ func play_events(events:Array)->void:
 			var source_motion=-1;var more_motions:Array=[];var basic_notes:Array=[]
 			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID or SourceCues.NAMES.has(s) or SecondarySchool.NAMES.has(s) else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
-			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
+			if s not in SecondarySchool.RECOVERY_GRADED and fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
 			if e.has("source_route"):
 				var rank_checker=preload("res://game/martial_ranks.gd");fx_rank=int(e.rank)
 				var route=sk_fx.describe(s,fx_rank)
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
-				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
+				if route.is_empty() and s not in SecondarySchool.RECOVERY_GRADED:fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
+			if s in SecondarySchool.RECOVERY_GRADED and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
@@ -634,9 +646,13 @@ func play_events(events:Array)->void:
 					if s=="6197191":details.append("原表无命中组；原复起动作未证，恢复原待机")
 					if not own_core:details.append("内丹原个体或外观不匹配")
 					if not own_star:details.append("主将原个体、星级或外观不匹配")
-					if s in ["200024","200083"] and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if SecondarySchool.GRADED_STATUS.has(s):
+						var state_ref=_exact_status_ref(s,fx_rank)
+						if state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 					if (SecondarySchool.CONTROL.has(s) or SecondarySchool.CAP_STATUS.has(s)) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
-					if s=="200083" and (dew_event_ref.is_empty() or not sk_fx.groups.get(dew_event_ref.get("name",""),{}).has("src")):details.append("缺原甘露周期组；只显示实际回复")
+					if s in ["200024","200083"]:
+						var tick_ref=_exact_status_ref(s,fx_rank,true)
+						if tick_ref.is_empty() or not sk_fx.groups.get(tick_ref.get("name",""),{}).has("src"):details.append(("缺原甘露周期组" if s=="200083" else "缺原玉清周期组")+"；只显示实际回复")
 					if s in ["300072","300042"]:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 						details.append("原周期事件组空；仅实际损血")
@@ -645,7 +661,7 @@ func play_events(events:Array)->void:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("持续原组缺；按实际伤势回合显示")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion","sleep_resist_buff"]:
 			if not actors.has(dst):continue
 			if k in ["stone","confusion"] and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
 			if k=="revive" and (s not in ["200032","6197191"] or not flags[dst].has("ko")):continue
@@ -658,7 +674,8 @@ func play_events(events:Array)->void:
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱"}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount}[k]
+			if k=="resist" and int(e.get("sleep_draught_pct",0))>0:label=str(e.get("reason","抗眠"))
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if SecondarySchool.dot_status(e):label=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
@@ -677,7 +694,7 @@ func play_events(events:Array)->void:
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
-			if SecondarySchool.lasting_result(e):_stage_control_result(s,dst,result_delay)
+			if SecondarySchool.lasting_result(e):_stage_control_result(s,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(s) else 1)
 			if k in ["damage","bleed"]:damage_delays[dst]=maxf(result_delay,float(damage_delays.get(dst,0.)))
 			if k=="buff" and s in ["200024","200083"]:status_delays[dst]=result_delay
 			_after(result_delay,func():
@@ -774,6 +791,8 @@ func paint(c:Node2D,front:bool):
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
 		# This is an explicit local text status, not a missing original sleep particle.
 		var state_labels=[]
+		var sr=preload("res://game/sleep_draughts.gd").record(u,int(source_state.get("round",0)))
+		if not sr.is_empty():state_labels.append("抗眠+%d"%int(sr.points))
 		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
 		state_labels.append_array(SecondarySchool.support_status(u))

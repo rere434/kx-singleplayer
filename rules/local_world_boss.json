@@ -1,0 +1,9 @@
+{
+  "schema":"kx.local-world-boss/1",
+  "enabled":true,
+  "chance_bp":2000,
+  "daily_limit":2,
+  "min_wins":1,
+  "reward_xp":90,
+  "boss_stats":{"hp":1450,"mp":200,"atk":195,"def":115,"spd":108}
+}

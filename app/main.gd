@@ -77,6 +77,7 @@ var target_list:OptionButton
 var auto_t:Timer
 var automated=false
 var local_auto_patrol
+var local_boss_session:Dictionary={}
 var person_achievement_service
 var person_achievement_writing=false
 var person_achievement_pending=false
@@ -487,6 +488,8 @@ func enter_world(exact_resume:bool=false)->void:
 			local_auto_patrol=preload("res://world/auto_patrol_controller.gd").new();add_child(local_auto_patrol);local_auto_patrol.setup(self)
 		local_auto_patrol.attach(hud,world_view)
 		var incense_host=preload("res://world/avoid_incense_host.gd").new();hud.add_child(incense_host);incense_host.setup(hud,world_view,self)
+		var potion_host=preload("res://world/double_experience_host.gd").new();hud.add_child(potion_host);potion_host.setup(hud,world_view,self)
+		var local_boss_host=preload("res://world/local_world_boss_host.gd").new();hud.add_child(local_boss_host);local_boss_host.setup(hud,world_view,self)
 		var achievement_host=preload("res://world/person_achievements_host.gd").new();hud.add_child(achievement_host);achievement_host.setup(hud,world_view,self)
 		_record_achievements_here.call_deferred()
 	if not training and not block_save:
@@ -818,7 +821,7 @@ func _points_valid_for_battle()->bool:
 			var piece=state.pieces[id];var is_armor=id in armor_ids;var is_weapon=id==main_hand
 			var row=book.wear_source.row(id) if is_weapon else (book.armor.rows.get(id,{}) if is_armor else book.catalog.items.get(id,{}))
 			if int(piece.rank)>0 or int(piece.points)>0:
-				if not book.addition_source.item_current(id,true) or (is_armor and not book.addition_source.armor_rows.has(id)) or (is_weapon and not book.addition_source.weapon_rows.has(id)) or (not is_armor and not is_weapon and not row.has("addition_rows")) or book.addition_source.role_issue(profile,id,true)!="":
+				if not book.addition_source.item_current(id,true) or not book.addition_source.supports_piece(id,piece) or (is_armor and not book.addition_source.armor_rows.has(id)) or (is_weapon and not book.addition_source.weapon_rows.has(id)) or (not is_armor and not is_weapon and not row.has("addition_rows")) or book.addition_source.role_issue(profile,id,true)!="":
 					tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
 			if piece.has("socket"):
 				if preload("res://game/socket_smith.gd").settings().is_empty():tell("宝石本机配置异常，未改档或开战。");return false
@@ -969,6 +972,48 @@ func _finish_bamboo_trial()->void:
 		if retry!=null:retry.hide()
 		hud.leave_btn.text="返回试炼点"
 	tell(str(r.get("message","试炼未保存。")))
+func begin_local_world_boss(ticket:String)->void:
+	if screen!="world" or training or block_save or xp_source_mismatch or not is_instance_valid(world_view) or not _wild_slot_current() or not _points_valid_for_battle() or not field_previous.is_empty() or not local_boss_session.is_empty() or journey.summary().battle_bound:return
+	if world_view.state().steps_left!=0 or world_view.state().engaged or world_view.is_jumping() or not world_view.has_local_encounter():return
+	var Model=preload("res://game/local_world_boss.gd")
+	var plan=Model.new()
+	if not plan.prepare(source):tell(plan.why);return
+	var record=Model.ledger(profile)
+	if record.is_empty() or record.ticket.get("id")!=ticket:return
+	if field_catalog==null or field_catalog.root_path!=source:
+		var fields=preload("res://game/field_encounters.gd").new();var checked=fields.load_local(source)
+		if not checked.ok:tell(checked.message);return
+		field_catalog=fields
+	capture_world();var target=str(world_record.get("map",""))
+	var q=plan.battle(book,profile,field_catalog,target)
+	if not q.ok:tell(q.message);return
+	var saved=_commit_world_shop(q.profile,world_view,profile,source,SLOT)
+	if not saved.ok:tell("独立挑战未存入，原机会保留。");return
+	profile.clear();profile.merge(q.profile,true)
+	local_boss_session={"plan":plan,"id":ticket,"previous":sim,"avatars":avatar_ids,"settled":false}
+	if is_instance_valid(local_auto_patrol) and local_auto_patrol.active:local_auto_patrol.stop("主动挑战原Boss")
+	sim=q.sim;avatar_ids=q.avatars;battle_map_id=target;shell("battle");battle_layout();tell("本机原Boss挑战：烟魔老道＋现图原怪，单机编排，不是已证原刷点。")
+func decline_local_world_boss(ticket:String)->void:
+	if screen!="world" or training or block_save or not is_instance_valid(world_view) or not _wild_slot_current():return
+	var q=preload("res://game/local_world_boss.gd").abandon(profile,ticket)
+	if not q.ok:tell(q.message);return
+	var saved=_commit_world_shop(q.profile,world_view,profile,source,SLOT)
+	if saved.ok:profile.clear();profile.merge(q.profile,true);tell("已放弃此本机原Boss机会。")
+func _finish_local_world_boss()->void:
+	if local_boss_session.is_empty() or sim==null:return
+	var hud=stage.get_node("BattleHUD")
+	if sim.result!="win":tell("独立Boss挑战未胜，不发奖。");return
+	if local_boss_session.settled:tell("本次Boss奖励已存，不重复。");return
+	var q=local_boss_session.plan.settle(profile,sim.snapshot(),local_boss_session.id,int(book.values.level_xp))
+	if not q.ok:tell(q.message);return
+	var r=_commit_mode_candidate(q.profile,"battle",source)
+	var retry=hud.ftr.get_node_or_null("RetryOriginalBoss")
+	if not r.ok:
+		if retry==null:retry=btn("重试领取Boss奖励",_finish_local_world_boss);retry.name="RetryOriginalBoss";hud.ftr.add_child(retry)
+		retry.show();tell("本次独立胜利还未保存；没有重复发放。");return
+	profile.clear();profile.merge(q.profile,true);local_boss_session.settled=true
+	if retry!=null:retry.hide()
+	hud.leave_btn.text="返回地图";tell(q.message)
 func battle_layout()->void:
 	forget_children(body)
 	var scene_script=load("res://app/arena.gd");stage=scene_script.new();stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(stage)
@@ -981,6 +1026,7 @@ func battle_layout()->void:
 	# No-map exercise, author custom encounter, exhibition or hunt does not inherit stale maps.
 	if not training and not field_previous.is_empty() and (not field_previous.get("custom",false) or field_previous.get("drill",false)) and hunt_session.is_empty() and sparring_backup.is_empty():
 		stage.set_meta("battle_scenery_world",battle_map_id)
+	if not local_boss_session.is_empty():stage.set_meta("battle_scenery_world",battle_map_id)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
@@ -1055,6 +1101,7 @@ func refresh_battle()->void:
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if not local_boss_session.is_empty():_finish_local_world_boss();return
 		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
@@ -1097,6 +1144,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		retry.show();hud.leave_btn.text="放弃本次未保存奖励"
 		tell("绑定的四境战票未能与当前任务核对；普通战利品和任务进度都未写入。");return
 	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
+	var boss_offer=preload("res://game/local_world_boss.gd").offer(profile,candidate,snap,source,battle_map_id,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),field_catalog)
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -1113,7 +1161,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		if tex!=null:
 			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
 		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
-	tell("战斗胜利，已保存："+str(loot.get("message","")))
+	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else ""))
 func _finish_herb_win(snap:Dictionary,hud:Control)->void:
 	var plan=field_previous.herb_plan
 	if plan.settled:tell("本场采药已保存，不重复领取。");return
@@ -1170,6 +1218,14 @@ func handle_turn(res:Dictionary)->void:
 	stage.play_events(res.get("events",[]));stage.get_node("BattleHUD").performing(.38);tell(str(res.get("message","行动已结算")));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if not local_boss_session.is_empty():
+		if not local_boss_session.settled:
+			var q=preload("res://game/local_world_boss.gd").abandon(profile,local_boss_session.id)
+			if not q.ok:tell(q.message);return
+			var saved=_commit_mode_candidate(q.profile,"battle",source)
+			if not saved.ok:tell("放弃尚未保存，可重试。");return
+			profile.clear();profile.merge(q.profile,true)
+		auto_t.stop();automated=false;sim=local_boss_session.previous;avatar_ids=local_boss_session.avatars;local_boss_session={};enter_world();return
 	if not bamboo_trial_session.is_empty():
 		auto_t.stop();automated=false;bamboo_trial_session.plan.cancel();sim=bamboo_trial_session.previous;avatar_ids=bamboo_trial_session.avatars;bamboo_trial_session={};enter_world();return
 	if not hunt_session.is_empty():
@@ -1182,6 +1238,7 @@ func exit_battle()->void:
 func save()->void:
 	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后保存进度。");return
+	if not local_boss_session.is_empty():tell("独立Boss仅保存机会/真实胜利票据，不保存中途战斗。");return
 	if not bamboo_trial_session.is_empty():tell("竹境试炼只写已核实阶段，不写普通奖励。");return
 	if not hunt_session.is_empty():tell("猎场只写已核实的委托进度，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
@@ -1194,7 +1251,7 @@ func equipment_page(purchased_id:String="")->void:
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -1230,6 +1287,12 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func _use_double_potion()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var pg=world_view.find_child("DoubleExperienceHost",true,false)
+	if pg!=null:pg.dialog()
 func _use_incense()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	enter_world(true)

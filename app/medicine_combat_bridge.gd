@@ -2,16 +2,22 @@ extends Node
 ## Owns only the local consumable overlay, never whole-game save orchestration.
 const Med=preload("res://game/battle_medicine.gd")
 const Grocery=preload("res://game/grocery_medicine.gd")
+const Resist=preload("res://game/sleep_draughts.gd")
 var logic=Med.new()
 var grocery=Grocery.new()
 var grocery_ready=false
-func provider(id:String):return grocery if Grocery.Catalog.POTIONS.has(id) else logic
+var resistance=Resist.new()
+var resistance_ready=false
+func provider(id:String):
+	if Resist.SLEEP_FACTS.has(id):return resistance
+	return grocery if Grocery.Catalog.POTIONS.has(id) else logic
 var host
 var hud
 var attached_root=""
 var has_source=false
 var window:AcceptDialog
 var rows:OptionButton
+var pet_targets:OptionButton
 var items_view:Label
 var detail:Label
 var summary:Label
@@ -29,6 +35,7 @@ func setup(h,ui)->void:
 	var v=VBoxContainer.new();window.add_child(v);v.add_theme_constant_override("separation",8)
 	items_view=Label.new();items_view.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(items_view)
 	rows=OptionButton.new();rows.name="MedicineChoices";v.add_child(rows);rows.item_selected.connect(func(_i):render())
+	pet_targets=OptionButton.new();pet_targets.name="SleepDraughtTargets";v.add_child(pet_targets);pet_targets.visible=false;pet_targets.item_selected.connect(func(_i):render())
 	detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(detail)
 	use_btn=Button.new();use_btn.name="UseMedicine";use_btn.text="确认：本回合自用一件";v.add_child(use_btn);use_btn.pressed.connect(use)
 	kit_btn=Button.new();kit_btn.name="ClaimMedicineKit";kit_btn.text="领取单机首胜药囊";v.add_child(kit_btn);kit_btn.pressed.connect(claim)
@@ -48,20 +55,33 @@ func open()->void:
 	if not grocery_ready and host.profile.get("inventory",{}) is Dictionary:
 		for id in Grocery.Catalog.POTIONS:
 			if host.profile.inventory.get(id,0)>0:grocery_ready=grocery.load_source(attached_root);break
+	if not resistance_ready and host.profile.get("inventory",{}) is Dictionary:
+		for id in Resist.SLEEP_FACTS:
+			if resistance.n(host.profile.inventory.get(id,0),1,999999):resistance_ready=resistance.load_source(attached_root);break
 	key=logic.turn_key(host.sim)
+	pet_targets.clear()
+	if resistance_ready:
+		for target in resistance.target_slots(host.profile,host.sim):
+			pet_targets.add_item("%s · %s"%[target.name,"出征一" if target.slot=="pet1" else "出征二"]);pet_targets.set_item_metadata(pet_targets.item_count-1,target.slot)
+		if pet_targets.item_count:pet_targets.select(0)
 	summary.text="普通斗法首胜仍仅领四种基础丹；进阶丹需炼制，杂货药需购买。"
-	if not has_source and not grocery_ready:summary.text="没有可核对的战斗药原表。"
+	if not has_source and not grocery_ready and not resistance_ready:summary.text="没有可核对的战斗药原表。"
 	rows.clear()
-	for service in [logic,grocery]:
+	for service in [logic,grocery,resistance]:
 		if not service.available(attached_root,true):continue
 		for id in service.items:
-			if (service==grocery or id in Med.CRAFTED_IDS) and int(host.profile.inventory.get(id,0))<1:continue
-			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
+			if (service!=logic or id in Med.CRAFTED_IDS) and int(host.profile.inventory.get(id,0))<1:continue
+			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,"抗眠" if service==resistance else str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
 	if rows.item_count:rows.select(0)
 	render();window.popup_centered_clamped(Vector2i(514,390),.92)
 func _selected()->String:return str(rows.get_item_metadata(rows.selected)) if rows.selected>=0 and rows.selected<rows.item_count else ""
+func _target()->String:
+	if provider(_selected())==resistance:return str(pet_targets.get_item_metadata(pet_targets.selected)) if pet_targets.selected>=0 and pet_targets.selected<pet_targets.item_count else ""
+	return str(host.sim.actor)
 func render()->void:
 	var service=provider(_selected())
+	pet_targets.visible=service==resistance
+	use_btn.text="确认：本回合给所选幻兽一枚" if service==resistance else "确认：本回合自用一件"
 	var ready=authorized() and service.available(attached_root,true)
 	var p:Dictionary=host.profile if is_instance_valid(host) else {}
 	if not logic._valid(p):
@@ -71,10 +91,11 @@ func render()->void:
 		var id=str(rows.get_item_metadata(i));holdings.append("%s×%d"%[provider(id).items[id].name,int(p.get("inventory",{}).get(id,0))])
 	items_view.text="实际背包："+("、".join(holdings) if not holdings.is_empty() else "没有可验证的战斗药")
 	kit_btn.disabled=not authorized() or not logic.available(attached_root,true) or not logic.eligible(p)
-	var checked=service.preview(p,host.sim,_selected(),str(host.sim.actor),key,attached_root,ready and _active()) if ready else logic.err("缺少原资料或不属于普通战斗。")
+	var checked=service.preview(p,host.sim,_selected(),_target(),key,attached_root,ready and _active()) if ready else logic.err("缺少原资料或不属于普通战斗。")
 	use_btn.disabled=not checked.ok or not _active()
 	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
+	elif checked.ok and service==resistance:detail.text="给 %s：抗眠 +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中睡眠，不带出战场。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok:detail.text="本机目标：%s（当前行动人物）\n%s：%d → %d，本次实际 +%d；原药量 %d，最多回到上限。"%[host.sim.units[host.sim.actor].name,str(checked.stat).to_upper(),checked.from,checked.to,checked.gain,checked.nominal]
 	else:detail.text=str(checked.message)
 func _persist(candidate:Dictionary)->Dictionary:
@@ -87,6 +108,6 @@ func claim()->void:
 	summary.text=r.message;render();sync()
 func use()->void:
 	if not authorized():return
-	var r=provider(_selected()).use(host.profile,host.sim,_selected(),str(host.sim.actor),key,host.source,_active(),_persist)
+	var r=provider(_selected()).use(host.profile,host.sim,_selected(),_target(),key,host.source,_active(),_persist)
 	if not r.ok:summary.text=str(r.message);render();return
 	window.hide();host.handle_turn(r)

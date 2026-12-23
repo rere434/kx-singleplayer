@@ -81,11 +81,15 @@ static func age(u:Dictionary):
 		ss[id].turns=int(ss[id].turns)-1
 		if ss[id].turns<=0:ss.erase(id)
 	if ss.is_empty():u.erase(SKEY)
+static func actor_proof(u:Dictionary,rank_:int)->Dictionary:
+	return {"rank":rank_,"source_id":str(u.id),"source_body":str(u.get("source_appearance","")),"source_appearance":str(u.get("source_appearance","")),"source_pet_key":str(u.get("source_pet_id","")),"source_pet_uid":str(u.get("assist_uid",""))}
+static func stored_proof(r:Dictionary)->Dictionary:
+	return {"rank":int(r.get("rank",1)),"source_id":str(r.get("source_id","")),"source_body":str(r.get("source_body","")),"source_appearance":str(r.get("source_appearance",r.get("source_body",""))),"source_pet_key":str(r.get("source_pet_key","")),"source_pet_uid":str(r.get("source_pet_uid",""))}
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary)->bool:
 	if id=="200020":
 		var v=sim.units[target]
 		var n=mini(v.max_hp-v.hp,mini(int(sk.heal_cap),roundi(v.max_hp*.01*int(sk.percent))))
-		v.hp+=n;sim._ev(e,"heal",u.id,target,id,n);return false
+		v.hp+=n;sim._ev(e,"heal",u.id,target,id,n);e[-1].merge(actor_proof(u,int(sk.get("rank",1))));return false
 	var picks=[target];var ordered=legal.duplicate()
 	if id=="200007":
 		var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(target)
@@ -101,9 +105,10 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		if changed:
 			if not v.has(SKEY):v[SKEY]={}
 			v[SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":sk.scope}
+			v[SKEY][id].merge(actor_proof(u,int(sk.get("rank",1))))
 			if uid==u.id:fresh_self=true
 		var r=state(v,id);sim._ev(e,"buff" if id=="200007" else "debuff",u.id,uid,id,int(r.turns))
-		e[-1].stat="incoming_reduction" if id=="200007" else "incoming_damage";e[-1].percent=int(r.percent);e[-1].refreshed=changed;e[-1].scope=str(r.scope)
+		e[-1].stat="incoming_reduction" if id=="200007" else "incoming_damage";e[-1].percent=int(r.percent);e[-1].refreshed=changed;e[-1].scope=str(r.scope);e[-1].merge(stored_proof(r))
 	return fresh_self
 static func incoming(v:Dictionary,id:String,n:int)->int:
 	# Existing independent original Firecloud vulnerability and new Shura

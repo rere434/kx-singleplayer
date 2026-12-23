@@ -46,3 +46,12 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 普通野生的成功率/负伤加成可用 `ordinary_capture` 单独调；`fieldlog` 调南门兽踪簿是否开放、一次性交接经验；`martial_ranks` 给四门进修术按 [二阶费用、升阶增量] 调整。仅影响本机；捕宠名单不能在工具里扩写。
 
 **可选单机初值评星**（不等于原服综合评分）：`py -3 tools/tune_rules.py list --section local_initial_star` 列出六个整数及五项权重总和约束；`py -3 tools/tune_rules.py preview --section local_initial_star --set power=2 --set weights.hp=6000` 只展示合法覆盖。幂1–3、各权重0–30000、五项合计1000–150000，工作台预览/导出和Godot同一约束。只导出 `local_star.local.json` 到指定目录，不替玩家启用评星，不重算历史已确认分。见[单机初值评星](local-initial-stars.md)。
+
+### M43–M44 可配置成长与遭遇
+
+- `py -3 tools/tune_rules.py preview --section person_achievements --set reward_milli_per_ball=1000`：原成就经验球奖励的明确单机解释，旧有不同分母余数保护。
+- `py -3 tools/tune_rules.py preview --section double_experience_potion --set duration_seconds=900 --set bonus_pct=100 --set apply_yuan=true`：仅新使用药水采用新值，宠/保育/元婴独立开关，经验宝石和休息按基础人物分流分别加。
+- `py -3 tools/tune_rules.py preview --section local_world_boss --set chance_bp=2000 --set daily_limit=2 --set boss_stats.hp=2000`：原身份烟魔老道的单机机会、数值和奖励。部分boss_stats会扩成完整五项默认值，保存前可审阅；原掉率/怪物数值未证。
+- `battle` 组的 `initial_xp_curve`、`source_xp_numerator`、`source_xp_denominator` 为显式新档选择；后改不会重解释已经绑定的角色。
+
+以上仍遵守工作台只预览、由使用者选择导出到自己的目录。未知键或越界拒绝，原资源和现有档不被直接修改。

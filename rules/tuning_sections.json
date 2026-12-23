@@ -1,6 +1,10 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "person_achievements": {"base":"person_achievements.json","file":"person_achievements.local.json","fields":{"enabled":{"type":"bool","label":"启用原人物成就入口","source":"本机功能开关，不清旧成就"},"reward_milli_per_ball":{"type":"int","label":"原成就经验字段折算每颗球的分母","source":"原StrRes三位小数显示；默认1000是本机明确解读","min":1,"max":100000},"ball_exp_override":{"type":"int","label":"人物每颗经验球收益覆盖；0沿当前真实配置","source":"本机可配折算；不更改已保存经验小数余量","min":0,"max":1000000}}},
+    "double_experience_potion": {"base":"double_experience_potion.json","file":"double_experience_potion.local.json","fields":{"enabled":{"type":"bool","label":"允许原小瓶双倍药水","source":"原物品2002264"},"duration_seconds":{"type":"int","label":"新药水时长（秒）","source":"原15分钟；本机新药时长可配","min":1,"max":86400},"bonus_pct":{"type":"int","label":"普通结算经验池加成百分比","source":"原双倍100%；本机可配，不重算已用药水","min":0,"max":400},"apply_pet":{"type":"bool","label":"实际出阵幻兽经验池受益","source":"原精确宠物分配未证，本机选择"},"apply_breeder":{"type":"bool","label":"保育员分流池受益","source":"本机选择，不绕过保育员条件"},"apply_yuan":{"type":"bool","label":"元婴分流池受益","source":"本机选择，不绕过元婴分流"}}},
+    "local_world_boss": {"base":"local_world_boss.json","file":"local_world_boss.local.json","complete_nested":["boss_stats"],"fields":{"enabled":{"type":"bool","label":"原候选烟魔老道挑战入口","source":"本机实现原历史机制，非原服随机名单"},"chance_bp":{"type":"int","label":"普通实胜产生机会概率（万分比）","source":"本机参数，原概率未知","min":0,"max":10000},"daily_limit":{"type":"int","label":"产生机会日限","source":"本机参数，原日限未知","min":1,"max":20},"min_wins":{"type":"int","label":"本人最低普通胜场","source":"本机参数，原门槛未知","min":1,"max":10000},"reward_xp":{"type":"int","label":"独立胜利人物经验","source":"历史有经验奖，原数值未证","min":1,"max":100000},"boss_stats.hp":{"type":"int","label":"烟魔老道本机生命","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.mp":{"type":"int","label":"烟魔老道本机法力","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.atk":{"type":"int","label":"烟魔老道本机攻击","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.def":{"type":"int","label":"烟魔老道本机防御","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.spd":{"type":"int","label":"烟魔老道本机敏捷","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000}}},
+    "sleep_draughts":{"base":"sleep_draughts.json","file":"sleep_draughts.local.json","fields":{"enabled":{"type":"bool","label":"允许战斗内幻兽抗眠丹"},"full_rounds":{"type":"int","min":1,"max":10,"label":"服用后有效完整战斗轮（本轮余下也有效）","source":"本地原表与丹方10轮，官网10分钟。"},"resist_pct_per_point":{"type":"int","min":1,"max":10,"label":"每原抗性点折算本机抵抗百分点","source":"原抗性点换算未知，同内丹一次概率判定属本机。"}}},
     "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"临时丹总开关（上限／敏捷／直伤）"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"},"agility_enabled":{"type":"bool","label":"允许敏捷丹（独立spd药效）"},"agility_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新敏捷丹独立时长（秒）"},"damage_bonus_enabled":{"type":"bool","label":"允许直接伤害提高丹"},"damage_bonus_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新提高直伤丹独立时长（秒）"},"damage_reduce_enabled":{"type":"bool","label":"允许直接伤害减免丹"},"damage_reduce_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新直接减伤丹独立时长（秒）"}}},
     "body_expball": {
       "base": "body_expball.json", "file": "body_expball.local.json",
@@ -218,7 +222,17 @@
         "enabled": {"type":"bool","label":"启用低阶装备追加","source":"本机开关；不删除已标记个体。"},
         "pack_silver": {"type":"int","min":1,"max":1000000,"label":"+1补天石礼包采购银价","source":"本机补给价，不换算原灵石。"},
         "points_per_stone": {"type":"int","min":1,"max":20,"label":"每枚+1石追加进度","source":"原截图+0到+1为20点；本机默认给20点，每次确定推进。"},
-        "max_rank": {"type":"int","min":1,"max":3,"label":"新追加上限","source":"本机只接已核+1到+3，下降上限不移除已加状态。"}
+        "max_rank": {"type":"int","min":1,"max":12,"label":"普通新追加上限","source":"本机原普通追加至+12，下降上限不移除已有个体。"},
+        "tier_prices.2": {"type":"int","min":1,"max":1000000,"label":"+2补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.3": {"type":"int","min":1,"max":1000000,"label":"+3补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.4": {"type":"int","min":1,"max":1000000,"label":"+4补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.5": {"type":"int","min":1,"max":1000000,"label":"+5补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.6": {"type":"int","min":1,"max":1000000,"label":"+6补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.7": {"type":"int","min":1,"max":1000000,"label":"+7补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.8": {"type":"int","min":1,"max":1000000,"label":"+8补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.9": {"type":"int","min":1,"max":1000000,"label":"+9补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.10": {"type":"int","min":1,"max":1000000,"label":"+10补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
+        "tier_prices.11": {"type":"int","min":1,"max":1000000,"label":"+11补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"}
       }
     },
     "break_course": {
@@ -2302,6 +2316,19 @@
         "pricing.100007":{"type":"int_pair","min":0,"max":50000,"label":"驭兽II阶本机银及逐阶加价"},
         "pricing.600007":{"type":"int_pair","min":0,"max":50000,"label":"百影II阶本机银及逐阶加价"},
         "pricing.600003":{"type":"int_pair","min":0,"max":50000,"label":"饮血II阶本机银及逐阶加价"}
+      }
+    },
+    "school_healing_ranks": {
+      "base":"school_healing_ranks_policy.json","file":"school_healing_ranks.local.json",
+      "complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放已核高级治疗、复活及护体"},
+        "dew_conflict_mode":{"type":"enum","choices":["strict","client_table","historical_guide"],"label":"甘露VI–XII冲突模式","source":"VI原表253/文本235；X–XII官网上限3000、本机文字未列。默认只I–V"},
+        "pricing.200020":{"type":"int_pair","min":0,"max":50000,"label":"灵血II阶本机银及逐阶加价"},
+        "pricing.200024":{"type":"int_pair","min":0,"max":50000,"label":"玉清II阶本机银及逐阶加价"},
+        "pricing.200007":{"type":"int_pair","min":0,"max":50000,"label":"天风II阶本机银及逐阶加价"},
+        "pricing.200032":{"type":"int_pair","min":0,"max":50000,"label":"召魂II阶本机银及逐阶加价"},
+        "pricing.200083":{"type":"int_pair","min":0,"max":50000,"label":"甘露II阶本机银及逐阶加价"}
       }
     },
     "school_vital_skills": {

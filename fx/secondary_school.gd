@@ -85,19 +85,57 @@ const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30
 const CONTROL_KINDS={"300027":"stone","300028":"confusion"}
 const DOT_STATUS={"300072":["30007201","eud_skill_sy_2","NULL","3"],"300042":["30004201","buff_542","NULL","3"]}
 const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["20008301","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
-static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
-static func periodic_tick_ref(source:String,id:String)->Dictionary:
-	if not PERIODIC.has(id):return {}
-	return _status_ref(source,PERIODIC[id],false)
+# Each ordinary grade has its own native record. Even where its original
+# references are identical, a missing/changed grade cannot borrow I's row.
+const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
+const GRADED_STATUS={"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"]}
+const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
+const Native=preload("res://fx/native_pet_presentation.gd")
+static func state_rank(u:Dictionary,id:String)->int:
+	if not GRADED_STATUS.has(id):return 1
+	var states=u.get("school_support_status",{})
+	var st=states.get(id,{}) if states is Dictionary else {}
+	return Native.rank(st) if st is Dictionary else -1
 
-static func control_status_ref(source:String,id:String)->Dictionary:
-	if CONTROL.has(id):return _status_ref(source,CONTROL[id],true)
-	if PERIODIC.has(id):return _status_ref(source,PERIODIC[id],true)
-	if DOT_STATUS.has(id):return _status_ref(source,DOT_STATUS[id],true)
-	if CAP_STATUS.has(id):return _status_ref(source,CAP_STATUS[id],true)
-	return {}
+static func _status_spec(id:String,grade:int)->Array:
+	if GRADED_STATUS.has(id):
+		if grade<1 or grade>12:return []
+		var raw=GRADED_STATUS[id]
+		return [id+"%02d"%grade,raw[0],raw[1],str(GRADE_TURNS[grade-1])]
+	if grade!=1:return []
+	for table in [CONTROL,PERIODIC,DOT_STATUS,CAP_STATUS]:
+		if table.has(id):return table[id]
+	return []
+
+static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
+static func periodic_tick_ref(source:String,id:String,grade:int=1)->Dictionary:
+	var spec=_status_spec(id,grade)
+	if spec.is_empty() or spec[2]=="NULL":return {}
+	return _status_ref(source,spec,false)
+
+static func control_status_ref(source:String,id:String,grade:int=1)->Dictionary:
+	var spec=_status_spec(id,grade)
+	return _status_ref(source,spec,true) if not spec.is_empty() else {}
+
+# One bounded read for all ordinary graded state recipes, independent of
+# which skills are currently learnable. Never repeatedly scan on ticks.
+static func graded_status_refs(source:String)->Dictionary:
+	var specs={}
+	for id in GRADED_STATUS:
+		for grade in range(1,13):specs[id+":"+str(grade)]=_status_spec(id,grade)
+	var verified=_match_status_rows(source,specs);var out={}
+	for key in verified:
+		var spec=verified[key]
+		out[key]={"state":{"name":spec[1],"field":"strStatusEffect","anchor":"target"}}
+		if spec[2]!="NULL":out[key].event={"name":spec[2],"field":"strEventEffect","anchor":"target"}
+	return out
 
 static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
+	var verified=_match_status_rows(source,{"only":spec})
+	if not verified.has("only"):return {}
+	return {"name":spec[1] if lasting else spec[2],"field":"strStatusEffect" if lasting else "strEventEffect","anchor":"target"}
+
+static func _match_status_rows(source:String,specs:Dictionary)->Dictionary:
 	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
 	var path=db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
 	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
@@ -106,16 +144,21 @@ static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
 	for key in ["dwSkillID","strStatusEffect","strEventEffect","dwTurnAmount"]:
 		if head.count(key)!=1:return {}
 		cols[key]=head.find(key)
-	var result={};var seen=0
+	var reverse={}
+	for key in specs:reverse[specs[key][0]]=key
+	var result={};var seen={}
 	while f.get_position()<f.get_length():
 		var line=f.get_line()
 		if line.length()>32768:return {}
-		if line.get_slice("\t",cols.dwSkillID)!=spec[0]:continue
-		seen+=1;var row=line.split("\t",true)
-		if row.size()!=head.size():return {}
-		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=str(spec[2]).to_lower() or row[cols.dwTurnAmount]!=spec[3]:return {}
-		result={"name":spec[1] if lasting else spec[2],"field":"strStatusEffect" if lasting else "strEventEffect","anchor":"target"}
-	return result if seen==1 else {}
+		var raw_id=line.get_slice("\t",cols.dwSkillID)
+		if not reverse.has(raw_id):continue
+		var key=reverse[raw_id]
+		if seen.has(key):result.erase(key);continue
+		seen[key]=true;var spec=specs[key];var row=line.split("\t",true)
+		if row.size()!=head.size():continue
+		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=str(spec[2]).to_lower() or row[cols.dwTurnAmount]!=spec[3]:continue
+		result[key]=spec
+	return result
 
 # Exact direct group links only. The original nine-column flight records
 # are not yet interpreted as movement/time; no custom trajectory is implied.
@@ -202,7 +245,7 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in PERIODIC.keys()+DOT_STATUS.keys():
+	for id in PERIODIC.keys()+DOT_STATUS.keys()+["200007"]:
 		var r=values.get(id,{})
 		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0:out[id]=int(r.turns)
 	for id in CAP_STATUS:
@@ -211,7 +254,7 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
-	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083"] or CAP_STATUS.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
+	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
 # A real forced action is accompanied by the simulator's actual attack
 # result, not another cast. The explicit marker may not borrow a second
@@ -244,6 +287,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
+	if id in RECOVERY_GRADED and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) else (1 if id=="300042" else 100)
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
@@ -265,6 +309,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
+		if id in RECOVERY_GRADED and (e.has("rank") or Native.rank(cast)>1) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
 		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
 		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue

@@ -1,0 +1,7 @@
+{
+  "schema": "kx.sleep-draughts/1",
+  "enabled": true,
+  "full_rounds": 10,
+  "resist_pct_per_point": 1,
+  "note": "原本地丹方和物品均10轮，官网另列10分钟。限幻兽，战斗内消耗人物的一次行动；抗性点按本机可配百分点同内丹合并一次判定。"
+}

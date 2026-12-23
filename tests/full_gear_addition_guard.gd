@@ -19,7 +19,7 @@ func run():
 		var good=true
 		for k in 5:
 			var row=source.row(str(int(id)+k))
-			if row.get("stat")!="atk" or row.get("kind")!="weapon" or row.get("bonus",{}).size()!=3 or row.quality_rank!=k:good=false;break
+			if row.get("stat")!="atk" or row.get("kind")!="weapon" or row.get("bonus",{}).size()!=12 or row.quality_rank!=k:good=false;break
 		ck(good,"original weapon all verified low-rank shapes "+id)
 	ck(missing==7 and supports==49,"exact excluded 7 dagger families")
 	for id in source.armor.rows:
@@ -27,10 +27,10 @@ func run():
 		var stat=source.armor.rows[id].stat;var good=true
 		for k in 5:
 			var row=source.row(str(int(id)+k))
-			if row.get("stat")!=stat or row.get("kind")!="armor" or row.get("bonus",{}).size()!=3 or row.quality_rank!=k:good=false;break
+			if row.get("stat")!=stat or row.get("kind")!="armor" or row.get("bonus",{}).size()!=12 or row.quality_rank!=k:good=false;break
 		ck(good,"original one actual defense or agility per armor family "+id)
 	var shura="431000";var grade="431001";var dst="431011";var robe="133000";var belt="161000";var shoes="181000"
-	ck(source.row(shura).bonus=={"1":[4,4],"2":[9,8],"3":[14,12]} and source.row("131000").bonus=={"1":[5,3],"2":[12,7],"3":[18,10]},"actual original low addition attack and defense numbers")
+	ck(source.row(shura).bonus["1"]==[4,4] and source.row(shura).bonus["2"]==[9,8] and source.row(shura).bonus["3"]==[14,12] and source.row("131000").bonus["1"]==[5,3] and source.row("131000").bonus["2"]==[12,7] and source.row("131000").bonus["3"]==[18,10],"actual original low addition attack and defense numbers")
 	ck(source.row(belt).stat=="spd" and source.row(belt).bonus["1"].size()==2 and source.row(belt).bonus["1"][1]>0,"real agility uses final original flat column")
 	if not errors.is_empty():finish_add(source);return
 	var role=Role.new();role.load_local(external);var p=role.candidate(Growth.new().setup(b),3,1,"低阶","adventure").profile

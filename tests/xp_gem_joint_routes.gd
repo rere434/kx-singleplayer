@@ -9,8 +9,9 @@ const Socket=preload("res://game/socket_smith.gd")
 const XP=preload("res://game/xp_gem_reward.gd")
 var n=0;var errors=[];var source=""
 var Y;var B;var book;var growth
-func ck(b:bool,label:String):
+func ck(b:bool,label:String)->bool:
 	n+=1;if not b:errors.append(label);printerr("XP_ROUTE_FAIL ",label)
+	return b
 func _initialize():call_deferred("run")
 func transact(s,p,op,id,gem="")->bool:
 	var q=s.quote(p,op,id,gem);return q.ok and s.commit(p,q.token,func(_x):return {"ok":true}).ok
@@ -62,7 +63,36 @@ func run():
 	ck(total.ok and total.diverted and result.ok and result.xp==0 and result.get("socket_xp_bonus",-1)==0 and result.breeder_xp==100 and B.state(nursery)==total.state and nursery.xp==before.xp and nursery.level==before.level,"actual breeder receives only 100 base; XP gem cannot spill into training or hero")
 	var std=before.duplicate(true);var plain=growth.claim_reward(std,snap,false)
 	ck(plain.ok and plain.get("socket_xp_bonus",-1)==0 and plain.pet_xp_awarded==result.pet_xp_awarded and std.pets==nursery.pets,"actual same ordinary base pet participation unaffected by breeder or XP gemstone")
+	await joint_bonuses()
 	finish()
+func joint_bonuses():
+	# Explicit controlled profile for simultaneous independent reward routes.
+	# Separate true natural Boss/medicine host proves how ordinary play earns it.
+	var Potion=preload("res://game/double_experience_potion.gd")
+	var Rest=preload("res://game/local_rest.gd")
+	var potion=Potion.new();var rest=Rest.new()
+	var p=profile();p.inventory[Potion.ID]=1
+	var f=FileAccess.open(Rest.LOCAL,FileAccess.WRITE);f.store_string('{"rest_seconds":1}');f.close()
+	if not ck(potion.prepare(source) and rest.prepare(source),"actual source potion and rest tables for controlled joint reward"):return
+	var q=potion.use(p,Rest.now())
+	if not ck(q.ok and not q.profile.inventory.has(Potion.ID),"actual source bottle transaction consumes isolated fixture item"):return
+	p=q.profile;var t=Rest.now();var reserved=rest.reserve(p,t)
+	if not ck(reserved.ok and rest.begin(reserved.profile,t,reserved.nonce),"actual independent timed rest receipt"):return
+	var cutoff=Time.get_ticks_msec()+6000
+	while (rest.elapsed()<1100 or Rest.now()<t+1) and Time.get_ticks_msec()<cutoff:await process_frame
+	var finished=rest.finish(reserved.profile,Rest.now())
+	if not ck(finished.ok,"actual timed rest finishes: "+str(finished.get("message",""))):return
+	p=finished.profile;growth.load_birth_source(source)
+	var s=Sim.new().setup(book);s.start(p,2026)
+	var steps=0
+	while s.result=="" and steps<700:
+		if not s.auto_step().ok:break
+		steps+=1
+	if not ck(s.result=="win","real battle simulator victory, not a fabricated result"):return
+	var old=p.duplicate(true);var reward=growth.claim_reward(p,s.snapshot(),true)
+	ck(reward.ok and reward.xp==310 and int(reward.socket_xp_bonus)==10 and int(reward.rest_bonus_xp)==100 and p.gold==old.gold+int(book.values.reward_gold) and p.wins==old.wins+1,"actual configured 100 +100 potion +100 rest +10 gem, no multiplication")
+	ck(p[Potion.KEY].bonus==100 and not p.inventory.has(Potion.ID) and XP.capture(p,book).raw_percent==10,"same source gem still equipped, actual bottle remains consumed")
+
 func ck_profile(p:Dictionary)->bool:
 	ck(not p.is_empty(),"actual source equipment +10% gem fixture")
 	return not p.is_empty()

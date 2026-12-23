@@ -24,6 +24,7 @@ func run():
 	for parts in Src.Paths+[["ini","EquipConvert.ini"],["ini","EquipImprove.dat"]]:
 		var rel="/".join(parts);var target=fixture.path_join(rel);DirAccess.make_dir_recursive_absolute(target.get_base_dir())
 		ck(DirAccess.copy_absolute(external.path_join(rel),target)==OK,"temporary plain fixture "+rel)
+	put(Add.LOCAL,'{"max_rank":3}'.to_utf8_buffer())
 	var s=Add.new()
 	if not s.setup(fixture):printerr(s.facts.error);quit(3);return
 	ck(s.facts.rows.size()==85,"85 real accessory variants through source families")

@@ -1,6 +1,6 @@
 # 普通装备追加：真实补天石、个体记录与品阶成长
 
-正式人物从普通战斗赚银两，在「幻兽与装备 → 装备与战利品 → 装备追加 · 补天石」操作。选择真实背包里的已核饰品，采购 +1补天石礼包并打开，得到一枚带本机+1凭据的补天石；作为副材料使用时按确认推进主装备的追加，不改变装备本身品质或等级。默认只提供+0至+3的低阶追加，不触及高级追加、套装、孔、封印、灵气或斑斓石。
+正式人物从普通战斗赚银两，在「幻兽与装备 → 装备与战利品 → 装备追加 · 补天石」操作。选择真实背包里的已核饰品，采购 +1补天石礼包并打开，得到一枚带本机+1凭据的补天石；作为副材料使用时按确认推进主装备的追加，不改变装备本身品质或等级。本篇原M31记录+0至+3的早期实现；现已由[M44普通追加至+12](equipment-ordinary-addition-twelve.md)扩展，仍不触及+13以上高级追加和套装。
 
 ## 原资料与本机解释
 
@@ -21,7 +21,7 @@
 
 ## 调参及复测
 
-`tools/tune_rules.py list --section equipment_addition` 可导出 `user://equipment_addition.local.json`。允许 enabled、pack_silver（1至1000000整数）、points_per_stone（1至20）、max_rank（1至3）。已有个体不因降低新追加上限或关闭购买而损失；不支持覆盖原物品、追加增量或指定未知品质/物品。
+`tools/tune_rules.py list --section equipment_addition` 可导出 `user://equipment_addition.local.json`。允许 enabled、pack_silver（1至1000000整数）、points_per_stone（1至20）、max_rank（现为1至12，见M44）。已有个体不因降低新追加上限或关闭购买而损失；不支持覆盖原物品、追加增量或指定未知品质/物品。
 
 ```sh
 GODOT=/path/to/godot4.6 sh tests/addition_host.sh --asset-root=/path/to/KX5670

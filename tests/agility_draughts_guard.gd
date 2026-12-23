@@ -61,7 +61,7 @@ func run():
 	ck(view.hero.has("max_hp") and not view.hero.has("spd"),"on-disk disabled agility blocks only that stat even on previously loaded service")
 	var off=V.new();off.load_source(src,b);off.clock=v.clock
 	ck(off.items.size()==20 and off.active_records(combo,"hero",ts[0]).has("max_hp") and not off.active_records(combo,"hero",ts[0]).has("spd"),"old capacities remain playable with speed disabled")
-	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==34 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
+	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==39 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
 	put(V.LOCAL,'{"agility_duration_seconds":3,"duration_seconds":1800}')
 	var shorter=V.new();shorter.load_source(src,b);shorter.clock=v.clock
 	ck(shorter.active_records(combo,"hero",ts[0]).spd.until==start+1805 and shorter.active_records(combo,"hero",ts[0]).max_hp.until==start+1800,"future speed duration doesn't rewrite already consumed HP or speed")
@@ -84,7 +84,7 @@ func run():
 	var lines=[]
 	for line in text.split("\n"):lines.append(line.replace("增加100点敏捷","增加101点敏捷") if line.begins_with("1100045\t") else line)
 	put(dest,"\n".join(lines))
-	ck(alch.load_local(directory.get_current_dir(),"","").ok and alch.recipes.size()==34 and not alch.recipes.has("11005"),"bad foundational native effect blocks all five dependents; old 24 preserved")
+	ck(alch.load_local(directory.get_current_dir(),"","").ok and alch.recipes.size()==39 and not alch.recipes.has("11005"),"bad foundational native effect blocks all five dependents; other verified families preserved")
 	put(V.LOCAL,'{"agility_duration_seconds":1801}')
 	ck(not alch.load_local(src,"","").ok or not alch.recipes.has("11001"),"invalid future length cannot authorize a new speed pill")
 	ck(FileAccess.get_sha256(prev)==sha,"actual prior M41 save unmodified")

@@ -8,7 +8,7 @@ from fx_baker import c3, bake
 
 # Independent SkillStatus rows, recovered from the actual client table. These
 # are deliberately not inferred from similar group names or included as cast
-# phases. Only supported rank-I mechanics may bind these exact dependencies.
+# phases. Every supported ordinary grade has an independently verified row.
 STATUS_SPECS={
  '200024':('20002401','buff_624','magic_200024','2'),
  '200083':('20008301','buff_624','magic_200024','2'),
@@ -22,6 +22,12 @@ STATUS_SPECS={
  '300000':('30000001','magic500_2','NULL','2'),
  '300001':('30000101','magic501_2','NULL','2'),
 }
+GRADED_STATUS={'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024')}
+GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
+for sid,(lasting,periodic) in GRADED_STATUS.items():
+ for grade,turns in enumerate(GRADE_TURNS,1):
+  key=sid if grade==1 else f'{sid}:{grade}'
+  STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
@@ -35,7 +41,7 @@ def status_dependencies(root, idset):
   if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked SkillStatus.tsv path')
  if not path.is_file() or path.stat().st_size>8388608:return {}
  rows={};seen=set()
- specs={v[0]:(k,v) for k,v in STATUS_SPECS.items() if not idset or k in idset}
+ specs={v[0]:(k,v) for k,v in STATUS_SPECS.items() if not idset or k.partition(':')[0] in idset}
  try:
   with path.open(encoding='utf-8-sig',newline='') as f:
    head=f.readline().rstrip('\r\n').split('\t')

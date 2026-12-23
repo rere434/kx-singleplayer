@@ -60,6 +60,8 @@ var iron=Iron.new()
 var iron_save:Callable
 var return_scroll_open:Callable
 var incense_open:Callable
+var potion_open:Callable
+const DoublePotion=preload("res://game/double_experience_potion.gd")
 const Incense=preload("res://game/avoid_incense.gd")
 const Scroll=preload("res://game/return_scroll.gd")
 var iron_counter
@@ -314,6 +316,7 @@ func _set_model()->void:
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
 	if vital_rows.has(id):return str(vital_rows[id].name)
+	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
 	if id==Incense.ID:return "避魔香（待源核）"
 	if id in Scroll.IDS:return "回城卷（待源核）"
 	if feed_row.get("id","")==id and id!="":return str(feed_row.name)
@@ -321,7 +324,7 @@ func _name(id:String)->String:
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
 	if id=="8003003":return "强化斑斓石"
-	if id==Addition.PACK:return "+1补天石礼包"
+	if Addition.pack_rank(id)>0:return "+%d补天石礼包"%Addition.pack_rank(id)
 	if id==Addition.STONE:return "补天石（追加材料）"
 	if id==Addition.DRILL:return "开天宝锥"
 	if id==Addition.DRILL2:return "辟地宝钻"
@@ -354,6 +357,7 @@ func _eligible(id:String)->String:
 		if not iron_save.is_valid():return "当前不可改动防具。"
 		return growth.book.armor.can_wear(profile,id)
 	if id=="8003003":return "高等等级锻造材料，不可佩戴。"
+	if id==Addition.STONE or Addition.pack_rank(id)>0:return "装备追加材料，不可佩戴。"
 	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
 	if Vital.FACTS.has(id):return "临时丹药不可佩戴。请在战外右键使用。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
@@ -376,6 +380,9 @@ func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
 func apply_wear()->void:
+	if selected==DoublePotion.ID:
+		if potion_open.is_valid() and selected in _inventory():potion_open.call()
+		return
 	if selected==Incense.ID:
 		if incense_open.is_valid() and selected in _inventory():incense_open.call()
 		return
@@ -472,9 +479,12 @@ func refresh()->void:
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID else "佩戴"
+	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected==DoublePotion.ID else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if selected==Incense.ID:
+	if selected==DoublePotion.ID:
+		wear.disabled=not potion_open.is_valid();wear.tooltip_text="到实际地图确认使用原小瓶药水。";clear_wear.disabled=true
+		detail.text="小瓶双倍经验药水 ×%d · 右键确认，原15分钟双倍野外经验；本机可配。"%int(profile.inventory.get(selected,0))
+	elif selected==Incense.ID:
 		wear.disabled=not incense_open.is_valid();wear.tooltip_text="到地图确认使用原避魔香。";clear_wear.disabled=true
 		detail.text="避魔香 ×%d · 右键使用。只保护自动遭遇，手动挑战不受影响。"%int(profile.inventory.get(selected,0))
 	elif selected in Scroll.IDS:
@@ -529,7 +539,14 @@ func refresh()->void:
 			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
-	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
+	elif selected==Addition.STONE or Addition.pack_rank(selected)>0:
+		detail.text=_name(selected)+"；在装备追加窗口按真实级别购买、打开和使用。不能直接佩戴。"
+		if selected==Addition.STONE:
+			var tiers=[];var supply=Addition.inspect(profile)
+			for rank in range(1,12):
+				var count=Addition.material_quantity(supply,"stones",rank)
+				if count>0:tiers.append("+%d石 ×%d"%[rank,count])
+			detail.text+="\n实际独立凭据："+("；".join(tiers) if not tiers.is_empty() else "缺有效级别凭据")
 	elif selected=="8003003":detail.text="强化斑斓石 ×%d · 高等装备等级锻造材料，100%%必成。"%int(profile.inventory[selected])
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])

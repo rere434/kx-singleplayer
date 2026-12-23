@@ -1,5 +1,6 @@
 extends "res://game/school_training.gd"
 ## Strictly two original Penglai ranks, with separate optional local upgrade tuition.
+const Healing=preload("res://game/school_healing_ranks.gd")
 const Upper=preload("res://game/penglai_upper.gd")
 const Support=preload("res://game/school_support.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
@@ -13,6 +14,7 @@ var limits=Limits.new()
 var support=Support.new()
 var sid=2
 var upper=Upper.new()
+var healing=Healing.new()
 const UPGRADE_RULE="res://rules/penglai_rank_policy.json"
 const UPGRADE_OVERRIDE="user://penglai_rank.local.json"
 const SECOND={"200022":[12,14,15,"消耗14点法力，范围治疗术，恢复范围内3名队友15%的生命。"],"200005":[15,10,11,"消耗10点法力，召唤天兵暗中相助，使范围内2名队友的伤害增加11%，持续2回合。"]}
@@ -44,7 +46,7 @@ func text(path:String)->String:
 func load_source(path:String,override_path:String=LOCAL)->Dictionary:
 	read_once={};var result=_load_ranks(path,override_path);read_once=null;return result
 func _load_ranks(path:String,override_path:String)->Dictionary:
-	upper=Upper.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();family=Family.new();limits=Limits.new();second={};second_status="未核实二阶资料。";fees2={}
+	upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();family=Family.new();limits=Limits.new();second={};second_status="未核实二阶资料。";fees2={}
 	var r=super.load_source(path,override_path)
 	if not r.ok:return r
 	for id in IDS:
@@ -94,7 +96,8 @@ func _load_ranks(path:String,override_path:String)->Dictionary:
 	for extra in offense.load_offense(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	for extra in family.load_family(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	for extra in limits.load_limits(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
-	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();return r
+	healing.parse_healing(self)
+	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();r.ranks_verified.merge(healing.limit);return r
 func course_ids()->Array:return IDS+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func ready()->bool:
@@ -108,7 +111,7 @@ func read(p:Dictionary)->Dictionary:
 	if not s is Dictionary or not s.get("known") is Dictionary:return fail("术修存档损坏，原档不变。")
 	var safe=p.duplicate(false);var sc=s.duplicate(false);sc.known={};safe[KEY]=sc
 	for id in s.known:
-		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
+		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
 		if (int(s.known[id])>=2 or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
 		sc.known[id]=1
 	var r=super.read(safe)
@@ -129,9 +132,13 @@ func rank_row(id:String,rk:int)->Dictionary:
 	if id in Recovery.RECOVERY_IDS and not recovery.unchanged(self):return {}
 	if id in Support.PENGLAI and not support.unchanged(self):return {}
 	if rk==1:return rows.get(id,{})
+	if id in Healing.HEAL_IDS:return healing.levels.get(id,{}).get(rk,{}) if healing.unchanged(self) else {}
 	if rk==2:return second.get(id,{})
 	return upper.levels.get(id,{}).get(rk,{})
+func rank_limit(id:String)->int:return int(healing.limit.get(id,1) if id in Healing.HEAL_IDS else upper.limit.get(id,1))
+func rank_problem(id:String)->String:return str(healing.gaps.get(id,"缺资料") if id in Healing.HEAL_IDS else upper.problems.get(id,"缺资料"))
 func tuition(id:String,rk:int)->int:
+	if rk>1 and id in Healing.HEAL_IDS:return healing.fee(id,rk)
 	return int(cfg.fees.get(id,-1)) if rk==1 else (int(fees2.get(id,-1)) if rk==2 else upper.fee(id,rk))
 func current_row(p:Dictionary,id:String)->Dictionary:
 	var s=read(p)
@@ -149,7 +156,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if not s.ok:return s
 	if id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]:
 		if identity(p)!="penglai" or (id!=Offense.FLAME and not (support.unchanged(self) if id in Support.PENGLAI else recovery.unchanged(self) if id in Recovery.RECOVERY_IDS else offense.unchanged(self) if id in Offense.LESSONS else limits.unchanged(self) if id in Limits.COURSE_IDS[2] else family.unchanged(self))):return fail("仅真实蓬莱门人且原状态表当前核实，才能修习。")
-		if s.known.has(id):return fail("已达当前原表核实一级；不重复收费。")
+		if s.known.has(id) and id not in Healing.HEAL_IDS:return fail("已达当前原表核实一级；不重复收费。")
 		var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else Family.FACT[id].pre
 		if not s.known.has(prior):return fail("须先学习"+str(rows[prior].name)+" I。")
 	if not s.known.has(id):return super.check(p,id)
@@ -157,7 +164,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if identity(p)!="penglai":return fail("旧档旁听只开放一级；高阶须是蓬莱门人。")
 	if rk>Upper.MAX_RANK:return fail("已达官网记载的十二阶，无需再付费。")
 	var r=rank_row(id,rk)
-	if r.is_empty():return fail("尚不能核实%d阶：%s。没有扣银，原技能不变。"%[rk,str(upper.problems.get(id,"缺资料"))])
+	if r.is_empty():return fail("尚不能核实%d阶：%s。没有扣银，原技能不变。"%[rk,rank_problem(id)])
 	var fee=tuition(id,rk)
 	if fee<0:return fail("本机升阶已关闭或费用无效，不扣费。")
 	if p.level<r.level:return fail("升至%d阶需要人物%d级，当前%d级。"%[rk,r.level,p.level])

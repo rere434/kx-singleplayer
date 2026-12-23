@@ -298,9 +298,7 @@ static func heal(sim,events:Array,actor:Dictionary,patient:Dictionary,row:Dictio
 	patient.hp+=maxi(0,got);sim._ev(events,"heal",actor.id,patient.id,row.id,maxi(0,got))
 static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary,spell:String)->bool:
 	var pct=int(target.get("core_sleep_resist",0))
-	if pct<=0 or sim.rng.randf()>=pct*.01:return false
-	sim._ev(events,"resist",attacker.id,target.id,spell,0);events[-1].reason="内丹抗昏睡"
-	return true
+	return preload("res://game/sleep_draughts.gd").resists_sleep(sim,events,attacker,target,spell,pct)
 
 
 # Source gives an extra dodge opportunity; the local direct physical/all

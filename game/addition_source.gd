@@ -7,6 +7,8 @@ const Paths=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemT
 var root=""
 var files=[]
 var thresholds:Dictionary={}
+var contributions={}
+var material_tiers={}
 var rows:Dictionary={} # Original accessory vectors remain separately compatible.
 var advanced_rows:Dictionary={}
 var armor_rows:Dictionary={}
@@ -17,7 +19,7 @@ var materials:Dictionary={}
 var quality=Quality.new()
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};return false
+	error=s;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};contributions={};material_tiers={};return false
 func uint(s:String,cap:int)->bool:return Quality.uint_text(s,cap)
 func current(deep:=false)->bool:
 	if files.size()!=Paths.size():return false
@@ -28,7 +30,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String,proof=null)->bool:
-	root=path;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
+	root=path;files=[];rows={};advanced_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};contributions={};material_tiers={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
 	if not path.is_absolute_path():return fail("缺少展开原资料。")
 	var db=DB.new();db.root_path=path
 	for i in Paths.size():
@@ -75,36 +77,53 @@ func load_local(path:String,proof=null)->bool:
 		idx[k]=idx.size()
 	for k in ["uID","szName","strDesc","strTypeDesc","uAmountLimit","ucUseRule","unMonopoly","uIDAction","ucAddLevelLimit","ucGem1","ucGem2"]:
 		if not idx.has(k):return fail("缺原材料字段。")
-	var wanted=[State.PACK,State.STONE];var found={}
+	var wanted=[State.STONE];var found={}
+	for rank in range(1,12):wanted.append(State.pack_id(rank))
 	for i in range(1,lines.size()):
 		var l=lines[i].trim_suffix("\r");var id=l.get_slice("\t",idx.uID)
 		if id not in wanted and not accessory_bases.has(id) and not variants.has(id):continue
 		var a=l.split("\t");var r={}
 		if a.size()!=head.size() or found.has(id):
-			if id in wanted or id in Gear.IDS:return fail("原材料或普通饰品条目重号/残缺。")
+			if id in [State.PACK,State.STONE] or id in Gear.IDS:return fail("原材料或普通饰品条目重号/残缺。")
 			found[id]={};continue
 		for k in idx:r[k]=a[idx[k]]
 		found[id]=r
 	var pack=found.get(State.PACK,{});var stone=found.get(State.STONE,{})
 	if pack.get("szName")!="+1补天石礼包" or not str(pack.get("strDesc","")).contains("获得+1补天石") or pack.get("uIDAction")!="8000930" or pack.get("ucUseRule")!="4" or pack.get("unMonopoly")!="96" or pack.get("uAmountLimit")!="1" or stone.get("szName")!="补天石" or stone.get("strDesc")!="装备追加通用道具" or stone.get("ucUseRule")!="4" or stone.get("unMonopoly")!="96" or stone.get("uAmountLimit")!="1":return fail("未获两件明确原追加材料。")
 	materials={State.PACK:pack.szName,State.STONE:stone.szName}
-	var exp={}
+	var exp={};var repeats={}
 	for ln in FileAccess.get_file_as_string(files[4].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
-		if a.size()!=3 or a[0] not in ["0","1","2"]:continue
-		if exp.has(a[0]) or not uint(a[1],120) or not uint(a[2],120):return fail("低阶追加经验表异常。")
+		if a.is_empty() or not uint(a[0],12):continue
+		if a.size()!=3 or exp.has(a[0]) or repeats.has(a[0]) or not uint(a[1],144000) or not uint(a[2],144000):exp.erase(a[0]);repeats[a[0]]=true;continue
 		exp[a[0]]=[int(a[1]),int(a[2])]
-	# Cross-checked source image explicitly shows +0 at 0/20. Later columns are interpreted locally.
-	if exp!={"0":[20,0],"1":[40,20],"2":[120,60]}:return fail("追加低阶字段与核版不符。")
-	thresholds={"0":20,"1":40,"2":120}
+	# Original screenshot anchors +0 -> +1 at 20 points. Preserve old rows;
+	# further column values are used as a local interpretation only if every
+	# consecutive second-column value equals the accumulated original thresholds.
+	if exp.get("0",[])!=[20,0] or exp.get("1",[])!=[40,20] or exp.get("2",[])!=[120,60]:return fail("追加低阶字段与核版不符。")
+	thresholds={"0":20,"1":40,"2":120};contributions={"1":20,"2":60,"3":180};var cumulative=180
+	for rank in range(3,State.NORMAL_MAX):
+		var current_row=exp.get(str(rank),[]);var next_row=exp.get(str(rank+1),[])
+		var threshold=State.THRESHOLDS[rank]
+		if current_row!=[threshold,cumulative] or next_row.size()!=2 or next_row[1]!=cumulative+threshold:break
+		thresholds[str(rank)]=threshold;cumulative+=threshold;contributions[str(rank+1)]=cumulative
+	material_tiers["1"]={"pack":State.PACK,"name":pack.szName,"points":20}
+	for rank in range(2,12):
+		var id=State.pack_id(rank);var data=found.get(id,{});var name="+%d补天石礼包"%rank
+		if not contributions.has(str(rank)) or data.get("szName")!=name or data.get("strTypeDesc")!=name or data.get("uPrice")!="0" or data.get("uIDAction")!=str(8000929+rank) or data.get("ucUseRule")!="4" or data.get("unMonopoly")!="96" or data.get("uAmountLimit")!="1" or not str(data.get("strDesc","")).contains("获得+%d补天石"%rank):continue
+		# Confirm the corresponding original cumulative value as well (including
+		# the old rank2/3 path). Never assign a grade to generic unreceipted stone.
+		var info=exp.get(str(rank),[])
+		if info.size()!=2 or info[1]!=contributions[str(rank)]:continue
+		materials[id]=name;material_tiers[str(rank)]={"pack":id,"name":name,"points":int(contributions[str(rank)])}
 	var limits={};var reg={}
 	for ln in FileAccess.get_file_as_string(files[5].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
 		if a.is_empty() or not candidates.has(a[0]):continue
-		limits[a[0]]=not limits.has(a[0]) and a.size()==2 and uint(a[1],100) and int(a[1])>=3
+		limits[a[0]]=int(a[1]) if not limits.has(a[0]) and a.size()==2 and uint(a[1],100) and int(a[1])>=3 else 0
 	for ln in FileAccess.get_file_as_string(files[3].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
-		if a.size()<2 or not candidates.has(a[0]) or a[1] not in ["1","2","3"]:continue
+		if a.size()<2 or not candidates.has(a[0]) or not uint(a[1],thresholds.size()) or int(a[1])<1:continue
 		var key=a[0]+"/"+a[1]
 		if reg.has(key):reg[key]=[];continue
 		var k=0 if a[0].left(3) in ["111","120","150"] else (1 if a[0].left(3)=="110" else 2)
@@ -122,7 +141,7 @@ func load_local(path:String,proof=null)->bool:
 	for id in accessory_bases:
 		if not limits.get(id,false) or found.get(id,{}).get("ucAddLevelLimit")!="12" or found[id].ucGem1!="0" or found[id].ucGem2!="0":continue
 		var b=accessory_bases[id];var hist={}
-		for rank in range(1,4):
+		for rank in range(1,mini(int(limits.get(id,0)),thresholds.size())+1):
 			var data=reg.get(id+"/"+str(rank),[])
 			if data.is_empty() or (rank>1 and not hist.has(str(rank-1))):break
 			if rank>1:
@@ -131,7 +150,7 @@ func load_local(path:String,proof=null)->bool:
 					if data[j]<prev[j]:ok=false
 				if not ok or prev==data:break
 			hist[str(rank)]=data
-		if hist.size()!=3:continue
+		if hist.size()<3:continue
 		var catalog=rows if id in Gear.IDS else advanced_rows
 		catalog[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"uAmountLimit":b.uAmountLimit,"bonus":hist}
 		if grades:
@@ -144,14 +163,14 @@ func load_local(path:String,proof=null)->bool:
 		var m=new_base[id];var a=found.get(id,{})
 		if not limits.get(id,false) or not allowed_item(a):continue
 		var hist={}
-		for rank in range(1,4):
+		for rank in range(1,mini(int(limits.get(id,0)),thresholds.size())+1):
 			var v=reg.get(id+"/"+str(rank),[])
 			if v.size()!=2:break
 			if rank>1:
 				var old=hist.get(str(rank-1),[])
 				if old.size()!=2 or v[0]<old[0] or v[1]<old[1] or v==old:break
 			hist[str(rank)]=v
-		if hist.size()!=3:continue
+		if hist.size()<3:continue
 		for grade in 5:
 			var item=str(int(id)+grade);var r=variants.get(item,{});var info=found.get(item,{})
 			if r.is_empty() or not allowed_item(info) or info.szName!=r.name or info.uAmountLimit!=r.uAmountLimit:continue
@@ -183,11 +202,16 @@ func extra(p:Dictionary,id:String,stat:String)->Array:
 	if r.get("stat","")!=stat or rec.is_empty() or int(rec.rank)==0:return [0,0]
 	var a=r.bonus.get(str(int(rec.rank)),[])
 	return a if a.size()==2 else [0,0]
+func supports_piece(id:String,piece:Dictionary)->bool:
+	if not has(id):return false
+	var rank=int(piece.get("rank",0));var pts=int(piece.get("points",0));var bonus=row(id).get("bonus",{})
+	return (rank==0 or bonus.has(str(rank))) and (pts==0 or (bonus.has(str(rank+1)) and thresholds.has(str(rank)) and pts<int(thresholds[str(rank)])))
+func tier_current(rank:int,deep:=false)->bool:return current(deep) and material_tiers.has(str(rank))
 func transfer_issue(p:Dictionary,src:String,dest:String)->String:
 	var issue=State.move_issue(p,src,dest)
 	if issue!="":return issue
 	if State.record(p,src).is_empty():return ""
-	if not item_current(src,true) or not item_current(dest,true):return "追加状态原谱未核，不能迁移此标记个体。"
+	if not item_current(src,true) or not item_current(dest,true) or not supports_piece(src,State.record(p,src)) or not supports_piece(dest,State.record(p,src)):return "追加状态或本件实际追加阶原谱未核，不能迁移此标记个体。"
 	if row(src).get("kind","accessory")!=row(dest).get("kind","accessory") or row(src).get("stat","")!=row(dest).get("stat",""):return "追加属性种类不一致，不能转入另一部位。"
 	return ""
 ## Source snapshots are scoped to the current transaction window. Each transfer_issue still

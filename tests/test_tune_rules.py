@@ -4,6 +4,14 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_achievement_potion_and_boss(self):
+        self.assertEqual(mod.main(["preview","--section","person_achievements","--set","reward_milli_per_ball=500"])["overlay"], {"reward_milli_per_ball":500})
+        self.assertEqual(mod.main(["preview","--section","double_experience_potion","--set","apply_yuan=false","--set","bonus_pct=50"])["overlay"], {"apply_yuan":False,"bonus_pct":50})
+        boss = mod.main(["preview","--section","local_world_boss","--set","boss_stats.hp=2000","--set","chance_bp=500"])["overlay"]
+        self.assertEqual(boss,{"chance_bp":500,"boss_stats":{"hp":2000,"mp":200,"atk":195,"def":115,"spd":108}})
+        for sec, arg in [("person_achievements","reward_milli_per_ball=0"),("double_experience_potion","bonus_pct=401"),("local_world_boss","chance_bp=10001"),("local_world_boss","boss_stats.def=0")]:
+            with self.assertRaises(ValueError):
+                mod.make(mod.groups()[sec],[arg])
     def test_new_character_opening_selection(self):
         f=mod.groups()["creation"]["fields"]["opening.default"]
         self.assertEqual((f["default"],f["choices"]),("adventure",["adventure","experience"]))

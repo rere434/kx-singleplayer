@@ -4,6 +4,12 @@ extends RefCounted
 const KEY="singleplayer_item_additions_v1"
 const PACK="2010030"
 const STONE="8003020"
+const GRADE_SUPPLY="addition_grade_supply"
+const NORMAL_MAX=12
+# Version-5670 ordinary transition thresholds; the actual source is checked
+# independently before a transaction. A cold save may retain a rank even if
+# source is absent, but it must never receive unverifiable effects.
+const THRESHOLDS=[20,40,120,360,585,1125,2250,4500,9000,18000,36000,72000]
 const DRILL="2001101"
 const DRILL2="2001102"
 const BLOOD="8003010"
@@ -19,9 +25,16 @@ static func number(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func inspect(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return initial()
 	var a=p[KEY]
-	if not a is Dictionary or a.size() not in [5,6,7] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
+	if not a is Dictionary or a.size() not in [5,6,7,8] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
 	for k in a:
-		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY]:return {}
+		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY,GRADE_SUPPLY]:return {}
+	if a.has(GRADE_SUPPLY):
+		var grade=a[GRADE_SUPPLY]
+		if not grade is Dictionary or grade.size()!=2 or not grade.get("packs") is Dictionary or not grade.get("stones") is Dictionary:return {}
+		for kind in ["packs","stones"]:
+			for k in grade[kind]:
+				if not k is String or not k.is_valid_int() or k!=str(int(k)) or int(k)<2 or int(k)>11 or not number(grade[kind][k],1,999999):return {}
+		if total_stones(a)>999999:return {}
 	if a.has(SUPPLY):
 		var supply=a[SUPPLY]
 		if not supply is Dictionary or supply.size() not in [2,3] or not number(supply.get("drills"),0,999999) or not number(supply.get("gems"),0,999999):return {}
@@ -35,8 +48,8 @@ static func inspect(p:Dictionary)->Dictionary:
 	var used={}
 	for id in a.pieces:
 		var v=a.pieces[id]
-		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,3) or not number(v.get("points"),0,119) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear")) or not number(p.inventory.get(id),1,999999):return {}
-		if int(v.points)>[19,39,119,0][int(v.rank)]:return {}
+		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear")) or not number(p.inventory.get(id),1,999999):return {}
+		if (int(v.rank)==NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
 		for k in v:
 			if k not in ["uid","rank","points","socket","wear"]:return {}
 		if v.has("wear") and not number(v.wear,0,100000):return {}
@@ -55,11 +68,37 @@ static func inspect(p:Dictionary)->Dictionary:
 static func record(p:Dictionary,id:String)->Dictionary:
 	return inspect(p).get("pieces",{}).get(id,{})
 static func protected_id(p:Dictionary,id:String)->bool:
+	if id==STONE or pack_rank(id)>0:return true
 	if not p.has(KEY):return false
 	var a=inspect(p)
 	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,DRILL2,GOLD_ORE,BLOOD,BLOOD3,BLOOD10] or gem_id(id)
+static func pack_id(rank:int)->String:return str(2010029+rank) if rank>=1 and rank<=11 else ""
+static func pack_rank(id:String)->int:
+	if id.length()!=7 or not id.is_valid_int() or str(int(id))!=id:return 0
+	var rank=int(id)-2010029
+	return rank if rank>=1 and rank<=11 else 0
+static func material_quantity(a:Dictionary,kind:String,rank:int)->int:
+	if kind not in ["packs","stones"] or rank<1 or rank>11:return 0
+	if rank==1:return int(a.get(kind,0))
+	return int(a.get(GRADE_SUPPLY,{}).get(kind,{}).get(str(rank),0))
+static func material_set(a:Dictionary,kind:String,rank:int,qty:int)->void:
+	if rank==1:a[kind]=qty;return
+	if not a.has(GRADE_SUPPLY):a[GRADE_SUPPLY]={"packs":{},"stones":{}}
+	var grade=a[GRADE_SUPPLY];var key=str(rank)
+	if qty==0:grade[kind].erase(key)
+	else:grade[kind][key]=qty
+	if grade.packs.is_empty() and grade.stones.is_empty():a.erase(GRADE_SUPPLY)
+static func total_stones(a:Dictionary)->int:
+	var qty=0
+	for rank in range(1,12):qty+=material_quantity(a,"stones",rank)
+	return qty
 static func valid_material(p:Dictionary,a:Dictionary)->bool:
-	return not a.is_empty() and p.get("inventory") is Dictionary and number(p.inventory.get(PACK,0),int(a.packs),int(a.packs)) and number(p.inventory.get(STONE,0),int(a.stones),int(a.stones))
+	if a.is_empty() or not p.get("inventory") is Dictionary:return false
+	for rank in range(1,12):
+		var qty=material_quantity(a,"packs",rank)
+		if not number(p.inventory.get(pack_id(rank),0),qty,qty):return false
+	var total=total_stones(a)
+	return total<=999999 and number(p.inventory.get(STONE,0),total,total)
 static func socket_supply(a:Dictionary)->Dictionary:
 	return a.get(SUPPLY,{"drills":0,"gems":0})
 static func valid_socket_material(p:Dictionary,a:Dictionary)->bool:

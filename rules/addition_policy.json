@@ -1,1 +1,18 @@
-{"enabled":true,"pack_silver":44,"points_per_stone":20,"max_rank":3}
+{
+  "enabled": true,
+  "pack_silver": 44,
+  "points_per_stone": 20,
+  "max_rank": 12,
+  "tier_prices": {
+    "2": 120,
+    "3": 300,
+    "4": 550,
+    "5": 850,
+    "6": 1300,
+    "7": 1800,
+    "8": 2500,
+    "9": 3500,
+    "10": 5000,
+    "11": 7500
+  }
+}

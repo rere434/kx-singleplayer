@@ -137,7 +137,8 @@ func refresh():
 	if not next.is_empty():
 		source_line.text+="\n"+("本机传习费 %d 两。"%fee if fee>=0 else "本机升阶费未启用。")
 		if got:source_line.text+=" 须已会%d阶。"%tier
-	source_line.text+="\n已核可用最高 %d 阶。"%model.upper.limit.get(pick,1)
+	source_line.text+="\n已核可用最高 %d 阶。"%model.rank_limit(pick)
+	if next.is_empty() and pick in ["200020","200024","200032","200007","200083"] and model.rank_limit(pick)<12:source_line.text+=" "+model.rank_problem(pick)
 	if not next.is_empty() and int(next.rank)>=3:source_line.text+=" 演出只认本阶；无素材则只结算数值。"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
 	var chk=model.check(p,pick);btn.disabled=not chk.ok

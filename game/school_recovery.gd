@@ -132,7 +132,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 					for id_ in ["400001","300072","300042"]:wounds.erase(id_)
 					if wounds.is_empty():v.erase(Mechanism.SKEY)
 			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
-			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp)
+			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp);e[-1].merge(Mechanism.actor_proof(u,int(sk.get("rank",1))))
 		"200024","200083":
 			var patients=[v.id]
 			if id==GROUP_HOT:
@@ -155,8 +155,9 @@ static func apply_hot(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Diction
 	if update:
 		if not v.has(Mechanism.SKEY):v[Mechanism.SKEY]={}
 		v[Mechanism.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":"personal_turn","cap":int(sk.cap),"source_id":str(u.id),"hot_stack":str(sk.get("hot_stack","strongest"))}
+		v[Mechanism.SKEY][id].merge(Mechanism.actor_proof(u,int(sk.get("rank",1))))
 	var actual=Mechanism.state(v,id)
-	sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update
+	sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update;e[-1].merge(Mechanism.stored_proof(actual))
 static func potential(v:Dictionary,r:Dictionary)->int:
 	var amount=roundi(v.max_hp*.01*int(r.percent))
 	return mini(amount,int(r.cap)) if int(r.cap)>0 else amount
@@ -173,12 +174,12 @@ static func tick(sim,e:Array,v:Dictionary):
 		var r=Mechanism.state(v,id)
 		if independent or id==strongest:
 			var n=mini(int(v.max_hp)-int(v.hp),potential(v,r));n=maxi(0,n)
-			v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,id,n);e[-1].phase="tick";e[-1].percent=int(r.percent)
+			v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,id,n);e[-1].phase="tick";e[-1].percent=int(r.percent);e[-1].merge(Mechanism.stored_proof(r))
 		else:
 			# Both source statuses share the exact original visual layer; this
 			# unresolved stacking rule is explicitly local. Only actual heals
 			# emit heal ticks, never two identical fake source animations.
-			sim._ev(e,"hot_suppressed",str(r.source_id),v.id,id,0);e[-1].strongest=strongest
+			sim._ev(e,"hot_suppressed",str(r.source_id),v.id,id,0);e[-1].strongest=strongest;e[-1].merge(Mechanism.stored_proof(r))
 		r.turns=int(r.turns)-1
 		if r.turns<=0:v[Mechanism.SKEY].erase(id)
 	if v.has(Mechanism.SKEY) and v[Mechanism.SKEY].is_empty():v.erase(Mechanism.SKEY)
