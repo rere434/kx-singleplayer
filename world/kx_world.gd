@@ -187,7 +187,7 @@ func install_tour(check)->bool:
 	if check==null or check.phase!="ready" or check.raw.get("id","")!=check.id or check.start.x<0 or not check.unchanged():return false
 	_tour=true;_s=check.reader;_root=_s.root;_extra=_s.extra;_available=PackedStringArray([check.id])
 	return _install_map(check.id,check.start,"",check.raw)
-func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={},commit:Callable=Callable(),prepared_reader=null)->bool:
+func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={},commit:Callable=Callable(),prepared_reader=null,expected_local_digest:String="",keep_canonical:bool=false)->bool:
 	if id!=FIXTURE and not _available.has(id):return false
 	var result:Dictionary=prepared
 	if result.is_empty():
@@ -211,13 +211,18 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 			var n=landing+step
 			if n.x>=0 and n.y>=0 and n.x<result.cols and n.y<result.rows and result.grid[n.y*int(result.cols)+n.x]!=0:neighbor=true
 		if not neighbor:return false
+	if keep_canonical:
+		# Local stations preserve the ordinary entry and must share canonical connectivity.
+		var normal=Vector2i(int(result.cols/2),int(result.rows/2))
+		if expected_local_digest=="" or prepared_reader==null or preload("res://game/local_travel.gd").path(result,normal,landing).is_empty():return false
 	# At a prepared native landing the exact DMAP cell and a neighbour are already validated.
 	# Commit before replacing any visual or logical scene state. It is the only fallible operation thereafter.
 	var use_reader=_s if prepared_reader==null else prepared_reader
 	var dmap=use_reader.locate("map/map/"+id+".dmap") if id!=FIXTURE else ""
 	var digest=FileAccess.get_sha256(dmap) if dmap!="" else ""
 	if commit.is_valid():
-		if digest=="" or (_prepared_gate.has("target_digest") and digest!=_prepared_gate.target_digest):return _reject_gate("原目标地图刚刚变更或不可读，未写档。",true)
+		var required_digest=expected_local_digest if expected_local_digest!="" else str(_prepared_gate.get("target_digest",""))
+		if digest=="" or (required_digest!="" and digest!=required_digest):return _reject_gate("原目标地图刚刚变更或不可读，未写档。",true)
 		var saved=commit.call()
 		if not (saved is bool and saved) and not (saved is Dictionary and saved.get("ok",false)==true):
 			return _reject_gate(str(saved.get("message","转场存档未通过，留在原地。")) if saved is Dictionary else "转场存档未通过，留在原地。")
@@ -239,7 +244,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 		_ref_count+=int(lay.total)
 		_ready_count+=int(lay.present)
 	var midpoint:=Vector2i(int(_m.cols)/2,int(_m.rows)/2)
-	_spawn=_nearest(midpoint) if landing==Vector2i(-1,-1) else landing
+	_spawn=_nearest(midpoint) if landing==Vector2i(-1,-1) or keep_canonical else landing
 	if _spawn.x<0:
 		notice.emit("该地图没有已识别的可达格")
 		return false
@@ -249,7 +254,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	if _entry==_spawn or _entry.x<0:
 		_entry=_nearest(_spawn+Vector2i(3,2))
 	if not has_local_encounter():_entry=Vector2i(-1,-1)
-	_cell=_spawn
+	_cell=landing if keep_canonical else _spawn
 	_feet=_xy(_cell)
 	_route.clear();_route_manual=false
 	_route_end=Vector2i(-1,-1)

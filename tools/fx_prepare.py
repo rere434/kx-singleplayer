@@ -1,8 +1,15 @@
 """Bake external, plainly readable C3 assets referenced by MagicType.tsv to a LOCAL cache (never project assets)."""
 import argparse, csv, json, re, shutil, subprocess, tempfile, sys, os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from fx_baker import c3, bake
+
+def coverage_counts(routes,needed,groups):
+ # 'ready' is the pre-existing count of atlas-bearing groups, not fully verified original skills.
+ counts=Counter(g.get('status','unknown') for g in groups.values())
+ playable=sum(g.get('src') is not None for g in groups.values())
+ if len(needed)>len(groups):counts['invalid_group_name']=len(needed)-len(groups)
+ return dict(tableRows=len(routes),requestedGroups=len(needed),ready=playable,renderable=playable,completeGroups=counts.get('ready',0),partialGroups=counts.get('partial',0),byStatus=dict(sorted(counts.items())))
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
@@ -52,7 +59,7 @@ def main():
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)
- result=dict(version=1,routes=routes,audio=audio,groups=groups,coverage=dict(tableRows=len(routes),requestedGroups=len(needed),ready=sum(g.get('src') is not None for g in groups.values())),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
  q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
  print(json.dumps(result['coverage']))
 if __name__=='__main__':main()

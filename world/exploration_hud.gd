@@ -157,6 +157,7 @@ func setup(app,world)->void:
 		patrol=preload("res://world/patrol_marker.gd").new();add_child(patrol);patrol.setup(self,w,host)
 	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
 		var stroll=preload("res://world/pet_stroll.gd").new();add_child(stroll);stroll.setup(host,w)
+		var trip=preload("res://world/local_travel_host.gd").new();add_child(trip);trip.setup(self,w,host)
 func _layout()->void:
 	if not is_instance_valid(w):return
 	if is_instance_valid(atlas):atlas.place_in(size)

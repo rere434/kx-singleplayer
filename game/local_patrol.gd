@@ -59,6 +59,8 @@ static func visual_site(w,cell:Vector2i)->bool:
 static func clear_site(w,cell:Vector2i,extra:Array)->bool:
 	if not w.is_reachable_cell(cell) or not visual_site(w,cell):return false
 	var occupied=[w._quest,w._poi_cell]
+	var station=w.get_node_or_null("ExplorationHUD/LocalTravel")
+	if station!=null and station.station.x>=0:occupied.append(station.station)
 	if w.has_local_encounter():occupied.append(w._entry)
 	if w._current_id=="bamboo":occupied.append(FIELD.Cell);occupied.append(FIELD.Animal)
 	for point in extra:occupied.append(point)
