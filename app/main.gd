@@ -34,6 +34,13 @@ var foot:Label
 var directory:FileDialog
 var pop:ConfirmationDialog
 var world_view
+var journey=preload("res://game/journey.gd").new()
+var journey_caption:Label
+var journey_button:Button
+var map_picker:OptionButton
+var quest_tick:=0.
+var last_journey_key=""
+var battle_map_id=""
 var stage
 var events_bar:Label
 var action_list:OptionButton
@@ -74,6 +81,8 @@ func forget_children(n:Node)->void:
 	for q in n.get_children(): n.remove_child(q);q.queue_free()
 func _ready()->void:
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_min_size(Vector2i(890,570))
+	var fonts=SystemFont.new();fonts.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans CN","sans-serif"])
+	var local_theme=Theme.new();local_theme.default_font=fonts;theme=local_theme
 	var back=ColorRect.new();back.color=Color("#0c201e");add_child(back);back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var m=margin(self,18);m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column=vbox(m,11);var top=HBoxContainer.new();column.add_child(top);top.add_theme_constant_override("separation",16)
@@ -135,6 +144,12 @@ func start_scan(path:String)->void:
 	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
 	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
 func _process(_dt:float)->void:
+	if screen=="world" and is_instance_valid(world_view) and not training:
+		quest_tick+=_dt
+		if quest_tick>=0.18:
+			quest_tick=0.
+			var w=world_view.save_state();var k=JSON.stringify([w.map,w.cell])
+			if k!=last_journey_key:last_journey_key=k;track_quest_position(w)
 	if scanning!=null and not scanning.is_alive():
 		var x=scanning.wait_to_finish();scanning=null;scan_result=x
 		if scan_result.get("ok",false):
@@ -149,7 +164,7 @@ func capture_world()->void:
 func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
-	screen=s;world_view=null;stage=null;forget_children(body)
+	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
 	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告"}.get(s,s)
 func home()->void:
 	shell("home")
@@ -171,13 +186,17 @@ func home()->void:
 	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not scan_result.get("ok",false) or sim==null or block_save;side.add_child(enter)
 	if not scan_result.get("ok",false) and scanning==null and sim!=null and not block_save:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
-	side.add_child(btn("幻兽宝典",codex));side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
+	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
 func start_training()->void:
 	if growth==null or block_save:return
 	training_backup={"profile":profile.duplicate(true),"world":world_record.duplicate(true)}
 	training=true;profile=growth.new_profile();world_record={}
 	enter_world()
+func content_browser()->void:
+	shell("content")
+	var box=vbox(margin(panel(body),10),8);var page=preload("res://app/content_browser.gd").new();box.add_child(page);page.setup(source)
+	box.add_child(btn("返回资源台",home))
 func codex()->void:
 	shell("codex")
 	var maincol=vbox(margin(panel(body),14),9)
@@ -202,19 +221,74 @@ func enter_world()->void:
 	if ok and world_record.has("cell") and not training:
 		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
+	last_journey_key=""
+	if not training:
+		var ok_j=journey.attach_profile(profile)
+		if not ok_j.ok:tell(str(ok_j.message))
+		journey.set_available(world_view.list_maps())
 	world_view.map_changed.connect(func(_id):capture_world())
 	var col=vbox(margin(panel(body,225),4),8);col.add_child(label("竹境行记",25,GOLD));col.add_child(label("探索 / 选择地图",14,JADE))
-	var choose=OptionButton.new();choose.custom_minimum_size.y=36
+	var choose=OptionButton.new();map_picker=choose;choose.custom_minimum_size.y=36
 	for row in world_view.list_maps():
 		var id=str(row.get("id",""));choose.add_item(str(row.get("name",id)));choose.set_item_metadata(choose.item_count-1,id)
 		if id==world_view.state().get("map","bamboo"):choose.select(choose.item_count-1)
-	choose.item_selected.connect(func(i):world_view.switch_map(choose.get_item_metadata(i)));col.add_child(choose)
+	choose.item_selected.connect(func(i):select_world_map(str(choose.get_item_metadata(i))));col.add_child(choose)
+	if not training:
+		journey_caption=label("",14,JADE);col.add_child(journey_caption)
+		journey_button=btn("四境传笺",journey_action);col.add_child(journey_button);sync_journey_ui()
+
 	col.add_child(label("WASD 或方向键移动，点地面寻路。E 或下方按钮进入试炼。",16))
 	col.add_child(btn("进入斗法",enter_battle,true));col.add_child(btn("幻兽与装备",pet_page));col.add_child(btn("保存进度",save));col.add_child(btn("资源台",home))
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+func select_world_map(id:String)->bool:
+	if not training and not journey.can_enter(id):tell(str(journey.entry_status(id).message));sync_journey_ui();return false
+	var ok=world_view.switch_map(id)
+	if ok:capture_world();last_journey_key="";sync_journey_ui()
+	return ok
+func sync_journey_ui()->void:
+	if training or not is_instance_valid(world_view):return
+	var q=journey.summary();var loc=world_view.save_state()
+	if is_instance_valid(map_picker):
+		for i in map_picker.item_count:
+			var id=str(map_picker.get_item_metadata(i));map_picker.set_item_disabled(i,not journey.can_enter(id))
+			if id==loc.map:map_picker.select(i)
+	if world_view.has_method("set_quest_cell"):
+		world_view.set_quest_cell(q.target_cell if q.status in ["seek","battle","ready"] and loc.map==q.current_map else null, str(q.stage_title))
+	if is_instance_valid(journey_caption):
+		journey_caption.text="原创委托 · 四境传笺\n"+str(q.message) if q.status!="idle" else "可选：一封竹简，四张原地图。"
+	if is_instance_valid(journey_button):
+		journey_button.text={"idle":"接取四境传笺","seek":"前往委托坐标","battle":"开始委托试炼","ready":"领取本站报酬","complete":"委托已完成"}.get(q.status,"委托不可用")
+		journey_button.disabled=q.status in ["complete","unavailable"] or q.missing_map
+func track_quest_position(w:Dictionary)->void:
+	var res=journey.on_arrive(str(w.map),w.cell)
+	if res.get("changed",false):save();tell(str(res.message));sync_journey_ui()
+func journey_action()->void:
+	if training or not is_instance_valid(world_view):return
+	var q=journey.summary();var r={}
+	match q.status:
+		"idle":
+			r=journey.start()
+		"seek":
+			if world_view.save_state().map!=q.current_map and not select_world_map(str(q.current_map)):return
+			var dest=Vector2i(int(q.target_cell[0]),int(q.target_cell[1]))
+			var moved=world_view.move_to_cell(dest)
+			track_quest_position(world_view.save_state());tell("已按可行走格寻路。" if moved else "当前无法到达目标格。");sync_journey_ui();return
+		"battle":
+			if world_view.save_state().map!=q.current_map:
+				if not select_world_map(str(q.current_map)):return
+			enter_battle();return
+		"ready":
+			r=journey.claim()
+		_:return
+	if r.get("changed",false):save()
+	tell(str(r.get("message","")));sync_journey_ui()
 func enter_battle()->void:
 	if sim==null or screen=="battle":return
-	capture_world();shell("battle");sim.start(profile,int(Time.get_unix_time_from_system())%2147483000);battle_layout()
+	capture_world();battle_map_id=str(world_record.get("map",""))
+	if not training and world_record.has("cell"):track_quest_position(world_record)
+	shell("battle");sim.start(profile,int(Time.get_unix_time_from_system())%2147483000)
+	if not training:journey.begin_battle(battle_map_id,sim.snapshot())
+	battle_layout()
 	tell("选择技能，再选择目标。回合与数值用本地规则结算。")
 func battle_layout()->void:
 	forget_children(body)
@@ -235,6 +309,7 @@ func refresh_battle()->void:
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if not training:journey.on_battle_result(battle_map_id,snap)
 		if snap.result=="win":
 			var rewards=growth.claim_reward(profile,snap);result_text+="　"+str(rewards.get("message",""));save()
 		events_bar.text=result_text;tell(result_text);return
@@ -275,6 +350,7 @@ func handle_turn(res:Dictionary)->void:
 	stage.play_events(res.get("events",[]));tell(str(res.get("message","行动已结算")));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if not training:journey.abandon_battle()
 	enter_world()
 func save()->void:
 	capture_world()
@@ -285,22 +361,53 @@ func pet_page()->void:
 	shell("pets");var left=vbox(margin(panel(body),15),9);left.add_child(label("幻兽修习",31,GOLD));left.add_child(label("消耗未出阵副宠，将较高属性的一部分吸收给主宠。预览不扣除副宠。",17))
 	var choice=OptionButton.new()
 	for k in profile.get("pets",{}):
-		var p:Dictionary=profile.pets[k]
-		if p.get("deployed",false):choice.add_item(str(p.get("name",k)));choice.set_item_metadata(choice.item_count-1,k)
-	left.add_child(choice);var feed=OptionButton.new()
+		var pet:Dictionary=profile.pets[k]
+		if pet.get("deployed",false):
+			choice.add_item("%s　Lv.%s　%s星"%[pet.get("name",k),pet.get("level","?"),pet.get("total_stars","未核实")]);choice.set_item_metadata(choice.item_count-1,k)
+	left.add_child(choice)
+	var auxiliary:Array=[]
 	for k in profile.get("pets",{}):
-		var p:Dictionary=profile.pets[k]
-		if not p.get("deployed",false):feed.add_item(str(p.get("name",k)));feed.set_item_metadata(feed.item_count-1,k)
-	left.add_child(feed);var preview=label("",18,JADE);left.add_child(preview)
+		var pet:Dictionary=profile.pets[k]
+		if not pet.get("deployed",false):auxiliary.append(k)
+	var row=HBoxContainer.new();left.add_child(row)
+	var menus:Array=[]
+	for n in 4:
+		var menu=OptionButton.new();menu.add_item("副宠 %d：留空"%(n+1));menu.set_item_metadata(0,"")
+		for k in auxiliary:
+			var pet:Dictionary=profile.pets[k];menu.add_item("%s · Lv.%s"%[pet.get("name",k),pet.get("level","?")]);menu.set_item_metadata(menu.item_count-1,k)
+		menu.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(menu);menus.append(menu)
+	if not auxiliary.is_empty():menus[0].select(1)
+	var preview=label("",16,JADE);left.add_child(preview)
+	var commit=btn("确认消耗副宠并幻化",func():pass,true)
+	var chosen=func():
+		var out:Array=[]
+		for m in menus:
+			if m.visible and m.selected>0:out.append(str(m.get_item_metadata(m.selected)))
+		return out
 	var update=func():
-		if choice.selected<0 or feed.selected<0:preview.text="无可用主宠或副宠。胜利后再来。";return
-		var r=growth.fusion_preview(profile,choice.get_item_metadata(choice.selected),feed.get_item_metadata(feed.selected))
-		preview.text=str(r.get("message",""))+"\n属性增量："+JSON.stringify(r.get("gains",{}))+"\n吸收率："+str(r.get("rate","—"))
-	choice.item_selected.connect(func(_i):update.call());feed.item_selected.connect(func(_i):update.call());update.call()
-	left.add_child(btn("确认消耗副宠并幻化",func():
-		if choice.selected<0 or feed.selected<0:return
-		var r=growth.fuse(profile,choice.get_item_metadata(choice.selected),feed.get_item_metadata(feed.selected));if r.ok:save()
-		tell(str(r.message));pet_page(),true))
+		if choice.selected<0:preview.text="当前没有可用主宠。";commit.disabled=true;return
+		var main_id=str(choice.get_item_metadata(choice.selected))
+		var base=growth.fusion_preview(profile,main_id,[])
+		var cap=clampi(int(base.get("slots",0)),0,4)
+		for i in menus.size():menus[i].visible=(i<cap)
+		var r=growth.fusion_preview(profile,main_id,chosen.call())
+		var src="官网资格" if str(r.get("mode","guide"))=="guide" else "快速体验 · 单机"
+		var daily=str(int(r.get("daily_used",0)));var cost=str(int(r.get("grass_cost",0)));var avail=str(int(r.get("grass_available",0)))
+		var msg=src+"　/　可用副宠槽 "+str(cap)+"　/　今日已用 "+daily+" 次　/　草 "+cost+"（持有 "+avail+"）"
+		msg+="\n"+str(r.get("message",""))
+		if r.get("ok",false):
+			msg+="\n确认后"+("消耗所选副宠" if r.get("will_consume",true) else "保留副宠")+"；历练 +"+str(int(r.get("practice_gain",0)))
+			msg+="\n生命 +%d　攻击 +%d　防御 +%d　敏捷 +%d"%[int(r.gains.get("hp",0)),int(r.gains.get("atk",0)),int(r.gains.get("def",0)),int(r.gains.get("spd",0))]
+			msg+="\n默认吸收 "+str(roundi(float(r.get("rate",0)) * 100))+"%；正差值公式为单机补充。"
+		preview.text=msg;commit.disabled=not r.get("ok",false)
+	for m in menus:m.item_selected.connect(func(_i):update.call())
+	choice.item_selected.connect(func(_i):update.call())
+	commit.pressed.connect(func():
+		if choice.selected<0:return
+		var r=growth.fuse(profile,str(choice.get_item_metadata(choice.selected)),chosen.call())
+		if r.get("ok",false):save()
+		tell(str(r.message));pet_page())
+	left.add_child(commit);update.call()
 	var side=vbox(margin(panel(body,305),6),8);side.add_child(label("装备与战利品",24,GOLD))
 	side.add_child(label("金币 %d    等级 %d"%[profile.get("gold",0),profile.get("level",0)]));var has=false
 	for id in profile.get("inventory",{}):

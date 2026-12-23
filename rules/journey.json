@@ -1,0 +1,12 @@
+{
+  "schema":1,
+  "id":"four_seals_v1",
+  "title":"四境传笺",
+  "source":"原创单机委托。四个地图文件名来自外部资源 map/map/*.dmap；关卡标题、坐标、文案、开放顺序、试炼与报酬均为本作新增。没有复刻原服 NPC、任务、掉落或原服关卡数量。",
+  "stages":[
+    {"id":"leaf_letter","map":"bamboo","place":"竹林","title":"拾一封竹简","story":"雨停以后，竹林小径落着半卷竹简。去浅滩边取回它，辨出封口的南门印。","cell":[19,20],"battle":false,"reward":{"gold":35}},
+    {"id":"gate_imprint","map":"southgate","place":"南门","title":"校验城印","story":"旧印在城门内侧。带简抵达校印台，赢下守印试炼，才能让下一盏灯亮起。","cell":[39,35],"battle":true,"reward":{"gold":60}},
+    {"id":"training_lamp","map":"hou-pk01","place":"演武场","title":"点亮路灯","story":"演武场留下了一盏指路灯。找到石台，借竹简上的字形对准灯芯。这里只需走到灯前。","cell":[47,42],"battle":false,"reward":{"gold":45}},
+    {"id":"cave_archive","map":"5topure05-01","place":"洞窟","title":"归还旧笺","story":"最后的石匣在洞内。到石匣前通过守匣试炼，收取谢礼，即可重访四境。","cell":[45,41],"battle":true,"reward":{"gold":95,"item_id":"110010","item_name":"水纹佩符","count":1}}
+  ]
+}

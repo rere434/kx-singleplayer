@@ -1,12 +1,25 @@
 extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
 var book
+var fusion_policy = preload("res://game/fusion_policy.gd").new()
 func setup(rules): book=rules; return self
 func _pet(name_:String,type_id:String,lv:int,hp:int,atk:int,def:int,spd:int,deployed:bool)->Dictionary:
 	return {"name":name_,"type_id":type_id,"level":lv,"xp":0,"attrs":{"hp":hp,"atk":atk,"def":def,"spd":spd},"deployed":deployed}
-func _feed()->Dictionary: return _pet("火云老道·副宠","200110",1,1060,216,84,138,false)
-func new_profile()->Dictionary:
-	return {"version":1,"gold":0,"xp":0,"wins":0,"level":int(book.values.hero_initial_level),"inventory":{},"equipped":"","pets":{"pet1":_pet("火云老道","200110",1,1020,196,88,138,true),"pet2":_pet("BOSS树妖","311700",1,1060,176,96,120,true),"feed1":_feed()},"claimed":[]}
+func _feed(mode: String="guide")->Dictionary:
+	var lv := 1 if mode=="quick" else int(fusion_policy.cfg.get("local",{}).get("starter_aux_level",1))
+	var p := _pet("火云老道·副宠","200110",lv,1060,216,84,138,false)
+	p.total_stars=0
+	return p
+func new_profile(mode:String="guide")->Dictionary:
+	# Trial samples, not the species' birth stats. Never called as a migration over an existing pet.
+	var quick := mode=="quick"
+	var local: Dictionary=fusion_policy.cfg.get("local",{})
+	var lead := _pet("火云老道","200110",1 if quick else int(local.get("starter_main_level",1)),1020,196,88,138,true)
+	lead.total_stars=0 if quick else int(local.get("starter_total_stars",0))
+	var second := _pet("BOSS树妖","311700",1,1060,176,96,120,true)
+	second.total_stars=0
+	return {"version":1,"gold":0,"xp":0,"wins":0,"level":int(book.values.hero_initial_level),"inventory":{},"equipped":"","pets":{"pet1":lead,"pet2":second,"feed1":_feed(mode)},"claimed":[],
+		"fusion_mode":mode,"fusion_grass":0 if quick else int(local.get("starter_grass",0))}
 func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
@@ -22,7 +35,9 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 			pet.xp-=v.pet_level_xp;pet.level+=1;pet.attrs.atk+=v.pet_growth_atk;pet.attrs.hp+=v.pet_growth_hp
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
-	if v.reward_feed and not p.pets.has("feed1"):p.pets.feed1=_feed()
+	if v.reward_feed and not p.pets.has("feed1"):p.pets.feed1=_feed(str(p.get("fusion_mode","guide")))
+	if fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
+		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵幻兽经验 +%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or int(p.inventory.get(item_id,0))<1: return {"ok":false,"message":"背包没有这件装备。"}
@@ -30,24 +45,55 @@ func equip(p:Dictionary,item_id:String)->Dictionary:
 	if int(p.level)<int(item.usRequiredLevel):return {"ok":false,"message":"未达装备要求等级。"}
 	p.equipped=item_id
 	return {"ok":true,"message":"主角已装备 "+str(item.szName)}
-func fusion_preview(p:Dictionary,main_id:String="pet1",sub_id:String="feed1")->Dictionary:
-	if main_id==sub_id or not p.pets.has(main_id) or not p.pets.has(sub_id):return {"ok":false,"message":"请选择两只不同的现有幻兽。"}
-	var main=p.pets[main_id];var sub=p.pets[sub_id]
-	if sub.deployed:return {"ok":false,"message":"出阵幻兽受保护，不能作为副宠。"}
+func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="")->Dictionary:
+	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day)
+	if not r.ok: return r
+	var main:Dictionary=p.pets[main_id]
+	var names:Array=[]
+	if not main.get("attrs") is Dictionary:
+		r.ok=false;r.code="attrs";r.message="缺少主宠面板，未消耗。";return r
 	var before:Dictionary=main.attrs.duplicate(true);var after:Dictionary=before.duplicate(true);var gains={};var total:=0
+	for id in r.aux_ids:
+		var sub:Dictionary=p.pets[id]
+		if not sub.get("attrs") is Dictionary:
+			r.ok=false;r.code="attrs";r.message="缺少副宠面板，未消耗。";return r
+		names.append(str(sub.get("name",id)))
 	for key in before:
-		var delta:=maxf(0.0,float(sub.attrs[key])-float(before[key]))
+		if not fusion_policy._valid_uint(before[key]):
+			r.ok=false;r.code="attrs";r.message="主宠属性异常，未消耗。";return r
+		# Local multi-aux approximation: strongest value per attribute. Never stack gains by changing slot order.
+		var best:=int(before[key])
+		for id in r.aux_ids:
+			var v=p.pets[id].attrs.get(key)
+			if not fusion_policy._valid_uint(v):
+				r.ok=false;r.code="attrs";r.message="副宠缺少可比属性，未消耗。";return r
+			best=maxi(best,int(v))
+		var delta:=best-int(before[key])
 		var raw:float=delta*book.values.fusion_rate
 		if book.values.fusion_formula=="diminishing":raw/=1.0+delta/float(book.values.fusion_curve_scale)
 		var g:=floori(raw)
 		if book.values.fusion_rounding=="nearest":g=roundi(raw)
 		if book.values.fusion_rounding=="ceil":g=ceili(raw)
-		g=mini(g,int(delta));after[key]=int(before[key])+g;gains[key]=g;total+=g
-	return {"ok":total>0,"message": ("可融合："+sub.name+" → "+main.name) if total>0 else "没有可提升属性，不消耗副宠。","before":before,"after":after,"gains":gains,"rate":book.values.fusion_rate,"formula":book.values.fusion_formula,"will_consume":book.values.fusion_consume}
-func fuse(p:Dictionary,main_id:String="pet1",sub_id:String="feed1")->Dictionary:
-	var preview:=fusion_preview(p,main_id,sub_id)
-	if not preview.ok:return preview
-	p.pets[main_id].attrs=preview.after.duplicate(true)
-	if book.values.fusion_consume:p.pets.erase(sub_id)
-	preview.message="融合完成，数值已写入主宠。"+("副宠已消耗。" if book.values.fusion_consume else "副宠已保留。")
-	return preview
+		g=mini(g,delta);after[key]=int(before[key])+g;gains[key]=g;total+=g
+	if total==0 and int(r.practice_gain)==0:
+		r.ok=false;r.code="no_gain";r.message="没有可提升属性，不消耗副宠。";return r
+	r.before=before;r.after=after;r.gains=gains;r.rate=book.values.fusion_rate;r.formula=book.values.fusion_formula
+	r.will_consume=true if r.mode=="guide" else bool(book.values.fusion_consume)
+	r.message="可幻化："+ "、".join(names)+" → "+str(main.get("name",main_id))
+	if total==0:r.message+="；本次面板不涨，仅增加历练。"
+	return r
+func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="")->Dictionary:
+	var r:=fusion_preview(p,main_id,selection,day)
+	if not r.ok:return r
+	var pet:Dictionary=p.pets[main_id]
+	pet.attrs=r.after.duplicate(true)
+	if r.mode=="guide":
+		pet.fusion_practice=int(pet.get("fusion_practice",0))+int(r.practice_gain)
+		pet.fusion_daily={"day":r.day,"used":int(r.daily_used)+1}
+		p.fusion_grass=int(r.grass_available)-int(r.grass_cost)
+	if r.will_consume:
+		for id in r.aux_ids:p.pets.erase(id)
+	r.code="applied"
+	r.message="幻化完成，主宠保留原等级。"+("已消耗%d只副宠。"%r.aux_ids.size() if r.will_consume else "体验规则保留副宠。")
+	if r.mode=="guide":r.message+="历练 +%d，幻化草 −%d。"%[r.practice_gain,r.grass_cost]
+	return r

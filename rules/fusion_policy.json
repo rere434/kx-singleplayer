@@ -1,0 +1,21 @@
+{
+  "schema": "kx.fusion/1",
+  "guide_url": "https://kx.99.com/guide/pet/huanhua.shtml",
+  "guide": {
+    "main_min_level": 30,
+    "slots": [{"min_stars":0,"capacity":1},{"min_stars":15,"capacity":2},{"min_stars":30,"capacity":4}],
+    "higher_star_threshold": 5,
+    "known_aux_level_floor": 20,
+    "free_per_day": 5,
+    "practice_per_confirmation": 10
+  },
+  "local": {
+    "low_star_aux_floor": 20,
+    "grass_per_extra_confirmation": 1,
+    "starter_grass": 2,
+    "reward_grass_per_win": 0,
+    "starter_main_level": 30,
+    "starter_total_stars": 5,
+    "starter_aux_level": 20
+  }
+}

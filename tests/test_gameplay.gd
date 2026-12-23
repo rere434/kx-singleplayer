@@ -21,7 +21,7 @@ func _initialize():
 	ck(pg.fuse(p).ok and p.pets.pet1.attrs.atk==211 and not p.pets.has("feed1"),"确认融合并消耗")
 	ck(not pg.fuse(p).ok,"不能重复消耗")
 	ck(rb.setup({"fusion_rounding":"ceil","fusion_consume":false,"fusion_rate":.61,"fusion_formula":"diminishing"}).ok,"变更规则")
-	var p2=pg.new_profile();var v2=pg.fuse(p2)
+	var p2=pg.new_profile("quick");var v2=pg.fuse(p2)
 	ck(v2.ok and v2.gains.atk==11 and p2.pets.has("feed1"),"可换曲线/舍入/消耗")
 	ck(rb.setup().ok,"还原")
 	var sample={}

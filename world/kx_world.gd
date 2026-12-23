@@ -37,6 +37,9 @@ var _notice:=""
 var _avatar_enabled:=true
 var _label:Label
 var _caption:Label
+var _quest_tag:Label
+var _quest:=Vector2i(-1,-1)
+var _quest_note:=""
 var _direction_wait:=0.0
 var _reachable:=0
 var _epoch:=0.0
@@ -65,6 +68,24 @@ func _ready() -> void:
 	_caption.add_theme_constant_override("outline_size",3)
 	_caption.add_theme_color_override("font_outline_color",Color("13242a"))
 	add_child(_caption)
+	_quest_tag=Label.new()
+	_quest_tag.name="QuestMarker"
+	_quest_tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_quest_tag.add_theme_font_size_override("font_size",13)
+	_quest_tag.add_theme_color_override("font_color",Color("ffe19a"))
+	var tag_bg:=StyleBoxFlat.new()
+	tag_bg.bg_color=Color("2e2419e6")
+	tag_bg.corner_radius_top_left=4
+	tag_bg.corner_radius_top_right=4
+	tag_bg.corner_radius_bottom_left=4
+	tag_bg.corner_radius_bottom_right=4
+	tag_bg.content_margin_left=6
+	tag_bg.content_margin_right=6
+	tag_bg.content_margin_top=2
+	tag_bg.content_margin_bottom=2
+	_quest_tag.add_theme_stylebox_override("normal",tag_bg)
+	_quest_tag.hide()
+	add_child(_quest_tag)
 	resized.connect(_update_view)
 	_ready_play=true
 	if not _m.is_empty(): _rebuild_nodes()
@@ -99,6 +120,8 @@ func switch_map(id:String)->bool:
 	if result.has("error"):
 		notice.emit(result.error)
 		return false
+	_quest=Vector2i(-1,-1)
+	_quest_note=""
 	_m=result
 	_current_id=id
 	_ref_count=0
@@ -145,6 +168,33 @@ func _synthetic()->Dictionary:
 
 func _valid(g:Vector2i)->bool:
 	return g.x>=0 and g.y>=0 and g.x<int(_m.cols) and g.y<int(_m.rows) and _m.grid[g.y*int(_m.cols)+g.x]!=0
+
+## This is a passive hint, never a navigation command or interaction hotspot.
+## Only accepts cells inside the current spawn-connected movement component.
+func set_quest_cell(cell:Variant, note:String="")->bool:
+	var old:=_quest
+	var old_note:=_quest_note
+	_quest=Vector2i(-1,-1)
+	_quest_note=""
+	var ok:bool=cell==null or (cell is Array and cell.is_empty()) or (cell is String and cell.is_empty())
+	if not ok and not _m.is_empty():
+		var coords:Array=[]
+		if cell is Vector2i or cell is Vector2:
+			coords=[cell.x,cell.y]
+		elif cell is Array and cell.size()==2:
+			coords=cell
+		if coords.size()==2 and (coords[0] is int or coords[0] is float) and (coords[1] is int or coords[1] is float):
+			var x:=float(coords[0])
+			var y:=float(coords[1])
+			if x>=0 and x<float(_m.cols) and y>=0 and y<float(_m.rows) and x==floorf(x) and y==floorf(y):
+				var at:=Vector2i(int(x),int(y))
+				if _valid(at):
+					_quest=at
+					_quest_note=note.strip_edges().replace("\n"," ").replace("\r"," ").replace("\t"," ").left(14)
+					if _quest_note.is_empty():_quest_note="委托地点"
+					ok=true
+	if old!=_quest or old_note!=_quest_note:_update_view()
+	return ok
 
 func _nearest(c:Vector2i)->Vector2i:
 	if _valid(c):return c
@@ -295,6 +345,15 @@ func _update_view()->void:
 	_label.text=("练习庭" if _current_id==FIXTURE else str(LABELS.get(_current_id,_current_id)))+"   /   "+_notice
 	_caption.position=Vector2(16,maxf(0,size.y-27))
 	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
+	if _show_grid:_caption.text+="   ·   当前格 (%d,%d)"%[_cell.x,_cell.y]
+	_quest_tag.visible=false
+	if _quest.x>=0:
+		var q:=size*0.5+(_xy(_quest)-_camera)*z
+		if Rect2(Vector2.ZERO,size).has_point(q):
+			_quest_tag.text="◇ "+_quest_note
+			_quest_tag.reset_size()
+			_quest_tag.position=Vector2(clampf(q.x-_quest_tag.size.x*0.5,0,maxf(0,size.x-_quest_tag.size.x)),clampf(q.y-27*z-_quest_tag.size.y,0,maxf(0,size.y-_quest_tag.size.y)))
+			_quest_tag.visible=not (_mini and _mini_rect().grow(3).intersects(_quest_tag.get_rect()))
 	queue_redraw()
 
 func _process(delta:float)->void:
@@ -400,6 +459,9 @@ func _draw()->void:
 	_diamond(ep,Vector2(23,12)*k,Color("4dc5ab"))
 	_diamond(ep,Vector2(17,8)*k,Color("18483e"))
 	draw_string(ThemeDB.fallback_font,ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
+	if _quest.x>=0:
+		# Distinct outer ring stays visible even when a quest shares the encounter tile.
+		_outline_diamond(_xy(_quest),Vector2(27,15),Color("eebf64"),1.7/z)
 	if _route_end.x>=0:
 		_diamond(_xy(_route_end),Vector2(8,4),Color("ffecb6"))
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
@@ -413,6 +475,16 @@ func _draw()->void:
 		else:draw_string(ThemeDB.fallback_font,r.position+Vector2(6,17),"坐标导航",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 		draw_circle(r.position+_feet/Vector2(_m.picture)*r.size,4,Color("fbeaa6"))
 		draw_circle(r.position+ep/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
+
+		if _quest.x>=0:
+			# Mini artwork geometry may be approximate. Keep marker within the drawing.
+			var qp:Vector2=r.position+_xy(_quest)/Vector2(_m.picture)*r.size
+			qp=qp.clamp(r.position+Vector2(6,6),r.end-Vector2(6,6))
+			_outline_diamond(qp,Vector2(5,5),Color("352a18"),4)
+			_outline_diamond(qp,Vector2(5,5),Color("ffe292"),2)
+
+func _outline_diamond(p:Vector2,r:Vector2,col:Color,width:float)->void:
+	draw_polyline(PackedVector2Array([p+Vector2(0,-r.y),p+Vector2(r.x,0),p+Vector2(0,r.y),p+Vector2(-r.x,0),p+Vector2(0,-r.y)]),col,width,true)
 
 func _diamond(p:Vector2,r:Vector2,col:Color)->void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-r.y),p+Vector2(r.x,0),p+Vector2(0,r.y),p+Vector2(-r.x,0)]),col)
@@ -430,7 +502,7 @@ func _draw_fixture()->void:
 	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:
