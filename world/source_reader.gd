@@ -211,6 +211,7 @@ func read_map(id:String) -> Dictionary:
 		else:missing_layers.append(rr)
 	layers.append(base)
 	var props:Array=[]
+	var missing_prop_cells:Array=[]
 	var obj_total:=0
 	var obj_present:=0
 	# A type-4 record is 424 bytes (including type). Never assume following
@@ -235,8 +236,9 @@ func read_map(id:String) -> Dictionary:
 		if not path.is_empty():
 			obj_present+=1
 			props.append({"path":path,"at":Vector2i(ax,ay),"pivot":off})
+		else:missing_prop_cells.append(Vector2i(ax,ay))
 	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,"missing_layers":missing_layers,
-		"props":props,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
+		"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
 
 func _dim(w:int,h:int)->bool:return w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216
 func _be(b:PackedByteArray,i:int)->int:return (int(b[i])<<8)+int(b[i+1])

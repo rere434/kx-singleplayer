@@ -5,10 +5,12 @@ const LABEL={"boots":"鞋子","belt":"腰带","robe":"门派衣服"}
 var armor=preload("res://game/local_armor.gd").new()
 var robe=preload("res://game/local_robe.gd").new()
 var rows={}
-func load_local(base:String)->bool:
+func load_local(base:String,grades=null)->bool:
 	rows={};var a=armor.load_local(base);var b=robe.load_local(base)
-	if a:rows.merge(armor.rows)
-	if b:rows.merge(robe.rows)
+	if grades==null:
+		grades=preload("res://game/armor_grade_source.gd").new();grades.load_local(base)
+	if a:armor.attach_grades(grades);rows.merge(armor.rows)
+	if b:robe.attach_grades(grades);rows.merge(robe.rows)
 	return a or b
 func worn(p:Dictionary,slot:String)->String:return robe.worn(p,slot) if slot=="robe" else armor.worn(p,slot)
 func catalog(id:String):return robe if robe.rows.has(id) else armor

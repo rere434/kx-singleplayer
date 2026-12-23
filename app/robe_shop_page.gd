@@ -25,7 +25,7 @@ func slot_title(id:String)->String:return "上衣·"+str(system.items[id].school
 func worn_id(_id:String)->String:return system.armor.worn(profile,"robe")
 func comparison(id:String)->String:
 	var old=worn_id(id);var item=system.items[id];var sex=["男女均可","限男性","限女性"][item.sex] if item.sex in [0,1,2] else "性别未核"
-	return "%s · %s · %s"%[item.school_name,sex,"目前未穿门派衣" if old=="" else ("正穿"+system.items[old].name)]
+	return "%s · %s · %s"%[item.school_name,sex,"目前未穿门派衣" if old=="" else ("正穿"+system.armor.rows[old].name)]
 func delta(_id:String)->String:return ""
 func refresh():
 	super.refresh()

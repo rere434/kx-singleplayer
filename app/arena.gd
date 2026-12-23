@@ -2,6 +2,8 @@ extends Control
 ## Selected native battle stage: owner-supplied geometry, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+# Receipt explicitly distinguishes executed original body motion from missing art.
+signal confusion_motion(actor:String,target:String,clip:String)
 const Formation=preload("res://game/local_battle_formation.gd")
 const Scenery=preload("res://world/battle_scenery.gd")
 var scenery:Dictionary={}
@@ -51,6 +53,7 @@ var shadows:Overlay
 var sk_fx
 var source_cues=SourceCues.new()
 var hot_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
+var control_refs:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
 var selected:String=""
 var hover_target:=""
 var legal: Array=[]
@@ -166,11 +169,15 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true})
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	hot_event_ref=SecondarySchool.hot_tick_ref(root_path)
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
+	control_refs.clear();control_attempted.clear();control_pending.clear()
+	for k in SecondarySchool.CONTROL:
+		var ref=SecondarySchool.control_status_ref(root_path,k)
+		if not ref.is_empty():control_refs[k]=ref
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
 		scenery.music_ref=Scenery.music(root_path,str(scenery.get("id","")),bool(scenery.get("paired",false)))
 		if not scenery.music_ref.is_empty():_music_ok=sk_fx.audio.music(scenery.music_ref)
@@ -275,7 +282,9 @@ func _layout():
 	if is_instance_valid(arena_vp):
 		arena_vp.size=Vector2i(maxi(160,int(size.x)),maxi(120,int(size.y)));arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE
 	_place_actors()
-	if is_instance_valid(sk_fx):sk_fx.view_factor=clampf(size.y/620.,.45,1.6)
+	if is_instance_valid(sk_fx):
+		sk_fx.view_factor=clampf(size.y/620.,.45,1.6)
+		_sync_control_layers()
 	_repaint()
 func _repaint():
 	if is_instance_valid(shadows):shadows.queue_redraw()
@@ -346,7 +355,36 @@ func update_state(snap:Dictionary)->void:
 			var id:String=u.id;flags[id].erase("ko");_seat_generation[id]=int(_seat_generation.get(id,0))+1
 			clips[id]=int(clips.get(id,0))+1;tips=tips.filter(func(q):return q.id!=id)
 			if loaded.get(id,false):actors[id].show();_action(id,"idle",false)
+	_sync_control_layers()
 	_repaint()
+
+func _control_key(unit:String,id:String)->String:return unit+":"+id+":"+str(_seat_generation.get(unit,0))
+func _sync_control_layers()->void:
+	if not is_instance_valid(sk_fx):return
+	var wanted={}
+	for u in source_state.get("units",[]):
+		var uid=str(u.get("id",""))
+		if not actors.has(uid):continue
+		for id in SecondarySchool.control_states(u):
+			if not control_refs.has(id):continue
+			var key=_control_key(uid,id)
+			wanted[key]=true
+			if control_pending.has(key):continue
+			# Missing art is reported once per contiguous true life/status.
+			if control_attempted.has(key) and not bool(control_attempted[key]):continue
+			control_attempted[key]=sk_fx.status_layer(id,key,control_refs[id],_chest(uid))
+	for key in control_attempted.keys():
+		if not wanted.has(key):control_attempted.erase(key)
+	sk_fx.prune_status(wanted)
+func _stage_control_result(id:String,uid:String,delay:float)->void:
+	var key=_control_key(uid,id)
+	control_serial+=1;var serial=control_serial;control_pending[key]=serial
+	# Do not show status art before the actual native first impact.
+	var pending=create_tween();pending.tween_interval(delay)
+	pending.tween_callback(func():
+		if control_pending.get(key)!=serial:return
+		control_pending.erase(key);_sync_control_layers())
+
 func _after(t:float,fn:Callable,seats:Array=[],renewed_seat:String="")->void:
 	var stamp={}
 	# A true revival result is scheduled before the next authoritative snapshot,
@@ -397,7 +435,7 @@ func play_events(events:Array)->void:
 	if not events.is_empty():finish_entry()
 	var elapsed:=.15
 	var cnts={}
-	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={}
+	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={};var control_cues:Dictionary={}
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
@@ -444,6 +482,26 @@ func play_events(events:Array)->void:
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
 			continue
+		if k=="confusion_attack":
+			if actors.has(a) and actors.has(dst) and SecondarySchool.confusion_forced(events,event_i):
+				var who=a;var victim=dst;var delay=maxf(.15,elapsed)
+				# Later committed result labels retain order within the action;
+				# the same victim's original ordinary motion is not a spell.
+				flags[who].last_order=int(flags[who].get("last_order",0))+1
+				for j in range(event_i+1,events.size()):
+					var hit:Dictionary=events[j]
+					if hit.get("kind") in ["cast","confusion_attack"]:break
+					if hit.get("actor")==who and hit.get("target")==victim and hit.get("skill")=="attack" and hit.get("phase")=="confusion":effect_time[j]=delay+.12
+				_after(delay,func():
+					var clip=""
+					if loaded.get(who,false) and actors[who].has_source_action(401) and not flags[who].has("ko"):
+						_action(who,"attack")
+						if actors[who].action=="attack":
+							clip=str(actors[who].info().path);source_cues.play_basic(self,who)
+					_pop(who,"混乱 · 误攻"+(" · 缺自身普攻" if clip.is_empty() else ""),Color("#ded0ff"))
+					confusion_motion.emit(who,victim,clip),[who,victim])
+				elapsed=delay+.55
+			continue
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
@@ -467,7 +525,7 @@ func play_events(events:Array)->void:
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
 				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
-			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003"]) and not e.has("source_route"):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
 			var own_core=not PartyCast.CORE_ACTIVE.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
@@ -521,6 +579,10 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
+				if SecondarySchool.CONTROL.has(s) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+					var source_hit=int(r.actions.get("uHitAction",0))
+					if source_hit>0:
+						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
 				if not missing_rank:sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
@@ -544,13 +606,15 @@ func play_events(events:Array)->void:
 					if not own_core:details.append("内丹原个体或外观不匹配")
 					if not own_star:details.append("主将原个体、星级或外观不匹配")
 					if s=="200024":details.append("持续状态以真实回合显示")
+					if SecondarySchool.CONTROL.has(s) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
 					if s=="400001":
 						if injury_event_ref.is_empty() or not sk_fx.groups.get(injury_event_ref.get("name",""),{}).has("src"):details.append("原内伤周期组缺；周期只显示实际结果")
 						details.append("持续原组未接；按实际伤势回合显示")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion"]:
 			if not actors.has(dst):continue
+			if k in ["stone","confusion"] and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
 			if k=="revive" and (s not in ["200032","6197191"] or not flags[dst].has("ko")):continue
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s=="200024":continue # periodic recovery uses only its verified status event group
@@ -560,12 +624,16 @@ func play_events(events:Array)->void:
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪"}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if s=="400001" and SecondarySchool.injury_status(e):label="内伤 · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s]:label=PartyCast.core_active_label(s,e)
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s]:label=SecondarySchool.support_label(e)
+			if SecondarySchool.CONTROL.has(s):
+				if SecondarySchool.control_result(e):label=("石化" if s=="300027" else "混乱")+" · %d回合"%amount
+				elif k=="skip":label=("石化" if s=="300027" else "混乱")+" · 未行动"
+				elif k=="resist":label=str(e.get("reason","抵抗"))
 			if s=="300526":
 				if k=="sleep":label="睡眠 · %d回合"%amount
 				elif k=="resist" and str(e.get("reason","")) in ["挣脱","受伤惊醒"]:label=str(e.reason)
@@ -574,12 +642,14 @@ func play_events(events:Array)->void:
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
-			var target_id:String=dst;var kk:String=k;var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
+			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
+			if SecondarySchool.control_result(e):_stage_control_result(s,dst,result_delay)
 			if k in ["damage","bleed"]:damage_delays[dst]=maxf(result_delay,float(damage_delays.get(dst,0.)))
 			if k=="buff" and s=="200024":status_delays[dst]=result_delay
 			_after(result_delay,func():
 				if kk=="revive" and flags[target_id].has("ko"):return
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
+				if control_hit>0 and kk in ["stone","confusion"]:_source_cast(target_id,control_hit)
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	_repaint()
 func _skill_name(id:String)->String:
@@ -673,6 +743,7 @@ func paint(c:Node2D,front:bool):
 		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
 		state_labels.append_array(SecondarySchool.support_status(u))
+		for control_id in SecondarySchool.control_states(u):state_labels.append(("石%d" if control_id=="300027" else "乱%d")%SecondarySchool.control_states(u)[control_id])
 		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
 		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(11 if dense else 12,roundi((12. if dense else 14.)*z))

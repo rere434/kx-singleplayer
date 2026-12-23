@@ -4,9 +4,14 @@
     "pet_feed": {
       "base": "pet_feed.json", "file": "pet_feed.local.json",
       "fields": {
-        "enabled": {"type":"bool","label":"开启原固定1800点圣兽魔晶单机补给与喂食","source":"本机开关，原喂食限制保持。"},
+        "enabled": {"type":"bool","label":"开启幻兽喂食总入口（魔晶及已核普通经验球）","source":"本机开关，原喂食限制保持。"},
         "silver": {"type":"int","min":1,"max":1000000,"label":"一颗圣兽魔晶单机银费","source":"本机补足，非原NPC、灵石价或掉率。"},
-        "energy_divisor": {"type":"int","min":1,"max":1800,"label":"原能量折算本机XP的除数","source":"单机折算，原1800能量不变；非原服XP公式。"}
+        "energy_divisor": {"type":"int","min":1,"max":1800,"label":"原能量折算本机XP的除数","source":"单机折算，原1800能量不变；非原服XP公式。"},
+        "ball_enabled": {"type":"bool","label":"启用普通经验值球本人幻兽入口","source":"原8003030；人物、元婴、婴儿未接入。"},
+        "ball_silver": {"type":"int","min":1,"max":1000000,"label":"经验值球单机银费","source":"原29灵石，不等于银费；此处为本机补给。"},
+        "ball_xp": {"type":"int","min":1,"max":10000,"label":"经验值球给予本机宠XP","source":"原每球经验未证，单机数值。"},
+        "ball_min_owner": {"type":"int","min":1,"max":200,"label":"经验球本机主人等级下限","source":"原普通球无等级要求，默认1；不是魔晶20级。"},
+        "ball_max_lead": {"type":"int","min":0,"max":10,"label":"经验球本机喂前宠高于主人等级上限","source":"本机平衡，默认3；原球独立详细门槛未证。"}
       }
     },
     "pet_care": {
@@ -2232,6 +2237,18 @@
         "rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"初次HP损失派生的整数取整","source":"单机选择"},
         "fees.400001":{"type":"int","min":0,"max":1000000,"label":"虎煞袭本机传习银"},
         "fees.600003":{"type":"int","min":0,"max":1000000,"label":"饮血之刃本机传习银"}
+      }
+    },
+    "school_control": {
+      "base":"school_control_policy.json","file":"school_control.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放凶兽封灵与凶兽啸天"},
+        "escape_pct":{"type":"int","min":0,"max":100,"label":"每个人回合挣脱率","source":"原始百分比未证，本机选择"},
+        "refresh":{"type":"bool","label":"重施同一种控制刷新时长","source":"单机选择，不堆同名状态"},
+        "confusion_scope":{"type":"enum","choices":["all_sides","own_side"],"label":"混乱随机可选活体的阵营范围","source":"本机选择，原服务端随机权重未证"},
+        "include_self":{"type":"bool","label":"混乱可选自己","source":"本机选择，原具体自击规则未证"},
+        "fees.300027":{"type":"int","min":0,"max":1000000,"label":"凶兽封灵本机传习银"},
+        "fees.300028":{"type":"int","min":0,"max":1000000,"label":"凶兽啸天本机传习银"}
       }
     }
   }

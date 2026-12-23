@@ -1,0 +1,40 @@
+"""Only exact, distinct status rows select separate actual group dependencies.
+The byte-level fixtures below do not claim to be rendered original assets."""
+import os,sys,tempfile
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+from fx_prepare import status_dependencies
+from import_assets import FX_RECIPE_TABLES
+HEAD='dwSkillID\tstrStatusEffect\tstrEventEffect\tdwTurnAmount\n'
+ROWS=['20002401\tbuff_624\tmagic_200024\t2\n','40000101\tbuff_542\tbeat_300\t3\n','30002701\tmagic_300027_sta\tNULL\t2\n','30002801\tmagic_300028_sta\tNULL\t2\n']
+def main():
+ with tempfile.TemporaryDirectory(prefix='kx-status-recipe-') as d:
+  root=Path(d);p=root/'ini/sdb_tsv/SkillStatus.tsv';p.parent.mkdir(parents=True)
+  def put(rows=ROWS,head=HEAD):p.write_text(head+''.join(rows),encoding='utf-8-sig')
+  assert status_dependencies(root,set())=={}
+  put()
+  assert status_dependencies(root,{'400001'})=={'400001':['buff_542','beat_300']}
+  assert status_dependencies(root,{'300027','300028'})=={'300027':['magic_300027_sta'],'300028':['magic_300028_sta']}
+  assert len(status_dependencies(root,set()))==4
+  put(ROWS+[ROWS[1]])
+  assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
+  put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])
+  assert '400001' not in status_dependencies(root,set())
+  put([ROWS[3].replace('NULL','arbitrary')])
+  assert status_dependencies(root,set())=={}
+  put(head=HEAD.replace('dwTurnAmount','dwSkillID'))
+  assert status_dependencies(root,set())=={}
+  put()
+  q=p.with_name('skillstatus.tsv');p.rename(q);p=q
+  assert len(status_dependencies(root,set()))==4
+  if os.name!='nt':
+   duplicate=q.with_name('SkillStatus.tsv');duplicate.write_bytes(q.read_bytes())
+   try:status_dependencies(root,set());raise AssertionError('ambiguous path accepted')
+   except ValueError:pass
+   duplicate.unlink()
+   q.rename(duplicate.with_name('unrelated.tsv'));q.symlink_to('unrelated.tsv')
+   try:status_dependencies(root,set());raise AssertionError('linked file accepted')
+   except ValueError:pass
+  assert 'ini/sdb_tsv/skillstatus.tsv' in FX_RECIPE_TABLES
+ print('STATUS_RECIPE_PASS exact/selected/duplicate/changed/header/case/link/fingerprint')
+if __name__=='__main__':main()

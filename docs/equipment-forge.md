@@ -53,4 +53,6 @@ GODOT=/path/to/godot4.6 sh tests/graded_forge_guard.sh --asset-root=/path/to/KX5
 已核[开孔/镶嵌](equipment-sockets.md)也随同标记件迁移，同一ID普通剩余件不复制。
 
 
+M38扩展[保品防具等级](equipment-armor-quality.md)120段，源域单独；原饰品44、白防具与武器路线既有计数不变。
+
 更新：M37[普通防具三槽](equipment-armor-completion.md)另接六派衣服18段原相邻等级谱，保持门派限制、鞋原六段、腰带原六段和标记UID。

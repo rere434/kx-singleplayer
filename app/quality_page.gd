@@ -68,7 +68,7 @@ func setup(p:Dictionary,source:String,facts)->void:
 	quote_text=art.txt(self,"",15,Color("#ffdb9a"));quote_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;quote_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	detail=art.txt(self,"",15);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	status=art.txt(self,"",14,Color("#bde7d4"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	status.text="在右侧选自己的饰品。图标缺原件时以文字显示。"
+	status.text="在右侧选自己的饰品或普通防具。图标缺原件时以文字显示。"
 	refresh()
 func turn(by:int):
 	page=clampi(page+by,0,maxi(0,ceili(ids.size()/40.)-1));refresh()
@@ -87,9 +87,9 @@ func refresh():
 	for i in 40:
 		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=f.label(id) if id!="" else ""
 		set_item(b,id,nm.left(2));art.slotstyle(b,id!="" and id==chosen);b.tooltip_text=nm
-		b.disabled=id=="" or not f.items.has(id);counts[i].text=str(int(profile.inventory[id])) if id!="" else ""
+		b.disabled=id=="" or not f.supports(id);counts[i].text=str(int(profile.inventory[id])) if id!="" else ""
 	wallet.text=str(int(profile.get("gold",0)));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var target=str(f.edges.get(chosen,""))
+	var target=f.target(chosen)
 	set_item(source_box,chosen,f.label(chosen) if chosen!="" else "放入装备")
 	set_item(target_box,target,f.label(target) if target!="" else "改良预览")
 	set_item(gem_box,Facts.STONE if profile.inventory.get(Facts.STONE,0)>0 else "","白碧石")
@@ -101,9 +101,9 @@ func refresh():
 	confirm.visible=token!=0;cancel.visible=token!=0;quote_text.visible=token!=0;quote_text.text=str(system.pending.get("message",""))
 	if token!=0:confirm.text="确认采购" if system.pending.op=="buy" else "确认改良"
 	if target!="":
-		detail.text="%s：%s　→　%s：%s\n%s"%[f.label(chosen),Gear.statline(f.items[chosen]),f.label(target),Gear.statline(f.items[target]),ready.message]
+		detail.text="%s：%s　→　%s：%s\n%s"%[f.label(chosen),f.statline(chosen),f.label(target),f.statline(target),ready.message]
 	elif chosen!="":detail.text=f.label(chosen)+"：本机没有此物的下一档品质。"
-	else:detail.text="同等级升一品，不会升装备等级。普通饰品可从饰品铺买；白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
+	else:detail.text="同等级升一品，不会升装备等级。普通饰品、衣服、鞋带可到对应货架购买；白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
 func request(op:String):
 	if token!=0:return
 	var q=system.quote(profile,op,chosen)

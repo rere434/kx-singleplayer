@@ -137,6 +137,12 @@ func load_local(root:String,traits)->Dictionary:
 			kind="spd";amount=[200,300,400,500,600,900,1200][grade-1];explanation="被动：敏捷属性增加"+str(amount)
 		elif id.length()==7 and id.begins_with("6") and id.ends_with("98039") and grade>=1 and grade<=3:
 			kind="sleep";amount=[30,50,70][grade-1];explanation="被动：有"+str(amount)+"%几率抵抗昏睡状态"
+		elif id in ["6198041","6298041"]:
+			kind="stone";amount=[30,50][grade-1];explanation="被动：对石化状态抵抗率增加%d%%。"%amount
+		elif id=="6398041":
+			kind="stone";amount=70;explanation="被动：有70%几率抵抗石化状态"
+		elif id.ends_with("98042") and grade>=1 and grade<=4:
+			kind="confusion";amount=[30,50,70,80][grade-1];explanation="被动：有%d%%几率抵抗混乱状态"%amount
 		elif id.length()==7 and id.begins_with("6") and id.ends_with("99304") and grade>=1 and grade<=4:
 			kind="atk";amount=[500,800,1000,1500][grade-1];explanation="被动：攻击力增加%d点"%amount
 		elif id=="6199306":
@@ -253,11 +259,11 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 	if not pet.has(KEY):return {}
 	var v=view(p,key)
 	if not v.ok or v.policy.is_empty() or v.rank==0 or not pet.has(KEY) or journal_record(p,key,pet).is_empty():return {}
-	var out={"hp":0,"spd":0,"atk":0,"def":0,"mp":0,"sleep":0,"evade":0,"regen":0,"reduce":0,"rank":v.rank,"points":v.points,"active":{},"auto_heal_below":int(v.policy.auto_heal_below),"evade_scope":v.policy.evade_scope,"revive_first_attempt_only":v.policy.revive_first_attempt_only,"clear_temp_on_revive":v.policy.clear_temp_on_revive,"revive":{},"regen_id":"","reduce_id":"","evade_id":""}
+	var out={"hp":0,"spd":0,"atk":0,"def":0,"mp":0,"sleep":0,"stone":0,"confusion":0,"evade":0,"regen":0,"reduce":0,"rank":v.rank,"points":v.points,"active":{},"auto_heal_below":int(v.policy.auto_heal_below),"evade_scope":v.policy.evade_scope,"revive_first_attempt_only":v.policy.revive_first_attempt_only,"clear_temp_on_revive":v.policy.clear_temp_on_revive,"revive":{},"regen_id":"","reduce_id":"","evade_id":""}
 	var strongest={}
 	for row in v.skills:
 		var kind=row.get("effect","")
-		if kind in ["hp","spd","sleep","atk","def","mp","evade","regen","reduce"]:
+		if kind in ["hp","spd","sleep","stone","confusion","atk","def","mp","evade","regen","reduce"]:
 			if int(row.amount)>int(out[kind]):
 				out[kind]=int(row.amount)
 				if kind in ["evade","regen","reduce"]:out[kind+"_id"]=row.id
@@ -279,7 +285,7 @@ func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictio
 	if e.is_empty():return {}
 	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
 	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
-	unit.core_sleep_resist=e.sleep;unit.core_rank=e.rank;unit.core_auto_heal=int(e.auto_heal_below)
+	unit.core_sleep_resist=e.sleep;unit.core_stone_resist=e.stone;unit.core_confusion_resist=e.confusion;unit.core_rank=e.rank;unit.core_auto_heal=int(e.auto_heal_below)
 	unit.core_evade=e.evade;unit.core_evade_scope=e.evade_scope;unit.core_evade_id=e.evade_id
 	unit.core_regen=e.regen;unit.core_regen_id=e.regen_id;unit.core_reduce=e.reduce;unit.core_reduce_id=e.reduce_id
 	unit.core_revive=e.revive.duplicate(true);unit.core_revive_first_attempt_only=e.revive_first_attempt_only;unit.core_clear_temp=e.clear_temp_on_revive
@@ -301,7 +307,12 @@ static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary
 # damage scope is explicit. An entire _apply damage batch shares one roll.
 static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
 	var chance=int(v.get("core_evade",0))
-	if chance<=0 or u.get("side")==v.get("side") or int(v.hp)<=0:return false
+	if chance<=0 or int(v.hp)<=0:return false
+	# Genuine forced confused attacks may injure the same side (including
+	# self under the explicit control policy). Ordinary friendly actions
+	# never acquire a new damage/dodge contract.
+	var confusion=skill=="attack" and not e.is_empty() and e[-1].get("kind")=="confusion_attack" and e[-1].get("actor")==u.id and e[-1].get("target")==v.id
+	if u.get("side")==v.get("side") and not confusion:return false
 	if v.get("core_evade_scope","all_direct")=="physical" and skill not in ["attack","400028","400027","501001","501003","600008","600005"]:return false
 	if sim.rng.randf()>=chance*.01:return false
 	sim._ev(e,"evade",u.id,v.id,str(v.core_evade_id),0);e[-1].incoming_skill=skill;e[-1].chance=chance

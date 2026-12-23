@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃"}
 
 static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
@@ -42,11 +42,19 @@ static func support_status(unit:Dictionary)->Array:
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
+const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30002801","magic_300028_sta","NULL","2"]}
+const CONTROL_KINDS={"300027":"stone","300028":"confusion"}
 const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
 static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
 static func periodic_tick_ref(source:String,id:String)->Dictionary:
 	if not PERIODIC.has(id):return {}
-	var spec=PERIODIC[id]
+	return _status_ref(source,PERIODIC[id],false)
+
+static func control_status_ref(source:String,id:String)->Dictionary:
+	if not CONTROL.has(id):return {}
+	return _status_ref(source,CONTROL[id],true)
+
+static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
 	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
 	var path=db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
 	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
@@ -62,9 +70,35 @@ static func periodic_tick_ref(source:String,id:String)->Dictionary:
 		if line.get_slice("\t",cols.dwSkillID)!=spec[0]:continue
 		seen+=1;var row=line.split("\t",true)
 		if row.size()!=head.size():return {}
-		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=spec[2] or row[cols.dwTurnAmount]!=spec[3]:return {}
-		result={"name":spec[2],"field":"strEventEffect","anchor":"target"}
+		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=str(spec[2]).to_lower() or row[cols.dwTurnAmount]!=spec[3]:return {}
+		result={"name":spec[1] if lasting else spec[2],"field":"strStatusEffect" if lasting else "strEventEffect","anchor":"target"}
 	return result if seen==1 else {}
+
+static func control_result(e:Dictionary)->bool:
+	var id=str(e.get("skill",""))
+	return CONTROL_KINDS.has(id) and e.get("kind")==CONTROL_KINDS[id] and int(e.get("amount",0))>0
+
+static func control_states(u:Dictionary)->Dictionary:
+	var out={};var states=u.get("school_control_status",{})
+	if int(u.get("hp",0))<=0 or not states is Dictionary:return out
+	for id in CONTROL:
+		var st=states.get(id,{})
+		if st is Dictionary and int(st.get("turns",0))>0:out[id]=int(st.turns)
+	return out
+
+# A real forced action is accompanied by the simulator's actual attack
+# result, not another cast. The explicit marker may not borrow a second
+# actor's subsequent attack to fabricate a hit.
+static func confusion_forced(events:Array,i:int)->bool:
+	var e=events[i]
+	if e.get("kind")!="confusion_attack" or e.get("skill")!="300028":return false
+	for j in range(i+1,events.size()):
+		var r=events[j]
+		if r.get("kind") in ["cast","confusion_attack"]:return false
+		if r.get("actor")==e.get("actor") and r.get("target")==e.get("target"):
+			if r.get("skill")=="attack" and r.get("kind")=="damage" and r.get("phase")=="confusion" and int(r.get("amount",-1))>=0:return true
+			if r.get("kind")=="evade" and r.get("incoming_skill")=="attack" and int(r.get("amount",-1))==0:return true
+	return false
 
 static func hot_tick(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="200024" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
@@ -113,6 +147,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 				if not support_result(id,e):continue
 			elif id=="300005":
 				if e.get("kind")!="debuff" or e.get("stat")!="outgoing_damage" or int(e.get("percent",0))<=0 or int(e.get("amount",0))<=0:continue
+			elif CONTROL.has(id):
+				if not control_result(e):continue
 			elif id=="300526":
 				# Only committed sleep creates an original impact. A resisted attempt,
 				# later skip or an awakening event never fabricates a hit.

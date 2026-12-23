@@ -179,10 +179,27 @@ func clear_fx() -> void:
 	_queue.clear()
 	queue_redraw()
 
+# Native status art exists only when the original table's exact group
+# exists. Looping a baked native sequence while authoritative status is
+# active is a local timing policy; no replacement graphic is synthesized.
+func status_layer(id:String,key:String,ref:Dictionary,pos:Vector2)->bool:
+	for slot in active:
+		if slot.get("status_key")==key:
+			slot.pos=pos;return true
+	if not _push_layer(id,ref,pos):return false
+	active[-1].status_key=key
+	return true
+
+func prune_status(keys:Dictionary)->void:
+	var before=active.size()
+	active=active.filter(func(slot):return not slot.has("status_key") or keys.has(slot.status_key))
+	if active.size()!=before:queue_redraw()
+
 func _process(dt: float) -> void:
 	if active.is_empty() and _queue.is_empty(): return
 	for slot in active:
 		slot.time += dt
+		if slot.has("status_key") and float(slot.meta.duration)>0.:slot.time=fmod(float(slot.time),float(slot.meta.duration))
 	var redraw := not active.is_empty()
 	active = active.filter(func(s): return s.time < float(s.meta.duration))
 	var todo := _queue

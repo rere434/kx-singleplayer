@@ -25,6 +25,7 @@ var items={}
 var belt_items={}
 var boots_items={}
 var robe_items={}
+var armor_graded_items={}
 var belt_source=Armor.new()
 var robe_source=Robe.new()
 var weapon_source=Weapon.new()
@@ -33,7 +34,7 @@ var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};belt_items={};boots_items={};robe_items={};weapon_items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -42,7 +43,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};belt_items={};boots_items={};robe_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
+	root=path;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -125,6 +126,13 @@ func load_local(path:String)->bool:
 	for id in raw_belts:belt_items[id]=equipment(id,raw_belts[id],true)
 	for id in raw_boots:boots_items[id]=equipment(id,raw_boots[id],false,false,"boots")
 	for id in raw_robes:robe_items[id]=equipment(id,raw_robes[id],false,false,"robe")
+	if grades and quality.armor_grade.current():
+		belt_source.attach_grades(quality.armor_grade);robe_source.attach_grades(quality.armor_grade)
+		for id in quality.armor_grade.items:
+			var r=quality.armor_grade.items[id]
+			if int(r.quality_rank)>0 and (belt_source.row_current(id) or robe_source.row_current(id)):
+				var proof=equipment(id,r,r.slot=="belt",false,r.slot)
+				proof.name=r.name+"〔品质%d〕"%int(r.quality_rank);armor_graded_items[id]=proof
 	if not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10):
 		for id in raw_weapons:weapon_items[id]=equipment(id,raw_weapons[id],false,true)
 	else:
@@ -141,8 +149,10 @@ func equipment(id:String,row:Dictionary,belt:=false,weapon:=false,armor_slot: St
 		if spec.kind=="reduction" and (belt or weapon or armor_slot!="" or Gear.slot_for(id) not in ["charm","ear"]):continue
 		live[gem]=spec.duplicate(true)
 	return {"id":id,"name":row.get("name","") if (belt or weapon or armor_slot!="") else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon,"armor_slot":"belt" if belt else armor_slot}
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,{})))))
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,armor_graded_items.get(id,{}))))))
 func item_current(id:String,deep:=false)->bool:
+	if armor_graded_items.has(id):
+		return quality.armor_grade.current(deep) and (robe_source.row_current(id,deep) if robe_source.rows.has(id) else belt_source.row_current(id,deep))
 	if belt_items.has(id) or boots_items.has(id):return belt_source.current(deep)
 	if robe_items.has(id):return robe_source.current(deep)
 	if weapon_items.has(id):return weapon_source.current(deep)
@@ -167,7 +177,7 @@ func piece_ok(id:String,piece:Dictionary)->bool:
 	return true
 func has(id:String)->bool:return item_current(id)
 func role_issue(p:Dictionary,id:String)->String:
-	return robe_source.role_issue(p,id) if robe_items.has(id) else ""
+	return robe_source.role_issue(p,id) if robe_source.rows.has(id) else ""
 func transfer_issue(src:String,dest:String,piece:Dictionary={})->String:
 	if not current(true) or not item_current(src,true) or not item_current(dest,true):return "原开孔/宝石谱无法核验，不消耗此标记件。"
 	if not piece_ok(src,piece) or not piece_ok(dest,piece):return "原孔数或每孔宝石与目标部位不符，不消耗此标记件。"

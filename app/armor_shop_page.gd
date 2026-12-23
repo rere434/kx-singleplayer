@@ -7,5 +7,5 @@ func comparison(id:String)->String:
 	var old=worn_id(id)
 	if old=="":return "当前"+slot_title(id)+"槽空"
 	if old==id:return "已经佩戴"
-	return "替换："+system.items[old].name+"（"+system.display_stats(old)+"）"
+	return "替换："+system.armor.rows[old].name+"（"+system.display_stats(old)+"）"
 func delta(_id:String)->String:return ""

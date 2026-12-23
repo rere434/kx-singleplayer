@@ -2,5 +2,10 @@
   "schema": "kx.pet-feed/1",
   "enabled": true,
   "silver": 24,
-  "energy_divisor": 15
+  "energy_divisor": 15,
+  "ball_enabled": true,
+  "ball_silver": 18,
+  "ball_xp": 80,
+  "ball_min_owner": 1,
+  "ball_max_lead": 3
 }

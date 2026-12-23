@@ -225,7 +225,7 @@ func build_roster():
 	var p=panels[2]
 	var line=hbox(p);var title=lbl("出征阵列",19,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;line.add_child(title);line.add_child(lbl("单机双席　／　队伍编排",13))
 	care_button=button("照料本宠",_open_care,line);care_button.tooltip_text="对已选随身幻兽购买或服用原忠诚丹"
-	feed_button=button("喂食魔晶",_open_feed,line);feed_button.tooltip_text="已选本人宠的原能量道具；主人Lv.20开启"
+	feed_button=button("喂食魔晶/球",_open_feed,line);feed_button.tooltip_text="已选本人宠的原魔晶与经验值球，今日共享5次"
 	var seats=hbox(p)
 	for i in 2:
 		var wrap=card(seats);var h=hbox(wrap);var heading=lbl(["主将","副将"][i],19,GOLD);h.add_child(heading)

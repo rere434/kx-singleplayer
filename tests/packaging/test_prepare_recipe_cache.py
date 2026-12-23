@@ -71,6 +71,14 @@ def main():
             except ValueError:ok(True,"recipe link refused")
             else:ok(False,"recipe link refused")
             renamed.unlink();target.rename(renamed)
+        status=put(root/"ini/sdb_tsv/SkillStatus.tsv",b"dwSkillID\tstrStatusEffect\n40000101\tbuff_542\n")
+        c7=catalogue()
+        ok(prep.recipe_catalog(c7)["ini/sdb_tsv/skillstatus.tsv"][1]==digest(status) and sig(c7)!=sig(c6),"independent status recipe added")
+        same_metadata_edit(status,b"dwSkillID\tstrStatusEffect\n40000101\tbuff_543\n")
+        c8=catalogue()
+        ok(sig(c8)!=sig(c7) and c8["entries"]["ini/sdb_tsv/SkillStatus.tsv"]["sha256"]==digest(status),"same-size same-mtime status recipe change invalidates")
+        status.unlink()
+        ok(prep.recipe_catalog(catalogue())["ini/sdb_tsv/skillstatus.tsv"] is None,"optional status recipe deletion detected")
         # Real bake/publish function with a stub child that emits a tiny test-only header.
         child_calls=[];mutate=[False]
         def fake_child(cmd,**kwargs):

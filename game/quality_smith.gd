@@ -4,9 +4,12 @@ const Role = preload("res://game/role_creation.gd")
 const Gear = preload("res://game/accessory_catalog.gd")
 const Addition=preload("res://game/addition_state.gd")
 const AddSource=preload("res://game/addition_source.gd")
+const Armor=preload("res://game/local_armor.gd")
+const Loadout=preload("res://game/local_loadout.gd")
 const BASE="res://rules/quality_policy.json"
 const LOCAL="user://equipment_quality.local.json"
 var facts
+var armor=Loadout.new()
 var policy:Dictionary={}
 var serial:=0
 var pending:Dictionary={}
@@ -26,7 +29,9 @@ static func read_policy()->Dictionary:
 	if not config.get("enabled") is bool or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
 	return config
 func setup(f):
-	facts=f;policy=read_policy();cancel();return self
+	facts=f;policy=read_policy();cancel();armor=Loadout.new()
+	if facts!=null and facts.armor_grade.current():armor.load_local(facts.source,facts.armor_grade)
+	return self
 func cancel()->void:pending={};bound={}
 func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if facts==null or facts.edges.is_empty() or not facts.current():return no("source","未核实原装备、白碧石与改良表，不能操作。")
@@ -37,24 +42,38 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if op=="buy":
 		if gems>=999999 or p.gold<policy.stone_silver:return no("funds","银两不足，或白碧石数量已满。")
 		return {"ok":true,"op":op,"id":Facts.STONE,"gem_count":int(gems),"gold":int(p.gold),"fee":int(policy.stone_silver),"message":"用%d单机银两购买白碧石一枚；不是原灵石商店价格。"%int(policy.stone_silver)}
-	if op!="mend" or not facts.edges.has(id):return no("route","请选择有下一品的背包装备。")
+	if op!="mend" or facts.target(id)=="":return no("route","请选择有下一品的背包装备。")
 	if gems<1:return no("gem","改良需要一枚白碧石。")
-	var dest=str(facts.edges[id]);var issue=AddSource.check_transfer(p,id,dest,facts.source)
+	var dest=facts.target(id);var is_armor=facts.armor_id(id)
+	if not facts.entry_current(id) or not facts.entry_current(dest):return no("source","当前原品质谱不可核。")
+	var issue=AddSource.check_transfer(p,id,dest,facts.source)
 	if issue!="":return no("addition",issue)
 	var amount=p.inventory.get(id,0);var after=p.inventory.get(dest,0)
 	if not Role._exact_int(amount,1,999999) or not Role._exact_int(after,0,999998):return no("stock","源装备未持有或目标库存异常。")
-	if int(p.level)<int(facts.items[dest].usRequiredLevel):return no("level","本机仅允许改良人物等级可穿戴的饰品。")
+	if int(p.level)<int(facts.entry(dest).usRequiredLevel):return no("level","本机仅允许改良人物等级可穿戴的装备。")
 	for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 		if not p.has(k):continue
 		var rec=p[k]
 		if (rec is Dictionary or rec is Array) and rec.is_empty():continue
 		return no("locked","有未核实的绑定/锁定物品，不能消耗。")
-	var slot=Gear.slot_for(id)
-	var slots=p.get("equipment_slots",{})
-	if not slots is Dictionary:return no("slot","装备栏异常。")
-	var worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
-	if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.items.has(worn)))):return no("slot","佩戴记录或库存不一致。")
-	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
+	var slot=Gear.slot_for(id) if not is_armor else str(facts.entry(id).slot)
+	var worn=""
+	if is_armor:
+		if not armor.rows.has(id) or not armor.rows.has(dest):return no("source","当前防具原谱缺失。")
+		var catalog=armor.catalog(id);var gate=catalog.role_issue(p,id)
+		if gate=="":gate=catalog.role_issue(p,dest)
+		if gate!="":return no("role",gate)
+		var slots=p.get(Armor.KEY,{})
+		if not slots is Dictionary:return no("slot","防具槽异常。")
+		worn=slots.get(slot,"")
+		if not worn is String or (worn!="" and armor.worn(p,slot)!=worn):return no("slot","防具原佩戴记录与实际持有不符。")
+	else:
+		var slots=p.get("equipment_slots",{})
+		if not slots is Dictionary:return no("slot","装备栏异常。")
+		worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
+		if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.items.has(worn)))):return no("slot","佩戴记录或库存不一致。")
+	if worn==dest and not Addition.record(p,id).is_empty():return no("slot","目标ID已有普通副本正在佩戴；先卸下，不能把新标记件暗换至原佩戴位置。")
+	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
 	if not r.ok:return r
@@ -63,7 +82,7 @@ func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.token!=ticket or not writer.is_valid():return no("stale","此确认已失效。")
 	var original=pending.duplicate(true);original.erase("token");cancel()
-	if not facts.current(true):return no("source","本机资料已改变，请重新导入；未支付。")
+	if not facts.current(true) or (original.op=="mend" and (not facts.entry_current(original.id,true) or not facts.entry_current(original.dest,true))):return no("source","本机资料已改变，请重新导入；未支付。")
 	var fresh=preview(p,original.op,original.id)
 	if not fresh.ok or fresh!=original:return no("changed","库存、佩戴或配置已变，请重新核对。")
 	var c=p.duplicate(true);var result=Facts.STONE
@@ -77,7 +96,11 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 			if old==1:c.inventory.erase(item)
 			else:c.inventory[item]=old-1
 		c.inventory[result]=fresh.dest_qty+1
-		if fresh.worn==fresh.id and not Gear.change(c,fresh.slot,result):return no("slot","目标不能佩戴，未保存。")
+		if fresh.worn==fresh.id:
+			if fresh.armor:
+				var slots=c.get(Armor.KEY,{}).duplicate();slots[fresh.slot]=result;c[Armor.KEY]=slots
+				if armor.worn(c,fresh.slot)!=result:return no("slot","目标防具无法核验佩戴，未保存。")
+			elif not Gear.change(c,fresh.slot,result):return no("slot","目标不能佩戴，未保存。")
 	if c.has(Addition.KEY) and Addition.inspect(c).is_empty():return no("addition","追加个体账本无效，未保存。")
 	var written=writer.call(c.duplicate(true))
 	if not written is Dictionary or written.get("ok")!=true:return no("disk","存档失败；银两、装备、材料原样保留。")

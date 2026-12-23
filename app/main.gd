@@ -736,6 +736,13 @@ func sparring_start(ids:Array,pet_trial:bool=false)->void:
 	shell("battle");battle_layout();tell(str(chosen.get("label","自选演武"))+" · 不计任务、胜场或装备奖励。")
 func _points_valid_for_battle()->bool:
 	var additions=preload("res://game/addition_state.gd")
+	if not training:
+		var raw=profile.get("armor_worn_v1",{})
+		if raw is Dictionary:
+			for slot in book.armor.LABEL:
+				var id=raw.get(slot,"")
+				if id is String and id.length()==6 and id.right(1) in ["1","2","3","4"] and (book.armor.worn(profile,slot)!=id or not book.armor.catalog(id).row_current(id,true)):
+					tell("防具品质佩戴记录缺原身份，不静默降品出战。");return false
 	if not training and profile.has(additions.KEY):
 		var state=additions.inspect(profile)
 		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false
@@ -845,6 +852,7 @@ func _wild_slot_current()->bool:
 	if not raw.profile.has("journey") and expected.has("journey") and journey.summary().status=="idle":expected.erase("journey")
 	return preload("res://quests/bamboo_trial/trial.gd").same_data(raw.profile,expected)
 func enter_battle(as_quest:bool=false)->void:
+	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后再进入斗法。");return
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
 	if not training and screen=="world" and is_instance_valid(world_view) and world_view.has_method("has_local_encounter") and not world_view.has_local_encounter():
 		tell("此图只作原地形游览；没有已配置的普通遭遇。");return
@@ -1119,6 +1127,7 @@ func exit_battle()->void:
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
 	enter_world()
 func save()->void:
+	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后保存进度。");return
 	if not bamboo_trial_session.is_empty():tell("竹境试炼只写已核实阶段，不写普通奖励。");return
 	if not hunt_session.is_empty():tell("猎场只写已核实的委托进度，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
@@ -1148,7 +1157,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
-	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 饰品",quality_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))

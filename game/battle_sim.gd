@@ -7,6 +7,7 @@ const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
@@ -215,7 +216,7 @@ func wood_guard_active()->bool:
 	return local_boss_armor_pct>0 and units.has("enemy1") and units.has("enemy2") and units.enemy1.hp>0 and units.enemy2.hp>0
 func core_reduce_damage(v:Dictionary,damage:int)->int:return Core.reduce_damage(v,damage)
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v)
+	Injury.clear(v);SchoolControl.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -349,6 +350,7 @@ func _advance(e:Array):
 			_check_end();continue # lethal periodic wound ends this actor turn, even on immediate revival
 		Core.tick(self,e,u)
 		Recovery.tick(self,e,u)
+		var new_control=SchoolControl.advance_control(self,e,u)
 		var shura_sleeping=TrioBranch.on_turn(self,e,u)
 		var stunned=int(u.get("pet_stun",0))>0
 		if stunned:u.pet_stun=int(u.pet_stun)-1
@@ -368,6 +370,12 @@ func _advance(e:Array):
 		if u.sleep>0 or u.bind>0:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
+		if new_control.has(SchoolControl.STONE):
+			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,SchoolControl.STONE);_age(u);continue
+		if new_control.has(SchoolControl.CONFUSE):
+			Followup.on_control(self,e,u);SchoolControl.forced_attack(self,e,u,new_control[SchoolControl.CONFUSE]);_age(u)
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue
 		break
 func _age(u):
 	# Other consumed actions (medicine, summon) already call this hook.
@@ -423,6 +431,7 @@ func act(id:String,target:String)->Dictionary:
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
 		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
+		"300027","300028":SchoolControl.cast(self,e,u,id,target,legal,sk)
 		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
 		"200032","200024","200012":Recovery.cast(self,e,u,v,id,sk)
 		"100007","600007":Assist.cast(self,e,u,id,target,legal,sk)

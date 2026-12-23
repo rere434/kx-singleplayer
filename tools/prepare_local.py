@@ -85,7 +85,7 @@ def recipe_catalog(catalog):
     return found
 
 def live_recipes(root):
-    """Only the two defined plain input tables, no broad tree or per-atlas rehash."""
+    """Only the defined plain input recipe tables, no broad tree or per-atlas rehash."""
     found={}
     for rel in sorted(import_assets.FX_RECIPE_TABLES):
         path=root;missing=False
@@ -277,7 +277,7 @@ def main(argv=None):
             high['mode']='check_only';emit(high);return 0 if r['ok'] else 2
         if not (root/'ini/sdb_tsv/MagicType.tsv').is_file():
             raise ValueError('没有已展开的 ini/sdb_tsv/MagicType.tsv；无法生成特效路由。索引已保存；可直接启动游戏，不会尝试读取受保护替代物。')
-        for part in ['ini/sdb_tsv/MagicType.tsv','ini/Action3DEffect.ini','c3/effect','sound','music']:
+        for part in ['ini/sdb_tsv/MagicType.tsv','ini/Action3DEffect.ini','ini/sdb_tsv/SkillStatus.tsv','c3/effect','sound','music']:
             source_branch_safe(root,Path(part))
         catalog=js(out/'catalog.json')
         if any(d.get('code')=='link_not_followed' and str(d.get('path','')).casefold().startswith(('c3/effect/','music/','sound/')) for d in catalog.get('diagnostics',[])):

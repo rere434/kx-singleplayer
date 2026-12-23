@@ -14,7 +14,7 @@ func run():
 	var dir=OS.get_environment("HOME")
 	if not dir.get_file().begins_with("kx-robe-check-") or not src.is_absolute_path():quit(2);return
 	var a=Loadout.new()
-	if not a.load_local(src) or a.rows.size()!=40:printerr("need source tables");quit(2);return
+	if not a.load_local(src) or a.rows.size()!=200:printerr("need source tables");quit(2);return
 	# All mutations here belong only to synthetic in-memory fixtures; no player file is read or written.
 	var shop=Shop.new();ck(shop.load_local(src).ok,"source loaded")
 	var p={"gold":100,"level":13,"inventory":{"131000":1,"132000":1,"131010":1,"181000":1},"created_role":{"version":1,"leader":0,"school_id":1,"avatar":"player_0001","starter_type":"402700","name":"试衣"}}

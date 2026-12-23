@@ -46,6 +46,14 @@ func actor_hand(id:String)->String:
 var _plane:Node2D
 var _daylight
 var _daylight_tint:Color=Color.WHITE
+var _jump_catalog
+var _jump_audio:AudioStreamPlayer
+var _jump_active=false
+var _jump_start_ms=0
+var _jump_elapsed=0.
+var _jump_plan={}
+var _jump_receipt={}
+const Jump=preload("res://world/jump_catalog.gd")
 var _demo_marker:Polygon2D
 var _mini:=false
 var _full_hud:=false
@@ -95,6 +103,7 @@ func _ready() -> void:
 	_plane.name="WorldDepth"
 	_plane.y_sort_enabled=true
 	add_child(_plane)
+	_jump_audio=AudioStreamPlayer.new();_jump_audio.name="OriginalJumpSound";add_child(_jump_audio)
 	_daylight=preload("res://world/native_daylight.gd").new();add_child(_daylight);_daylight.setup(self)
 	if not _root.is_empty():_daylight.configure(_root)
 	_label=Label.new()
@@ -163,7 +172,7 @@ func set_supplement_root(path:String)->void:
 func setup(root_path:String="",map_id:String="bamboo")->bool:
 	_map_names={};_map_names_ready=false
 	_tour=false
-	_root=root_path
+	_root=root_path;_jump_catalog=null
 	_s.open(_root,_extra)
 	if is_instance_valid(_daylight):_daylight.configure(_root)
 	_available=_s.ids()
@@ -221,6 +230,7 @@ func install_tour(check)->bool:
 	_tour=true;_s=check.reader;_root=_s.root;_extra=_s.extra;_available=PackedStringArray([check.id])
 	return _install_map(check.id,check.start,"",check.raw)
 func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={},commit:Callable=Callable(),prepared_reader=null,expected_local_digest:String="",keep_canonical:bool=false)->bool:
+	if _jump_active:notice.emit("跳跃中，先落地再转场。");return false
 	if id!=FIXTURE and not _available.has(id):return false
 	var result:Dictionary=prepared
 	if result.is_empty():
@@ -392,7 +402,7 @@ func _can_step(a:Vector2i,b:Vector2i)->bool:
 	return true
 
 func move_to_cell(goal:Vector2i, battle:bool=false, manual:bool=false)->bool:
-	if _merchant_open():return false
+	if _merchant_open() or _jump_active:return false
 	if battle and not has_local_encounter():return false
 	if _m.is_empty() or not _valid(goal):return false
 	var start:=_cell
@@ -422,6 +432,59 @@ func move_to_cell(goal:Vector2i, battle:bool=false, manual:bool=false)->bool:
 	_on_arrival=battle
 	if _route.is_empty():_arrived()
 	return true
+
+func is_jumping()->bool:return _jump_active
+func jump_status()->Dictionary:
+	var result=_jump_receipt.duplicate(true);result["active"]=_jump_active
+	return result
+func _reject_jump(message:String)->bool:
+	_jump_receipt={"ok":false,"message":message};notice.emit(message);return false
+func jump_to_cell(goal:Vector2i)->bool:
+	if _jump_active:return false
+	if _merchant_open() or _occupied or not _formal_appearance or _tour or _m.is_empty() or not _m.get("external",false):return _reject_jump("仅真实正式人物站定后可跳跃。")
+	if _jump_catalog==null:
+		var catalog=Jump.new()
+		if not catalog.open(_root):return _reject_jump(catalog.why)
+		_jump_catalog=catalog
+	if not _jump_catalog.settings.get("enabled",false):return _reject_jump(_jump_catalog.why)
+	var route=_jump_catalog.path(self,goal)
+	if not route.ok:return _reject_jump(route.message)
+	var pose=_jump_catalog.action(_actor)
+	if not pose.ok:return _reject_jump(pose.message)
+	if not _actor.play_source_action(Jump.MOTION):return _reject_jump("真实原动作不能播放，未移动人物。")
+	_jump_plan=route;_jump_plan["action"]=pose;_jump_start_ms=Time.get_ticks_msec();_jump_elapsed=0.;_jump_active=true
+	_walk=false;_route_end=goal;_actor.playing=false;_actor.inspect_frame(0)
+	var dest=_xy(goal)
+	if absf(dest.x-_feet.x)>.1:_face=1 if dest.x>_feet.x else -1
+	_actor.set_facing(_face)
+	_jump_audio.stop();_jump_audio.stream=null
+	var used_sound=""
+	if pose.sound_path!="":
+		var clip=AudioStreamWAV.load_from_file(pose.sound_path)
+		if clip!=null:
+			_jump_audio.stream=clip;_jump_audio.volume_db=float(_jump_catalog.settings.sound_gain_db);_jump_audio.play();used_sound=pose.sound_ref
+	_jump_receipt={"ok":true,"map":_current_id,"start":[route.start.x,route.start.y],"target":[goal.x,goal.y],"source":pose.source,"frames":pose.frames,"original_curve":pose.original_curve,"sound_expected":pose.sound_ref,"sound":used_sound,"landed":false,"permission":route.permission,"duration":pose.duration}
+	_update_view();return true
+func _tick_jump(delta:float):
+	# Unlike a reward countdown, a movement clip advances at displayed simulation
+	# time. Slow or suspended frames must not teleport the actor through its arc.
+	_jump_elapsed+=clampf(delta,0.,.12)
+	var pose=_jump_plan.action;var a=clampf(_jump_elapsed/float(pose.duration),0.,1.)
+	var start:Vector2i=_jump_plan.start;var target:Vector2i=_jump_plan.target
+	# Ground and camera move along the verified segment; vertical lift is entirely
+	# the native C3 track, never a second artificial parabola or stretched sprite.
+	_feet=_xy(start).lerp(_xy(target),Jump.move_fraction(pose,a))
+	var frame=clampi(roundi(a*(int(pose.frames)-1)),0,int(pose.frames)-1)
+	if is_instance_valid(_actor) and _actor._last_frame!=frame:_actor.inspect_frame(frame)
+	avatar_travelled_to.emit(_feet)
+	if a>=1.:
+		# Until this atomic landing _cell is the old legal lattice point. No walking
+		# event, auto-encounter or quest arrival/reward can fire while airborne.
+		_cell=target;_feet=_xy(target);_jump_active=false;_route_end=Vector2i(-1,-1);_jump_receipt.landed=true
+		_jump_plan={};_jump_audio.stop();_jump_audio.stream=null
+		if is_instance_valid(_actor):_actor.set_action("idle");_actor.playing=true
+		notice.emit("已用原动作跳至 (%d,%d)。"%[_cell.x,_cell.y])
+	_update_view()
 
 func approach_encounter()->bool:
 	if not has_local_encounter():notice.emit("该原图没有配置单机试炼点。");return false
@@ -480,6 +543,7 @@ func _rebuild_nodes()->void:
 	_update_view()
 
 func leader_next()->void:
+	if _jump_active:return
 	_avatar_index=1-_avatar_index
 	if _actor:
 		_actor.configure(_root,_actor_keys[_avatar_index],"walk" if _walk else "idle",actor_hand(_actor_keys[_avatar_index]))
@@ -500,7 +564,7 @@ func _update_view()->void:
 	if _demo_marker:_demo_marker.position=_feet
 	_label.text=map_caption(_current_id,_arrival_domain)+"   /   "+_notice
 	_caption.position=Vector2(16,maxf(0,size.y-27))
-	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
+	_caption.text="点击地面寻路   ·   Ctrl+左键跳跃   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
 	if not has_local_encounter():_caption.text=_caption.text.replace("E 遇敌   ·   ","")
 	if _show_grid:_caption.text+="   ·   当前格 (%d,%d)"%[_cell.x,_cell.y]
 	_poi_button.position=Vector2(maxf(8,size.x-_poi_button.size.x-12),maxf(0,size.y-_poi_button.size.y-6))
@@ -524,6 +588,7 @@ func _process(delta:float)->void:
 	if _merchant_open():return
 	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
 	_epoch+=delta
+	if _jump_active:_tick_jump(delta);return
 	if not _occupied:
 		_direction_wait-=delta
 		var focus:=get_viewport().gui_get_focus_owner()
@@ -566,6 +631,7 @@ func _process(delta:float)->void:
 func _gui_input(ev:InputEvent)->void:
 	if _merchant_open():return
 	if _m.is_empty() or _occupied:return
+	if _jump_active:accept_event();return
 	if ev is InputEventMouseButton and ev.pressed:
 		var p:Vector2=ev.position
 		if ev.button_index==MOUSE_BUTTON_WHEEL_UP:_zoom=clampf(_zoom*1.15,0.55,2.8)
@@ -574,7 +640,10 @@ func _gui_input(ev:InputEvent)->void:
 			grab_focus()
 			var wp:Vector2=_camera+(p-size*0.5)/_camera_scale()
 			if _mini and not _full_hud and _mini_rect().has_point(p):wp=(p-_mini_rect().position)/_mini_rect().size*Vector2(_m.picture)
-			if has_local_encounter() and wp.distance_to(_xy(_entry))<26:approach_encounter()
+			if ev.ctrl_pressed:
+				if _mini and not _full_hud and _mini_rect().has_point(p):_reject_jump("从真实地图选跳跃落点，不作小地图瞬移。")
+				else:jump_to_cell(_inverse(wp))
+			elif has_local_encounter() and wp.distance_to(_xy(_entry))<26:approach_encounter()
 			else:
 				var g:=_inverse(wp)
 				if not move_to_cell(g,false,true):notice.emit("此处不可通行")
@@ -585,6 +654,7 @@ func _gui_input(ev:InputEvent)->void:
 func _unhandled_key_input(ev:InputEvent)->void:
 	if _merchant_open():return
 	if not is_visible_in_tree() or _m.is_empty() or _occupied or not ev is InputEventKey or not ev.pressed or ev.echo:return
+	if _jump_active:get_viewport().set_input_as_handled();return
 	match ev.keycode:
 		KEY_E:approach_encounter()
 		KEY_G:_show_grid=not _show_grid
@@ -665,6 +735,7 @@ func prepare_source_gate(logical:String,key:String)->bool:
 	notice.emit("已核对双向切图脚格，走到指定格后按 R 确认，本机才会转场。")
 	return true
 func use_source_gate()->bool:
+	if _jump_active:return false
 	if _tour:return false
 	if _travel_key=="" or _occupied or not _route.is_empty():return false
 	if _prepared_gate.is_empty() or _prepared_gate.source_cell!=_cell or _poi_domain!=_travel_domain or _poi_cell!=_cell or _merchant_open():return false
@@ -679,6 +750,7 @@ func use_source_gate()->bool:
 	return true
 
 func can_talk_source_quest(include_singleplayer:bool=true)->bool:
+	if _jump_active:return false
 	if include_singleplayer and not _tour and not _poi_npc.is_empty():
 		var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.can_talk_here():return true
 		var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.nearby():return true
@@ -691,12 +763,14 @@ func can_talk_source_quest(include_singleplayer:bool=true)->bool:
 	return _poi_cell==_cell or _can_step(_cell,_poi_cell)
 
 func request_source_quest()->bool:
+	if _jump_active:return false
 	if _tour:return false
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	if is_instance_valid(_merchant) and _merchant.offer():return true
 	var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.offer():return true
 	return _request_original_dialogue()
 func source_shop_dialogue(logical:String,npc_id:String,cell:Vector2i)->bool:
+	if _jump_active:return false
 	if _occupied or _tour or (_arrival_domain!="" and _arrival_domain!=logical):return false
 	_ensure_poi_dialog()
 	if _poi_dialog._worker!=null:return false
@@ -813,7 +887,7 @@ func _draw_fixture()->void:
 	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

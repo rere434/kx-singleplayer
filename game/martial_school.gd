@@ -4,6 +4,7 @@ const Branches=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Support=preload("res://game/school_support.gd")
+const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
@@ -12,7 +13,7 @@ const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007"],3:["300005","300526","300054","300067"],4:["400028","400027","400020","400001"],5:["501001","501003","500011"],6:["600008","600005","600001","600007","600003"]}
+const COURSES={1:["100001","100701","100708","100007"],3:["300005","300526","300054","300067","300027","300028"],4:["400028","400027","400020","400001"],5:["501001","501003","500011"],6:["600008","600005","600001","600007","600003"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -30,6 +31,7 @@ var opening=Opening.new()
 var support=Support.new()
 var assistance=Assist.new()
 var injury=Injury.new()
+var control=SchoolControl.new()
 var passive_ranks=PassiveRanks.new()
 var sid:int
 func setup_school(i:int):
@@ -38,6 +40,7 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if SchoolControl.FACT.has(id):return str(SchoolControl.FACT[id].pre)
 	if Injury.FACT.has(id):return str(Injury.FACT[id].pre)
 	if Assist.FACT.has(id):return str(Assist.FACT[id].pre)
 	if Support.FACT.has(id):return str(Support.FACT[id].pre)
@@ -45,6 +48,7 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if SchoolControl.FACT.has(id):return str(SchoolControl.FACT[id].name)
 	if Injury.FACT.has(id):return str(Injury.FACT[id].name)
 	if Assist.FACT.has(id):return str(Assist.FACT[id].name)
 	if Support.FACT.has(id):return str(Support.FACT[id].name)
@@ -91,7 +95,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();passive_ranks=PassiveRanks.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();passive_ranks=PassiveRanks.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -180,6 +184,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 		for addon in support.load_support(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in assistance.load_assistance(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in injury.load_injury(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	for addon in control.load_control(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
@@ -208,6 +213,7 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if SchoolControl.FACT.has(id) and not control.unchanged(self):return {}
 	if Injury.FACT.has(id) and not injury.unchanged(self):return {}
 	if Support.FACT.has(id) and not support.unchanged(self):return {}
 	if id==Opening.ID and not opening.unchanged(self):return {}
@@ -225,6 +231,7 @@ func granted(p:Dictionary)->Array:
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
 	var r=read(p);if not r.ok:return r
+	if SchoolControl.FACT.has(id) and not control.unchanged(self):return fail("控制术原状态发生变化，须重新核验。")
 	if Injury.FACT.has(id) and not injury.unchanged(self):return fail("内伤原状态资料已变，须重新核验。")
 	if Support.FACT.has(id) and not support.unchanged(self):return fail("新辅助术原状态表已变化，须重新核验。")
 	if id==Opening.ID and not opening.unchanged(self):return fail("开场被动原状态表已变化，须重新核验。")

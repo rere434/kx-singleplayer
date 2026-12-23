@@ -1,76 +1,134 @@
 extends Window
-## Compact local feed window; the original guide image depicts a different NPC dialogue.
+## Local unified pet-food window. Based on the two-inset, warm-paper experience
+## ball source (jyq_06/07); unsupported hero/Yuan/child tabs are not simulated.
 signal updated(message:String)
 const Feed=preload("res://game/pet_feed.gd")
+const INK=Color("#573728")
+const DULL=Color("#81583b")
+const GOLD=Color("#a86b3d")
 var service=Feed.new()
 var profile:Dictionary={}
 var writer:Callable
 var key=""
+var selected_item=Feed.ITEM
 var pending={}
 var pet_title:Label
 var pet_state:Label
+var day_view:Label
 var xp_bar:ProgressBar
 var held:Label
 var growth_note:Label
+var item_title:Label
+var item_graphic:TextureRect
+var item_note:Label
 var hint:Label
 var purchase:Button
 var feed:Button
+var ball_purchase:Button
+var ball_feed:Button
+var crystal_tab:Button
+var ball_tab:Button
+var crystal_actions:HBoxContainer
+var ball_actions:HBoxContainer
 var confirm:Button
 var cancel:Button
 var face:TextureRect
+var art={}
 var closed=false
-func label(s:String,p:Node,pt:int=15,wrap:bool=false)->Label:
-	var n=Label.new();n.text=s;n.add_theme_font_size_override("font_size",pt)
+func style(bg:Color,edge:Color,pad:int=5)->StyleBoxFlat:
+	var b=StyleBoxFlat.new();b.bg_color=bg;b.border_color=edge;b.set_border_width_all(1);b.set_corner_radius_all(4);b.set_content_margin_all(pad);return b
+func label(s:String,p:Node,pt:int=15,wrap:bool=false,col:Color=INK)->Label:
+	var n=Label.new();n.text=s;n.add_theme_font_size_override("font_size",pt);n.add_theme_color_override("font_color",col)
 	n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	p.add_child(n);return n
 func button(s:String,p:Node,cb:Callable)->Button:
-	var b=Button.new();b.text=s;b.custom_minimum_size.y=32;b.pressed.connect(cb);p.add_child(b);return b
+	var b=Button.new();b.text=s;b.custom_minimum_size.y=30;b.pressed.connect(cb);b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal",style(Color("#f6dfb0"),Color("#b68251")))
+	b.add_theme_stylebox_override("hover",style(Color("#fff1c9"),Color("#cf9d6c")))
+	b.add_theme_stylebox_override("pressed",style(Color("#ae7650"),Color("#f4d9a6")))
+	b.add_theme_stylebox_override("disabled",style(Color("#c6b59c"),Color("#ab957a")))
+	for token in ["font_color","font_hover_color","font_focus_color"]:b.add_theme_color_override(token,INK)
+	b.add_theme_color_override("font_pressed_color",Color("#fff4d9"));b.add_theme_color_override("font_disabled_color",Color("#866f59"))
+	var focus=style(Color(0,0,0,0),Color("#9a532f"),2);focus.set_border_width_all(2);b.add_theme_stylebox_override("focus",focus)
+	p.add_child(b);return b
 func row(p:Node)->HBoxContainer:
 	var h=HBoxContainer.new();h.add_theme_constant_override("separation",8);p.add_child(h);return h
+func inset(p:Node)->VBoxContainer:
+	var frame=PanelContainer.new();frame.add_theme_stylebox_override("panel",style(Color("#f0ce9d"),Color("#b3815c"),8));p.add_child(frame);frame.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var v=VBoxContainer.new();v.add_theme_constant_override("separation",4);frame.add_child(v);return v
 func open(p:Dictionary,id:String,source:String,values:Dictionary,births,save:Callable,portrait:Texture2D)->void:
-	name="PetFeedWindow";title="幻兽喂食 · 圣兽魔晶";min_size=Vector2i(520,378);size=Vector2i(558,410)
+	name="PetFeedWindow";title="幻兽喂食 · 魔晶 / 经验值球";min_size=Vector2i(530,410);size=Vector2i(568,448)
 	transient=true;exclusive=true;unresizable=true;close_requested.connect(close)
 	profile=p;key=id;writer=save;service.setup(source,values,births)
+	art={Feed.ITEM:service.icon(Feed.ITEM),Feed.BALL:service.icon(Feed.BALL)}
 	var pad=MarginContainer.new();pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for e in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+e,12)
+	for e in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+e,10)
 	add_child(pad)
 	var frame=PanelContainer.new();pad.add_child(frame)
-	var box=StyleBoxFlat.new();box.bg_color=Color("#453229");box.border_color=Color("#b49162");box.set_border_width_all(1);box.set_corner_radius_all(4);box.set_content_margin_all(9);frame.add_theme_stylebox_override("panel",box)
+	frame.add_theme_stylebox_override("panel",style(Color("#ddb88a"),Color("#ad7951"),9))
 	var v=VBoxContainer.new();v.add_theme_constant_override("separation",7);frame.add_child(v)
-	var top=row(v);face=TextureRect.new();face.custom_minimum_size=Vector2(64,64);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;face.texture=portrait;top.add_child(face)
-	var pet=VBoxContainer.new();pet.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(pet)
-	pet_title=label("",pet,20);pet_state=label("",pet,14);xp_bar=ProgressBar.new();xp_bar.custom_minimum_size.y=11;xp_bar.show_percentage=false;pet.add_child(xp_bar)
-	var div=HSeparator.new();v.add_child(div)
-	var item=row(v);var art=service.icon();var icon=TextureRect.new();icon.custom_minimum_size=Vector2(42,42);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.texture=art.texture;icon.tooltip_text=art.note;item.add_child(icon)
-	if art.texture==null:icon.hide()
-	var desc=VBoxContainer.new();desc.size_flags_horizontal=Control.SIZE_EXPAND_FILL;item.add_child(desc)
-	var name_=label(Feed.NAME,desc,18);name_.tooltip_text=art.note;held=label("",desc,14)
-	purchase=button("补给一颗",item,preview.bind("buy"));feed=button("喂食一颗",item,preview.bind("feed"))
-	growth_note=label("",v,14,true);growth_note.custom_minimum_size.y=39
-	label("原规则：主人Lv.20起，喂前宠≤主人+3级；每宠每日魔晶2颗，与经验食物合计5颗。",v,13,true)
-	label("此处是单机银两补给与XP折算，不是原提炼师兑换或原服XP公式。",v,13,true)
-	hint=label("请选择操作，确定后才消耗。",v,14,true);hint.custom_minimum_size.y=44
+	var tabs=row(v)
+	crystal_tab=button("圣兽魔晶",tabs,choose.bind(Feed.ITEM));ball_tab=button("经验值球",tabs,choose.bind(Feed.BALL))
+	for b in [crystal_tab,ball_tab]:
+		b.toggle_mode=true;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var top=row(v);var left=inset(top);var right=inset(top)
+	left.get_parent().custom_minimum_size.x=168;right.get_parent().custom_minimum_size.x=270
+	var pet_header=label("已选本人幻兽",left,13,false,DULL);pet_header.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	face=TextureRect.new();face.custom_minimum_size=Vector2(76,76);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;face.texture=portrait;left.add_child(face)
+	pet_title=label("",left,17,true);pet_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pet_state=label("",left,13,true)
+	xp_bar=ProgressBar.new();xp_bar.custom_minimum_size.y=12;xp_bar.show_percentage=false;left.add_child(xp_bar)
+	item_title=label("",right,17,true)
+	var cards=row(right)
+	item_graphic=TextureRect.new();item_graphic.custom_minimum_size=Vector2(52,52);item_graphic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;item_graphic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;cards.add_child(item_graphic)
+	var facts=VBoxContainer.new();facts.size_flags_horizontal=Control.SIZE_EXPAND_FILL;cards.add_child(facts)
+	held=label("",facts,14,true);item_note=label("",facts,13,true,DULL)
+	growth_note=label("",right,14,true);growth_note.custom_minimum_size.y=43
+	crystal_actions=row(right);purchase=button("补给一颗",crystal_actions,preview.bind("buy",Feed.ITEM));feed=button("喂食一颗",crystal_actions,preview.bind("feed",Feed.ITEM))
+	ball_actions=row(right);ball_purchase=button("补给一颗",ball_actions,preview.bind("buy",Feed.BALL));ball_feed=button("使用经验球",ball_actions,preview.bind("feed",Feed.BALL))
+	for b in [purchase,feed,ball_purchase,ball_feed]:b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	day_view=label("",v,15,true)
+	label("魔晶原规则：主人20级、喂前≤主人+3级；经验球的本机等级门槛独立可调。每宠共享5次，魔晶至多2次。",v,13,true,DULL)
+	label("银费与XP均为单机规则；此处只接本人幻兽，不冒称原人物/元婴/婴儿功能。",v,13,true,DULL)
+	hint=label("请选择操作，确定后才消耗。",v,14,true);hint.custom_minimum_size.y=44;hint.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var actions=row(v);confirm=button("确认操作",actions,commit);cancel=button("取消核对",actions,discard)
 	var spacer=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;actions.add_child(spacer);button("返回出征",actions,close)
+	if service.row.is_empty() and not service.ball_row.is_empty() and service.cfg.get("ball_enabled",false):selected_item=Feed.BALL
 	refresh();popup_centered()
+func choose(id:String)->void:
+	if id not in [Feed.ITEM,Feed.BALL]:return
+	if not pending.is_empty():service.cancel();pending={}
+	selected_item=id;hint.text="请选择操作，确定后才消耗。";refresh()
 func refresh():
 	var who=service.subject(profile,key)
 	pet_title.text="无有效选择" if who.is_empty() else "%s · Lv.%d"%[who.name,who.pet.level]
 	var day=service.daily(who)
 	var step=int(service.values.get("pet_level_xp",1));xp_bar.max_value=maxi(1,step)
 	xp_bar.value=0 if who.is_empty() else int(who.pet.xp)
-	pet_state.text="主人 Lv.%s　·　宠经验 %s/%d　·　今日 %s/%d"%[profile.get("level","?"),who.get("pet",{}).get("xp","—"),step,day.get("crystals","?"),Feed.LIMIT]
-	held.text="背包 ×%s　·　%s 银两/颗　·　余额 %s"%[profile.get("inventory",{}).get(Feed.ITEM,0),service.cfg.get("silver","—"),profile.get("gold","—")]
-	var plan=Feed.Leveling.preview(who.pet,service.xp_per(),service.values) if not who.is_empty() and not service.row.is_empty() else {}
-	growth_note.text="原数据：1800能量；本机折算 %d:%d → %d XP。\n本宠预览 Lv.%d → %d，战斗生命 +%d，攻击 +%d。"%[int(service.cfg.energy_divisor),1,plan.earned,who.pet.level,plan.level,plan.hp-int(who.pet.attrs.hp),plan.atk-int(who.pet.attrs.atk)] if plan.get("ok",false) else "原魔晶或个体成长未核。"
-	var b=service.check(profile,key,"buy");var f=service.check(profile,key,"feed")
+	pet_state.text="主人 Lv.%s　·　经验 %s/%d"%[profile.get("level","?"),who.get("pet",{}).get("xp","—"),step]
+	day_view.text="今日魔晶 %d/2　·　共享喂食 %d/5　·　经验球还可用 %d 次"%[int(day.get("crystals",0)),int(day.get("total",0)),Feed.TOTAL-int(day.get("total",0))] if not day.is_empty() else "本个体日限记录未核，不能用药。"
+	var ball=selected_item==Feed.BALL
+	crystal_tab.set_pressed_no_signal(not ball);ball_tab.set_pressed_no_signal(ball)
+	crystal_actions.visible=not ball;ball_actions.visible=ball
+	var row_=service.item(selected_item)
+	item_title.text=Feed.BALL_NAME if ball else Feed.NAME
+	held.text="背包 ×%s　·　%s 银两/颗\n余额 %s"%[profile.get("inventory",{}).get(selected_item,0),service.price(selected_item),profile.get("gold","—")]
+	var ar=art.get(selected_item,{"texture":null,"note":"未核原图"})
+	item_graphic.texture=ar.texture;item_graphic.visible=ar.texture!=null;item_title.tooltip_text=str(ar.note)
+	item_note.text=("原物品：29灵石；本机 +%d XP"%service.xp_per(Feed.BALL) if ball else "原1800能量；本机 +%d XP"%service.xp_per()) if not row_.is_empty() else str(service.item_errors.get(selected_item,"原表未核"))
+	var plan=Feed.Leveling.preview(who.pet,service.xp_per(selected_item),service.values) if not who.is_empty() and not row_.is_empty() else {}
+	growth_note.text="等级 Lv.%d → %d；经验余%d/%d\n战斗生命 +%d，攻击 +%d。"%[who.pet.level,plan.level,plan.xp,plan.need,plan.hp-int(who.pet.attrs.hp),plan.atk-int(who.pet.attrs.atk)] if plan.get("ok",false) else "此原件或个体成长暂未核。"
+	var b=service.check(profile,key,"buy",Feed.ITEM);var f=service.check(profile,key,"feed",Feed.ITEM)
+	var bb=service.check(profile,key,"buy",Feed.BALL);var bf=service.check(profile,key,"feed",Feed.BALL)
 	purchase.disabled=not b.ok or not pending.is_empty();purchase.tooltip_text=b.message
 	feed.disabled=not f.ok or not pending.is_empty();feed.tooltip_text=f.message
+	ball_purchase.disabled=not bb.ok or not pending.is_empty();ball_purchase.tooltip_text=bb.message
+	ball_feed.disabled=not bf.ok or not pending.is_empty();ball_feed.tooltip_text=bf.message
 	confirm.disabled=pending.is_empty();cancel.disabled=pending.is_empty()
 	if service.why!="":hint.text=service.why
-	elif not f.ok and hint.text=="请选择操作，确定后才消耗。":hint.text=f.message
-func preview(op:String):
-	pending=service.quote(profile,key,op);hint.text=pending.message
+	elif hint.text=="请选择操作，确定后才消耗。" and not (bf if ball else f).ok:hint.text=(bf if ball else f).message
+func preview(op:String,id:String=Feed.ITEM):
+	if id!=selected_item:return
+	pending=service.quote(profile,key,op,id);hint.text=pending.message
 	if not pending.ok:pending={}
 	refresh()
 func discard():

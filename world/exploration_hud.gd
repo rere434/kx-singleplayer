@@ -266,7 +266,8 @@ func _refresh()->void:
 	if not pet_faces.has(type_id):pet_faces[type_id]=_mapped_texture(str(portrait_table.get(type_id,"")))
 	status_names={"hero":hn,"deployed":active.size(),"pet":pet.get("name",""),"face_id":type_id,"xp":p.get("xp",0),"cap":cap}
 	if not bottom.is_empty():
-		bottom[0][0].disabled=not w.has_local_encounter();bottom[0][0].tooltip_text="普通单机斗法" if w.has_local_encounter() else "此图没有配置单机遇敌点。"
+		for item in bottom:item[0].disabled=w.is_jumping()
+		bottom[0][0].disabled=not w.has_local_encounter() or w.is_jumping();bottom[0][0].tooltip_text="普通单机斗法" if w.has_local_encounter() else "此图没有配置单机遇敌点。"
 	talk_button.visible=not w._poi_npc.is_empty();talk_button.disabled=not w.can_talk_source_quest()
 	var msg:=str(host.log_text) if not str(host.log_text).is_empty() else log_text
 	# Keep exact tile/scenery counts on the minimap and in the inspector, not in the story log.
@@ -297,13 +298,14 @@ func _toggle_dock()->void:
 	dock_open=not dock_open;_layout()
 
 func toggle_map()->void:
+	if w.is_jumping():return
 	drawer.visible=not drawer.visible;w._mini=drawer.visible
 	if drawer.visible:atlas.popup()
 	else:atlas.hide()
 	w._update_view();queue_redraw()
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
-	if w==null or w._occupied or (is_instance_valid(balloon_host) and balloon_host.opened):return
+	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
 	if e.keycode==KEY_M:
@@ -379,6 +381,6 @@ func _draw()->void:
 			draw_circle(dest,float(a[2])+1.,Color("#382d26"));draw_circle(dest,float(a[2]),a[1])
 	_frame(Rect2(0,size.y-57,size.x-2,52),Color("#533526d9"))
 	_text(Vector2(14,size.y-32),"◇  开心 · 单机行记",15,GOLD)
-	if size.x>925:_text(Vector2(14,size.y-13),"WASD 移动  ·  E 遇敌  ·  Tab 换领队",11,TEXT)
+	if size.x>925:_text(Vector2(14,size.y-13),"WASD 移动  ·  Ctrl+左键跳跃  ·  E 遇敌  ·  Tab 换领队",11,TEXT)
 	# Source bottom frame, deliberately not a row of fake skill shortcuts.
 	if skin.has("Main_MainBG1"):draw_texture_rect_region(skin.Main_MainBG1,Rect2(shelf.position-Vector2(3,4),shelf.size+Vector2(4,5)),Rect2(0,0,552,64),Color(1,1,1,.60))

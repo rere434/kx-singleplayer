@@ -75,6 +75,10 @@ static func dead_eligible(u:Dictionary)->bool:
 	return id=="hero2" or str(u.get("source_pet_id",""))!=""
 static func removable(u:Dictionary,include_bleed:bool)->Array:
 	var out=[]
+	for id in ["300027","300028"]:
+		var states=u.get("school_control_status",{})
+		var state=states.get(id,{}) if states is Dictionary else {}
+		if state is Dictionary and int(state.get("turns",0))>0:out.append(id)
 	for k in ["sleep","bind","pet_stun","weak","huabing","shura_sleep","hg_turns"]:
 		if int(u.get(k,0))>0:out.append(k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
@@ -85,6 +89,10 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed)
 	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k in ["300027","300028"]:
+			u.school_control_status.erase(k)
+			if u.school_control_status.is_empty():u.erase("school_control_status")
+			continue
 		if k in ["300067","400001"]:
 			u[Mechanism.SKEY].erase(k)
 			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
@@ -100,12 +108,13 @@ static func clear_on_revive(u:Dictionary):
 	# Loss of battle-only statuses is a configurable local revive rule,
 	# never loses equipment, body identity, bound XP history, mana or skills.
 	u.guard=false;u.formation=0;u.sleep=0;u.bind=0;u.weak=0;u.bleed=0;u.bleed_power=0
-	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","hg_turns","hg_pct","bleed_from"]:u.erase(k)
+	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"school_control_status","pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","hg_turns","hg_pct","bleed_from"]:u.erase(k)
 static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	match id:
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
-			else: # Inner injury ends on death even if other temporary statuses are kept.
+			else: # New continuous conditions end on death even if other temporary statuses are kept.
+				v.erase("school_control_status")
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
 					wounds.erase("400001")

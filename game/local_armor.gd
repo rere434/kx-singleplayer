@@ -11,6 +11,7 @@ var rows={}
 var ids=[]
 var sources=[]
 var error=""
+var grade_source=null
 static func uint_ok(v:Variant,limit:int=999999)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=0 and v<=limit
 static func number(v:String,max_value:int)->bool:return v.length()>0 and v.length()<=10 and v.is_valid_int() and str(int(v))==v and uint_ok(int(v),max_value)
 func merchant()->Array:return ["[Shop4]","5","防具商",20]
@@ -21,7 +22,7 @@ func check_row(_row:Dictionary,_fields:PackedStringArray,_col:Dictionary)->void:
 func role_issue(_p:Dictionary,_id:String)->String:return ""
 func fail(s:String)->bool:error=s;rows={};ids=[];sources=[];return false
 func load_local(base:String)->bool:
-	root=base;rows={};ids=[];sources=[];error=""
+	root=base;rows={};ids=[];sources=[];error="";grade_source=null
 	if root=="" or not root.is_absolute_path():return fail("未选本机已展开资料目录。")
 	var db=Db.new();db.root_path=root
 	var rels=[["ini","shop.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
@@ -92,11 +93,23 @@ func current(deep:=false)->bool:
 		var p=db._safe_file(s[4]);var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
 		if p!=s[0] or f==null or FileAccess.get_modified_time(p)!=s[1] or f.get_length()!=s[2] or (deep and FileAccess.get_sha256(p)!=s[3]):return false
 	return true
+## Only explicit callers attach the independent grade catalog. Merchant IDs remain white.
+func attach_grades(facts)->void:
+	for prior in rows.keys():
+		if int(rows[prior].get("quality_rank",0))>0:rows.erase(prior)
+	grade_source=facts
+	if facts==null or facts.root!=root or not facts.current():return
+	for id in facts.items:
+		var row=facts.items[id];var plain=str(int(id)-int(row.quality_rank))
+		if int(row.quality_rank)>0 and rows.has(plain) and rows[plain].reason=="" and row.slot==rows[plain].slot and row.name==rows[plain].name:
+			rows[id]=row.duplicate(true)
+func row_current(id:String,deep:=false)->bool:
+	return rows.has(id) and current(deep) and (int(rows[id].get("quality_rank",0))==0 or (grade_source!=null and grade_source.items.has(id) and grade_source.current(deep)))
 func worn(p:Dictionary,slot:String)->String:
 	var v=p.get(KEY,{})
 	if not v is Dictionary:return ""
 	var id=v.get(slot,"")
-	return id if id is String and rows.has(id) and rows[id].slot==slot and rows[id].reason=="" and role_issue(p,id)=="" and held(p,id) and uint_ok(p.get("level"),9999) and p.level>=rows[id].usRequiredLevel else ""
+	return id if id is String and row_current(id) and rows[id].slot==slot and rows[id].reason=="" and role_issue(p,id)=="" and held(p,id) and uint_ok(p.get("level"),9999) and p.level>=rows[id].usRequiredLevel else ""
 func held(p:Dictionary,id:String)->bool:return p.get("inventory") is Dictionary and uint_ok(p.inventory.get(id)) and p.inventory[id]>0
 func supported_slots()->Array:return LABEL.keys()
 func stats(p:Dictionary,defense:int,speed:int)->Array:
@@ -110,18 +123,20 @@ func display(id:String)->String:
 	if not rows.has(id):return ""
 	var r=rows[id];return "%s +%d%%、+%d"%["防御" if r.stat=="def" else "敏捷",r.pct,r.fixed]
 func can_wear(p:Dictionary,id:String)->String:
-	if not rows.has(id) or rows[id].reason!="":return "没有可验证的装备资料。"
+	if not row_current(id) or rows[id].reason!="":return "没有可验证的装备资料。"
 	var who=role_issue(p,id)
 	if who!="":return who
 	if not p.get(KEY,{}) is Dictionary:return "当前防具档异常，不改档。"
 	if not held(p,id):return "背包没有该件防具。"
 	if not uint_ok(p.get("level"),9999) or p.level<rows[id].usRequiredLevel:return "需 Lv.%d 才可穿。"%rows[id].usRequiredLevel
+	var old=p.get(KEY,{}).get(rows[id].slot,"")
+	if not old is String or (old!="" and worn(p,rows[id].slot)!=old):return "当前防具槽来源或持有状态不符，不能自动覆盖。"
 	if worn(p,rows[id].slot)==id:return "已佩戴"
 	if not Mark.usable(p,id,rows[id]):return "防具耐久为零或原资料未核；请先完成特修。"
 	return ""
 func change(p:Dictionary,id:String,remove:bool,save:Callable)->Dictionary:
 	var why=can_wear(p,id)
-	if not current(true):return {"ok":false,"message":"原表已改变或未读到，未改档。"}
+	if not row_current(id,true):return {"ok":false,"message":"原表已改变或未读到，未改档。"}
 	if (not remove and why!="") or (remove and why!="已佩戴"):return {"ok":false,"message":why if why!="" else "未佩戴此件。"}
 	var q=p.duplicate(true);var slots=q.get(KEY,{}).duplicate();var slot=rows[id].slot
 	if remove:slots.erase(slot)

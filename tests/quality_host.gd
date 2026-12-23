@@ -12,7 +12,7 @@ func finish():
 	if is_instance_valid(ui):ui.free()
 	print("QUALITY_HOST ",JSON.stringify({"passed":passed,"errors":failures,"evidence":measures}));quit(0 if failures.is_empty() else 1)
 func open_smith():
-	if not click("品质改良 · 饰品"):return null
+	if not click("品质改良 · 装备"):return null
 	return ui.body.find_child("QualitySmith",true,false)
 func choose(pg,id:String)->bool:
 	var ix=pg.ids.find(id)

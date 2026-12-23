@@ -35,5 +35,5 @@ func role_issue(p:Dictionary,id:String)->String:
 	if not loadout is Dictionary:return "衣物槽资料异常；未改档。"
 	if loadout.has("robe"):
 		var old=loadout.robe
-		if not old is String or not rows.has(old) or rows[old].reason!="" or not held(p,old) or rows[old].school!=int(r.school_id) or rows[old].sex not in [0,sex] or not uint_ok(p.get("level"),9999) or p.level<rows[old].usRequiredLevel:return "现有衣物槽记录失效，不能启用或覆盖。"
+		if not old is String or not row_current(old) or rows[old].reason!="" or not held(p,old) or rows[old].school!=int(r.school_id) or rows[old].sex not in [0,sex] or not uint_ok(p.get("level"),9999) or p.level<rows[old].usRequiredLevel:return "现有衣物槽记录失效，不能启用或覆盖。"
 	return ""

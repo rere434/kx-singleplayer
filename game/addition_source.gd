@@ -33,7 +33,7 @@ func load_local(path:String)->bool:
 	if FileAccess.get_file_as_string(files[0].path).strip_edges()!="5670":return fail("仅核5670。")
 	var base=Gear.read_external(path)
 	if not base.ok:return fail("原普通饰品目录无效。")
-	var grades=quality.load_local(path,base.items)
+	var grades=quality.load_local(path,base.items,false)
 	var raw=FileAccess.get_file_as_bytes(files[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("物表编码不完整。")
 	var lines=decoded.split("\n",false);if lines.is_empty():return fail("缺物表。")

@@ -2,7 +2,52 @@
 import argparse, csv, json, re, shutil, subprocess, tempfile, sys, os
 from collections import Counter, defaultdict
 from pathlib import Path
+import stat
 from fx_baker import c3, bake
+
+
+# Independent SkillStatus rows, recovered from the actual client table. These
+# are deliberately not inferred from similar group names or included as cast
+# phases. Only supported rank-I mechanics may bind these exact dependencies.
+STATUS_SPECS={
+ '200024':('20002401','buff_624','magic_200024','2'),
+ '400001':('40000101','buff_542','beat_300','3'),
+ '300027':('30002701','magic_300027_sta','NULL','2'),
+ '300028':('30002801','magic_300028_sta','NULL','2'),
+}
+
+def status_dependencies(root, idset):
+ """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
+ path=root
+ for component in ('ini','sdb_tsv','skillstatus.tsv'):
+  if not path.is_dir():return {}
+  options=[q for q in path.iterdir() if q.name.casefold()==component]
+  if len(options)>1:raise ValueError('ambiguous SkillStatus.tsv path')
+  if not options:return {}
+  path=options[0]
+  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked SkillStatus.tsv path')
+ if not path.is_file() or path.stat().st_size>8388608:return {}
+ rows={};seen=set()
+ specs={v[0]:(k,v) for k,v in STATUS_SPECS.items() if not idset or k in idset}
+ try:
+  with path.open(encoding='utf-8-sig',newline='') as f:
+   head=f.readline().rstrip('\r\n').split('\t')
+   keys=('dwSkillID','strStatusEffect','strEventEffect','dwTurnAmount')
+   if any(head.count(k)!=1 for k in keys):return {}
+   pos=[head.index(k) for k in keys]
+   for line in f:
+    if len(line)>32768:return {}
+    row=line.rstrip('\r\n').split('\t')
+    if len(row)<=pos[0] or row[pos[0]] not in specs:continue
+    id_,spec=specs[row[pos[0]]]
+    if id_ in seen:
+     rows.pop(id_,None);continue
+    seen.add(id_)
+    if len(row)!=len(head):continue
+    if tuple(row[i].casefold() for i in pos)!=tuple(q.casefold() for q in spec):continue
+    rows[id_]=[spec[1]]+([spec[2]] if spec[2]!='NULL' else [])
+ except UnicodeError:return {}
+ return rows
 
 def coverage_counts(routes,needed,groups):
  # 'ready' is the pre-existing count of atlas-bearing groups, not fully verified original skills.
@@ -55,6 +100,10 @@ def main():
    if re.fullmatch(r'[A-Za-z0-9_-]{1,96}',name):found[key]=name.lower()
   needed.update(found.values())
 
+ # Status and periodic event groups need not appear in MagicType.tsv.
+ status=status_dependencies(root,idset)
+ for refs in status.values():needed.update(refs)
+
  # Use only a compiler-created library from a fresh private temporary directory.
  with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
   tmp=Path(tmp)
@@ -75,7 +124,7 @@ def main():
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)
- result=dict(version=1,routes=routes,audio=audio,groups=groups,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
  q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
  print(json.dumps(result['coverage']))
 if __name__=='__main__':main()

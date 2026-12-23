@@ -250,3 +250,6 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 **原图与普通冒险补充：** [原昼夜](docs/native-daynight.md)、[原日玩法打气球](docs/local-balloon.md)、[原忠诚丹](docs/pet-care.md)、[原圣兽魔晶](docs/pet-feed.md)、[鞋衣腰带普通养成与双孔](docs/equipment-armor-completion.md)。未核原掉率/服务器数值的本机补充独立可配置。
 
 **更多原门派技能：**[灵血心诀、天风护体、魔血化骨](docs/school-support-m36.md)、[召魂术、玉清心诀、祛邪术](docs/school-recovery-m36.md)、[真实主将协攻与普通战收益](docs/school-assistance-economy.md)、[虎煞和饮血](docs/school-injury-drain.md)。原动作/音画缺件不借图冒称。
+**普通防具品质成长：**[40族五品质、160同级升品和120保品等级边](docs/equipment-armor-quality.md)，共用真实白碧石改良窗口，衣鞋带同一UID保留双孔、耐久和原门派/部位。高品质武器尚未接入。
+
+**原场景跳跃与另外两类养成/控制：** [原Ctrl点击跳跃](docs/native-jump.md)（以原地表和原跳跃动作验证，禁止在未核图区强行开放）、[经验球与魔晶共享日限](docs/pet-expball.md)、[修罗原石化/混乱](docs/shura-control.md)及实战内丹抗性；原状态、施法、免控、身亡与回合顺序均独立核验。
