@@ -5,6 +5,7 @@ signal target_picked(id: String)
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
+const Penglai=preload("res://fx/penglai_presentation.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
@@ -34,6 +35,7 @@ var refs:Dictionary={}
 var title_time:=0.
 var toast:=""
 var missing_units:=0
+var starter_faces:Dictionary={}
 var hunt_faces:Dictionary={}
 var hunt_face_count:=0
 var _music_ok:=false
@@ -92,10 +94,21 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
 		actor_sources[uid]=source_id
 		var face_only:bool=source_id=="face_478" and u.get("source_type","")=="101000" and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
-		var real:bool=not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
+		var starter_tag=str(u.get("starter_portrait_look",""))
+		var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
+		var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
+		var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
+		if real and native_starter:
+			for need in ["walk","run","attack","hit","ko","cast"]:
+				if not av.set_action(need):real=false;break
+			if real:av.set_action("idle")
 		loaded[uid]=real
 		if real:
 			av.set_facing(-1 if u.side=="ally" else 1)
+		elif native_starter:
+			av.hide();var tex=preload("res://game/role_creation.gd").png_face(root_path,starter_tag)
+			if tex!=null:starter_faces[uid]=tex
+			else:missing_units+=1
 		elif face_only:
 			av.hide();hunt_faces[uid]=get_meta("hunt_portrait");hunt_face_count+=1
 		else:
@@ -159,6 +172,17 @@ func _action(id:String,act:String,restore:bool=true)->void:
 		var version:int=clips[id]
 		_after(.53 if act=="hit" else .80,func():
 			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"))
+func _source_cast(uid:String,code:int)->bool:
+	if code<=0 or not loaded.get(uid,false) or not actors.has(uid) or flags[uid].has("ko"):return false
+	var av=actors[uid]
+	if not av.play_source_action(code):return false
+	clips[uid]+=1;var version:int=clips[uid];av.reset_action()
+	# Complete the selected source clip at our avatar playback rate before restoring.
+	var t:float=clampf(float(av.info().get("frames",1))/float(Avatar.FPS),.05,12.)
+	_after(t,func():
+		if clips.get(uid,0)==version and not flags[uid].has("ko"):av.set_action("idle"))
+	return true
+
 func _pop(id:String,text:String,c:Color,offset:float=0.):
 	tips.append({"id":id,"text":text,"color":c,"age":0.,"offset":offset});_repaint()
 func play_events(events:Array)->void:
@@ -170,23 +194,36 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
-			_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			var source_motion=-1
+			if not Penglai.KINDS.has(s):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,1)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
+				if Penglai.KINDS.has(s):
+					var actions:Dictionary=r.get("actions",{})
+					p=Penglai.plan(events,event_i,actions,_chest,_foot)
+					var code=int(actions.get("uAtkAction",0))
+					if int(actions.get("bHasAtk",0)) and code>0 and not _source_cast(a,code):source_motion=code
 				effect_time.merge(p.get("effect_time",{}),true)
 				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-			if s==MultiHit.ID:
+			if s==MultiHit.ID or Penglai.KINDS.has(s):
 				var note=sk_fx.material_notice(s)
+				if Penglai.KINDS.has(s):
+					var details:Array=[]
+					if not note.is_empty():details.append(note)
+					if source_motion>0:details.append("缺动作%d"%source_motion)
+					if sk_fx.missing_audio_refs(s).size()>0:details.append("缺原音")
+					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
 		elif k in ["damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
 			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
@@ -194,7 +231,7 @@ func play_events(events:Array)->void:
 				_pop(target_id,label,c,float(n%3)*13.))
 	_repaint()
 func _skill_name(id:String)->String:
-	return {"760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
+	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
 	if not graph_ready:return
 	var dirty:=false
@@ -229,6 +266,7 @@ func paint(c:Node2D,front:bool):
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
 		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
+		if not starter_faces.is_empty():footer+="   ◇ 原生宠：原头像代演（非原动作）"
 		if hunt_face_count>0:footer+="   ◇ 鲶鱼卫 · 原头像（非原动作）"
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
 		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
@@ -242,10 +280,11 @@ func paint(c:Node2D,front:bool):
 			_oval(c,p+Vector2(0,2),hh*.30,hh*.086,Color(0,.08,.06,.38))
 			if is_sel or id in legal:_oval(c,p,hh*.38,hh*.12,(GOLD if is_sel else Color("#98ebec")),true)
 			continue
-		if hunt_faces.has(id):
+		if hunt_faces.has(id) or starter_faces.has(id):
+			var tex=hunt_faces.get(id,starter_faces.get(id))
 			var d:=minf(hh*.84,w*.125);var rc=Rect2(p-Vector2(d*.5,d+3),Vector2(d,d))
 			c.draw_rect(rc.grow(2),Color("#d4b471"));c.draw_rect(rc,Color("#393942"))
-			c.draw_texture_rect(hunt_faces[id],rc,false,Color.WHITE if u.hp>0 else Color(.48,.48,.48,.75))
+			c.draw_texture_rect(tex,rc,false,Color.WHITE if u.hp>0 else Color(.48,.48,.48,.75))
 		elif not loaded.get(id,false):
 			var fp:=p-Vector2(0,hh*.38)
 			var diamond:=PackedVector2Array([fp+Vector2(0,-hh*.26),fp+Vector2(hh*.16,-hh*.04),fp+Vector2(hh*.1,hh*.22),fp+Vector2(-hh*.1,hh*.22),fp+Vector2(-hh*.16,-hh*.04)])

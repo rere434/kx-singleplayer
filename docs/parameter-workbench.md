@@ -1,0 +1,15 @@
+# 不进编辑器也可以调单机参数
+
+原物品号、地图坐标、技能来源不在本工具的修改范围。这里的“导出”只**创建一个新的独立覆盖表**，不会修改游戏、原资源、旧参数或存档。核心规则仍能在 Godot Inspector 的 `rules/default_rules.tres` 调；其它系统各有独立 JSON，启动时验证。源资料只能填已标定的含义，无法证实的规则按单机设计列出。
+
+Windows 从仓库根目录运行（macOS/Linux 将 `py -3` 替成 `python3`）。均为无交互命令，stdout JSON，失败返回2：
+```powershell
+py -3 tools/tune_rules.py list --section battle
+py -3 tools/tune_rules.py preview --section battle --set fusion_rate=0.75
+py -3 tools/tune_rules.py preview --section school --set fees.200022=5
+py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out-dir "D:\游戏\新参数"
+```
+
+`list` 列稳定键、类型、默认值、范围/枚举、来源；`preview` 只显示将写的内容。导出目录须已存在，遇到同名文件会拒绝；先备份自己的旧参数，再把生成的文件放到游戏「单机参数 / 存档说明」显示的用户数据目录，重新启动。**不要把输出指向原资源目录。** 多键可多写几次 `--set`；同一命令只处理一个系统的文件，门派传习银两项必须成组，自动把未改项补成原默认值。对已有个人覆盖不自动合并。蓝量/银两等已在存档上的数值不会因改表重写。
+
+当前提供 `battle`（含正差吸收比例）、`alchemy`（运费/练习鼎）、`hunt`（委托门槛/掉鳞数/敌方数据）、`school`（蓬莱本机学费）、`creation`（只在新档生效的初始幻兽属性）、`music`（本地音量）。各专项还有本工具未收录的高级表，请看对应玩法文档。人物初始/装备伤害及分段表现不等于复原原服务器数值。

@@ -8,6 +8,7 @@ signal leave
 signal cancelled
 var medicine
 var art_root:=""
+var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
 var chosen:=""
 var actions:Array=[]
@@ -85,7 +86,7 @@ func rect(n:Control,x:float,y:float,w:float,h:float)->void:n.position=Vector2(x,
 func add_menu(t:String,cb:Callable,stem:String,y:int,hint:String,locked:=false)->Button:
 	var q=button(sidebar,t,cb,stem,hint,locked);rect(q,76,y,77,26);return q
 func setup(root_path:String)->void:
-	name="BattleHUD";art_root=root_path;mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	name="BattleHUD";art_root=root_path;command_art.setup(root_path);mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board=Control.new();board.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(board)
 	sidebar=Control.new();sidebar.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.add_child(sidebar)
 	fallback_bg=Panel.new();fallback_bg.add_theme_stylebox_override("panel",flat(Color("#174f6bc4"),Color("#57a7b9b5"),7));fallback_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE;sidebar.add_child(fallback_bg);rect(fallback_bg,0,10,158,196)
@@ -129,6 +130,9 @@ func open_mode(next:String):
 			var k=str(a.id)
 			if k in ["defend","attack"]:continue
 			var item=menu_button("%s　·　%d 法力"%[a.name,a.cost],choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
+			var skill_icon=command_art.lookup(k,0 if a.enabled else 1)
+			if skill_icon!=null:
+				item.icon=skill_icon;item.add_theme_constant_override("icon_max_width",23);item.set_meta("original_skill_icon",true)
 		if menu.get_child_count()==2:menu.add_child(tag("当前没有可施放的法术",13,PALE))
 	elif next=="assist":
 		if is_instance_valid(medicine) and medicine.authorized():

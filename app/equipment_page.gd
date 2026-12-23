@@ -237,9 +237,12 @@ func refresh()->void:
 		sb.tooltip_text="%s槽 · %s"%( [Gear.SLOTS[slot],("未佩戴" if id=="" else _name(id))] )
 		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native)
 	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
-	var who:="第一主角" if leader==0 else "第二主角"
+	var created=preload("res://game/role_creation.gd").get_role(profile)
+	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
+	var who:="第一主角" if main_hero else "第二主角"
+	if main_hero and not created.is_empty():who=created.name
 	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),int(growth.book.values.level_xp)]
-	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if leader==0 else "hero2"]
+	var sim=Sim.new().setup(growth.book);sim.start(profile,1);var stats:Dictionary=sim.units["hero1" if main_hero else "hero2"]
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"

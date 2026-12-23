@@ -1,0 +1,186 @@
+{
+  "format": "kx.tuning-index/1",
+  "groups": {
+    "battle": {
+      "base": "defaults.json",
+      "schema": "schema.json",
+      "file": "rules.local.json",
+      "note": "Godot Inspector: rules/default_rules.tres; scalar override fields determined by rules/schema.json"
+    },
+    "alchemy": {
+      "base": "alchemy_policy.json",
+      "file": "alchemy.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开启炼丹，关闭将拒绝此系统操作"
+        },
+        "first_tier_fee": {
+          "type": "int",
+          "min": 1,
+          "max": 1000000,
+          "label": "基础药材本机委托运费"
+        },
+        "second_tier_fee": {
+          "type": "int",
+          "min": 1,
+          "max": 1000000,
+          "label": "进阶药材本机委托运费"
+        },
+        "boiler_grade": {
+          "type": "int",
+          "min": 1,
+          "max": 2,
+          "label": "本机可用鼎等级"
+        }
+      }
+    },
+    "hunt": {
+      "base": "fish_hunt.json",
+      "file": "fish_hunt.local.json",
+      "fields": {
+        "entry_policy": {
+          "type": "enum",
+          "choices": [
+            "local_entry",
+            "require_original_level",
+            "require_original_level_and_3546"
+          ],
+          "label": "原任务3557的本机受领门槛"
+        },
+        "scales_per_victory": {
+          "type": "int",
+          "min": 1,
+          "max": 5,
+          "label": "每场合格胜利获得鱼鳞数，需求总数不变"
+        },
+        "hero_xp_divisor": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "交付时原人物经验的本机折算除数"
+        },
+        "fish_stats.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "鲶鱼卫本机战斗生命"
+        },
+        "fish_stats.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "鲶鱼卫本机战斗法力"
+        },
+        "fish_stats.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "鲶鱼卫本机攻击"
+        },
+        "fish_stats.def": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "鲶鱼卫本机防御"
+        },
+        "fish_stats.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "鲶鱼卫本机速度"
+        }
+      }
+    },
+    "music": {
+      "file": "field_music.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "default": true,
+          "label": "启用地图原曲；缺对应文件仍静音"
+        },
+        "gain_db": {
+          "type": "float",
+          "default": -20.0,
+          "min": -60,
+          "max": 0,
+          "label": "地图音乐增益（dB）"
+        }
+      }
+    },
+    "school": {
+      "base": "school_training_policy.json",
+      "file": "school_training.local.json",
+      "complete_nested": [
+        "fees"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放本机蓬莱术修"
+        },
+        "fees.200022": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "先天愈伤术所收本机传习银"
+        },
+        "fees.200005": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "神兵护法所收本机传习银"
+        }
+      }
+    },
+    "creation": {
+      "base": "role_creation_policy.json",
+      "file": "role_creation.local.json",
+      "fields": {
+        "starter.level": {
+          "type": "int",
+          "min": 1,
+          "max": 99,
+          "label": "新档原生幻兽的单机初始等级"
+        },
+        "starter.loyalty": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "新档原生幻兽的单机初始忠诚"
+        },
+        "starter.stars": {
+          "type": "int",
+          "min": 0,
+          "max": 60,
+          "label": "新档原生幻兽的单机初始星级"
+        },
+        "starter.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "新档原生幻兽的单机初始生命"
+        },
+        "starter.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "新档原生幻兽的单机初始攻击"
+        },
+        "starter.def": {
+          "type": "int",
+          "min": 0,
+          "max": 5000,
+          "label": "新档原生幻兽的单机初始防御"
+        },
+        "starter.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "新档原生幻兽的单机初始速度"
+        }
+      }
+    }
+  }
+}

@@ -9,7 +9,28 @@ static func read_json(path: String) -> Dictionary:
 	if j.parse(f.get_as_text()) != OK: return {"ok":false,"message":"JSON 第 %d 行：%s" % [j.get_error_line(),j.get_error_message()]}
 	if not j.data is Dictionary: return {"ok":false,"message":"预期 JSON 对象"}
 	return {"ok":true,"value":j.data}
-static func write_json(path: String, data: Dictionary) -> Dictionary:
+static func slot_artifacts(path:String)->bool:
+	var full=ProjectSettings.globalize_path(path)
+	return FileAccess.file_exists(full) or FileAccess.file_exists(full+".bak") or FileAccess.file_exists(full+".next") or DirAccess.dir_exists_absolute(full+".writing")
+static func write_json(path:String,data:Dictionary)->Dictionary:
+	return _guarded(path,data,false)
+static func write_first_slot(path:String,data:Dictionary)->Dictionary:
+	if slot_artifacts(path):return {"ok":false,"message":"本机已有角色、备份或待恢复的写档；没有覆盖。"}
+	return _guarded(path,data,true)
+static func _guarded(path:String,data:Dictionary,first:bool)->Dictionary:
+	var at=ProjectSettings.globalize_path(path)
+	var d=DirAccess.make_dir_recursive_absolute(at.get_base_dir())
+	if d!=OK:return {"ok":false,"message":"无法建立存档父目录。"}
+	# An atomic per-path directory guard is shared by creation and ordinary saves.
+	var lockdir=at+".writing"
+	if DirAccess.make_dir_absolute(lockdir)!=OK:return {"ok":false,"message":"已有写入或上次写入中断。请关闭其它实例，检查本机存档和 .writing 目录；未覆盖。"}
+	var r:Dictionary
+	if first and (FileAccess.file_exists(at) or FileAccess.file_exists(at+".bak") or FileAccess.file_exists(at+".next")):
+		r={"ok":false,"message":"检测到已有档案或备份，拒绝首次建档。"}
+	else:r=_write_locked(path,data)
+	DirAccess.remove_absolute(lockdir)
+	return r
+static func _write_locked(path: String, data: Dictionary) -> Dictionary:
 	var actual := ProjectSettings.globalize_path(path)
 	var dir_err := DirAccess.make_dir_recursive_absolute(actual.get_base_dir())
 	if dir_err != OK: return {"ok":false,"message":"不能创建本机存档目录"}

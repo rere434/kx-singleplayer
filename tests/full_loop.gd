@@ -77,15 +77,15 @@ func _run()->void:
 	var maps=w.list_maps()
 	check("available maps listed",maps.size()>=2)
 	var default_map=str(ws.map)
-	var map_chooser:OptionButton
-	for dd in ui.body.find_children("*","OptionButton",true,false):
-		if dd!=ui.action_list:map_chooser=dd;break
+	var map_chooser:OptionButton=ui.map_picker
+	check("player opens the map drawer before selecting",click("地图") and map_chooser!=null and map_chooser.is_visible_in_tree())
 	var switched=false
 	for row in maps:
 		if row.id!=default_map and map_chooser!=null:
 			switched=pick(map_chooser,row.id) and w.state().map==row.id
 			break
 	check("map selector switches and returns",switched and pick(map_chooser,default_map) and w.state().map==default_map)
+	check("player closes the map drawer",click("×") and not map_chooser.is_visible_in_tree())
 	var initial=str(w.state().avatar)
 	var first_native:bool=w._actor!=null and w._actor.info().native
 	w.leader_next()

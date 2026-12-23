@@ -4,6 +4,7 @@ const DefaultRules = preload("res://rules/default_rules.tres")
 const Accessories=preload("res://game/accessory_catalog.gd")
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var legacy_items: Dictionary={}
+var school_training=preload("res://game/school_training.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var catalog: Dictionary = {}
@@ -40,6 +41,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 		else: errors.append("非法参数 "+k+" = "+str(v))
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
+		school_training=preload("res://game/school_training.gd").new()
 		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}
 func load_override_file(path:String) -> Dictionary:
@@ -74,3 +76,6 @@ func load_accessories(source:String)->Dictionary:
 	if r.ok:catalog.items=r.items
 	accessory_status={"ok":r.ok,"count":r.count,"message":r.message}
 	return accessory_status.duplicate()
+
+func load_school_training(source:String)->Dictionary:
+	return school_training.load_source(source)

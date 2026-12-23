@@ -1,4 +1,6 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0tools\launch_windows.ps1" %*
-if errorlevel 1 pause
+set "KXRC=%errorlevel%"
+if not "%KXRC%"=="0" if "%~1"=="" pause
+exit /b %KXRC%

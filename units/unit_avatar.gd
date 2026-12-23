@@ -102,9 +102,16 @@ func configure(root_path:String,id:String,initial_action:String="idle")->bool:
 func set_action(next:String)->bool:
 	next= {"die":"ko","death":"ko","skill":"cast","move":"walk"}.get(next,next)
 	if not CODES.has(next):return _fail("Unknown action: "+next)
+	return _play_code(next,int(CODES[next]))
+
+func play_source_action(code:int)->bool:
+	if code<1 or code>999 or _parts.is_empty():return false
+	return _play_code("source:"+str(code),code)
+
+func _play_code(next:String,code:int)->bool:
 	if next==action and not _active.is_empty():return true
 	if not _clips.has(next):
-		var src:=_anim_dir+"/%03d.c3"%CODES[next]
+		var src:=_anim_dir+"/%03d.c3"%code
 		var data:Dictionary=Reader.layout(_root_path.path_join(src))
 		if data.is_empty():return _fail("Missing action "+src)
 		var tracks:Array=[];var n_frames:=0

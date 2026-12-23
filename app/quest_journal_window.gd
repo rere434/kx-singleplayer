@@ -2,6 +2,7 @@ extends Window
 ## Labels/text are native controls; local DDS is the visual skin. No remote actions are performed here.
 signal navigate(id:String)
 signal open_story
+signal other_tab_entered
 signal open_hunt
 signal hunt_route
 signal hunt_act
@@ -111,6 +112,7 @@ func show_journal()->void:
 	popup(Rect2i(Vector2i(8,maxi(7,int(usable.y)-target.y-8)),target))
 func select_tab(key:String)->void:
 	if key not in ["active","available","done","archive"]:return
+	other_tab_entered.emit()
 	hunt_go.hide();hunt_action.hide()
 	tab=key;go=accept_go if tab=="available" else continue_go
 	accept_go.visible=tab=="available";continue_go.visible=not accept_go.visible

@@ -54,6 +54,14 @@ func material_notice(id:Variant,level:int=1)->String:
 	if absent:return "缺%d组原演出"%absent
 	return "缺%d层材质"%part if part else ""
 
+func missing_audio_refs(id:Variant,level:int=1)->Array:
+	var missing:Array=[]
+	for v in describe(id,level).get("sounds",{}).values():
+		var k=str(v).to_lower()
+		if not audio.inventory.has(k) or not FileAccess.file_exists(audio.source_root.path_join(audio.inventory[k])):
+			if not k in missing:missing.append(k)
+	return missing
+
 func _missing(id: String, field: String, key: String, reason: String) -> void:
 	var s := field + "/" + key + "/" + reason
 	missing_counts[s] = int(missing_counts.get(s,0)) + 1

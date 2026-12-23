@@ -115,12 +115,15 @@ func _ready()->void:
 		prepare_cfg=helper.value
 		if str(prepare_cfg.get("root",""))==source:
 			supplement=str(prepare_cfg.get("supplement_map",supplement))
-	var override_path="user://rules.local.json"
+	var override_path="user://rules.local.json";var cli_root=null;var cli_extra=null
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--asset-root="):source=a.trim_prefix("--asset-root=")
-		elif a.begins_with("--supplement-root="):supplement=a.trim_prefix("--supplement-root=")
+		if a.begins_with("--asset-root="):cli_root=a.trim_prefix("--asset-root=")
+		elif a.begins_with("--supplement-root="):cli_extra=a.trim_prefix("--supplement-root=")
 		elif a.begins_with("--codex-index="):codex_path=a.trim_prefix("--codex-index=")
 		elif a.begins_with("--rules-file="):override_path=a.trim_prefix("--rules-file=")
+	if cli_root!=null and str(cli_root)!=source:
+		source=str(cli_root);supplement=""
+	if cli_extra!=null:supplement=str(cli_extra)
 	var book_script=load("res://rules/rule_book.gd");var sim_script=load("res://game/battle_sim.gd");var pro_script=load("res://game/progression.gd")
 	if book_script!=null and book_script.can_instantiate():
 		book=book_script.new()
@@ -134,6 +137,7 @@ func _ready()->void:
 			if v.ok:profile=v.profile;world_record=v.world
 			else:store_error=v.message;block_save=true
 		elif not load_slot.get("absent",false):store_error=load_slot.message;block_save=true
+		elif Disk.slot_artifacts(SLOT):store_error="检测到遗留的存档备份、临时写档或写入标记。已保留文件，不新建覆盖。";block_save=true
 	else:
 		if store_error.is_empty():store_error="玩法模块未完整加载，请运行完整版本。"
 	home()
@@ -171,6 +175,9 @@ func _process(_dt:float)->void:
 		if book!=null and book.has_method("load_accessories"):
 			var accessories:Dictionary=book.load_accessories(source if scan_result.get("ok",false) else "")
 			scan_result["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
+		if book!=null and book.has_method("load_school_training"):
+			var school:Dictionary=book.load_school_training(source if scan_result.get("ok",false) else "")
+			scan_result["school_training"]={"ok":bool(school.get("ok",false)),"message":str(school.get("message",""))}
 		if scan_result.get("ok",false):
 			Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
 			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
@@ -184,7 +191,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"蓬莱法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -200,10 +207,13 @@ func home()->void:
 		left.add_child(btn("选择地图补充目录…" if supplement.is_empty() else "更换已选地图补充目录…",func():open_directory("extra")))
 	var info="尚未读取实体文件" if scan_result.is_empty() else "目录版本 %s   /   %s 个已索引文件" % [scan_result.get("version","?"),scan_result.get("counts",{}).get("files",0)]
 	left.add_child(label(info,15,JADE))
-	var side=vbox(margin(panel(body,330),8),12);side.add_child(label("我的行囊",25,GOLD))
+	var side=scroll_column(margin(panel(body,330),8),10);side.add_child(label("我的行囊",25,GOLD))
 	side.add_child(label("单人本地档  01",15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
 	var has_map=scan_result.get("ok",false) and int(scan_result.get("counts",{}).get("world_candidates",0))>0
-	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not has_map or sim==null or block_save;side.add_child(enter)
+	var can_create=has_map and not training and not block_save and not Disk.slot_artifacts(SLOT) and ResourceLoader.exists("res://app/creation_page.gd")
+	if can_create:side.add_child(btn("创建人物 · 选择原生幻兽",creation_page,true))
+	var enter=btn("进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save;side.add_child(enter)
+	if can_create:side.add_child(label("不创建就直接进图，会使用示范队伍；第一次保存后保留该档，不会再显示新建入口。",13,JADE))
 	if has_map and ResourceLoader.exists("res://app/source_arena_picker.gd") and ResourceLoader.exists("res://game/source_encounters.gd"):
 		side.add_child(btn("自选演武 · 无奖励",sparring_page))
 	if scan_result.get("ok",false) and not has_map:
@@ -212,6 +222,22 @@ func home()->void:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
 	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
+func creation_page()->void:
+	if screen!="home" or training or growth==null or block_save or not scan_result.get("ok",false) or Disk.slot_artifacts(SLOT):return
+	var path="res://app/creation_page.gd"
+	if not ResourceLoader.exists(path):tell("没有安装角色创建模块。");return
+	var view=load(path)
+	if view==null or not view.can_instantiate():tell("创建人物界面未能载入，没有写档。");return
+	shell("creation");var wrap=vbox(margin(panel(body),6),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(home);pg.created.connect(enter_world);pg.setup(source,growth,_create_first_profile.bind(source))
+func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:String)->Dictionary:
+	if screen!="creation" or training or block_save or source!=selected_root or not scan_result.get("ok",false):return {"ok":false,"message":"创建时资源或页面已改变，没有存档。"}
+	if not candidate.get("created_role") is Dictionary or not where.get("fresh_spawn",false) or where.get("leader") not in [0,1]:return {"ok":false,"message":"建档输入不完整，没有存档。"}
+	var data=Disk.pack_slot(candidate,where,str(scan_result.get("version","")))
+	if not Disk.unpack_slot(data).ok:return {"ok":false,"message":"角色存档校验不符。"}
+	var result=Disk.write_first_slot(SLOT,data)
+	if result.ok:profile=candidate.duplicate(true);world_record=where.duplicate(true)
+	return result
 func start_training()->void:
 	if growth==null or block_save:return
 	training_backup={"profile":profile.duplicate(true),"world":world_record.duplicate(true)}
@@ -245,9 +271,15 @@ func enter_world()->void:
 	if not supplement.is_empty() and not training:world_view.set_supplement_root(supplement)
 	var initial_map=str(world_record.get("map",world_record.get("id","bamboo")))
 	var ok=world_view.setup("" if training else source, initial_map)
+	if ok and not training and world_record.has("cell") and str(world_view.state().get("map",""))!=initial_map:
+		world_view=null;home();tell("当前资源目录没有存档地图 "+initial_map+"；请换回含该图的目录，没有用另一张地图代替或覆盖存档。");return
 	if not ok or (not training and str(world_view.state().get("map",""))=="fixture"):
 		if is_instance_valid(world_view):world_view=null
 		home();tell("目标地图未能读取：请检查 DMAP 版本或更换资源目录。没有用练习场替代原地图，也未覆盖存档。");return
+	if ok and not training and world_record.get("fresh_spawn",false) and not world_record.has("cell"):
+		var fresh=world_view.save_state()
+		fresh.leader=world_record.get("leader",0)
+		if world_view.restore_state(fresh):world_record=fresh
 	if ok and world_record.has("cell") and not training:
 		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
@@ -290,6 +322,7 @@ func enter_world()->void:
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.show_story_if_routed(logical_id,npc_id,source_cell):return
 	var logic_script=load("res://game/source_quest.gd");var page_script=load("res://app/source_quest_page.gd")
@@ -547,7 +580,7 @@ func equipment_page()->void:
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
-	var actions=HBoxContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
+	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 
@@ -556,6 +589,16 @@ func equipment_page()->void:
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/alchemy_page.gd"):
 		actions.add_child(btn("药鼎 · 炼丹",alchemy_page))
 
+	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/school_training_page.gd"):
+		actions.add_child(btn("蓬莱法术",school_page))
+func school_page()->void:
+	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false):return
+	var path="res://app/school_training_page.gd"
+	if not ResourceLoader.exists(path):return
+	var view=load(path)
+	if view==null or not view.can_instantiate():tell("不能载入蓬莱学技面板。");return
+	shell("school");var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("school",source);pg.back_requested.connect(equipment_page);pg.changed.connect(func():tell("本机学技记录已保存。"));pg.setup(profile,source)
 func hero_points_page()->void:
 	if training or block_save or book==null or not scan_result.get("ok",false):return
 	var view=load("res://app/hero_points_page.gd");if view==null or not view.can_instantiate():tell("人物配点界面尚不能载入。");return

@@ -1,0 +1,5 @@
+{
+  "schema": "kx.local-role-creation/1",
+  "starter": {"level":1,"loyalty":75,"stars":0,"hp":870,"atk":150,"def":80,"spd":110},
+  "note": "本地新主宠的演示起始值，不是原版出生数值。只有新档采用此策略。"
+}

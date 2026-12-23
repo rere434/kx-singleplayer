@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
@@ -15,20 +16,28 @@ var round_no:int=0
 var battle_id:String=""
 var pos:int=0
 var last_message:String=""
+var _school_rows:Dictionary={}
 var _v:Dictionary
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
+	_school_rows={}
+	for sid in book.school_training.granted(profile):_school_rows[sid]=book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
 	battle_id=str(int(Time.get_unix_time_from_system()*1e6))+"-"+str(Time.get_ticks_usec())+"-"+str(get_instance_id())
 	var roster:Array=book.encounter.units
 	var field:Dictionary=Capture.formation(profile)
+	var identity=RoleCreation.get_role(profile)
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
 	for i in roster.size():
 		var t=roster[i];var id:String=t.id
 		var ref_id:="";var auto_id:=id;var disp:=str(t.name);var visual:=str(t.get("source_appearance",""));var source_type:=str(t.get("source_type",""));var skills:Array=t.skills.duplicate()
-		var active:Dictionary={}
+		var active:Dictionary={};var starter_face=""
+		if not identity.is_empty() and id in ["hero1","hero2"]:
+			var idx=int(identity.leader) if id=="hero1" else 1-int(identity.leader)
+			disp=identity.name if id=="hero1" else str(roster[idx].name)
+			visual=RoleCreation.AVATARS[idx];source_type=str(roster[idx].source_type)
 		if id in ["pet1","pet2"] and profile.has("pets"):
 			if not field.has(id):continue
 			active=field[id]
@@ -40,18 +49,27 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 				if not contracted.is_empty() and book.catalog.skills.has(Tamed.SKILL):
 					t=t.duplicate(true);t.mp=contracted.mp;auto_id=contracted.auto_template;skills=contracted.skills;visual=contracted.source_appearance
 				else:
-					auto_id="unknown_pet";skills=[];visual=""
+					var native=RoleCreation.unit_pet(active);skills=[]
+					if not native.is_empty() and identity.get("starter_type","")==native.id:
+						auto_id="local_starter";visual=native.avatar;starter_face=native.look
+					else:
+						auto_id="unknown_pet";visual=""
 		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
 		if not active.is_empty():
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
 		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
 		if id=="hero1":
+			# Named characters do not inherit the sample companion’s unrelated spells.
+			# A malformed presence must not restore sample abilities either.
+			if profile.has("created_role"):skills=[]
+			skills.append_array(_school_rows.keys())
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=stats[2]
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
+		if not starter_face.is_empty():u.starter_portrait_look=starter_face
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	round_no=1;pos=0;actor=order[0]
@@ -61,6 +79,7 @@ func snapshot()->Dictionary:
 func _skill(id:String)->Dictionary:
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
+	if _school_rows.has(id):return _school_rows[id].duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
 func actions()->Array:
@@ -82,6 +101,7 @@ func targets(id:String)->Array:
 func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
+	if int(u.get("penglai_guardians",0))>0:total=roundi(total*1.10)
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -126,6 +146,7 @@ func _advance(e:Array):
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
 func _age(u):
+	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
 func act(id:String,target:String)->Dictionary:
@@ -139,6 +160,19 @@ func act(id:String,target:String)->Dictionary:
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	match id:
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
+		"200022","200005":
+			# Local formation adjacency, not the original client’s tile footprint.
+			var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(target)
+			legal.sort_custom(func(a,b):
+				var ia=lineup.find(a);var ib=lineup.find(b)
+				return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
+			for uid in legal.slice(0,mini(legal.size(),int(sk.targets))):
+				var patient:Dictionary=units[uid]
+				if id=="200022":
+					var restored=mini(int(patient.max_hp)-int(patient.hp),roundi(int(patient.max_hp)*0.14))
+					patient.hp+=restored;_ev(e,"heal",u.id,uid,id,restored)
+				else:
+					patient.penglai_guardians=2;_ev(e,"buff",u.id,uid,id,2);e[-1].stat="damage";e[-1].percent=10
 		"100001":
 			for uid in legal:
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
@@ -178,8 +212,10 @@ func act(id:String,target:String)->Dictionary:
 			if id=="6101173" and v.hp>0 and rng.randf()<_v.sleep_chance:v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
 			if id=="6101360" and v.hp>0:v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
-	if id=="100001":u.weak=maxi(0,u.weak-1)
-	else:_age(u)
+	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
+	_age(u)
+	if id=="100001":u.formation=old_formation
+	if fresh_guardians:u.penglai_guardians=2
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	_check_end()
 	if result=="":_advance(e)

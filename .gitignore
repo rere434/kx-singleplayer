@@ -51,3 +51,9 @@ dist/
 build/
 runtime-local.json
 rules.local.json
+# A developer may export overrides beside the checkout. These are personal, not project defaults.
+*.local.json
+slot-*.json
+slot-*.json.bak
+slot-*.json.next
+*.writing/

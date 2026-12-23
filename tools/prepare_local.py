@@ -5,6 +5,7 @@ import argparse, collections, hashlib, importlib.util, json, os, stat, subproces
 from pathlib import Path, PurePosixPath
 sys.dont_write_bytecode = True
 import import_assets
+import preflight_local
 
 HERE=Path(__file__).resolve().parent
 PROJECT=HERE.parent
@@ -171,6 +172,7 @@ def main(argv=None):
     ap.add_argument('--supplement',help='可选第二份资源目录')
     ap.add_argument('--pick',action='store_true',help='图形选择原资源文件夹')
     ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
+    ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
     ap.add_argument('--check-only',action='store_true',help='只生成盘点报告，不更改游戏设置/特效缓存')
     ap.add_argument('--data-dir',help='独立测试数据目录；正式使用勿设')
     ap.add_argument('--fx-cache','--cache',dest='fx_cache',help='自定义本地独立特效缓存；默认 KX_FX_CACHE 或 user://kx_fx')
@@ -182,6 +184,14 @@ def main(argv=None):
         if a.root and a.source or a.extra and a.supplement:raise ValueError('请勿同时给出位置参数和同义命名参数')
         name=a.root or a.source or (select_folder() if a.pick else '')
         if not name:raise ValueError('未选资源目录。用法：Prepare-Local.cmd "D:\\KXClient" ["D:\\补充目录"]')
+        if a.doctor:
+            if a.check_only or a.extra or a.supplement or a.codex or a.skills or a.data_dir or a.portable or a.force_index:
+                raise ValueError('--doctor 只接受资源根和可选 --fx-cache；它不写索引、补充素材或设置。')
+            report=preflight_local.examine(name,preflight_local.DEFAULT_MAPS,a.fx_cache)
+            for f in report['player_start']:say(f['feature']+'：'+f['state']+'。'+f['action'])
+            for line in report['next']:say(line)
+            emit(report)
+            return report['exit_code']
         if a.skills and (not a.fx_cache or not all(s.isdecimal() for s in a.skills)):raise ValueError('--skills 需数字ID和单独的 --fx-cache，避免覆盖默认全量。')
         root=ab(name)
         books=[ab(x) for x in (a.codex or [])]
