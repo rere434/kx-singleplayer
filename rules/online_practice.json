@@ -1,0 +1,12 @@
+{
+  "schema":"kx.online-practice/1",
+  "enabled":true,
+  "minute_seconds":60,
+  "points_per_minute":10,
+  "point_cap":100,
+  "hero_permille":100,
+  "pet_permille":100,
+  "yuan_permille":100,
+  "focus_only":true,
+  "day_seconds":86400
+}

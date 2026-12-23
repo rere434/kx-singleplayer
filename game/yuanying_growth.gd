@@ -3,6 +3,7 @@ extends RefCounted
 const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const KEY="development"
+const Draught=preload("res://game/attribute_draught_facts.gd")
 const V="kx.yuanying-development/1"
 const CFG="res://rules/yuanying_growth.json"
 const OVER="user://yuanying_growth.local.json"
@@ -55,14 +56,16 @@ static func fresh(lv:int,cfg:Dictionary)->Dictionary:
 static func validate(r:Dictionary)->Dictionary:
 	if not r.has(KEY):return {"ok":true,"present":false}
 	var d=r[KEY]
-	if not d is Dictionary or d.size()!=6 or d.get("v")!=V or not Role._exact_int(d.get("start"),1,int(r.level)) or not Role._exact_int(d.get("rate"),0,20) or not valid_vector(d.get("coeff"),1,1000) or not valid_vector(d.get("points"),0,2580) or not d.get("slots") is Dictionary or d.slots.size()>Gear.SLOTS.size():return bad("元婴独立养成记录损坏，不覆盖。")
+	if not d is Dictionary or d.size()!=(7 if d.has(Draught.KEY) else 6) or d.get("v")!=V or not Role._exact_int(d.get("start"),1,int(r.level)) or not Role._exact_int(d.get("rate"),0,20) or not valid_vector(d.get("coeff"),1,1000) or not valid_vector(d.get("points"),0,2585) or not d.get("slots") is Dictionary or d.slots.size()>Gear.SLOTS.size():return bad("元婴独立养成记录损坏，不覆盖。")
 	for k in d.slots:
 		if not d.slots[k] is String or not Gear.SLOTS.has(k) or Gear.slot_for(d.slots[k])!=k:return bad("元婴物品记录部位无效，保留原档。")
 	var norm=d.duplicate(true);norm.start=int(d.start);norm.rate=int(d.rate);norm.points=vector(d.points);norm.coeff=vector(d.coeff)
-	if sum(norm.points)>budget(r,norm):return bad("元婴已分配点数超过累计所得，保留原档。")
+	var taken=Draught.read(d,r.get("owner",{}),"yuan")
+	if not taken.ok:return taken
+	if sum(norm.points)>budget(r,norm):return bad("元婴已分配点数超过等级/永久丹累计所得，保留原档。")
 	return {"ok":true,"present":true,"data":norm}
 
-static func budget(r:Dictionary,d:Dictionary)->int:return (int(r.level)-int(d.start))*int(d.rate)
+static func budget(r:Dictionary,d:Dictionary)->int:return (int(r.level)-int(d.start))*int(d.rate)+d.get(Draught.KEY,{}).get("used",[]).size()
 
 static func view(r:Dictionary)->Dictionary:
 	var d=validate(r)
@@ -72,6 +75,13 @@ static func view(r:Dictionary)->Dictionary:
 	if data.is_empty():return bad("本机元婴成长参数无效。")
 	return {"ok":true,"data":data,"remaining":budget(r,data)-sum(data.points),"present":d.present}
 
+static func permanent_draught(r:Dictionary,id:String)->Dictionary:
+	var v=view(r)
+	if not v.ok:return v
+	var q=Draught.grant(v.data,r.get("owner",{}),"yuan",id)
+	if not q.ok:return q
+	var next=r.duplicate(true);next[KEY]=q.record
+	return {"ok":true,"record":next,"reserve":int(v.remaining)+1}
 static func stats(base:Dictionary,r:Dictionary,facts:Dictionary)->Dictionary:
 	var next=base.duplicate();var verified=validate(r)
 	if not verified.ok or not verified.present:return next
@@ -113,7 +123,7 @@ static func worn(p:Dictionary,id:String)->int:
 static func allocate_preview(r:Dictionary,pending:Dictionary)->Dictionary:
 	var v=view(r)
 	if not v.ok:return v
-	if settings().is_empty() or not valid_vector(pending,0,2580) or sum(pending)<=0 or sum(pending)>v.remaining:return bad("待分配点数超界或为零。")
+	if settings().is_empty() or not valid_vector(pending,0,2585) or sum(pending)<=0 or sum(pending)>v.remaining:return bad("待分配点数超界或为零。")
 	var d=v.data.duplicate(true)
 	for k in FIELDS:d.points[k]+=int(pending[k])
 	return {"ok":true,"record":r.duplicate(true),"after":d,"request":vector(pending),"kind":"points","message":"确认分配%d点。已投入点不可退回；剩余%d点。"%[sum(pending),v.remaining-sum(pending)]}

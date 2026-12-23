@@ -1,0 +1,1 @@
+{"schema":"kx.school-traps/1","enabled":true,"fees":{"501224":22,"501225":65},"upgrade":{"501224":[12,4],"501225":[18,5]},"burn_duration_mode":"client_table","max_active_per_owner":4}

@@ -70,7 +70,7 @@ func run():
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"real ordinary victory "+str(i)):finish();return
 		if i in [1,6,12]:print("VITAL_EARNED ",i," silver=",ui.profile.gold)
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==60 and pg.model.verified_herbs.size()==155,"all60 actual recipes and155 source ingredient variants"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==69 and pg.model.verified_herbs.size()==177,"all69 actual recipes and177 source ingredient variants"):finish();return
 	var bill=0
 	# Make both complete five-step chains, then another starting pill of each for independent targets.
 	for rid in ["10601","10602","10603","10604","10605","10701","10702","10703","10704","10705","10601","10701"]:

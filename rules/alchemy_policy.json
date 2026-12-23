@@ -3,9 +3,9 @@
   "enabled": true,
   "first_tier_fee": 8,
   "second_tier_fee": 12,
-  "boiler_grade": 8,
+  "boiler_grade": 9,
   "cost_source": "单机委托：每个已领奖普通胜场带来一次外勤药材委托资格；费用为本机运费，不是原店价。",
-  "production": "借鼎上限默认8级，基础1/2级可用，更高等级按累计真实已领奖普通胜场解锁；单机药谱预置，立即产一枚，不模拟官方官职、学习、耗时或失败。",
+  "production": "借鼎上限默认9级，基础1/2级可用，更高等级按累计真实已领奖普通胜场解锁；单机药谱预置，立即产一枚，不模拟官方官职、学习、耗时或失败。",
   "wins_per_extra_grade": 1,
   "higher_tier_surcharge": 4
 }

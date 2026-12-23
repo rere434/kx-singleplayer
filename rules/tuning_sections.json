@@ -1,6 +1,12 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "auto_capture_orders": {"base":"auto_capture_orders.json","file":"auto_capture_orders.local.json","fields":{"enabled":{"type":"bool","label":"允许本机显式选定野宠的自动捕捉"},"min_chance_bp":{"type":"int","min":0,"max":10000,"label":"自动捕捉最低真实成功率（基点）","source":"本机自动化规则，不更改普通捕捉概率。"},"max_attempts":{"type":"int","min":1,"max":20,"label":"同场自动捕捉最多实际尝试次数","source":"本机安全上限，不更改一次成功、牢笼及胜场资格。"}}},
+    "permanent_draughts": {"base":"permanent_draughts.json","file":"permanent_draughts.local.json","fields":{"enabled":{"type":"bool","label":"启用人物及元婴原永久属性丹（幻兽原暂停保持关闭）","source":"真实原每种限一次；永久额外自由点，与等级和成就分列"}}},
+    "equipment_refine": {"base":"equipment_refine_policy.json","file":"equipment_refine.local.json","fields":{"enabled":{"type":"bool","label":"启用千锤百炼精炼","source":"本机开关；旧精炼属性不丢失。"},"local_stone_silver":{"type":"int","min":1,"max":1000000,"label":"精炼石本机银费","source":"原54灵石，本机关卡银补给非原服。"},"max_rank":{"type":"int","min":1,"max":120,"label":"新精炼最高星级","source":"原数据0–120全表，低本机上限不削旧星。"},"consume_on_failure":{"type":"bool","label":"精炼失败是否消耗石（保持等级）","source":"原说明65%成功，失败消耗未明；本机可配。"},"columns.hp":{"type":"int","min":1,"max":5,"label":"生命原未名列映射","source":"本机待核映射；四列唯一、攻击固定3，不重算已有。"},"columns.mp":{"type":"int","min":1,"max":5,"label":"法力原未名列映射","source":"本机待核映射。"},"columns.def":{"type":"int","min":1,"max":5,"label":"防御原未名列映射","source":"本机待核映射。"},"columns.spd":{"type":"int","min":1,"max":5,"label":"敏捷原未名列映射","source":"本机待核映射。"}}},
+    "school_traps": {"base":"school_traps_policy.json","file":"school_traps.local.json","fields":{"enabled":{"type":"bool","label":"启用已核地面陷阱"},"burn_duration_mode":{"type":"enum","choices":["client_table","guide_text"],"label":"阳炎后续轮数以原状态表3或原文字3/4/5"},"max_active_per_owner":{"type":"int","min":1,"max":12,"label":"单机同一身体同时陷阱上限"},"fees.501224":{"type":"int","min":0,"max":1000000,"label":"冰冻陷阱本机传习银"},"fees.501225":{"type":"int","min":0,"max":1000000,"label":"阳炎陷阱本机传习银"}}},
+    "online_practice": {"base":"online_practice.json","file":"online_practice.local.json","fields":{"enabled":{"type":"bool","label":"启用本机祝福及在线练功"},"minute_seconds":{"type":"int","min":1,"max":600,"label":"在线练功每个计分时段秒数","source":"原60秒；仅本机开发测试可短调"},"points_per_minute":{"type":"int","min":1,"max":100,"label":"每计分时段积累点数","source":"原10点"},"point_cap":{"type":"int","min":100,"max":1000,"label":"练功点数储存上限","source":"原100点可领；容量属本机"},"hero_permille":{"type":"int","min":1,"max":1000,"label":"人物每次普通源升级门槛千分比"},"pet_permille":{"type":"int","min":0,"max":1000,"label":"实际幻兽每次普通源升级门槛千分比"},"yuan_permille":{"type":"int","min":0,"max":1000,"label":"元婴每次普通源升级门槛千分比"},"focus_only":{"type":"bool","label":"仅本机实际前台练功"},"day_seconds":{"type":"int","min":1,"max":86400,"label":"原祝福一天的秒数（仅开发测试可短调）"}}},
+
     "local_spirit_shop": {"base":"local_spirit_shop.json","file":"local_spirit_shop.local.json","fields":{"enabled":{"type":"bool","label":"允许非联网原灵石商品目录及本机取得"},"field_min_level":{"type":"int","min":1,"max":130,"label":"普通野战赚取等级下限","source":"历史50级野外活动线索，单机可配"},"chance_pct":{"type":"int","min":0,"max":100,"label":"真实普通胜获得灵石概率（%）","source":"本机可配置规则，非原服"},"award":{"type":"int","min":1,"max":100000,"label":"一次本机灵石数","source":"本机可配置规则，非原服"},"daily_cap":{"type":"int","min":1,"max":1000000,"label":"每日本机获得上限","source":"本机可配置规则，非原服"},"unstacked_local_cap":{"type":"int","min":1,"max":999,"label":"单机同种未叠加商品占用上限","source":"本机可配置规则，非原服"}},"ordered_bounds":[{"lower":"award","upper":"daily_cap","label":"单次灵石数量不得超过每日总限"}]},
     "presentation": {"base":"presentation_policy.json","file":"presentation.local.json","fields":{"mode":{"type":"enum","choices":["native","fast"],"label":"斗法表现模式","source":"默认原演出；快速仅压缩或截尾视觉时间，不改真实战斗回合及结算。"},"tail_ms":{"type":"int","min":100,"max":1000,"label":"真实原演出完成后的毫秒缓冲","source":"本机可调尾部时间，原服务端门槛未证。"},"fast_ms":{"type":"int","min":240,"max":1200,"label":"显式快速每次真实动作的毫秒闸","source":"本机快速表现；不跳过真实行动回合。"},"missing_ms":{"type":"int","min":240,"max":1500,"label":"无可用原演出时的毫秒反馈闸","source":"缺媒体仍显示一次真实结算，不等空白原组。"},"max_hold_ms":{"type":"int","min":5000,"max":20000,"label":"原演出最大本机毫秒闸","source":"本机防超长呈现边界；不改变技能伤害或回合间隔。"}}},
     "equipment_binding": {"base":"equipment_binding_policy.json","file":"equipment_binding.local.json","fields":{"enabled":{"type":"bool","label":"启用新装备绑定","source":"本机开关；旧绑定及解除审核继续有效。"},"review_seconds":{"type":"int","min":1,"max":2592000,"label":"新解除审核期（秒）","source":"默认历史原指南5天；5670原消息仅证日期，新请求可配，不重算已有截止。"}}},
@@ -462,36 +468,7 @@
       "file": "rules.local.json",
       "note": "Godot Inspector: rules/default_rules.tres; scalar override fields determined by rules/schema.json"
     },
-    "alchemy": {
-      "base": "alchemy_policy.json",
-      "file": "alchemy.local.json",
-      "fields": {
-        "enabled": {
-          "type": "bool",
-          "label": "开启炼丹，关闭将拒绝此系统操作"
-        },
-        "first_tier_fee": {
-          "type": "int",
-          "min": 1,
-          "max": 1000000,
-          "label": "基础药材本机委托运费"
-        },
-        "second_tier_fee": {
-          "type": "int",
-          "min": 1,
-          "max": 1000000,
-          "label": "进阶药材本机委托运费"
-        },
-        "boiler_grade": {
-          "type": "int",
-          "min": 1,
-          "max": 8,
-          "label": "本机借鼎可达最高级（原鼎等级）"
-        },
-        "wins_per_extra_grade": {"type":"int","min":1,"max":100,"label":"二级以上每升级累计已领奖普通胜场"},
-        "higher_tier_surcharge": {"type":"int","min":0,"max":1000000,"label":"二级以上每级追加委托运费（银）"}
-      }
-    },
+    "alchemy": {"base":"alchemy_policy.json","file":"alchemy.local.json","fields":{"enabled":{"type":"bool","label":"开启炼丹，关闭将拒绝此系统操作"},"first_tier_fee":{"type":"int","min":1,"max":1000000,"label":"基础药材本机委托运费"},"second_tier_fee":{"type":"int","min":1,"max":1000000,"label":"进阶药材本机委托运费"},"boiler_grade":{"type":"int","min":1,"max":9,"label":"本机借鼎可达最高级（原鼎等级）"},"wins_per_extra_grade":{"type":"int","min":1,"max":100,"label":"二级以上每升级累计已领奖普通胜场"},"higher_tier_surcharge":{"type":"int","min":0,"max":1000000,"label":"二级以上每级追加委托运费（银）"}}},
     "hunt": {
       "base": "fish_hunt.json",
       "file": "fish_hunt.local.json",

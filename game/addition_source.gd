@@ -228,6 +228,9 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
+	if piece.has("refine"):
+		var refine=source_for(path,"res://game/equipment_refine_source.gd",cache)
+		if refine==null or not refine.current(true) or not refine.piece_ok(src,piece.refine) or not refine.piece_ok(dest,piece.refine):return "精炼原属性与目标原阶未核，不消耗标记件。"
 	if piece.has("nimbus"):
 		var nimbus=source_for(path,"res://game/equipment_nimbus_source.gd",cache)
 		if nimbus==null or not nimbus.current(true) or src.left(3)!=dest.left(3):return "当前灵气原谱或同类迁移未核，不消耗标记件。"

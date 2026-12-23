@@ -42,7 +42,7 @@ func run():
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"ordinary real earned win "+str(i)):finish();return
 		if i==1 or i==8:print("AGILITY_EARNED ",i," silver=",ui.profile.gold)
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==60 and pg.model.verified_herbs.size()==155 and pg.model.current_grade(ui.profile)==8,"all actual source recipes accessible through the normal earned gate"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==69 and pg.model.verified_herbs.size()==177 and pg.model.current_grade(ui.profile)==9,"all actual source recipes accessible through the normal earned gate"):finish();return
 	var total=0
 	for rid in ["11001","11002","11003","11004","11005","11001","11001","10601"]:
 		total+=pg.model.fee(rid)

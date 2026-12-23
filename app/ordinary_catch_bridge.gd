@@ -1,9 +1,24 @@
 extends Node
+const AutoCap=preload("res://game/auto_capture_policy.gd")
+const Orders=preload("res://game/auto_orders.gd")
+var auto_attempts:=0
 var h;var hud;var sys;var armed=false;var quoted="";var response={}
 func setup(host,controls,backend):
 	h=host;hud=controls;sys=backend;name="OrdinaryCapture"
-func valid()->bool:
-	return h.screen=="battle" and h.stage==hud.get_parent() and not h.training and not h.automated and h.sparring_backup.is_empty() and h.hunt_session.is_empty() and not h.field_previous.is_empty() and not h.field_previous.get("custom",false) and not h.journey.summary().battle_bound and h.sim==sys.sim and h.source==sys.source
+func valid_scope()->bool:
+	return h.screen=="battle" and h.stage==hud.get_parent() and not h.training and h.sparring_backup.is_empty() and h.hunt_session.is_empty() and not h.field_previous.is_empty() and not h.field_previous.get("custom",false) and not h.journey.summary().battle_bound and h.sim==sys.sim and h.source==sys.source
+func valid()->bool:return valid_scope() and not h.automated
+func auto_catalog()->Dictionary:
+	return AutoCap.catalog(sys) if valid_scope() and Orders.rules().get("enabled",false) else {}
+func auto_capture(requested:Array)->Dictionary:
+	if not valid_scope() or not h.automated or not Orders.rules().get("enabled",false) or h.battle_presentation_blocked() or hud.cast_lock:return {}
+	var chosen=AutoCap.choose_slot(sys,requested,auto_attempts)
+	if chosen=="":return {}
+	# Same backend and the same current action ticket used for a real click.
+	response=sys.attempt(chosen,sys.ticket())
+	if response.get("ok",false):
+		auto_attempts+=1;armed=false;quoted=""
+	return response
 func available()->bool:return valid() and not sys.choices().is_empty()
 func choose():
 	if not available() or h.battle_presentation_blocked() or hud.cast_lock:return

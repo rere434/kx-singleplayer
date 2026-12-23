@@ -57,7 +57,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	recipe_scroll=ScrollContainer.new();recipe_scroll.custom_minimum_size=Vector2(0,200);recipe_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;recipe_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;left.add_child(recipe_scroll)
 	var list=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;recipe_scroll.add_child(list)
 	for id in model.IDS:
-		if id in ["10001","10101","10301","10601","10701","10801","10901","11001","11301","11101","11201","11401"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠","11101":"战斗 · 幻兽抗混乱","11201":"战斗 · 幻兽抗石化","11401":"战斗 · 幻兽抗毒"}[id],13,Color("#f4c891"))
+		if id in ["10001","10101","10301","10601","10701","10801","10901","11001","11301","11101","11201","11401","12101","11801"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠","11101":"战斗 · 幻兽抗混乱","11201":"战斗 · 幻兽抗石化","11401":"战斗 · 幻兽抗毒","12101":"战外 · 人物永久自由点","11801":"战外 · 人物/元婴永久自由点"}[id],13,Color("#f4c891"))
 		if model.recipes.has(id):
 			var b=_button(list,model.recipes[id].name,func():choose(id));b.custom_minimum_size.y=30;choices[id]=b
 		else:
@@ -73,7 +73,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var lower=_margin(self,Color("#523b3c"));formula=_label(lower,"",15,Color("#f5dac0"),true);price_info=_label(lower,"",14,Color("#d9c09e"),true)
 	var actions=HBoxContainer.new();lower.add_child(actions);request_btn=_button(actions,"委托采药",func():propose("collect"));brew_btn=_button(actions,"开炉炼制",func():propose("craft"));confirm=_button(actions,"确认",finish);cancel=_button(actions,"取消",abort)
 	status=_label(lower,"选一张药方，先看已有材料。",14,Color("#ffdda5"),true)
-	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗性丹走辅助道具（抗性丹仅幻兽）；忠诚丹走幻兽照料；临时上限/敏捷/攻防丹战外背包使用。",11,Color("#dbbca8"),true)
+	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗性丹走辅助道具（抗性丹仅幻兽）；忠诚丹走幻兽照料；临时丹及人物／元婴永久属性丹战外背包使用。原幻兽永久丹仍暂停。",11,Color("#dbbca8"),true)
 	refresh();return verdict
 func new_pot()->TextureRect:
 	var v=TextureRect.new();var img=Image.new();if img.load_svg_from_string(Pot.SVG)==OK:v.texture=ImageTexture.create_from_image(img)
@@ -88,16 +88,18 @@ func refresh():
 		choices[id].text=("◆ " if selected==id else "  ")+str(model.recipes[id].name)
 		choices[id].tooltip_text=model.grade_gate(p,id).message+("；官网丹药%d级"%model.recipes[id].medicine_level)
 	title.text=r.name
-	if r.stat=="loyalty":desc.text="照料本人幻兽，忠诚 +%d"%r.amount
+	if r.stat=="permanent_point":desc.text="永久自由属性点 +1 · %s · 每种每身体一次"%("限人物" if preload("res://game/permanent_draughts.gd").FACTS[r.product][2]=="hero" else "人物／元婴")
+	elif r.stat=="loyalty":desc.text="照料本人幻兽，忠诚 +%d"%r.amount
 	elif r.stat in preload("res://game/vital_draughts.gd").STATS:desc.text="战外服用 · %s +%s（临时）"%[preload("res://game/vital_draughts.gd").stat_title(r.stat),preload("res://game/vital_draughts.gd").amount_text(r.stat,r.amount)]
 	elif r.stat in ["sleep_resist","stone_resist","confusion_resist","poison_resist"]:desc.text="战斗内给本人幻兽 · %s +%d点（原10回合）"%[preload("res://game/sleep_draughts.gd").title(r.stat.trim_suffix("_resist")),int(r.amount)]
 	else:desc.text="战斗内恢复 %s %d"%["生命" if r.stat=="hp" else "法力",int(r.amount)]
 	count.text="原方需 %d 级鼎 / 官网丹药 %d 级\n已有 %d 枚 · 出炉 1 枚\n%s"%[r.grade,r.medicine_level,int(p.inventory.get(r.product,0)),model.grade_gate(p,selected).message]
 	var req=[];var parts=[]
-	for k in r.ingredients:
-		req.append("%s（%d/1）"%[model.item_name(k),int(p.inventory.get(k,0))])
-		if model.HERBS.has(k):parts.append(model.item_name(k))
-	formula.text="原方投料   "+(" ＋ ".join(req));price_info.text="外勤委托   "+("、".join(parts))+" 各一份；消耗 1 次普通胜场资格、%d 两运费。"%model.fee(selected)
+	for k in model.ingredient_counts(r.ingredients):
+		var qty=r.ingredients.count(k)
+		req.append("%s（%d/%d）"%[model.item_name(k),int(p.inventory.get(k,0)),qty])
+		if model.HERBS.has(k):parts.append("%s ×%d"%[model.item_name(k),qty])
+	formula.text="原方投料   "+(" ＋ ".join(req));price_info.text="外勤委托   "+("、".join(parts))+" ；消耗 1 次普通胜场资格、%d 两运费。"%model.fee(selected)
 	for k in bag_labels:bag_labels[k].text="%s%s  ×%d"%["► " if k in r.ingredients else "",model.item_name(k),int(p.inventory.get(k,0))]
 	confirm.visible=token!=0;cancel.visible=token!=0;request_btn.disabled=token!=0;brew_btn.disabled=token!=0
 func propose(kind:String):

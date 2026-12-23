@@ -7,8 +7,9 @@ const LOCAL="user://alchemy.local.json"
 const Care=preload("res://game/pet_care.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const SleepDraught=preload("res://game/sleep_draughts.gd")
+const Permanent=preload("res://game/permanent_draughts.gd")
 const LEGACY_IDS=["10001","10002","10101","10102"]
-const IDS=["10001","10002","10003","10004","10005","10006","10101","10102","10103","10104","10105","10301","10302","10303","10601","10602","10603","10604","10605","10701","10702","10703","10704","10705","11001","11002","11003","11004","11005","10801","10802","10803","10804","10805","10901","10902","10903","10904","10905","11301","11302","11303","11304","11305","11101","11102","11103","11104","11105","11201","11202","11203","11204","11205","11401","11402","11403","11404","11405","11406"]
+const IDS=["10001","10002","10003","10004","10005","10006","10101","10102","10103","10104","10105","10301","10302","10303","10601","10602","10603","10604","10605","10701","10702","10703","10704","10705","11001","11002","11003","11004","11005","10801","10802","10803","10804","10805","10901","10902","10903","10904","10905","11301","11302","11303","11304","11305","11101","11102","11103","11104","11105","11201","11202","11203","11204","11205","11401","11402","11403","11404","11405","11406","12101","12102","12103","12104","11801","11802","11803","11804","11805"]
 # Product, native boiler grade, raw Time field, ordered native ingredients (each ×1).
 const INDEX={
 	"10001":["1100000",1,60,["4130001","4131301"]],
@@ -70,11 +71,20 @@ const INDEX={
 	"11403":["1100067",4,600,["4136704","4139804","4137204","1100066"]],
 	"11404":["1100068",5,1200,["4138805","1100067","4139205","4133905"]],
 	"11405":["1100069",6,1800,["4130806","1100068","4131106","4139306","4134006"]],
-	"11406":["1100070",7,2400,["4137007","4134307","4140407","1100069","4131307"]]
+	"11406":["1100070",7,2400,["4137007","4134307","4140407","1100069","4131307"]],
+	"12101":["1100102",1,60,["4139401","4131301"]],
+	"12102":["1100103",2,120,["4138802","4130102","1100102"]],
+	"12103":["1100104",3,300,["4138903","1100103","4133503"]],
+	"12104":["1100105",4,600,["4139304","4131004","1100104","4136204"]],
+	"11801":["1100087",5,1200,["4139405","4135205","4139705","4132105"]],
+	"11802":["1100088",6,1800,["4133606","4138606","4133606","4140206","1100087"]],
+	"11803":["1100089",7,2400,["4139207","4135107","4135607","4139507","1100088"]],
+	"11804":["1100090",8,4500,["4137608","4133208","4133408","1100089","4133708","4133908"]],
+	"11805":["1100091",9,7200,["4134009","4134309","4134509","4134709","4134909","1100090"]]
 }
 # Preserve the existing practice field's first seven stable locations and IDs.
 const LEGACY_HERBS=["4130001","4131301","4140202","4131702","4138601","4130302","4132702"]
-const HERBS={"4130001":"蒙玛象齿","4131301":"麝香","4140202":"雄黄","4131702":"灵蛇胆","4138601":"硫磺","4130302":"天鹅蛋","4132702":"睡莲","4135103":"三桑","4136303":"空青","4130004":"蒙玛象齿","4131304":"麝香","4135704":"枣肉","4140206":"雄黄","4133106":"蟠桃核","4135206":"吉云草","4135106":"三桑","4131708":"灵蛇胆","4133908":"湘妃李","4132108":"燕窝","4132208":"玄蜂翼","4132708":"睡莲","4130303":"天鹅蛋","4133104":"蟠桃核","4134404":"风声木","4132706":"睡莲","4130006":"蒙玛象齿","4139306":"玉屑","4136300":"空青","4133600":"曾青","4131102":"凤髓","4134802":"紫梨","4136804":"甘露","4133904":"湘妃李","4137304":"空桑","4136602":"真丹","4131902":"蜂蜜","4139002":"硝石","4131203":"玄明龙膏","4130903":"伏龙肝","4137104":"苦酒","4135904":"萝卜丝","4135304":"朱草","4134206":"接骨木","4139406":"金浆","4135606":"玉红草","4137906":"石绿","4131408":"雀血","4131508":"龙须","4130808":"雪蛤","4136908":"醋","4133902":"湘妃李","4135802":"碧螺春","4132802":"地曰草","4138503":"锡","4138803":"观音土","4136304":"空青","4139804":"冰晶","4131504":"龙须","4138406":"朱砂","4130806":"雪蛤","4131606":"金睛兽骨","4135108":"三桑","4139208":"钟乳石","4137808":"陶土","4140408":"云母","4136702":"神泥","4137002":"太乙余粮","4137502":"陈米","4132803":"地曰草","4131603":"金睛兽骨","4139304":"玉屑","4138604":"硫磺","4134506":"金银花","4133806":"蟠桃汁","4132006":"鹤卵","4134608":"雪莲子","4132808":"地曰草","4133608":"曾青","4134108":"寿木","4140108":"慈石","4138802":"观音土","4134402":"风声木","4132602":"雪鹿茸","4133003":"乌参","4138203":"铅","4130504":"干贝","4133204":"萝卜汁","4138606":"硫磺","4132806":"地曰草","4130608":"鲲鱼子","4132908":"相思果","4139108":"盐","4138108":"黄唇胶","4137708":"陈皮干","4133102":"蟠桃核","4130602":"鲲鱼子","4136803":"甘露","4138403":"朱砂","4134104":"寿木","4140404":"云母","4132504":"青狮灵肉","4138906":"银粉","4136306":"空青","4139806":"冰晶","4139906":"金化石","4133808":"蟠桃汁","4138908":"银粉","4138808":"观音土","4133408":"何首乌","4138402":"朱砂","4134003":"月桂木","4131204":"玄明龙膏","4132204":"玄蜂翼","4130704":"龙鳞","4133305":"千年人参","4134905":"灵芝","4134305":"香华梅","4130906":"伏龙肝","4131306":"麝香","4137306":"空桑","4132102":"燕窝","4131303":"麝香","4131903":"蜂蜜","4130404":"彩雀卵","4138705":"金粉","4139905":"金化石","4131105":"凤髓","4131406":"雀血","4133706":"不死草","4133202":"萝卜汁","4132402":"玄龟甲","4138404":"朱砂","4131404":"雀血","4131904":"蜂蜜","4140205":"雄黄","4133105":"蟠桃核","4133605":"曾青","4132106":"燕窝","4134406":"风声木","4138702":"金粉","4131202":"玄明龙膏","4134202":"接骨木","4131403":"雀血","4133503":"羊乌","4136704":"神泥","4137204":"黑蛟精","4138805":"观音土","4139205":"钟乳石","4133905":"湘妃李","4131106":"凤髓","4134006":"月桂木","4137007":"太乙余粮","4134307":"香华梅","4140407":"云母","4131307":"麝香"}
+const HERBS={"4130001":"蒙玛象齿","4131301":"麝香","4140202":"雄黄","4131702":"灵蛇胆","4138601":"硫磺","4130302":"天鹅蛋","4132702":"睡莲","4135103":"三桑","4136303":"空青","4130004":"蒙玛象齿","4131304":"麝香","4135704":"枣肉","4140206":"雄黄","4133106":"蟠桃核","4135206":"吉云草","4135106":"三桑","4131708":"灵蛇胆","4133908":"湘妃李","4132108":"燕窝","4132208":"玄蜂翼","4132708":"睡莲","4130303":"天鹅蛋","4133104":"蟠桃核","4134404":"风声木","4132706":"睡莲","4130006":"蒙玛象齿","4139306":"玉屑","4136300":"空青","4133600":"曾青","4131102":"凤髓","4134802":"紫梨","4136804":"甘露","4133904":"湘妃李","4137304":"空桑","4136602":"真丹","4131902":"蜂蜜","4139002":"硝石","4131203":"玄明龙膏","4130903":"伏龙肝","4137104":"苦酒","4135904":"萝卜丝","4135304":"朱草","4134206":"接骨木","4139406":"金浆","4135606":"玉红草","4137906":"石绿","4131408":"雀血","4131508":"龙须","4130808":"雪蛤","4136908":"醋","4133902":"湘妃李","4135802":"碧螺春","4132802":"地曰草","4138503":"锡","4138803":"观音土","4136304":"空青","4139804":"冰晶","4131504":"龙须","4138406":"朱砂","4130806":"雪蛤","4131606":"金睛兽骨","4135108":"三桑","4139208":"钟乳石","4137808":"陶土","4140408":"云母","4136702":"神泥","4137002":"太乙余粮","4137502":"陈米","4132803":"地曰草","4131603":"金睛兽骨","4139304":"玉屑","4138604":"硫磺","4134506":"金银花","4133806":"蟠桃汁","4132006":"鹤卵","4134608":"雪莲子","4132808":"地曰草","4133608":"曾青","4134108":"寿木","4140108":"慈石","4138802":"观音土","4134402":"风声木","4132602":"雪鹿茸","4133003":"乌参","4138203":"铅","4130504":"干贝","4133204":"萝卜汁","4138606":"硫磺","4132806":"地曰草","4130608":"鲲鱼子","4132908":"相思果","4139108":"盐","4138108":"黄唇胶","4137708":"陈皮干","4133102":"蟠桃核","4130602":"鲲鱼子","4136803":"甘露","4138403":"朱砂","4134104":"寿木","4140404":"云母","4132504":"青狮灵肉","4138906":"银粉","4136306":"空青","4139806":"冰晶","4139906":"金化石","4133808":"蟠桃汁","4138908":"银粉","4138808":"观音土","4133408":"何首乌","4138402":"朱砂","4134003":"月桂木","4131204":"玄明龙膏","4132204":"玄蜂翼","4130704":"龙鳞","4133305":"千年人参","4134905":"灵芝","4134305":"香华梅","4130906":"伏龙肝","4131306":"麝香","4137306":"空桑","4132102":"燕窝","4131303":"麝香","4131903":"蜂蜜","4130404":"彩雀卵","4138705":"金粉","4139905":"金化石","4131105":"凤髓","4131406":"雀血","4133706":"不死草","4133202":"萝卜汁","4132402":"玄龟甲","4138404":"朱砂","4131404":"雀血","4131904":"蜂蜜","4140205":"雄黄","4133105":"蟠桃核","4133605":"曾青","4132106":"燕窝","4134406":"风声木","4138702":"金粉","4131202":"玄明龙膏","4134202":"接骨木","4131403":"雀血","4133503":"羊乌","4136704":"神泥","4137204":"黑蛟精","4138805":"观音土","4139205":"钟乳石","4133905":"湘妃李","4131106":"凤髓","4134006":"月桂木","4137007":"太乙余粮","4134307":"香华梅","4140407":"云母","4131307":"麝香","4139401":"金浆","4130102":"五色神牛尾","4138903":"银粉","4131004":"海龙肠","4136204":"罗汉果","4139405":"金浆","4135205":"吉云草","4139705":"紫石英","4132105":"燕窝","4133606":"曾青","4139207":"钟乳石","4135107":"三桑","4135607":"玉红草","4139507":"玄石脂","4137608":"玄水液","4133208":"萝卜汁","4133708":"不死草","4134009":"月桂木","4134309":"香华梅","4134509":"金银花","4134709":"采华草","4134909":"灵芝"}
 const CAP=999999
 var recipes={}
 var cfg={}
@@ -82,6 +92,7 @@ var med=Medicine.new()
 var care=Care.new()
 var vital=Vital.new()
 var resist=SleepDraught.new()
+var permanent=Permanent.new()
 var verified_herbs={}
 var unavailable={}
 var hashes={}
@@ -113,13 +124,14 @@ func load_local(root_dir:String,override_path:String=LOCAL,medicine_override:Str
 		for k in j.data:
 			if not k in ["enabled","first_tier_fee","second_tier_fee","boiler_grade","wins_per_extra_grade","higher_tier_surcharge"]:return bad("未知炼丹规则："+str(k))
 			data[k]=j.data[k]
-	if not data.get("enabled") is bool or not data.enabled or not ckint(data.get("first_tier_fee"),1,1000000) or not ckint(data.get("second_tier_fee"),1,1000000) or not ckint(data.get("boiler_grade"),1,8) or not ckint(data.get("wins_per_extra_grade"),1,100) or not ckint(data.get("higher_tier_surcharge"),0,1000000):return bad("炼丹已关闭，或品级/费用参数非法。")
+	if not data.get("enabled") is bool or not data.enabled or not ckint(data.get("first_tier_fee"),1,1000000) or not ckint(data.get("second_tier_fee"),1,1000000) or not ckint(data.get("boiler_grade"),1,9) or not ckint(data.get("wins_per_extra_grade"),1,100) or not ckint(data.get("higher_tier_surcharge"),0,1000000):return bad("炼丹已关闭，或品级/费用参数非法。")
 	cfg=data
 	if not med.load_source(base,medicine_override):return bad("战斗丹药未校验："+med.why)
 	# A disabled or incomplete loyalty source does not disable the established HP/MP chain.
 	care.load_source(base)
 	vital.load_source(base)
 	resist.load_source(base)
+	permanent.load_source(base)
 	var pp=db._safe_file(["ini","PrescriptionType.ini"])
 	var tab=db._safe_file(["ini","sdb_tsv","ItemType.tsv"])
 	var fp=FileAccess.open(pp,FileAccess.READ) if pp!="" else null
@@ -147,6 +159,7 @@ func load_local(root_dir:String,override_path:String=LOCAL,medicine_override:Str
 			var tail=Vital.source_tail(native,"持续30分钟。")
 			valid_recipe=valid_recipe and explanation.contains("人、元婴和幻兽") and explanation.ends_with(tail)
 		if SleepDraught.family(prod)!="":valid_recipe=valid_recipe and str(d.get("Explain","")).ends_with(SleepDraught.tail(prod))
+		if Permanent.FACTS.has(prod):valid_recipe=valid_recipe and d.get("Explain")==Permanent.FACTS[prod][3]
 		for i in 9:
 			var material=str(x[3][i]) if i<x[3].size() else "0"
 			valid_recipe=valid_recipe and d.get("Item"+str(i+1))==material and d.get("Num"+str(i+1))==("0" if material=="0" else "1")
@@ -198,6 +211,7 @@ func product_fact(id:String)->Dictionary:
 	if care.items.has(id):return {"name":care.items[id].name,"amount":care.items[id].amount,"stat":"loyalty"}
 	if vital.items.has(id):return vital.items[id]
 	if resist.items.has(id):return resist.items[id]
+	if permanent.items.has(id):return permanent.items[id]
 	return {}
 func medicine_level(id:String)->int:
 	return 1 if id=="10301" else int(INDEX[id][1])+1
@@ -209,6 +223,7 @@ func item_name(id:String)->String:
 	if Care.FACTS.has(id):return str(Care.FACTS[id][0])
 	if Vital.FACTS.has(id):return str(Vital.FACTS[id][0])
 	if SleepDraught.family(id)!="":return str(SleepDraught.fact(id)[0])
+	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
 	return str(Medicine.FACTS.get(id,["未知"])[0])
 func fee(id:String)->int:
 	var grade=int(recipes[id].grade)
@@ -225,6 +240,7 @@ func needed_wins(id:String)->int:
 	return maxi(0,int(INDEX[id][1])-2)*int(cfg.wins_per_extra_grade)
 func grade_gate(p:Dictionary,id:String)->Dictionary:
 	if SleepDraught.family(INDEX[id][0])!="" and not resist.available_item(INDEX[id][0],base,true):return res(false,"该抗性丹组配置已关闭或原表改变，请重新载入。")
+	if Permanent.FACTS.has(INDEX[id][0]) and not permanent.available_item(INDEX[id][0]):return res(false,"永久属性丹来源或本机规则改变，请重新载入。")
 	var grade=int(INDEX[id][1])
 	if grade>int(cfg.boiler_grade):return res(false,"此方需%d级鼎；本机借鼎上限设为%d级。"%[grade,cfg.boiler_grade])
 	if grade>current_grade(p):return res(false,"此方需%d级鼎；本机已领奖普通胜场累计还需%d（单机借鼎条件）。"%[grade,maxi(0,needed_wins(id)-earned(p))])
@@ -239,7 +255,7 @@ func herb_gate(p:Dictionary,id:String,verify:bool=true)->Dictionary:
 	return gate
 func valid(p:Dictionary)->bool:
 	if not p.get("inventory") is Dictionary or not p.get("claimed") is Array or not ckint(p.get("gold"),0,1000000000) or not ckint(p.get("wins"),0,100000000):return false
-	for id in HERBS.keys()+Medicine.FACTS.keys()+Care.FACTS.keys()+Vital.FACTS.keys()+SleepDraught.ids():
+	for id in HERBS.keys()+Medicine.FACTS.keys()+Care.FACTS.keys()+Vital.FACTS.keys()+SleepDraught.ids()+Permanent.FACTS.keys():
 		if p.inventory.has(id) and not ckint(p.inventory[id],0,CAP):return false
 	if not p.has(KEY):return true
 	var l=p[KEY]
@@ -256,14 +272,19 @@ func check(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 	if kind=="collect":
 		if remaining(p)<1:return res(false,"还没有可用的采药委托次数：打一场普通斗法并领取奖励。")
 		if p.gold<fee(id):return res(false,"本机采药委托运费%d两，余额不足。"%fee(id))
-	var needs=[]
-	for mat in rec.ingredients:
+	var needs=[];var quantities=ingredient_counts(rec.ingredients)
+	for mat in quantities:
+		var required=int(quantities[mat])
 		if kind=="collect":
-			if HERBS.has(mat) and int(inv.get(mat,0))>=CAP:return res(false,"药材已满："+item_name(mat))
-		elif int(inv.get(mat,0))<1:needs.append(item_name(mat))
+			if HERBS.has(mat) and int(inv.get(mat,0))+required>CAP:return res(false,"药材容量不足："+item_name(mat))
+		elif int(inv.get(mat,0))<required:needs.append("%s（需%d份）"%[item_name(mat),required])
 	if kind=="craft" and not needs.is_empty():return res(false,"缺少："+("、".join(needs))+"。委托只送草药；进阶方须先炼基础丹。")
 	if kind=="craft" and int(inv.get(rec.product,0))>=CAP:return res(false,"成药数量已达上限。")
-	return res(true,"采买这份草药，消耗1次已领奖胜场资格及%d两？不含已炼成的基础丹。"%fee(id) if kind=="collect" else "消耗上述材料各一，炼成「%s」×1？"%rec.name)
+	return res(true,"采买这份草药，消耗1次已领奖胜场资格及%d两？不含已炼成的基础丹。"%fee(id) if kind=="collect" else "按上列份数消耗实际材料，炼成「%s」×1？"%rec.name)
+static func ingredient_counts(materials:Array)->Dictionary:
+	var need={}
+	for mat in materials:need[mat]=int(need.get(mat,0))+1
+	return need
 func quote(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 	pending={};var out=check(p,id,kind,ordinary)
 	if not out.ok:return out
@@ -284,11 +305,11 @@ func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 	var after=p.duplicate(true);var inv:Dictionary=after.inventory;var rec:Dictionary=recipes[q.id]
 	if q.kind=="collect":
 		after.gold=int(after.gold)-fee(q.id);after[KEY]={"version":1,"commissions":int(p.get(KEY,{}).get("commissions",0))+1}
-		for mat in rec.ingredients:
-			if HERBS.has(mat):inv[mat]=int(inv.get(mat,0))+1
+		for mat in ingredient_counts(rec.ingredients):
+			if HERBS.has(mat):inv[mat]=int(inv.get(mat,0))+rec.ingredients.count(mat)
 	else:
-		for mat in rec.ingredients:
-			var count=int(inv[mat])-1
+		for mat in ingredient_counts(rec.ingredients):
+			var count=int(inv[mat])-rec.ingredients.count(mat)
 			if count==0:inv.erase(mat)
 			else:inv[mat]=count
 		inv[rec.product]=int(inv.get(rec.product,0))+1
@@ -297,4 +318,4 @@ func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 	if not persisted is Dictionary or persisted.get("ok")!=true:return res(false,"存档失败：银两、次数、原料、成药均未改变。")
 	p.inventory=inv;p.gold=after.gold
 	if after.has(KEY):p[KEY]=after[KEY]
-	return res(true,"已付%d两，收到所选草药各1份。"%q.price if q.kind=="collect" else "「%s」×1 已放入随身背包；%s。"%[rec.name,"捕兽与出征→幻兽照料可用" if rec.stat=="loyalty" else ("背包→临时丹药可用" if rec.stat in Vital.STATS else "普通斗法→辅助→道具可用")])
+	return res(true,"已付%d两，收到所选草药相应份数。"%q.price if q.kind=="collect" else "「%s」×1 已放入随身背包；%s。"%[rec.name,"捕兽与出征→幻兽照料可用" if rec.stat=="loyalty" else ("背包→永久属性丹可用" if rec.stat=="permanent_point" else ("背包→临时丹药可用" if rec.stat in Vital.STATS else "普通斗法→辅助→道具可用"))])

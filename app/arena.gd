@@ -2,6 +2,7 @@ extends Control
 ## Selected native battle stage: owner-supplied geometry, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+const TrapGrid=preload("res://game/trap_grid.gd")
 # Receipt explicitly distinguishes executed original body motion from missing art.
 signal confusion_motion(actor:String,target:String,clip:String)
 signal counter_motion(actor:String,target:String,clip:String)
@@ -11,6 +12,7 @@ var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
+const TrapCues=preload("res://fx/native_trap_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -25,10 +27,10 @@ const FINAL_FOCUS=Vector3(-75,150,-35)
 var stage_focus:=FINAL_FOCUS
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
-const FEET={"hero1":Vector2(.64,.69),"hero2":Vector2(.76,.82),"pet1":Vector2(.51,.63),"pet2":Vector2(.58,.83),"enemy1":Vector2(.24,.42),"enemy2":Vector2(.39,.51)}
+const FEET=TrapGrid.FEET
 # Only the explicit three-enemy encounter uses this spacious local formation.
 # The original 30-slot role-to-coordinate mapping is still unproven.
-const TRIO_FEET={"enemy1":Vector2(.166,.38),"enemy2":Vector2(.365,.425),"enemy3":Vector2(.26,.65)}
+const TRIO_FEET=TrapGrid.TRIO_FEET
 const HEIGHT={"hero1":.203,"hero2":.177,"pet1":.164,"pet2":.174,"enemy1":.236,"enemy2":.189}
 const GOLD=Color("#f5db9e")
 const JADE=Color("#a9ecbd")
@@ -68,6 +70,9 @@ signal presentation_opened(epoch:int)
 var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
 var native_array_refs:Dictionary={}
+var trap_recipes:Dictionary={}
+var trap_path_feedback:Dictionary={}
+var _trap_retiring:Dictionary={}
 var graded_status:Dictionary={};var control_refs:Dictionary={};var null_status_verified:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
 var selected:String=""
 var hover_target:=""
@@ -196,6 +201,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(SecondarySchool.CONTROL)
 	source_skills.merge(SecondarySchool.SLEEP_STATUS)
 	source_skills.merge(SecondarySchool.CONDITIONAL)
+	source_skills.merge(TrapCues.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -204,6 +210,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	native_array_refs=SecondarySchool.direct_array_refs(root_path)
+	trap_recipes=TrapCues.recipes(root_path)
 	control_refs.clear();null_status_verified.clear();control_attempted.clear();control_pending.clear()
 	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.SLEEP_STATUS.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
 		if SecondarySchool.GRADED_STATUS.has(k):continue
@@ -326,6 +333,9 @@ func _repaint():
 	if is_instance_valid(marks):marks.queue_redraw()
 	queue_redraw()
 func _foot(id:String)->Vector2:
+	if id.begins_with("cell:"):
+		var tile=TrapGrid.coords(id)
+		if TrapGrid.valid(tile):return size*TrapGrid.normalized(tile)
 	if entry_seats.has(id):return entry_seats[id].foot
 	return size*Vector2(_seat_feet.get(id,Vector2(.5,.5)))
 func _height(id:String)->float:
@@ -345,6 +355,9 @@ func _target_mode()->String:
 	return str(hud.get("modes")) if hud!=null else ""
 func _target_at(point:Vector2)->String:
 	var aiming:=not legal.is_empty() and _target_mode() in ["aim","catch"]
+	if aiming and legal[0].begins_with("cell:") and size.x>0 and size.y>0:
+		var tile=TrapGrid.cell_at(point/size)
+		return TrapGrid.key(tile) if TrapGrid.valid(tile) and TrapGrid.key(tile) in legal else ""
 	var hud:=get_node_or_null("BattleHUD")
 	var reviving:=hud!=null and _target_mode()=="aim" and str(hud.get("chosen")) in ["200032","6197191"]
 	var best:="";var near:=INF
@@ -422,9 +435,50 @@ func _sync_control_layers()->void:
 			# Missing art is reported once per contiguous true life/status.
 			if control_attempted.has(key) and not bool(control_attempted[key]):continue
 			control_attempted[key]=sk_fx.status_layer(id,key,ref,_chest(uid))
+	_sync_trap_layers(wanted)
 	for key in control_attempted.keys():
 		if not wanted.has(key):control_attempted.erase(key)
 	sk_fx.prune_status(wanted)
+func _trap_point(cell:String)->Vector2:return size*TrapCues.cell_uv(cell)
+func _trap_layer(key:String,id:String,ref:Dictionary,pos:Vector2,wanted:Dictionary)->void:
+	if ref.is_empty():return
+	wanted[key]=true
+	if control_pending.has(key) or (control_attempted.has(key) and not bool(control_attempted[key])):return
+	control_attempted[key]=sk_fx.status_layer(id,key,ref,pos)
+
+func _sync_trap_layers(wanted:Dictionary)->void:
+	var records=source_state.get("traps",{}).duplicate(true)
+	records.merge(_trap_retiring,true)
+	for cell in records:
+		var r=records[cell]
+		if not r is Dictionary or r.get("cell")!=cell or not TrapCues.record(r,trap_recipes):continue
+		var ref=TrapCues.group_ref(str(r.trap_groups[1]),"TrapEffect.column2.local_ground","ground")
+		_trap_layer(TrapCues.grid_key(r),str(r.skill),ref,_trap_point(cell),wanted)
+	for u in source_state.get("units",[]):
+		var uid=str(u.get("id",""))
+		if not actors.has(uid) or int(u.get("hp",0))<=0:continue
+		for k in ["trap_frozen","trap_burning"]:
+			var r=u.get(k,{})
+			if not r is Dictionary or int(r.get("turns",0))<=0 or not TrapCues.record(r,trap_recipes):continue
+			var ref=TrapCues.group_ref(str(r.status_group),"TrapSkillStatus.strStatusEffect","target" if k=="trap_frozen" else "ground")
+			_trap_layer(TrapCues.state_key(r,uid,int(_seat_generation.get(uid,0))),str(r.skill),ref,_chest(uid) if k=="trap_frozen" else _foot(uid),wanted)
+
+func _trap_delay_status(r:Dictionary,uid:String,delay:float)->void:
+	var key=TrapCues.state_key(r,uid,int(_seat_generation.get(uid,0)))
+	control_serial+=1;var serial=control_serial;control_pending[key]=serial
+	_after(delay,func():
+		if control_pending.get(key)!=serial:return
+		control_pending.erase(key);_sync_control_layers(),[uid])
+
+func _trap_missing_note(e:Dictionary)->String:
+	var groups=e.trap_groups.duplicate()
+	groups.append(e.status_group)
+	groups.append(e.tick_group)
+	var absent={}
+	for name_ in groups:
+		if name_!="NULL" and sk_fx._material_texture(str(name_))==null:absent[name_]=true
+	return " · 缺%d组原陷阱/状态媒体"%absent.size() if not absent.is_empty() else " · 原列本机阶段映射"
+
 func _stage_control_result(id:String,uid:String,delay:float,rank_:int=1)->void:
 	if _exact_status_ref(id,rank_).is_empty():return
 	var key=_control_key(uid,id,rank_)
@@ -501,6 +555,7 @@ func invalidate_presentation()->void:
 	_present_build=false
 	_present_managed=false
 	_present_damage_deadlines.clear()
+	_trap_retiring.clear();trap_path_feedback.clear()
 	tips.clear()
 	control_pending.clear()
 	if is_instance_valid(sk_fx):sk_fx.retire_turn_fx()
@@ -535,12 +590,109 @@ func play_events(events:Array)->void:
 	var elapsed:=.15
 	var cnts={}
 	var counter_results={}
+	var trap_triggers={};var trap_steps={};var trap_cast_delay={};var trap_cancelled={};var trap_burns={}
 	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={};var control_cues:Dictionary={}
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="local_disaster_lightning":
 			if actors.has(dst) and s=="local_disaster_lightning" and amount>0:_pop(dst,"雷击 −%d"%amount,Color("#bdcbff"))
+			continue
+		if k=="trap_move":
+			if not TrapCues.route_feedback(source_state,actor_sources,e):continue
+			if bool(e.cancelled) and not events.slice(event_i+1).any(func(q):return q.get("kind")=="trap_step" and q.get("actor")==a and q.get("target")==e.cells[-1]):continue
+			var cells=e.cells.duplicate();var span=.16+minf(.72,.065*float(cells.size()))
+			trap_path_feedback={"actor":a,"cells":cells,"cancelled":bool(e.cancelled),"age":0.,"span":span}
+			for j in cells.size():trap_steps[a+":"+str(cells[j])]=.08+minf(.65,.065*float(j+1))
+			if bool(e.cancelled):trap_cancelled[a]=true
+			else:trap_cast_delay[a]=span+.16
+			continue
+		if k=="trap_step":continue # contact verified separately against exact actual stored trap
+		if TrapCues.NAMES.has(s):
+			if k=="trap_place":
+				var route=sk_fx.describe(s,NativePetPresentation.rank(e))
+				if not TrapCues.place_ok(source_state,actor_sources,e,trap_recipes,route) or not actors.has(a):continue
+				var rank_=int(e.rank);var pos=_trap_point(e.cell)
+				flags[a].last_order=int(flags[a].get("last_order",0))+1
+				var absent=_secondary_motion(a,[{"at":0.,"code":901}],int(flags[a].last_order))
+				sk_fx.play_phase(s,"intone",_chest(a),pos,rank_)
+				# Raw hit count 0: NEVER use play_skill's minimum-one-hit
+				# clamp, nor the generic monster_beattack stub on a tile.
+				if int(route.actions.bHasAtk)==1:sk_fx.play_phase(s,"attack",_chest(a),pos,rank_)
+				var first=TrapCues.group_ref(str(e.trap_groups[0]),"TrapEffect.column1.local_place","ground")
+				if not first.is_empty():sk_fx._push_layer(s,first,pos)
+				toast=TrapCues.NAMES[s]+" · 真实布置地格"+_trap_missing_note(e)
+				if not absent.is_empty():toast+=" · 缺本人901"
+				if sk_fx.material_notice(s,rank_).contains("缺"):toast+=" · 原起手/旧命中组缺"
+				if s=="501224":toast+=" · 原攻击门关闭，专项音时机未证"
+				elif not sk_fx.missing_audio_refs(s,rank_).is_empty():toast+=" · 缺原音"
+				title_time=1.5
+				_pop(str(e.cell),"布置"+TrapCues.NAMES[s],JADE)
+				continue
+			if k=="trap_trigger":
+				var r=TrapCues.trigger_record(source_state,actor_sources,events,event_i,trap_recipes)
+				if r.is_empty() or not trap_steps.has(dst+":"+str(e.cell)):continue
+				var arrival=float(trap_steps[dst+":"+str(e.cell)]);var cell=str(e.cell);var who=dst;var tkey=TrapCues.key(e,dst)
+				trap_triggers[tkey]={"at":arrival,"record":r}
+				_trap_retiring[cell]=r
+				var ref=TrapCues.group_ref(str(e.trap_groups[2]),"TrapEffect.column3.local_contact","ground")
+				_after(arrival,func():
+					_trap_retiring.erase(cell);_sync_control_layers()
+					if not ref.is_empty():sk_fx._push_layer(s,ref,_trap_point(cell))
+					_pop(cell,"踩中"+TrapCues.NAMES[s],Color("#ded0ff"))) # cell survives actor replacement; scene epoch still guards this callback
+				continue
+			if k=="trap_expire":
+				var prior=source_state.get("traps",{}).get(dst,{})
+				if TrapCues.same(e,prior,trap_recipes) and e.get("actor")==e.owner:
+					_trap_retiring.erase(dst);_pop(dst,"陷阱失效",JADE)
+				continue
+			if k=="trap_thaw":
+				var previous=TrapCues.unit(source_state,dst).get("trap_frozen",{})
+				if a==dst and TrapCues.same(e,previous,trap_recipes):
+					var who=dst;_after(.08,func():_pop(who,"冰冻解除",JADE),[who])
+				continue
+			var info=trap_triggers.get(TrapCues.key(e,dst),{})
+			var contact=not info.is_empty() and TrapCues.same(e,info.record,trap_recipes) and actors.has(dst)
+			if k=="freeze" and s=="501224" and contact and amount==1 and e.get("current_attack_cancelled")==true:
+				var who=dst;var at=float(info.at)+.07
+				_trap_delay_status(e,who,at);_after(at,func():_pop(who,"冰冻 · 中止本次攻击",Color("#ded0ff")),[who])
+				continue
+			if k=="resist" and contact:
+				var label=CounterCues.resistance_label(source_state,actor_sources,e)
+				if label.is_empty():label=str(e.get("reason","陷阱抵抗"))
+				var who=dst;_after(float(info.at)+.07,func():_pop(who,label,JADE),[who])
+				continue
+			if k=="debuff" and s=="501225" and contact and e.get("stat")=="trap_burn" and amount>0:
+				var who=dst;var at=float(info.at)+.12
+				trap_burns[TrapCues.key(e,dst)]=e.duplicate(true)
+				_trap_delay_status(e,who,at);_after(at,func():_pop(who,"阳炎 · %d回合"%amount,Color("#ded0ff")),[who])
+				continue
+			if k=="damage" and s=="501225" and amount>=0 and actors.has(dst) and e.get("target_body")==actor_sources.get(dst,""):
+				var phase=str(e.get("phase",""));var prior=TrapCues.unit(source_state,dst).get("trap_burning",{})
+				var periodic=phase=="tick" and (TrapCues.same(e,prior,trap_recipes) or TrapCues.same(e,trap_burns.get(TrapCues.key(e,dst),{}),trap_recipes))
+				if (phase=="trap_trigger" and contact) or periodic:
+					var who=dst;var at=maxf(.15,float(damage_delays.get(dst,0.))+.12) if periodic else float(info.at)+.07
+					var ref=TrapCues.group_ref(str(e.tick_group),"TrapSkillStatus.strEventEffect","ground") if periodic else {}
+					var label=("阳炎持续" if periodic else "阳炎")+" −%d"%amount
+					damage_delays[dst]=at
+					_after(at,func():
+						if not ref.is_empty():sk_fx._push_layer(s,ref,_foot(who))
+						if not flags[who].has("ko"):_action(who,"hit")
+						_pop(who,label,Color("#ffde59")),[who])
+				continue
+			# No legacy cast/target FX path for ground trap IDs, including
+			# resisted/expired or malformed rows that lack exact proven record.
+			continue
+		if k=="cast" and s=="attack" and (trap_cast_delay.has(a) or trap_cancelled.has(a)):
+			if trap_cancelled.has(a) or not actors.has(a) or not actors.has(dst):continue
+			var at=float(trap_cast_delay[a]);var who=a
+			var own=loaded.get(who,false) and actors[who].has_source_action(401)
+			if _present_build and own:
+				_present_media=true;_present_motion_span=maxf(_present_motion_span,at+actors[who].source_duration(401))
+			_after(at,func():
+				_action(who,"attack");source_cues.play_basic(self,who)
+				toast="普通攻击 · 实际近身路径后";title_time=1.15,[who,dst])
+			elapsed=at+.15
 			continue
 		if k in ["ordinary_catch","ordinary_escape"]:
 			if actors.has(dst) and k=="ordinary_catch":actors[dst].hide();_seat_generation[dst]=int(_seat_generation.get(dst,0))+1
@@ -841,6 +993,7 @@ func _skill_name(id:String)->String:
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])
+	if TrapCues.NAMES.has(id):return str(TrapCues.NAMES[id])
 	if SchoolPresentation.NAMES.has(id):return str(SchoolPresentation.NAMES[id])
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
@@ -858,6 +1011,9 @@ func _process(dt:float):
 	if hover_target!="" and _target_mode()!="aim":_clear_hover()
 	var dirty:=false
 	if title_time>0:title_time-=dt;dirty=true
+	if not trap_path_feedback.is_empty():
+		trap_path_feedback.age=float(trap_path_feedback.age)+dt;dirty=true
+		if float(trap_path_feedback.age)>1.2:trap_path_feedback.clear()
 	for i in range(tips.size()-1,-1,-1):
 		tips[i].age+=dt;dirty=true
 		if tips[i].age>.88:tips.remove_at(i)
@@ -884,6 +1040,28 @@ func _text(c:Node2D,p:Vector2,txt:String,sz:int,col:Color,center:bool=false):
 func paint(c:Node2D,front:bool):
 	var w:=size.x;var h:=size.y;var mode:=_target_mode();var aiming:=mode in ["aim","catch"] and not legal.is_empty()
 	if w<40 or h<40:return
+	if not front:
+		var cell_size=Vector2(w/TrapGrid.COLS,h/TrapGrid.ROWS)
+		if aiming and legal[0].begins_with("cell:"):
+			for id in legal:
+				var p=_foot(id);var hot=id==hover_target or id==selected
+				c.draw_rect(Rect2(p-cell_size*.5+Vector2.ONE,cell_size-Vector2.ONE*2.),Color(.3,.75,.8,.22 if hot else .08))
+				c.draw_rect(Rect2(p-cell_size*.5+Vector2.ONE,cell_size-Vector2.ONE*2.),GOLD if hot else Color(.55,.8,.86,.72),false,2. if hot else 1.)
+				if hot:
+					var t=TrapGrid.coords(id);_text(c,p+Vector2(0,5),"空地 %d,%d"%[t.x,t.y],12,GOLD,true)
+		for cell in source_state.get("traps",{}):
+			var tr=source_state.traps[cell];var p=_foot(cell);var color=Color("#8bdbfb") if tr.skill=="501224" else Color("#efb05e")
+			var d=minf(cell_size.x,cell_size.y)*.29
+			c.draw_rect(Rect2(p-Vector2(d,d),Vector2(d,d)*2.),Color(.12,.16,.19,.48));c.draw_rect(Rect2(p-Vector2(d,d),Vector2(d,d)*2.),color,false,2.)
+			var left=maxi(0,int(tr.ends_round)-int(source_state.get("round",0)))
+			_text(c,p+Vector2(0,5),("冰" if tr.skill=="501224" else "炎")+str(left),14,color,true)
+	if front and not trap_path_feedback.is_empty():
+		var points=PackedVector2Array()
+		for cell in trap_path_feedback.cells:points.append(_trap_point(str(cell)))
+		var color=Color("#e6ba69") if trap_path_feedback.cancelled else Color("#9ac9ad")
+		if points.size()>1:c.draw_polyline(points,color,2.0,true)
+		for pos in points:c.draw_circle(pos,3.,color)
+		if not points.is_empty():_text(c,points[-1]+Vector2(0,-8),"本机实际路径"+(" · 中止" if trap_path_feedback.cancelled else ""),13,color,true)
 	if front:
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)
 		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
@@ -940,6 +1118,9 @@ func paint(c:Node2D,front:bool):
 		state_labels.append_array(SecondarySchool.support_status(u))
 		var family=SecondarySchool.family_label(u)
 		if not family.is_empty():state_labels.append(family)
+		for tk in ["trap_frozen","trap_burning"]:
+			var tr=u.get(tk,{})
+			if tr is Dictionary and int(tr.get("turns",0))>0 and TrapCues.record(tr,trap_recipes):state_labels.append(("冰%d" if tk=="trap_frozen" else "炎%d")%int(tr.turns))
 		var actual_controls=SecondarySchool.control_states(u)
 		for control_id in actual_controls:state_labels.append({"stone":"石%d","confusion":"乱%d","sleep":"眠%d"}[SecondarySchool.control_type(control_id)]%actual_controls[control_id])
 		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
@@ -956,7 +1137,7 @@ func paint(c:Node2D,front:bool):
 
 	if front:
 		for pop in tips:
-			var p:=_chest(pop.id)+Vector2(pop.offset,-8.-pop.age*45.)
+			var p:=(_trap_point(pop.id) if str(pop.id).begins_with("cell:") else _chest(pop.id))+Vector2(pop.offset,-8.-pop.age*45.)
 			var col:Color=pop.color;col.a=clampf((.88-float(pop.age))/.30,0,1)
 			_text(c,p,str(pop.text),22,col,true)
 func _exit_tree()->void:

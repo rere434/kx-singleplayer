@@ -5,6 +5,7 @@ const Accessories=preload("res://game/accessory_catalog.gd")
 var quality_source=preload("res://game/quality_source.gd").new()
 var addition_source=preload("res://game/addition_source.gd").new()
 var seal_source=preload("res://game/equipment_seal_source.gd").new()
+var refine_source=preload("res://game/equipment_refine_source.gd").new()
 var socket_source=preload("res://game/socket_source.gd").new()
 var wear_source=preload("res://game/durability_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
@@ -40,6 +41,7 @@ func snapshot_for_battle(target)->void:
 	target.quality_source=quality_source
 	target.addition_source=addition_source
 	target.seal_source=seal_source
+	target.refine_source=refine_source
 	target.socket_source=socket_source
 	target.wear_source=wear_source
 	target.accessory_status=accessory_status.duplicate(true)
@@ -163,6 +165,7 @@ func load_durability(path:String)->bool:
 	return wear_source.load_local(path)
 
 func load_accessories(source:String)->Dictionary:
+	refine_source=preload("res://game/equipment_refine_source.gd").new();refine_source.root=source
 	seal_source=preload("res://game/equipment_seal_source.gd").new();seal_source.load_local(source)
 	wear_source=preload("res://game/durability_source.gd").new()
 	socket_source=preload("res://game/socket_source.gd").new()

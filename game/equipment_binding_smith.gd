@@ -81,7 +81,7 @@ func quote(p:Dictionary,op:String,id:String)->Dictionary:
 static func remove_binding(piece:Dictionary)->void:
 	piece.erase("binding")
 	# Keep the same physical UID even when binding was its first property.
-	if int(piece.rank)==0 and int(piece.points)==0 and not piece.has("socket") and not piece.has("wear") and not piece.has("seal") and not piece.has("nimbus"):piece.wear=0
+	if int(piece.rank)==0 and int(piece.points)==0 and not piece.has("socket") and not piece.has("wear") and not piece.has("seal") and not piece.has("nimbus") and not piece.has("refine"):piece.wear=0
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.token!=token or not writer.is_valid():return no("原绑定确认已作废。","stale")
 	var q=pending.q;var snap=pending.snap;cancel();var t=now()

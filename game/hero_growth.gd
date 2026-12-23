@@ -6,6 +6,7 @@ const Birth=preload("res://game/role_creation.gd")
 const CFG="res://rules/hero_training_policy.json"
 const FIELDS=["hp","mp","atk","def","spd"]
 const KEY="hero_training"
+const Draught=preload("res://game/attribute_draught_facts.gd")
 var rules:Dictionary={}
 var schools:Array=[]
 var group:Dictionary={}
@@ -161,7 +162,9 @@ func _read(p:Dictionary,optional_school:int=1)->Dictionary:
 	var prior=s.get("achievement_points",0);var verified=Achievement.points(p)
 	if not _uint(prior,20000) or verified<0 or int(prior)>verified:return fail("成就自由点收据不完整；原投入保留。")
 	s.achievement_points=int(prior)
-	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]+int(prior):return fail("总点数与等级曲线不一致；原档保留。")
+	var taken=Draught.read(s,Draught.owner(p),"hero")
+	if not taken.ok:return taken
+	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]+int(prior)+taken.used.size():return fail("总点数与等级、成就及永久丹收据不一致；原档保留。")
 	return {"ok":true,"s":s,"enabled":true}
 func _project(s:Dictionary,level:int,achievement_points:int=0)->void:
 	level=mini(level,int(rules.highest_verified_level))
@@ -178,7 +181,7 @@ func _view(s:Dictionary,enabled:bool,actual_level:int)->Dictionary:
 	var fixed=_split((level-int(s.anchor))*int(rules.fixed_points_per_level),rules.fixed_weights)
 	var coeff=group[s.school].rates[level];var bonus=[]
 	for j in 5:bonus.append(int((int(s.alloc[j])+fixed[j])*int(coeff[j])/int(rules.growth_divisor)))
-	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor]+int(s.get("achievement_points",0)),"achievement_points":int(s.get("achievement_points",0)),"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
+	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor]+int(s.get("achievement_points",0))+s.get(Draught.KEY,{}).get("used",[]).size(),"achievement_points":int(s.get("achievement_points",0)),"draught_points":s.get(Draught.KEY,{}).get("used",[]).size(),"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
 func status(p:Dictionary,optional_school:int=1)->Dictionary:
 	var r=_read(p,optional_school);if not r.ok:return r
 	var s=r.s;var achieved=Achievement.points(p)
@@ -224,6 +227,20 @@ func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
 			_:return fail("未知配点操作。")
 	var candidate=p.duplicate(true);candidate[KEY]=s
 	return {"ok":true,"message":("本次只分配剩余自由点，已投入和固定点不变。" if op=="preset" else "确认后更新第一主角配点。"),"next_profile":candidate,"view":_view(s,true,level)}
+# A consumable grants exactly one genuine free point. No ordinary level,
+# achievement or previously allocated point changes; keep the selected mode.
+func permanent_draught(p:Dictionary,id:String)->Dictionary:
+	var r=_read(p)
+	if not r.ok:return r
+	if not r.enabled or Draught.owner(p).is_empty():return fail("先启用正式人物的原配点模板。")
+	var achieved=Achievement.points(p)
+	if achieved<0:return fail("成就点收据无效。")
+	var s=r.s;_project(s,int(p.level),achieved)
+	var granted=Draught.grant(s,Draught.owner(p),"hero",id)
+	if not granted.ok:return granted
+	var next=granted.record;next.reserve+=1
+	var candidate=p.duplicate(true);candidate[KEY]=next
+	return {"ok":true,"profile":candidate,"reserve":int(next.reserve)}
 func bonus(p:Dictionary)->Array:
 	if not p.has(KEY):return [0,0,0,0,0]
 	var r=status(p)

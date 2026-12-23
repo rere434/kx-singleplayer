@@ -133,6 +133,8 @@ func refresh():
 			decrements[i].disabled=pending<=0
 		if dv.ok:
 			remain.text="可分配 %d 点"%maxi(0,dv.remaining-Dev.sum(points))
+			var gifts=dv.data.get(preload("res://game/attribute_draught_facts.gd").KEY,{}).get("used",[]).size()
+			remain.tooltip_text="永久属性丹自由点 +%d（自身一次性收据）"%gifts
 			pay_points.disabled=Dev.sum(points)<=0 or Dev.sum(points)>dv.remaining or Dev.settings().is_empty()
 	else:
 		status_label.text="人物%d级 ｜ 元婴尚未形成"%int(profile.level);detail.text=q.message

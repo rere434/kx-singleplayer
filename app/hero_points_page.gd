@@ -219,7 +219,8 @@ func _refresh(sync_mode:bool=false)->void:
 	for w in weights:vals.append(str(w))
 	description.text="生／法／攻／防／敏 推荐比： "+(" : ".join(vals) if not vals.is_empty() else "未提供")
 	reserve_label.text="尚余 %d 点"%int(view.get("reserve",free)) if locked else ("尚余 %d 点"%maxi(0,free-edits) if active else "尚未启用")
-	earned.text=("等级累计 %d · 成就 +%d · 自由点共 %d"%( [int(live.get("earned",0))-int(live.get("achievement_points",0)),int(live.get("achievement_points",0)),int(live.get("earned",0))] )) if active and int(live.get("achievement_points",0))>0 else ("从基线升级累计 %d 自由点 · 固定点不能重置"%int(live.get("earned",0)) if active else "只作用于第一主角；选模板不入派、不学新技能。")
+	var gifts=int(live.get("draught_points",0));var achievements=int(live.get("achievement_points",0));var all_points=int(live.get("earned",0))
+	earned.text=("等级累计 %d · 成就 +%d · 永久丹 +%d · 自由点共 %d"%[all_points-achievements-gifts,achievements,gifts,all_points]) if active and (gifts+achievements)>0 else ("从基线升级累计 %d 自由点 · 固定点不能重置"%all_points if active else "只作用于第一主角；选模板不入派、不学新技能。")
 	if live.get("legacy_template",false):earned.text+=" · 早期存档的自选模板，保留原投入。"
 	var manual=valid and active and not locked and live.get("mode","")=="manual" and mode_draft=="manual"
 	_presets(valid and active and live.get("mode","")=="manual" and mode_draft=="manual",manual and free>0,free)

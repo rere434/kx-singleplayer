@@ -30,11 +30,11 @@ static func monster_body(root:String,u:Dictionary,book)->bool:
 	return f!=null and f.get_length()>39 and f.get_length()<16777216 and f.get_buffer(20).get_string_from_ascii()=="MAXFILE C3 00001MOTI"
 static func setup(sim,p:Dictionary)->Dictionary:
 	var cfg=Lessons.settings()
-	if cfg.is_empty() or not cfg.enabled or Role.get_role(p).is_empty() or not sim.units.has("hero1"):return {}
+	if cfg.is_empty() or Role.get_role(p).is_empty() or not sim.units.has("hero1"):return {}
 	var h=sim.units.hero1
 	var score=Power.read(p,sim.book,sim.units,cfg)
 	if not score.is_empty():h[Power.KEY]=score
-	for id in Lessons.IDS:
+	for id in (Lessons.IDS if cfg.enabled else []):
 		var r=sim._school_rows.get(id,{})
 		if r.is_empty():continue
 		if id==Lessons.GUARD:h.school_bad_resist_pct=int(r.percent);h.school_bad_resist_rank=int(r.rank)
@@ -51,13 +51,14 @@ static func setup(sim,p:Dictionary)->Dictionary:
 	if cfg.native_monster_melee:
 		for u in sim.units.values():
 			if monster_body(str(sim.book.pet_arts.path),u,sim.book):u[MELEE]=true
-	return cfg.duplicate(true)
+	return cfg.duplicate(true) if cfg.enabled else {}
 static func strip_alternate(u:Dictionary)->void:
-	for k in [Power.KEY,MELEE,TURN,"school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold"]:u.erase(k)
+	for k in [Power.KEY,MELEE,TURN,"school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold","trap_frozen","trap_burning"]:u.erase(k)
 static func can_counter(u:Dictionary,n:int,cap:int)->bool:
 	if int(u.get("hp",0))<=0 or u.get(MELEE)!=true or u.get("id","")=="" or u.get("source_type")=="yuan":return false
 	for k in ["sleep","bind","shura_sleep","pet_stun"]:
 		if int(u.get(k,0))>0:return false
+	if not u.get("trap_frozen",{}).is_empty():return false
 	if Seal.family_id(u,"stone")!="" or Seal.family_id(u,"confusion")!="":return false
 	var r=u.get(TURN,{})
 	return not r is Dictionary or int(r.get("round",-1))!=n or int(r.get("count",0))<cap

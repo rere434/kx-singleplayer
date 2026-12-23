@@ -13,6 +13,7 @@ const Family=preload("res://game/school_family_passives.gd")
 const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
+const TrapLessons=preload("res://game/school_trap_lessons.gd")
 const CounterLessons=preload("res://game/school_counter_passives.gd")
 const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
@@ -22,7 +23,7 @@ const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007","100003"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075"],4:["400028","400027","400020","400001","400306","400304","400033","400039"],5:["501001","501003","500011","500052"],6:["600008","600005","600001","600007","600003","600002","400043"]}
+const COURSES={1:["100001","100701","100708","100007","100003"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075"],4:["400028","400027","400020","400001","400306","400304","400033","400039"],5:["501001","501003","500011","500052","501224","501225"],6:["600008","600005","600001","600007","600003","600002","400043"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -49,6 +50,7 @@ var accuracy_skills=AccuracySkills.new()
 var limits=Limits.new()
 var ghoststep=GhostStep.new()
 var passive_ranks=PassiveRanks.new()
+var trap_lessons=TrapLessons.new()
 var counter_passives=CounterLessons.new()
 var coop_ranks=CoopRanks.new()
 var sid:int
@@ -58,6 +60,7 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if TrapLessons.FACT.has(id):return str(TrapLessons.FACT[id].pre)
 	if CounterLessons.FACT.has(id):return str(CounterLessons.FACT[id].pre)
 	if ControlFollowups.FACT.has(id):return str(ControlFollowups.FACT[id].pre)
 	if id==Sword.ID:return "100701"
@@ -74,6 +77,7 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if TrapLessons.FACT.has(id):return str(TrapLessons.FACT[id].name)
 	if CounterLessons.FACT.has(id):return str(CounterLessons.FACT[id].name)
 	if ControlFollowups.FACT.has(id):return str(ControlFollowups.FACT[id].name)
 	if id==Sword.ID:return "御剑术"
@@ -129,7 +133,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();counter_passives=CounterLessons.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -226,6 +230,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in control_followups.load_followups(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	var learned_sword=sword.parse_sword(self)
 	if not learned_sword.is_empty():rows[learned_sword.id]=learned_sword;cfg.fees[learned_sword.id]=learned_sword.branch_fee
+	for addon in trap_lessons.parse_traps(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in counter_passives.parse_passives(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	coop_ranks.parse_coop(self)
 	ghoststep=GhostStep.new()
@@ -241,11 +246,12 @@ func ready()->bool:
 		if stamp(files[j])!=stamps[j]:return false
 	return true
 func supports_rank(id:String)->bool:
+	if id in TrapLessons.IDS:return sid==5
 	if id==CounterLessons.GUARD:return sid==4
 	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -253,7 +259,7 @@ func read(p:Dictionary)->Dictionary:
 		known=p[store_key()].known
 		sample=p.duplicate(false);sample[store_key()]=p[store_key()].duplicate(false);sample[store_key()].known={}
 		for id in known:
-			if not uint(known[id],12 if supports_rank(id) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
+			if not uint(known[id],9 if id in TrapLessons.IDS else 12 if supports_rank(id) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
 			sample[store_key()].known[id]=1
 	var v=super.read(sample)
 	if not v.ok:return v
@@ -262,6 +268,7 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if id in TrapLessons.IDS and not trap_lessons.unchanged(self):return {}
 	if id==CounterLessons.GUARD and not counter_passives.unchanged(self):return {}
 	if ControlFollowups.FACT.has(id) and not control_followups.unchanged(self):return {}
 	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return {}
@@ -288,6 +295,7 @@ func granted(p:Dictionary)->Array:
 func check(p:Dictionary,id:String)->Dictionary:
 	if id==GhostStep.ID and not ghoststep.unchanged(self):return fail("鬼影步原资料/本机参数发生变化，未扣费。")
 	var r=read(p);if not r.ok:return r
+	if id in TrapLessons.IDS and not trap_lessons.unchanged(self):return fail("本机原陷阱状态/资源列表已变化。")
 	if id==CounterLessons.GUARD and not counter_passives.unchanged(self):return fail("本机金刚原状态表已变化。")
 	if ControlFollowups.FACT.has(id) and not control_followups.unchanged(self):return fail("原单控状态表变化，须重新核验。")
 	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return fail("原属性术状态变化，须重新核验。")

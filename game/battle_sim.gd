@@ -4,6 +4,7 @@ extends RefCounted
 
 const Core=preload("res://game/pet_core.gd")
 const AutoOrders=preload("res://game/auto_orders.gd")
+const Traps=preload("res://game/school_traps.gd")
 const Counter=preload("res://game/school_counter.gd")
 const CounterLessons=preload("res://game/school_counter_passives.gd")
 const ResistBridge=preload("res://game/control_resistance_bridge.gd")
@@ -58,13 +59,14 @@ var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var vital_snapshot:Dictionary={}
 var vitality_ordered_speed:=false
+var traps:Dictionary={}
 var counter_rules:Dictionary={}
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
-	auto_orders={}
+	auto_orders={};traps={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
@@ -144,6 +146,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 				mp+=int(wf.mana);s+=int(wf.speed);gem_fx.power+=int(wf.power);gem_fx.weapon_damage=int(wf.damage)
 			var seal=preload("res://game/equipment_seal_smith.gd").active_bonus(profile,book)
 			h+=int(seal.hp);a+=int(seal.atk);d+=int(seal.def);s+=int(seal.spd)
+			var refine=preload("res://game/equipment_refine_smith.gd").active_bonus(profile,book)
+			h+=int(refine.hp);mp+=int(refine.mp);a+=int(refine.atk);d+=int(refine.def);s+=int(refine.spd)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
 			for key in ["400306","400304"]:
@@ -209,6 +213,7 @@ func expire_vitals()->bool:
 func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if not traps.is_empty():info.traps=traps.duplicate(true)
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
 		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
@@ -243,6 +248,7 @@ func targets(id:String)->Array:
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
 	if cast_obstacle(id,units[actor],sk)!="":return []
+	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
 	if sk.target_kind=="dead_ally":return units.keys().filter(func(id_):return id_!=actor and (Core.dead_eligible(units[id_]) if id=="6197191" else Recovery.dead_eligible(units[id_]))) if units[actor].side=="ally" else []
 	var friendly:bool=sk.target_kind in ["ally","allies"]
@@ -257,6 +263,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id in Traps.IDS and Traps.targets(self,u,sk).is_empty():return "没有可用空地格、已到本机陷阱上限或当前身体不可摆放。"
 	if (id in Assist.ACTIVE or id==Poison.GROUP) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
 	if id==Sword.ID and sk.get("learned_sword",false) and sk.get("require_formation",true) and int(u.get("formation",0))<=0:return "须在己方当前实际剑阵中使用御剑术。"
 	if id=="100701" and int(u.get("formation",0))<=0:return "需先布下己方剑阵。"
@@ -271,7 +278,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -388,7 +395,7 @@ func _advance(e:Array):
 	while result=="":
 		pos+=1
 		if pos>=order.size():
-			pos=0;round_no+=1
+			pos=0;round_no+=1;Traps.expire(self,e)
 			# Original next-turn temporary agility; only sort affected round(s).
 			# Preserve all old order behavior when nobody used this skill.
 			for v in units.values():
@@ -413,6 +420,7 @@ func _advance(e:Array):
 		if u.hp<=0:continue
 		if relief!=null and actor=="pet1" and relief.change_round==round_no:continue
 		u.guard=false
+		Traps.thaw(self,e,u)
 		if u.bleed>0:
 			u.bleed-=1
 			var loss:=mini(u.hp,core_reduce_damage(u,PetArt.incoming(u,int(u.bleed_power))));u.hp-=loss
@@ -427,6 +435,9 @@ func _advance(e:Array):
 		if Poison.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal toxins cannot grant a bonus turn to an immediately revived body
+		if Traps.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue # lethal trap tick consumes this opportunity, even on revival
 		Core.tick(self,e,u)
 		Recovery.tick(self,e,u)
 		var new_control=SchoolControl.advance_control(self,e,u)
@@ -469,6 +480,13 @@ func _age(u):
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
+func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
+	_age(u);last_message=msg
+	if relief!=null:relief.promote(self,e)
+	_check_end()
+	if result=="":_advance(e)
+	if result!="":_ev(e,"end","","","",0)
+	return {"ok":true,"events":e,"result":result,"message":last_message}
 func act(id:String,target:String)->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
@@ -476,7 +494,14 @@ func act(id:String,target:String)->Dictionary:
 	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
 	var u:Dictionary=units[actor];var sk:=_skill(id)
 	if u.mp<sk.cost:return _err("法力不足。")
-	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
+	var e:Array=[]
+	if id in Traps.IDS:
+		if not Traps.place(self,e,u,target,sk):return _err("原陷阱或地格已不可用。")
+		return finish_ground_action(e,u,str(u.name)+" · 真实空格摆放"+str(sk.name))
+	var v:Dictionary=units[target];var who:String=u.name
+	if id=="attack" and Traps.approach(self,e,u,v):
+		if u.has(Traps.FROZEN):Followup.on_control(self,e,u)
+		return finish_ground_action(e,u,str(u.name)+" · 踩陷阱，普通攻击中断。")
 	var cost:int=sk.cost
 	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")

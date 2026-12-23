@@ -32,6 +32,13 @@ for sid,(lasting,periodic) in GRADED_STATUS.items():
  for grade,turns in enumerate(GRADE_TURNS,1):
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
+# Trap status/event source rows are independent of the grid-trap recipe.
+# Preserve the actual nine grades; never add a made-up NULL resource.
+for sid,lasting,periodic,turns in (
+ ('501224','buff504','NULL',1),('501225','magic_406_ground','trample_mine1',3)):
+ for grade in range(1,10):
+  key=sid if grade==1 else f'{sid}:{grade}'
+  STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
@@ -139,6 +146,41 @@ def array_dependencies(root,ids):
   if len(refs)==3:out[key[:6]+':'+str(int(key[-2:]))]=[refs[f'Effect{i}'] for i in range(1,4)]
  return out
 
+def trap_columns(sid,rank):
+ """Known original ordinal names, not proof of native phase semantics."""
+ if sid=='501224' and 1<=rank<=9:
+  return ['magic_501224',f'magic_501225_{(rank-1)//3+1}','magic_501225_beat','NULL']
+ if sid=='501225' and 1<=rank<=9:
+  return ['magic_501225','buff225','trample_mine1','NULL']
+ return []
+
+def trap_dependencies(root,idset):
+ path=root
+ for component in ('ini','trapeffect.ini'):
+  if not path.is_dir():return {}
+  options=[q for q in path.iterdir() if q.name.casefold()==component]
+  if len(options)>1:raise ValueError('ambiguous trapeffect.ini path')
+  if not options:return {}
+  path=options[0]
+  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked trapeffect.ini path')
+ if not path.is_file() or path.stat().st_size>65536:return {}
+ out={};seen=set()
+ try:
+  for line in path.read_text(encoding='utf-8-sig').splitlines():
+   if len(line)>2048:return {}
+   raw=line.split()
+   if not raw or raw[0].startswith(('#',';')):continue
+   sid=raw[0]
+   if sid not in ('501224','501225') or (idset and sid not in idset) or len(raw)<2 or not re.fullmatch('[1-9]',raw[1]):continue
+   key=sid+':'+raw[1]
+   if key in seen:out.pop(key,None);continue
+   seen.add(key)
+   expected=trap_columns(sid,int(raw[1]))
+   if len(raw)!=6 or [x.casefold() for x in raw[2:]]!=[x.casefold() for x in expected]:continue
+   out[key]=expected
+ except UnicodeError:return {}
+ return out
+
 def coverage_counts(routes,needed,groups):
  # 'ready' is the pre-existing count of atlas-bearing groups, not fully verified original skills.
  counts=Counter(g.get('status','unknown') for g in groups.values())
@@ -199,6 +241,8 @@ def main():
  for refs in flight.values():needed.update(refs)
  arrays=array_dependencies(root,idset)
  for refs in arrays.values():needed.update(refs)
+ traps=trap_dependencies(root,idset)
+ for refs in traps.values():needed.update(v for v in refs if v!="NULL")
 
  # Use only a compiler-created library from a fresh private temporary directory.
  with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
@@ -220,7 +264,7 @@ def main():
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)
- result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
  q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
  print(json.dumps(result['coverage']))
 if __name__=='__main__':main()

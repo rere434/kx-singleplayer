@@ -178,10 +178,10 @@ func open_mode(next:String):
 	elif next=="escape":
 		menu_button("离开，不领取奖励",func():leave.emit())
 	elif next=="aim":
-		var spell_name:="招式"
+		var spell_name:="招式";var ground=false
 		for a in actions:
-			if str(a.id)==chosen:spell_name=str(a.name);break
-		menu.add_child(tag(spell_name+("  ·  点击倒下友方的亮圈" if chosen in ["200032","6197191"] else "  ·  点击角色或脚下的圈"),13,PALE))
+			if str(a.id)==chosen:spell_name=str(a.name);ground=a.get("target_kind")=="ground";break
+		menu.add_child(tag(spell_name+("  ·  点击亮框空地格（本机）" if ground else ("  ·  点击倒下友方的亮圈" if chosen in ["200032","6197191"] else "  ·  点击角色或脚下的圈")),13,PALE))
 		var alt=menu_button("用列表选目标",func():open_mode("list"));alt.tooltip_text="键盘操作或目标重叠时可用"
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)

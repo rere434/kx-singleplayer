@@ -1,8 +1,12 @@
 extends ConfirmationDialog
 ## Draw the actual original Fight_AutoAttackBG skin (人物指令／幻兽指令).
-## Its checkboxes/radio outlines have no labels in the texture. Capture is
-## shown as manual-only. The four modes are explicit local choices.
+## Its checkboxes/radio outlines have no labels in the texture. Categories
+## remain unproven; an independent right-side chooser uses verified wild types.
 signal applied(orders:Dictionary)
+signal capture_applied(types:Array)
+const AutoCap=preload("res://game/auto_capture_policy.gd")
+var capture_draft=[]
+var capture_checks={}
 const Orders=preload("res://game/auto_orders.gd")
 const Reader=preload("res://world/source_reader.gd")
 var sim
@@ -24,7 +28,7 @@ func skin(src:String)->Texture2D:
 	return ImageTexture.create_from_image(im.get_region(im.get_used_rect()))
 func text_at(parent:Control,t:String,at:Vector2,sz:=13,col:=Color.WHITE)->Label:
 	var n=Label.new();n.text=t;n.add_theme_font_size_override("font_size",sz);n.add_theme_color_override("font_color",col);n.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(n);n.position=at;return n
-func setup(source:String,combat,previous:Dictionary):
+func setup(source:String,combat,previous:Dictionary,capture_catalog:Dictionary={},previous_capture:Array=[]):
 	sim=combat;draft=Orders.clean(sim,previous);name="AutoOrdersDialog";title="自动攻击设置 · 本机";ok_button_text="确认指令";cancel_button_text="取消"
 	var box=HBoxContainer.new();add_child(box)
 	var left=Control.new();left.custom_minimum_size=Vector2(193,458);box.add_child(left)
@@ -32,7 +36,7 @@ func setup(source:String,combat,previous:Dictionary):
 	if not original_skin:
 		var panel=Panel.new();left.add_child(panel);panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		text_at(left,"自动攻击设置",Vector2(30,9),18);text_at(left,"人物指令",Vector2(55,39),16);text_at(left,"捕捉设置（未接）",Vector2(11,64));text_at(left,"攻击方式",Vector2(11,168));text_at(left,"幻兽指令",Vector2(55,285),16);text_at(left,"攻击方式",Vector2(11,314))
-	for i in 4:text_at(left,["蛋宠","水晶","红宠","宝宝"][i]+" · 手动",Vector2(42,83+i*20),12,Color("#e2e9cd"))
+	for i in 4:text_at(left,["蛋宠","水晶","红宠","宝宝"][i]+" · 原分类待证",Vector2(42,83+i*20),12,Color("#e2e9cd"))
 	for kind in ["hero","pet"]:
 		mode_btns[kind]=[]
 		var ys=[190,211,232,253] if kind=="hero" else [335,356,377,398]
@@ -54,8 +58,19 @@ func setup(source:String,combat,previous:Dictionary):
 		pick.item_selected.connect(func(_i):_refresh(kind))
 		sp.item_selected.connect(func(_i):_choose_mode(kind,"skill"))
 		_refresh(kind)
-	right.add_child(HSeparator.new());var hint=Label.new();hint.text="自定义指令以实际合法目标/法力执行，不能放则普攻。自动捕捉、自动消耗药品保持关闭。选自定义后最多自动 "+str(Orders.rules().get("round_limit",25))+" 回合。";hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;right.add_child(hint)
-	confirmed.connect(func():applied.emit(draft.duplicate(true)))
+	right.add_child(HSeparator.new())
+	if not capture_catalog.is_empty():
+		var cap=Label.new();cap.text="本场已核野宠 · 选择才自动捕捉";right.add_child(cap)
+		var cfg=AutoCap.settings()
+		for id in capture_catalog:
+			var cb=CheckBox.new();cb.name="AutoCatch_"+str(id);cb.text=str(capture_catalog[id]);cb.button_pressed=id in previous_capture;right.add_child(cb);capture_checks[id]=cb
+			if cb.button_pressed:capture_draft.append(id)
+			cb.toggled.connect(func(on):
+				if on and not id in capture_draft:capture_draft.append(id)
+				if not on:capture_draft.erase(id))
+		var info=Label.new();info.text="主角优先尝试勾选种类；最低实际成功率 %.2f%%、每场最多 %d 次。只用已有捕捉权限，失败实际占回合，写档失败暂停。"%[float(cfg.get("min_chance_bp",4500))/100.,int(cfg.get("max_attempts",3))];info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;right.add_child(info)
+	var hint=Label.new();hint.text="自定义指令以实际合法目标/法力执行，不能放则普攻。不自动消耗药品。选自定义后最多自动 "+str(Orders.rules().get("round_limit",25))+" 回合。";hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;right.add_child(hint)
+	confirmed.connect(func():applied.emit(draft.duplicate(true));capture_applied.emit(capture_draft.duplicate()))
 func current(kind:String)->Dictionary:
 	var p=actor_pickers[kind]
 	if p.selected<0 or p.disabled:return {}

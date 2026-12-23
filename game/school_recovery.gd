@@ -82,6 +82,8 @@ static func dead_eligible(u:Dictionary)->bool:
 	return id=="hero2" or str(u.get("source_pet_id",""))!=""
 static func removable(u:Dictionary,include_bleed:bool)->Array:
 	var out=[]
+	if not u.get("trap_frozen",{}).is_empty():out.append("501224")
+	if include_bleed and not u.get("trap_burning",{}).is_empty():out.append("501225")
 	for id in ControlState.ALL_CONTROL_IDS:
 		var states=u.get("school_control_status",{})
 		var state=states.get(id,{}) if states is Dictionary else {}
@@ -101,6 +103,8 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k in ["501224","501225"]:
+			u.erase("trap_frozen" if k=="501224" else "trap_burning");continue
 		if k in Accuracy.NEGATIVE:
 			if not Accuracy.remove(u,k):failed.append(k)
 			continue
@@ -137,7 +141,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
 			else: # New continuous conditions end on death even if other temporary statuses are kept.
-				ControlState.clear(v);CapLayer.clear(v);Accuracy.clear(v)
+				ControlState.clear(v);CapLayer.clear(v);Accuracy.clear(v);v.erase("trap_frozen");v.erase("trap_burning")
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
 					for id_ in ["400001","300072","300042"]:wounds.erase(id_)

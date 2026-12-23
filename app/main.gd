@@ -77,11 +77,13 @@ var target_list:OptionButton
 var auto_t:Timer
 var automated=false
 var local_auto_orders:Dictionary={}
+var local_auto_capture:Dictionary={}
 var auto_order_owner=""
 var auto_round_ceiling:=0
 const AutoOrders=preload("res://game/auto_orders.gd")
 var local_auto_patrol
 var local_boss_session:Dictionary={}
+var practice_clock=preload("res://game/practice_clock.gd").new()
 var person_achievement_service
 var person_achievement_writing=false
 var person_achievement_pending=false
@@ -247,6 +249,7 @@ func _scan_joined(result:Variant)->void:
 	home()
 	if play_pending:_resolve_play_entry()
 func _process(_dt:float)->void:
+	practice_clock.tick(self)
 	if screen=="world" and is_instance_valid(world_view) and not training:
 		quest_tick+=_dt
 		if quest_tick>=0.18:
@@ -443,7 +446,7 @@ func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:S
 	var result=Disk.write_first_slot(SLOT,data)
 	if result.ok:
 		profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256);xp_source_mismatch=false
-		local_auto_orders={};auto_order_owner=""
+		local_auto_orders={};local_auto_capture={};auto_order_owner=""
 	return result
 func start_training()->void:
 	if growth==null or block_save:return
@@ -521,6 +524,7 @@ func enter_world(exact_resume:bool=false)->void:
 		var incense_host=preload("res://world/avoid_incense_host.gd").new();hud.add_child(incense_host);incense_host.setup(hud,world_view,self)
 		var potion_host=preload("res://world/double_experience_host.gd").new();hud.add_child(potion_host);potion_host.setup(hud,world_view,self)
 		var local_boss_host=preload("res://world/local_world_boss_host.gd").new();hud.add_child(local_boss_host);local_boss_host.setup(hud,world_view,self)
+		var online_practice=preload("res://world/online_practice_host.gd").new();hud.add_child(online_practice);online_practice.setup(hud,world_view,self)
 		var achievement_host=preload("res://world/person_achievements_host.gd").new();hud.add_child(achievement_host);achievement_host.setup(hud,world_view,self)
 		_record_achievements_here.call_deferred()
 	if not training and not block_save:
@@ -889,6 +893,8 @@ func _points_valid_for_battle()->bool:
 		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false
 		var seal_issue=preload("res://game/equipment_seal_smith.gd").battle_issue(profile,book,growth.initials)
 		if not seal_issue.is_empty():tell(seal_issue);return false
+		var refine_issue=preload("res://game/equipment_refine_smith.gd").battle_issue(profile,book)
+		if not refine_issue.is_empty():tell(refine_issue);return false
 		var gear=preload("res://game/accessory_catalog.gd")
 		var equipped_ids=[]
 		for slot in gear.SLOTS:
@@ -1130,7 +1136,7 @@ func battle_layout()->void:
 	auto_round_ceiling=0
 	var role=preload("res://game/role_creation.gd").get_role(profile)
 	var owner=JSON.stringify([source,SLOT,role.get("name",""),role.get("avatar",""),role.get("school_id",0)])
-	if owner!=auto_order_owner:local_auto_orders={};auto_order_owner=owner
+	if owner!=auto_order_owner:local_auto_orders={};local_auto_capture={};auto_order_owner=owner
 	if not role.is_empty() and not training and AutoOrders.rules().get("enabled",false):
 		sim.auto_orders=local_auto_orders.duplicate(true)
 		hud.change_auto_orders.connect(_open_auto_orders)
@@ -1208,7 +1214,7 @@ func pick_battle_command(id:String)->void:
 			action_list.select(i);update_targets()
 			if id=="defend":take_turn();return
 			var hud=stage.get_node("BattleHUD");hud.arm(id);stage.show_legal_targets(sim.targets(id));stage.highlight_target("")
-			tell("点击有亮框的合法目标，或取消。");return
+			tell("点击本机亮框中的实际空地格，陷阱仅在敌人近身普攻路径踏入时触发。" if id in ["501224","501225"] else "点击有亮框的合法目标，或取消。");return
 func swap_yuanying()->void:
 	if screen!="battle" or training or block_save or automated or not is_instance_valid(stage) or sim==null:return
 	var hud=stage.get_node("BattleHUD")
@@ -1317,6 +1323,8 @@ func update_targets()->void:
 	var id=str(action_list.get_item_metadata(action_list.selected));var snap=sim.snapshot()
 	for t in sim.targets(id):
 		var name=str(t)
+		if name.begins_with("cell:"):
+			var tile=preload("res://game/trap_grid.gd").coords(name);name="空地格 %d,%d"%[tile.x,tile.y]
 		for u in snap.units:
 			if u.id==t:name=u.name;break
 		target_list.add_item(name);target_list.set_item_metadata(target_list.item_count-1,str(t))
@@ -1346,7 +1354,14 @@ func _open_auto_orders()->void:
 	automated=false;auto_t.stop();auto_round_ceiling=0
 	var current_sim=sim
 	var dialog=preload("res://app/auto_orders_page.gd").new()
-	stage.add_child(dialog);dialog.setup(source,sim,local_auto_orders)
+	stage.add_child(dialog);var bridge=stage.get_node("BattleHUD").wild_capture
+	var catalog=bridge.auto_catalog() if is_instance_valid(bridge) else {}
+	var map_key=str(bridge.sys.map_id) if not catalog.is_empty() else ""
+	dialog.setup(source,sim,local_auto_orders,catalog,local_auto_capture.get(map_key,[]))
+	dialog.capture_applied.connect(func(proposed:Array):
+		if screen=="battle" and sim==current_sim and not map_key.is_empty() and is_instance_valid(bridge):
+			local_auto_capture[map_key]=preload("res://game/auto_capture_policy.gd").allowed(bridge.sys,proposed)
+	)
 	dialog.applied.connect(func(proposed:Dictionary):
 		if screen=="battle" and sim==current_sim:
 			for u in sim.units.values():local_auto_orders.erase(AutoOrders.actor_key(u))
@@ -1365,7 +1380,10 @@ func _open_auto_orders()->void:
 func toggle_auto()->void:
 	if screen!="battle" or sim.result!="" or _player_settings_modal():return
 	automated=not automated;auto_round_ceiling=0
-	if automated and not AutoOrders.clean(sim,sim.auto_orders).is_empty():
+	var capture_selected=false
+	var bridge=stage.get_node("BattleHUD").wild_capture
+	if is_instance_valid(bridge):capture_selected=not preload("res://game/auto_capture_policy.gd").allowed(bridge.sys,local_auto_capture.get(bridge.sys.map_id,[])).is_empty()
+	if automated and (not AutoOrders.clean(sim,sim.auto_orders).is_empty() or capture_selected):
 		auto_round_ceiling=sim.round_no+int(AutoOrders.rules().get("round_limit",25))
 	tell("自动战斗" if automated else "手动战斗")
 	stage.show_legal_targets([]);stage.get_node("BattleHUD").sync(sim.snapshot(),sim.actions(),automated)
@@ -1375,6 +1393,15 @@ func advance_auto()->void:
 	if screen!="battle" or sim==null or not is_instance_valid(stage) or str(sim.snapshot().result)!="":return
 	if not automated and not str(sim.snapshot().actor).begins_with("enemy"):return
 	if battle_presentation_blocked():_schedule_battle_auto();return
+	if automated:
+		var bridge=stage.get_node("BattleHUD").wild_capture
+		if is_instance_valid(bridge):
+			var cap=bridge.auto_capture(local_auto_capture.get(bridge.sys.map_id,[]))
+			if not cap.is_empty():
+				if cap.get("ok",false):handle_turn(cap)
+				else:
+					automated=false;auto_round_ceiling=0;tell(str(cap.get("message","自动捕捉未完成，已暂停。")));refresh_battle()
+				return
 	handle_turn(sim.auto_step())
 func handle_turn(res:Dictionary)->void:
 	if not res.get("ok",false):tell(str(res.get("message","行动无效")));return
@@ -1431,7 +1458,7 @@ func equipment_page(purchased_id:String="")->void:
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.binding_requested.connect(binding_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -1457,6 +1484,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备封印 · 幻兽",seal_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备灵气 · 融合",nimbus_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备绑定 · 原符",binding_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 精炼",refine_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
@@ -1471,6 +1499,16 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func _open_practice()->void:
+	if screen!="world" or not is_instance_valid(world_view):return
+	var h=world_view.find_child("OnlinePracticeHost",true,false)
+	if h!=null:h.open()
+func _use_practice_bless(id:String)->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var h=world_view.find_child("OnlinePracticeHost",true,false)
+	if h!=null:h.open(id)
 func _use_double_potion(id:String=preload("res://game/double_experience_potion.gd").ID)->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	enter_world(true)
@@ -1571,6 +1609,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func refine_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_refine");var pg=preload("res://app/equipment_refine_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_refine",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func binding_page(symbol_id:String="")->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("equipment_binding");var pg=preload("res://app/equipment_binding_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)

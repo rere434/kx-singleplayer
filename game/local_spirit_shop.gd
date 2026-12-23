@@ -26,6 +26,10 @@ var socket=Socket.new()
 var quality
 var addition
 var potion=Potion.new()
+var blessing=preload("res://game/online_practice.gd").new()
+var refine=null
+const REFINE_SCRIPT="res://game/equipment_refine_smith.gd"
+const REFINE_SOURCE="res://game/equipment_refine_source.gd"
 var why=""
 var serial=0
 var bound={}
@@ -122,10 +126,21 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 	quality=book.quality_source if book!=null else null
 	addition=book.addition_source if book!=null else null
 	potion.prepare(root,Potion.LARGE_ID)
+	blessing.prepare(root)
+	refine=null
+	# Optional simultaneous M48 equipment seat integration. Never advertise a
+	# stone as playable until its actual source/consumer and stock marker exist.
+	var state_script=load("res://game/addition_state.gd")
+	var constants=state_script.get_script_constant_map()
+	if book!=null and ResourceLoader.exists(REFINE_SCRIPT) and ResourceLoader.exists(REFINE_SOURCE) and constants.get("REFINE_SUPPLY")=="refine_stones" and constants.get("REFINE_STONE")=="8003070":
+		var service=load(REFINE_SCRIPT)
+		if service.config().get("enabled",false) and service.ensure_source(book,root,true):refine=book.refine_source
 	for id in goods:
 		var r=goods[id]
 		if r.price<1 or int(r.uAmountLimit)!=1 or int(r.usRequiredLevel)!=0 or int(r.ucRequiredSex)!=0 or int(r.ucRequiredProfession)!=0 or int(r.unReqStatus)!=0:continue
 		if id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
+		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
+		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
 		elif id==State.PACK and addition!=null and addition.current(true) and addition.materials.has(id) and not Add.config().is_empty() and Add.config().get("enabled",false):r.route="addition"
 		elif id=="8003013" and quality!=null and quality.current(true) and not quality.edges.is_empty() and Quality.read_policy().get("enabled",false):r.route="quality"
 		elif socket.facts.current() and socket.policy.get("enabled",false) and socket.facts.material_current(id) and not socket.facts.materials.get(id,{}).is_empty():r.route="socket"
@@ -188,12 +203,20 @@ func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 			a.packs+=1;c[State.KEY]=a
 		"quality":
 			if quality==null or not quality.current(deep) or not Quality.read_policy().get("enabled",false):return no("原品质材料链不成立。")
+		"refine":
+			var state_script=load("res://game/addition_state.gd")
+			var constants=state_script.get_script_constant_map()
+			if refine==null or not refine.current(deep) or not ResourceLoader.exists(REFINE_SCRIPT) or not load(REFINE_SCRIPT).config().get("enabled",false) or constants.get("REFINE_SUPPLY")!="refine_stones" or constants.get("REFINE_STONE")!=id or not state_script.valid_refine_material(c,a) or not State.valid_material(c,a) or not State.valid_socket_material(c,a) or not State.valid_repair_material(c,a):return no("精炼材料源或真实库存凭据不成立。")
+			a["refine_stones"]=int(qty)+1;c[State.KEY]=a
+		"blessing":
+			if not blessing.fresh(deep) or not blessing.rows.has(id):return no("原祝福在线练功消费者无效。")
 		"potion":
 			if not potion.fresh():return no("原大瓶双倍经验药水未核。")
 		_:return no("不支持的本机材料渠道。")
 	c.inventory[id]=int(qty)+1
 	if r.route=="socket" and not State.valid_socket_material(c,State.inspect(c)):return no("候选开孔材料收据异常。")
 	if r.route=="addition" and not State.valid_material(c,State.inspect(c)):return no("候选追加材料收据异常。")
+	if r.route=="refine" and not load("res://game/addition_state.gd").valid_refine_material(c,State.inspect(c)):return no("候选精炼材料收据异常。")
 	return {"ok":true,"profile":c}
 func quote(p:Dictionary,id:String)->Dictionary:
 	cancel()
