@@ -53,7 +53,7 @@ static func setup(sim,p:Dictionary)->Dictionary:
 			if monster_body(str(sim.book.pet_arts.path),u,sim.book):u[MELEE]=true
 	return cfg.duplicate(true) if cfg.enabled else {}
 static func strip_alternate(u:Dictionary)->void:
-	for k in [Power.KEY,MELEE,TURN,"school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold","trap_frozen","trap_burning"]:u.erase(k)
+	for k in [Power.KEY,MELEE,TURN,"local_pet_office","school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold","trap_frozen","trap_burning"]:u.erase(k)
 static func can_counter(u:Dictionary,n:int,cap:int)->bool:
 	if int(u.get("hp",0))<=0 or u.get(MELEE)!=true or u.get("id","")=="" or u.get("source_type")=="yuan":return false
 	for k in ["sleep","bind","shura_sleep","pet_stun"]:

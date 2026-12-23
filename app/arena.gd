@@ -196,6 +196,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
+	source_skills.merge({"300043":true,"500006":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
 	source_skills.merge(SecondarySchool.CONTROL)
@@ -434,7 +435,7 @@ func _sync_control_layers()->void:
 			if control_pending.has(key):continue
 			# Missing art is reported once per contiguous true life/status.
 			if control_attempted.has(key) and not bool(control_attempted[key]):continue
-			control_attempted[key]=sk_fx.status_layer(id,key,ref,_chest(uid))
+			control_attempted[key]=sk_fx.status_layer(id,key,ref,_foot(uid) if ref.anchor=="ground" else _chest(uid))
 	_sync_trap_layers(wanted)
 	for key in control_attempted.keys():
 		if not wanted.has(key):control_attempted.erase(key)
@@ -722,14 +723,15 @@ func play_events(events:Array)->void:
 				var same:String=dst;_after(maxf(.15,elapsed),func():_pop(same,"闪避",JADE),[same])
 			continue
 		if SecondarySchool.dot_tick(e):
-			if not actors.has(dst):continue
-			var victim:String=dst;var note=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" −%d"%amount;var event_ref=injury_event_ref if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
+			if not actors.has(dst) or (s in SecondarySchool.ADVANCED_DOT and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
+			var victim:String=dst;var note=str(SecondarySchool.DOT_NAMES[s])+" −%d"%amount;var event_ref=injury_event_ref if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
 			# This periodic effect belongs only to the actual victim, not to
 			# the possibly removed/dead caster or its current replacement.
 			_after(t,func():
 				if not event_ref.is_empty():sk_fx._push_layer("400001",event_ref,_chest(victim))
 				_pop(victim,note,Color("#ffde59")),[victim])
 			continue
+		if s in SecondarySchool.ADVANCED_DOT and k=="damage" and e.get("phase")=="tick":continue
 		if k=="hot_suppressed" and s in ["200024","200083"]:
 			if not actors.has(dst):continue
 			var suppressed_target:String=dst;var suppressed_label:String=("玉清" if s=="200024" else "甘露")+" · 本回合未叠加"
@@ -803,7 +805,7 @@ func play_events(events:Array)->void:
 				elapsed=delay+.55
 			continue
 		if k=="cast":
-			if s in ["200082","200041","300053"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
+			if s in ["200082","200041","300053","100709"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
 			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
@@ -831,7 +833,7 @@ func play_events(events:Array)->void:
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
 			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
-			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
 			var own_core=not PartyCast.CORE_ACTIVE.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
@@ -874,7 +876,7 @@ func play_events(events:Array)->void:
 					var code=int(p.get("motion",0))
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
-					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot)
+					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources)
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -935,6 +937,9 @@ func play_events(events:Array)->void:
 					if s in ["200024","200083"]:
 						var tick_ref=_exact_status_ref(s,fx_rank,true)
 						if tick_ref.is_empty() or not sk_fx.groups.get(tick_ref.get("name",""),{}).has("src"):details.append(("缺原甘露周期组" if s=="200083" else "缺原玉清周期组")+"；只显示实际回复")
+					if s in SecondarySchool.ADVANCED_DOT:
+						if not _exact_status_ref(s,fx_rank).is_empty():details.append("原周期事件组空；仅实际损血")
+						if s=="500006":details.append("原三拍 · 单次初伤；本机持续附于实际受者")
 					if s in ["300072","300042"]:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 						details.append("原周期事件组空；仅实际损血")
@@ -950,10 +955,11 @@ func play_events(events:Array)->void:
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
-			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"] and not SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.ATTR_SIGN.has(s):continue
+			if k=="debuff" and s not in ["300005","300067","400001","300072","300042","300043","500006"] and not SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.ATTR_SIGN.has(s):continue
 			if (SecondarySchool.CAP_STATUS.has(s) or SecondarySchool.ATTR_SIGN.has(s)) and not SecondarySchool.support_result(s,e):continue
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
+			if s in SecondarySchool.ADVANCED_DOT and k in ["damage","debuff"] and (str(e.get("target_body",""))!=actor_sources.get(dst,"") or str(e.get("source_body",""))!=actor_sources.get(a,"")):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			if SecondarySchool.CONDITIONAL.has(s) and k=="damage" and not SecondarySchool.conditional_result(s,e):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
@@ -961,7 +967,7 @@ func play_events(events:Array)->void:
 			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0):label=str(e.get("reason","抗眠"))
 			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
-			if SecondarySchool.dot_status(e):label=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
+			if SecondarySchool.dot_status(e):label=str(SecondarySchool.DOT_NAMES[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),("刷新 · " if bool(e.get("refreshed",false)) else "") if s in SecondarySchool.ADVANCED_DOT else ("余" if not bool(e.get("refreshed",true)) else ""),amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s]:label=PartyCast.core_active_label(s,e)
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s]:label=SecondarySchool.support_label(e)

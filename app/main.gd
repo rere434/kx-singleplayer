@@ -628,6 +628,10 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup)
 		if story_journal!=null:popup.changed.connect(func():story_journal._sync(true))
 	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell,_commit_world_shop.bind(world_view,profile,source,SLOT))
+func pet_offices_page()->void:
+	if screen!="world" or training or block_save or not scan_result.get("ok",false):return
+	shell("pet_offices");var wrap=vbox(margin(panel(body),6),4);var page=preload("res://app/pet_offices_page.gd").new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	page.back_requested.connect(enter_world);page.setup(profile,book.pet_offices,source,_commit_mode_candidate.bind("pet_offices",source))
 func capture_page(tab_index:int=0,individual:String="")->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var script=load("res://app/capture_page.gd")
@@ -1485,6 +1489,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备灵气 · 融合",nimbus_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备绑定 · 原符",binding_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 精炼",refine_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 传承",inherit_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
@@ -1609,6 +1614,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func inherit_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_inherit");var pg=preload("res://app/equipment_inherit_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_inherit",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func refine_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_refine");var pg=preload("res://app/equipment_refine_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)

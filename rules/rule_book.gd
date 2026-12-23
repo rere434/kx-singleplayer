@@ -9,6 +9,7 @@ var refine_source=preload("res://game/equipment_refine_source.gd").new()
 var socket_source=preload("res://game/socket_source.gd").new()
 var wear_source=preload("res://game/durability_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
+var pet_offices=preload("res://game/pet_offices.gd").new()
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var pet_core=preload("res://game/pet_core.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
@@ -31,6 +32,7 @@ func attach_egg_source(source:String,births)->void:
 	egg_catalog=load("res://game/egg_catalog.gd").new()
 	egg_catalog.configure(source,births)
 	pet_core.births=births
+	pet_offices.load_original(source,births)
 func snapshot_for_battle(target)->void:
 	target.egg_catalog=egg_catalog
 	target.values=values.duplicate(true)
@@ -50,6 +52,7 @@ func snapshot_for_battle(target)->void:
 	target.native_traits=native_traits
 	target.vital_effects=vital_effects
 	target.pet_arts=pet_arts
+	target.pet_offices=pet_offices
 	target.pet_core=pet_core
 	target.school_training=school_training
 	target.hero_training=hero_training

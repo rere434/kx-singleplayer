@@ -44,6 +44,13 @@ def main():
   assert status_dependencies(root,{'200009','300010','300011'})=={'200009':['magic609_2'],'300010:12':['magic510_2'],'300011:5':['magic511_2']}
   put(attr+[attr[1]])
   assert '300010:12' not in status_dependencies(root,set()) and '300011:5' in status_dependencies(root,set())
+  dots=['30004301\tmagic_300043_sta\tNULL\t2\n','30004312\tmagic_300043_sta\tNULL\t5\n','50000606\tmagic_406_ground\tNULL\t2\n','50000607\tmagic_406_ground\tNULL\t3\n']
+  put(dots)
+  assert status_dependencies(root,{'300043','500006'})=={'300043':['magic_300043_sta'],'300043:12':['magic_300043_sta'],'500006:6':['magic_406_ground'],'500006:7':['magic_406_ground']}
+  put(dots[:2]+[dots[2].replace('\t2\n','\t3\n')]+[dots[3].replace('NULL','beat_shot')])
+  assert status_dependencies(root,set())=={'300043':['magic_300043_sta'],'300043:12':['magic_300043_sta']}
+  put(dots+[dots[3]])
+  assert '500006:7' not in status_dependencies(root,set())
   put(ROWS+[ROWS[1]])
   assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])

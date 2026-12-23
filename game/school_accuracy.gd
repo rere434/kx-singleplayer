@@ -10,8 +10,8 @@ const NEGATIVE=["300011","300010","300009"]
 const SPEED=["200009","300009"]
 const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct"}
 # Do not broaden the legacy native core's physical classification.
-const CORE_PHYSICAL=["attack","900003","400028","400027","501001","501003","600008","600005"]
-const SCHOOL_PHYSICAL=["attack","900003","400028","400027","501001","501003","600008","600005","100007","600007","400001","600003","500052","300072"]
+const CORE_PHYSICAL=["attack","900003","400028","400027","501001","501003","500006","600008","600005"]
+const SCHOOL_PHYSICAL=["attack","900003","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
 static func number(v,lo:float,hi:float)->bool:
 	return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v>=lo and v<=hi
 static func integer(v,lo:int,hi:int)->bool:

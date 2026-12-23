@@ -1,9 +1,11 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星","300043":"嗜血大法","500006":"火雨流星"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
 const PET_CONTRIBUTION=["100007","500052","300072"]
-const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison"}
+const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison","300043":"area_poison","500006":"arrow_burn"}
+const DOT_NAMES={"400001":"内伤","300072":"群魔","300042":"血毒","300043":"嗜血","500006":"火雨"}
+const ADVANCED_DOT=["300043","500006"]
 
 static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
 	if not STAR_SKILLS.has(str(c.get("skill",""))) or c.get("actor")!="hero1" or c.get("main_pet_id")!="pet1":return false
@@ -34,7 +36,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or ATTR_SIGN.has(id)
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or ATTR_SIGN.has(id) or id in ADVANCED_DOT
 static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
 static func _attr_state_ok(id:String,r:Dictionary)->bool:
 	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
@@ -105,9 +107,9 @@ static func family_label(u:Dictionary)->String:
 static func support_status(unit:Dictionary)->Array:
 	var out:Array=[];var values=unit.get("school_support_status",{})
 	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in ["200007","300067","200024","400001","300072","300042","200083"]:
+	for id in ["200007","300067","200024","400001","300072","300042","200083","300043","500006"]:
 		var status=values.get(id,{})
-		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d"}[id]%int(status.turns))
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d","300043":"嗜%d","500006":"火%d"}[id]%int(status.turns))
 	for id in CAP_STATUS:
 		var status=values.get(id,{})
 		if status is Dictionary and _capacity_value_ok(id,status):out.append({"200000":"命↑%d","200001":"法↑%d","300000":"命↓%d","300001":"法↓%d"}[id]%int(status.turns))
@@ -127,8 +129,9 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"]}
+const GRADED_STATUS={"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"500006":["magic_406_ground","NULL"]}
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
+const ARROW_TURNS=[2,2,2,2,2,2,3,3,3,3,3,3]
 const Native=preload("res://fx/native_pet_presentation.gd")
 static func state_rank(u:Dictionary,id:String)->int:
 	if not GRADED_STATUS.has(id):return 1
@@ -140,7 +143,7 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		return [id+"%02d"%grade,raw[0],raw[1],str(GRADE_TURNS[grade-1])]
+		return [id+"%02d"%grade,raw[0],raw[1],str((ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1])]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
 		if table.has(id):return table[id]
@@ -169,7 +172,7 @@ static func graded_status_refs(source:String)->Dictionary:
 	var verified=_match_status_rows(source,specs);var out={}
 	for key in verified:
 		var spec=verified[key]
-		out[key]={"state":{"name":spec[1],"field":"strStatusEffect","anchor":"target"}}
+		out[key]={"state":{"name":spec[1],"field":"strStatusEffect","anchor":"ground" if str(key).begins_with("500006:") else "target"}}
 		if spec[2]!="NULL":out[key].event={"name":spec[2],"field":"strEventEffect","anchor":"target"}
 	return out
 
@@ -307,9 +310,9 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in PERIODIC.keys()+DOT_STATUS.keys()+["200007"]:
+	for id in PERIODIC.keys()+DOT_STATUS.keys()+ADVANCED_DOT+["200007"]:
 		var r=values.get(id,{})
-		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0:out[id]=int(r.turns)
+		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0 and (id not in ADVANCED_DOT or (r.has("rank") and Native.rank(r)>=1 and Native.rank(r)<=12 and r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")=="NULL" and not str(r.get("source_body","")).is_empty())):out[id]=int(r.turns)
 	for id in CAP_STATUS:
 		var r=values.get(id,{})
 		if r is Dictionary and _capacity_value_ok(id,r):out[id]=int(r.turns)
@@ -338,23 +341,48 @@ static func confusion_forced(events:Array,i:int)->bool:
 static func hot_tick(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill","")) in ["200024","200083"] and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
 
+# The new graded DOTs retain the applied actor/rank, not the current
+# learnable grade or a replacement in that seat. NULL event is original:
+# only a true HP receipt is drawn; no hit/recast borrowed on later turns.
+static func advanced_dot_source(e:Dictionary)->bool:
+	var id=str(e.get("skill",""));var grade=Native.rank(e)
+	return id in ADVANCED_DOT and e.has("rank") and grade>=1 and grade<=12 and e.get("source_id")==e.get("actor") and not str(e.get("source_body","")).is_empty() and e.get("source_appearance")==e.get("source_body") and not str(e.get("target_body","")).is_empty() and e.get("source_status_group")==GRADED_STATUS[id][0] and e.get("source_event_group")=="NULL"
+static func same_applied_dot(e:Dictionary,r:Dictionary,prior_event:bool=false)->bool:
+	if r.is_empty() or not advanced_dot_source(e):return false
+	for k in ["rank","source_id","source_body","source_appearance","source_pet_key","source_pet_uid"]:
+		if e.get(k)!=r.get(k):return false
+	return (r.get("source_status_group") if prior_event else r.get("status_group"))==e.source_status_group and (r.get("source_event_group") if prior_event else r.get("tick_group"))==e.source_event_group and int(r.get("amount" if prior_event else "turns",0))>0
+static func advanced_tick_receipt(snapshot:Dictionary,looks:Dictionary,events:Array,i:int)->bool:
+	var e=events[i];var dst=str(e.get("target",""));var id=str(e.get("skill",""))
+	if not dot_tick(e) or not advanced_dot_source(e) or looks.get(dst)!=e.target_body:return false
+	# The latest successful application in this same action takes priority.
+	for j in range(i-1,-1,-1):
+		var row=events[j]
+		if row.get("target")==dst and (row.get("kind")=="defeat" or (row.get("kind")=="cleanse" and id in row.get("removed",[]))):return false
+		if row.get("skill")==id and row.get("target")==dst and dot_status(row):return same_applied_dot(e,row,true)
+	for u in snapshot.get("units",[]):
+		if u.get("id")==dst and u.get("source_appearance")==e.target_body:
+			return same_applied_dot(e,u.get("school_support_status",{}).get(id,{}))
+	return false
 static func dot_tick(e:Dictionary)->bool:
-	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
+	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0 and (str(e.get("skill")) not in ADVANCED_DOT or advanced_dot_source(e))
 static func dot_status(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
-	return DOT_KINDS.has(id) and e.get("kind")=="debuff" and e.get("stat")==DOT_KINDS[id] and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0
+	return DOT_KINDS.has(id) and e.get("kind")=="debuff" and e.get("stat")==DOT_KINDS[id] and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0 and (id not in ADVANCED_DOT or advanced_dot_source(e))
 static func injury_tick(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_tick(e)
 static func injury_status(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_status(e)
 static func drain_result(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="600003" and e.get("phase")=="drain" and e.get("target")==e.get("actor") and int(e.get("amount",-1))>=0
 
-static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable)->Dictionary:
+static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable,appearances:Dictionary={})->Dictionary:
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
 	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
 	if (id in NEW_CONTROL or CONDITIONAL.has(id)) and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
-	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id=="300042" or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
+	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
+	if id=="300043":limit=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
+	if id in ADVANCED_DOT and (not cast.has("rank") or not cast.has("source_route")):return {}
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)
@@ -375,14 +403,17 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if requires_exact_grade(id) and (e.has("rank") or Native.rank(cast)>1) and Native.rank(e)!=Native.rank(cast):continue
+		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not (id in ADVANCED_DOT and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if id in ADVANCED_DOT and e.get("kind") in ["damage","debuff"] and not appearances.is_empty() and (e.get("target_body")!=appearances.get(dst) or e.get("source_body")!=appearances.get(who)):continue
 		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
 		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue
+		if id in ADVANCED_DOT and e.get("kind")=="damage" and (e.get("phase")!="initial" or not e.has("rank") or e.get("source_id")!=who or str(e.get("source_body","")).is_empty() or str(e.get("target_body","")).is_empty() or (id=="500006" and dst!=str(cast.get("target","")))):continue
 		if id=="600003" and drain_result(e):
 			if drain<0:drain=i
 			continue
-		if e.get("kind")=="defeat":dead[dst]=true
+		if e.get("kind")=="defeat":
+			if id not in ADVANCED_DOT or (got.has(dst) and e.get("phase","")!="tick"):dead[dst]=true
 		elif not got.has(dst) and got.size()<limit:
 			if SUPPORT_KINDS.has(id):
 				if not support_result(id,e):continue

@@ -88,7 +88,13 @@ static func trigger(sim,e:Array,r:Dictionary,v:Dictionary)->bool:
 	# Only new burning state is resistible; original initial damage remains.
 	if Resist.school_negative(sim,e,r.owner_body,v,L.FIRE):
 		e[-1].merge(metadata(r));return false
-	var previous=v.has(BURN);var burn=r.duplicate(true);burn.turns=int(r.ticks);burn.power=raw
+	var previous=v.has(BURN)
+	if sim.advanced_dot_config.get("burn_overlap")=="replace":
+		var status=v.get("school_support_status",{})
+		if status is Dictionary and status.has("500006"):
+			previous=true;status.erase("500006")
+			if status.is_empty():v.erase("school_support_status")
+	var burn=r.duplicate(true);burn.turns=int(r.ticks);burn.power=raw
 	v[BURN]=burn
 	sim._ev(e,"debuff",str(r.owner),str(v.id),L.FIRE,int(burn.turns));e[-1].merge(metadata(r));e[-1].stat="trap_burn";e[-1].damage_per_turn=raw;e[-1].refreshed=previous;e[-1].target_body=str(v.source_appearance)
 	return false

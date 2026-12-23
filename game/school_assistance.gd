@@ -104,7 +104,7 @@ static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->D
 	if not ordinary or not res.has(REWARD_KEY):return out
 	var proof=res[REWARD_KEY]
 	var r=Role.get_role(p)
-	if not proof is Dictionary or proof.size()!=5 or proof.get("schema")!="kx.school-reward/1" or proof.get("battle_id")!=res.get("battle_id") or not proof.get("formation_used") is bool or proof.get("rounding") not in ["nearest","floor","ceil"] or proof.get("skill") not in PASSIVE or r.is_empty():return {"ok":false,"message":"门派战后被动战票不符；没有发奖。"}
+	if not proof is Dictionary or proof.size() not in [5,8] or proof.get("schema")!="kx.school-reward/1" or proof.get("battle_id")!=res.get("battle_id") or not proof.get("formation_used") is bool or proof.get("rounding") not in ["nearest","floor","ceil"] or proof.get("skill") not in PASSIVE or r.is_empty():return {"ok":false,"message":"门派战后被动战票不符；没有发奖。"}
 	var skill=str(proof.skill);var sid=int(r.school_id)
 	var m=book.school_training if sid==2 else book.combat_school_advanced.get(sid)
 	if m==null or not skill in m.granted(p) or (skill=="100708" and (sid!=1 or not proof.formation_used)) or (skill=="600001" and (sid!=6 or proof.formation_used)) or (skill=="200082" and (sid!=2 or proof.formation_used)):return {"ok":false,"message":"门派战后被动来源或实际剑阵使用记录不符；没有发奖。"}
@@ -115,4 +115,11 @@ static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->D
 		out.bonus_xp=add_percent(xp,int(row.percent),proof.rounding);out.xp+=out.bonus_xp
 	else:
 		out.bonus_gold=add_percent(gold,int(row.percent),proof.rounding);out.gold+=out.bonus_gold
+	if proof.size()==8:
+		if proof.skill!="100708" or sid!=1 or not proof.formation_used or proof.get("money_skill")!="100709" or not Role._exact_int(proof.get("money_rank"),1,12) or proof.get("money_rounding") not in ["nearest","floor","ceil"]:return {"ok":false,"message":"千金聚散真实剑阵战票不符，没有发奖。"}
+		var money=m.current_row(p,"100709")
+		if money.is_empty() or money.rank!=int(proof.money_rank) or money.rounding!=proof.money_rounding:return {"ok":false,"message":"千金聚散原阶或当前规则已不符，没有发奖。"}
+		var raw=float(gold)*int(money.rate_permille)*.001
+		out.bonus_gold=floori(raw) if proof.money_rounding=="floor" else ceili(raw) if proof.money_rounding=="ceil" else roundi(raw)
+		out.gold+=out.bonus_gold;out.bonus_gold_skill="100709"
 	return out

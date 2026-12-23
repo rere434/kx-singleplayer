@@ -1,5 +1,6 @@
 extends RefCounted
 const XPProgress=preload("res://game/experience_progression.gd")
+const XpDraught=preload("res://game/experience_draughts.gd")
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Yuan=preload("res://game/yuan_ying.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -69,14 +70,16 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if receipt in p.claimed: return {"ok":false,"message":"本场奖励已发放。"}
 	var v=book.values
 	var potion=preload("res://game/double_experience_potion.gd").stage(p,initials.root_path,ordinary_breeder,completed_at)
+	var draught=XpDraught.stage(p,res,initials.root_path,initials,ordinary_breeder,completed_at)
 	var pet_pool=int(v.pet_xp)+floori(float(v.pet_xp)*int(potion.pet_pct)/100.)
 	var adventure=Role.opening_mode(p)=="adventure"
-	var divided={}
+	var divided={};var plain_divided={}
 	var uses_relief=res.has("relief_participants")
 	if uses_relief:
 		if not res.relief_participants is Array:return {"ok":false,"message":"候补参战记录无效。"}
 		divided=preload("res://game/pet_relief.gd").experience(p,res.relief_participants,pet_pool,int(v.adventure_pet_xp_stop_lead) if adventure else 5)
 		if divided.is_empty():return {"ok":false,"message":"候补参战记录不符，没有发奖。"}
+		if not draught.pets.is_empty():plain_divided=preload("res://game/pet_relief.gd").experience(p,res.relief_participants,int(v.pet_xp),int(v.adventure_pet_xp_stop_lead) if adventure else 5)
 	var eligible_actual=[]
 	var prior_gates={}
 	var stopped={}
@@ -97,19 +100,26 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var potion_extra=floori(float(award.xp)*int(potion.hero_pct)/100.) if apply_pool else 0
 	var xp_route=Yuan.split(p,res,int(award.xp)+potion_extra)
 	if not xp_route.ok:return xp_route
-	var training_award=Breeder.divert(p,int(award.xp)+potion_extra,int(v.level_xp),ordinary_breeder)
+	var hero_draught=XpDraught.extra(int(base_route.hero),int(draught.hero)) if not Breeder.active(p) or draught.breeder else 0
+	var yuan_draught=XpDraught.extra(int(base_route.yuan),int(draught.yuan)) if base_route.bound else 0
+	var training_award=Breeder.divert(p,int(award.xp)+potion_extra+(hero_draught if Breeder.active(p) else 0),int(v.level_xp),ordinary_breeder)
 	if not training_award.ok:return training_award
 	if xp_route.bound and training_award.diverted:return {"ok":false,"message":"本场元婴与保育员经验归属冲突，未发奖励。"}
+	if not training_award.diverted:xp_route.hero+=hero_draught
+	xp_route.yuan+=yuan_draught
 	# Independent owner's gem and rest bonuses use the non-potion base share:
 	# they never multiply the additional potion pool or each other.
 	var xp_gem=preload("res://game/xp_gem_reward.gd").reward(p,book,res,int(base_route.hero),ordinary_breeder,training_award.diverted)
 	if not xp_gem.ok:return xp_gem
 	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(base_route.hero),training_award.diverted,xp_route.bound,completed_at)
 	xp_route.hero+=rest_bonus+int(xp_gem.bonus)
+	var bless_xp=preload("res://game/blessing_experience.gd").stage(p,initials.root_path,ordinary_breeder,int(base_route.hero),training_award.diverted,completed_at)
+	xp_route.hero+=int(bless_xp.bless)+int(bless_xp.daily)
 	if p.has(XPProgress.KEY) and not training_award.diverted:
 		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(130,int(p.level)) if xp_route.bound else 250)
 		if not xp_preview.ok:return xp_preview
 		xp_route.hero=int(xp_preview.accepted)
+	if draught.has("ledger"):p[XpDraught.KEY]=draught.ledger
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
@@ -118,7 +128,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		else:
 			p.xp+=int(xp_route.hero)
 			while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
-	var journal_awards={}
+	var journal_awards={};var pet_draught_awards={}
 	var potion_participants=actual_pet_ids(p,res) if int(potion.pet_pct)>0 else []
 	for key in p.pets:
 		var pet=p.pets[key]
@@ -136,8 +146,11 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 			var units=res.get("units",[])
 			if not units is Array or not units.any(func(u):return u is Dictionary and u.get("side")=="ally" and u.get("source_pet_id")==key and u.get("source_type")==pet.type_id and u.get("source_appearance")==pet.avatar):continue
 		if earned<=0:continue
-		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned,v,p)
-		if gained.ok:journal_awards[key]=int(gained.earned)
+		var pet_extra=XpDraught.extra(int(plain_divided.get(key,int(v.pet_xp))),int(draught.pets.get(key,0)))
+		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned+pet_extra,v,p)
+		if gained.ok:
+			journal_awards[key]=int(gained.earned)
+			if pet_extra>0:pet_draught_awards[key]=clampi(int(gained.earned)-earned,0,pet_extra)
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
 	if Role.demo_pet_rewards(p) and v.reward_feed and not p.pets.has("feed1"):
@@ -150,10 +163,16 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
 	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[award.gold,exp_note,pet_pool,book.catalog.items[item].szName]
 	if potion_extra>0 or int(potion.pet_pct)>0:msg+=" · 双倍药水人物池额外 +%d、幻兽池额外 +%d"%[potion_extra,pet_pool-int(v.pet_xp)]
+	if hero_draught>0 or yuan_draught>0 or not pet_draught_awards.is_empty():
+		var pot_notes=[]
+		for key in pet_draught_awards:pot_notes.append(str(p.pets[key].name)+" +%d"%int(pet_draught_awards[key]))
+		msg+=" · 经验丹额外结算：%s +%d、元婴 +%d%s"%["保育" if training_award.diverted else "人物",hero_draught,yuan_draught,"、"+"、".join(pot_notes) if not pot_notes.is_empty() else ""]
 	if xp_gem.bonus>0:msg+=" · 经验宝石额外 +%d"%int(xp_gem.bonus)
 	if rest_bonus>0:msg+=" · 精神焕发人物额外 +%d"%rest_bonus
+	if int(bless_xp.bless)>0:msg+=" · 原祝福人物额外 +%d"%int(bless_xp.bless)
+	if int(bless_xp.daily)>0:msg+=" · 今日祝福双倍额外 +%d"%int(bless_xp.daily)
 	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
-	if int(award.bonus_gold)>0:msg+=" · 探云手额外银 +%d"%int(award.bonus_gold)
+	if int(award.bonus_gold)>0:msg+=" · "+("千金聚散" if award.get("bonus_gold_skill")=="100709" else "探云手")+"额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
 	msg+=preload("res://game/equipment_seal_credit.gd").settle(p,ordinary_breeder,res)
 	if ordinary_breeder:msg+=Wear.settled(p,book,res)
@@ -163,6 +182,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		msg+=" · "+"；".join(notes)
 	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"socket_xp_bonus":xp_gem.bonus,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
+	if hero_draught>0 or yuan_draught>0 or not pet_draught_awards.is_empty():reward.experience_draught={"hero_pool":hero_draught if not training_award.diverted else 0,"yuan_pool":yuan_draught,"breeder_pool":hero_draught if training_award.diverted else 0,"pets":pet_draught_awards}
 	return reward
 func equip(p:Dictionary,item_id:String)->Dictionary:
 	if not book.catalog.items.has(item_id) or not Gear.owned(p,item_id):return {"ok":false,"message":"背包没有已验证的这件装备。"}

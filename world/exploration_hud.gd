@@ -86,7 +86,7 @@ func _mapped_texture(src:String)->Texture2D:
 	return w._s.texture(w._s.locate(src))
 func _skin_load()->void:
 	var ani:Dictionary=w._s._ani("ani/control.ani") if not w._root.is_empty() else {}
-	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_SetupBtn","Status_OnLinePraNormalIco","Shop_CleverRockBtn","Main_SkillTreeBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
+	for a in ["Main_HeroBG","Main_PetBG","Main_ChatBG","MiniMap_MiniMapBG","Main_TaskBtn","Main_PetBtn","Main_PetOfficialBtn","Main_SetupBtn","Status_OnLinePraNormalIco","Shop_CleverRockBtn","Main_SkillTreeBtn","Main_MonsterhandbookBtn","Main_MainBG1"]:
 		var t=_mapped_texture(str(ani.get(a.to_lower(),"")))
 		if t!=null:skin[a]=t
 	if not skin.is_empty():style_choice="已读 Control.Ani → 本机 DDS/TGA"
@@ -119,6 +119,7 @@ func setup(app,world)->void:
 		if not identity.is_empty() and not host.block_save:
 			rows.append(["本门修习","查看本门已学、可学阶数和银两；仅确认后扣款","Main_SkillTreeBtn","术",host.school_page])
 		rows.append(["捕兽与出征","查看幻兽、捕兽、设置出征","","捕",host.capture_page])
+		if not host.training and not host.block_save:rows.append(["幻兽官职","任命或解除真实持有幻兽","Main_PetOfficialBtn","官",host.pet_offices_page])
 		rows.append(["幻兽宝典","查询本机导入的幻兽宝典","Main_MonsterhandbookBtn","典",host.codex])
 		rows.append(["任务","打开任务手册 [Alt+Q]","Main_TaskBtn","笺",func():quest_journal_requested.emit();w.quest_journal_requested.emit()])
 	rows.append(["保存进度","写入本地游戏存档","","存",host.save])

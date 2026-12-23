@@ -7,6 +7,10 @@ signal binding_requested(id)
 const Medicine=preload("res://game/battle_medicine.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const Permanent=preload("res://game/permanent_draughts.gd")
+const ExperienceDraught=preload("res://game/experience_draughts.gd")
+var experience_model=ExperienceDraught.new()
+var experience_popup:Window
+var experience_status_button:Button
 var permanent_model=Permanent.new()
 var permanent_popup:Window
 var vital_rows:Dictionary={}
@@ -101,6 +105,7 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	equip_native=backgrounds.equip!=null;bag_native=backgrounds.bag!=null
 	owned=_inventory()
 	if owned.any(func(k):return Permanent.FACTS.has(k)) and not source.is_empty():permanent_model.load_source(source,growth.book.hero_training)
+	if (profile.has(ExperienceDraught.KEY) or owned.any(func(k):return ExperienceDraught.FACTS.has(k))) and not source.is_empty():experience_model.load_source(source,growth.initials,profile.has(ExperienceDraught.KEY))
 	if profile.has("singleplayer_raw_collection") and not source.is_empty():
 		var model=preload("res://game/raw_collection.gd").new()
 		if model.prepare(source,true):raw_facts=model.items.duplicate(true);raw_facts.merge(model.tools,true)
@@ -278,6 +283,7 @@ func _build()->void:
 	var info:=VBoxContainer.new();_place(info,bag_view,Vector2(8,315),Vector2(328,176));info.add_theme_constant_override("separation",4)
 	var nav:=HBoxContainer.new();info.add_child(nav);nav.alignment=BoxContainer.ALIGNMENT_CENTER
 	prev=_button("‹",nav,_change.bind(-1));page_info=Label.new();nav.add_child(page_info);next=_button("›",nav,_change.bind(1))
+	experience_status_button=_button("经验药效",nav,func():open_experience_draughts());experience_status_button.name="ExperienceDraughtStatus"
 	detail=Label.new();info.add_child(detail);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(321,66);detail.add_theme_font_size_override("font_size",15)
 	receipt_note=Label.new();receipt_note.name="PurchaseMarker";nav.add_child(receipt_note)
 	receipt_note.visible=false;receipt_note.custom_minimum_size.x=177;receipt_note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;receipt_note.mouse_filter=MOUSE_FILTER_IGNORE
@@ -307,6 +313,7 @@ func _right_click(e:InputEvent,i:int)->void:
 			open_body_expball()
 		elif Vital.FACTS.has(selected):open_vital_draughts(selected)
 		elif Permanent.FACTS.has(selected):open_permanent_draughts(selected)
+		elif ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected)
 		else:apply_wear()
 		cells[i].accept_event()
 func open_vital_draughts(item:String="")->void:
@@ -316,6 +323,12 @@ func open_vital_draughts(item:String="")->void:
 		receipt_item="";refresh();state_note.text=msg
 	)
 	popup.open(profile,source,growth.initials,iron_save,item)
+func open_experience_draughts(item:String="")->void:
+	if not iron_save.is_valid() or is_instance_valid(experience_popup) or experience_model.target(profile,"hero").is_empty():return
+	experience_model.load_source(source,growth.initials,profile.has(ExperienceDraught.KEY))
+	var popup=preload("res://app/experience_draughts_window.gd").new();experience_popup=popup;add_child(popup)
+	popup.updated.connect(func(msg):receipt_item="";refresh();state_note.text=msg)
+	popup.open(profile,experience_model,iron_save,item)
 func open_permanent_draughts(item:String="")->void:
 	if not iron_save.is_valid() or is_instance_valid(permanent_popup) or not Permanent.FACTS.has(item) or not permanent_model.available_item(item):return
 	var popup=preload("res://app/permanent_draughts_window.gd").new();permanent_popup=popup;add_child(popup)
@@ -346,6 +359,7 @@ func _set_model()->void:
 func _name(id:String)->String:
 	if vital_rows.has(id):return str(vital_rows[id].name)
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
+	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
 	if Practice.FACTS.has(id):return str(Practice.FACTS[id][0])+"（在线练功）"
 	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
@@ -397,6 +411,7 @@ func _eligible(id:String)->String:
 	if Vital.FACTS.has(id):return "临时丹药不可佩戴。请在战外右键使用。"
 	if Permanent.PAUSED_PET.has(id):return "原幻兽永久丹暂停使用。保留实物，不消耗。"
 	if Permanent.FACTS.has(id):return "永久自由点丹不可佩戴，战外确认使用。"
+	if ExperienceDraught.FACTS.has(id):return "经验丹不可佩戴，战外选择真实身体确认。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if care_rows.has(id):return "幻兽忠诚丹不可佩戴。"
 	if feed_row.get("id","")==id and id!="":return "圣兽魔晶不可佩戴。"
@@ -418,6 +433,7 @@ func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
 func apply_wear()->void:
+	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
 	if Practice.FACTS.has(selected):
@@ -469,13 +485,14 @@ func refresh()->void:
 	var is_recent:=receipt_item!="" and selected==receipt_item and selected in owned
 	page_info.text=(" %d / %d "%[page+1,pages]) if is_recent else (" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()])
 	prev.disabled=page==0;next.disabled=page+1>=pages;receipt_note.visible=is_recent
+	if is_instance_valid(experience_status_button):experience_status_button.visible=not is_recent and (profile.has(ExperienceDraught.KEY) or owned.any(func(k):return ExperienceDraught.FACTS.has(k)))
 	if is_recent:
 		receipt_note.text="刚买到 · %s　共 %d"%[_name(selected),int(profile.inventory[selected])];receipt_note.tooltip_text=receipt_note.text
 
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
@@ -527,9 +544,12 @@ func refresh()->void:
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) else "佩戴"
+	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if Permanent.FACTS.has(selected):
+	if ExperienceDraught.FACTS.has(selected):
+		var mode=experience_model.cfg.get("mode","guide");wear.disabled=not iron_save.is_valid() or not experience_model.available_item(selected);wear.tooltip_text="战外选择该经验丹实际拥有的个体。";clear_wear.disabled=true
+		detail.text="%s ×%d · 普通胜实际自身经验 +%d%%（%s）\n原两表均100%%、官网逐阶5/10/15/20%%。同身体同组不叠，非全队。"%[ExperienceDraught.FACTS[selected][0],int(profile.inventory.get(selected,0)),ExperienceDraught.percentage(selected,mode),"官网指南" if mode=="guide" else "客户端表"]
+	elif Permanent.FACTS.has(selected):
 		var fact=Permanent.FACTS[selected];wear.disabled=not iron_save.is_valid() or not permanent_model.available_item(selected);wear.tooltip_text="战外确认原一次性自由点丹。";clear_wear.disabled=true
 		detail.text="%s ×%d · 永久自由属性点+1 · %s\n每种每身体一次；确认后到人物或元婴配点。%s"%[fact[0],int(profile.inventory.get(selected,0)),"限人物" if fact[2]=="hero" else "人物／元婴","" if permanent_model.available_item(selected) else "原表或规则不符，未开放。"]
 	elif Permanent.PAUSED_PET.has(selected):

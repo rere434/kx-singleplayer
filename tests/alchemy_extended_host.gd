@@ -111,7 +111,7 @@ func run():
 	if not ck(home.get_file().begins_with("kx-alchemy-extended-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"actual fresh isolated account"):finish();return
 	if not ck(await new_adventure() and ui.profile.gold==0 and ui.profile.wins==0 and ui.profile.pets.size()==1,"no gift or edited profile"):finish();return
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==69 and pg.model.verified_herbs.size()==177 and pg.model.current_grade(ui.profile)==2,"old two grades and 69 verified source recipes visible"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==73 and pg.model.verified_herbs.size()==182 and pg.model.current_grade(ui.profile)==2,"old two grades and 73 verified source recipes visible"):finish();return
 	pg.choices["10006"].pressed.emit();var initial=FileAccess.get_file_as_bytes(SLOT)
 	if not ck(click("委托采药") and pg.token==0 and pg.status.text.contains("还需6") and FileAccess.get_file_as_bytes(SLOT)==initial and close_alchemy(),"no free highest tier before real six wins"):finish();return
 	# 13 ordinary receipts fund 13 exact commissions; the third HP recipe is physically gathered.

@@ -3,22 +3,24 @@ admission test, not from counting every MagicType row. No private media export."
 import argparse,csv,json,re
 from collections import Counter
 from pathlib import Path
-from fx_prepare import array_dependencies
+from fx_prepare import array_dependencies,trap_dependencies
 G={"strIntoneEffect":("intone","caster"),"strIntoneScreenEffect":("intone","screen"),"strAtkEffect":("attack","caster"),"strAtkScreenEffect":("attack","screen"),"strGroundEffect":("hit","ground"),"strGScreenEffect":("hit","screen"),"strDirEffect":("hit","target"),"strHitEffect":("hit","target"),"strHitScreenEffect":("hit","screen"),"strBackEffect":("back","caster"),"strBackScreenEffect":("back","screen")}
 S={"strIntoneSound":"intone","strAtkSound":"attack","strHitSound":"hit","strBackSound":"back"}
 A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay","bHasFly","uFlyIndex","bHasHit","uHitAction","uHitCount","uHitInterval","bHasBack","uBackAction","uTimeDelayBeforeStart","uNextDelay"]
 GATE={"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 SCHOOL={1:"蜀山",2:"蓬莱",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
-STATE={"300026":("Magic300526_StatusLast","NULL","2"),"300075":("magic_300028_sta","NULL","3"),"300076":("NULL","NULL","3"),"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
-GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011"}
+STATE={"300026":("Magic300526_StatusLast","NULL","2"),"300075":("magic_300028_sta","NULL","3"),"300076":("NULL","NULL","3"),"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3"),"300043":("magic_300043_sta","NULL","2"),"500006":("magic_406_ground","NULL","2"),"501224":("buff504","NULL","1"),"501225":("magic_406_ground","trample_mine1","3")}
+GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011","300043","500006"}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
+TRAP_IDS={"501224","501225"}
 def route(r):
     return {"groups":[{"phase":ph,"anchor":at,"name":r[k].casefold(),"field":k} for k,(ph,at) in G.items() if r[k] not in ("","NULL","0")],
             "sounds":{ph:r[k].replace("\\","/").lower() for k,ph in S.items() if r[k] not in ("","NULL","0")},
             "actions":{k:r[k] for k in A}}
-def enabled(r):
-    g=list(dict.fromkeys(x["name"] for x in r["groups"] if r["actions"][GATE[x["phase"]]]=="1"))
-    s=list(dict.fromkeys(k for ph,k in r["sounds"].items() if r["actions"][GATE[ph]]=="1"))
+def enabled(r,trap=False):
+    def enabled_phase(ph):return r["actions"][GATE[ph]]=="1" and not (trap and ph=="hit" and r["actions"]["uHitCount"]=="0")
+    g=list(dict.fromkeys(x["name"] for x in r["groups"] if enabled_phase(x["phase"])))
+    s=list(dict.fromkeys(k for ph,k in r["sounds"].items() if enabled_phase(ph)))
     return g,s
 def tsv(path,key):
     out={}
@@ -60,7 +62,7 @@ def main():
     db=tsv(root/"ini/sdb_tsv/MagicType.tsv",lambda r:(r["idType"],r["uLevel"]))
     status=tsv(root/"ini/sdb_tsv/SkillStatus.tsv",lambda r:r["dwSkillID"])
     flight=direct_flights(root/"ini/flyeffect.ini")
-    arrays=array_dependencies(root,set())
+    arrays=array_dependencies(root,set());traps=trap_dependencies(root,TRAP_IDS)
     manifest=json.loads((cache/"effects.json").read_text())
     source_groups=set()
     for d in [root/"c3/effect"]+([a.extra_fx.resolve()] if a.extra_fx else []):
@@ -75,7 +77,7 @@ def main():
         path=manifest.get("audio",{}).get(ref)
         if path and safe_member(root,path):return "有原音"
         return "缺原音"
-    total=Counter();group_union={};sound_union={};lines=[];passives=[];state_rows=[];flight_rows={};array_rows={}
+    total=Counter();group_union={};sound_union={};lines=[];passives=[];state_rows=[];flight_rows={};array_rows={};trap_rows={}
     def detail(labels):return "、".join(f"{k}({v})" for k,v in labels.items()) or "原表空"
     def groupblock(values):
         # Group equal contiguous gradations without confusing missing/complete.
@@ -92,7 +94,7 @@ def main():
             raw=route(db[id,str(r)])
             if r in proof and proof[r]!=raw:raise AssertionError("admitted source provenance mismatch "+id+"/"+str(r))
             if manifest.get("routes",{}).get(id+":"+str(r))!=raw:raise AssertionError("prepared original route differs "+id+"/"+str(r))
-            groups,sounds=enabled(raw);gd={g:gstate(g) for g in groups};sd={s:sstate(s) for s in sounds}
+            groups,sounds=enabled(raw,id in TRAP_IDS);gd={g:gstate(g) for g in groups};sd={s:sstate(s) for s in sounds}
             values.append((r,gd,sd))
             if q["passive"]:continue
             total["active_rows"]+=1
@@ -109,15 +111,16 @@ def main():
             idx=raw["actions"]["uFlyIndex"]
             if raw["actions"]["bHasFly"]=="1":flight_rows[idx]=flight.get(idx,[])
             if id+":"+str(r) in arrays:array_rows[id+":"+str(r)]=arrays[id+":"+str(r)]
+            if id+":"+str(r) in traps:trap_rows[id+":"+str(r)]=traps[id+":"+str(r)]
         row=f'| {SCHOOL[q["school"]]} | {q["name"]} {id} | 1–{rs[-1]} | {groupblock(values)} |'
         if q["passive"]:passives.append(row)
         else:lines.append(row)
         if id in STATE and not q["passive"]:
-            spec=STATE[id];expected=rs if id in GRADED_STATE else [1]
+            spec=STATE[id];expected=rs if id in GRADED_STATE or id in TRAP_IDS else [1]
             proved=[];unproved=[]
             for rnk in expected:
                 r=status.get(id+f"{rnk:02d}",{})
-                turns=str(GRADE_TURNS[rnk-1]) if id in GRADED_STATE else spec[2]
+                turns=str(((2,2,2,2,2,2,3,3,3,3,3,3) if id=="500006" else GRADE_TURNS)[rnk-1]) if id in GRADED_STATE else spec[2]
                 found=(r.get("strStatusEffect","").lower(),r.get("strEventEffect","").lower(),r.get("dwTurnAmount"))
                 if found==(spec[0].lower(),spec[1].lower(),turns):proved.append(rnk)
                 else:unproved.append(rnk)
@@ -145,7 +148,13 @@ def main():
         seq=[(int(k.partition(":")[2]),dict.fromkeys(v)) for k,v in array_rows.items() if k.partition(":")[0]==id]
         lines_array=[(r,{g:gstate(g) for g in refs},{}) for r,refs in sorted(seq)]
         text.append("- "+id+"："+groupblock(lines_array))
+    trap_groups={g for refs in trap_rows.values() for g in refs if g!="NULL"}
+    if trap_rows:
+        text.extend(["","## 地格陷阱独立原列（实际布置/接触，不冒称原时序）",f"实际准入并核对 {len(trap_rows)} 阶、{len(trap_groups)} 个唯一非空原组：{detail(dict(Counter(gstate(g) for g in trap_groups)))}。原普通MagicType零命中次数的旧命中stub不计主动施法；独立原地格列于真正布置与接触时按已注明的本机映射调用；原持续/周期另列上表。"])
+        for id in sorted(TRAP_IDS):
+            seq=[(int(k.partition(":")[2]),{g:gstate(g) for g in v if g!="NULL"},{}) for k,v in sorted(trap_rows.items()) if k.partition(":")[0]==id]
+            text.append("- "+id+"："+groupblock(seq))
     text.extend(["","## 三术真实原 I–XII 路线核验（同时列出当前准入最高阶）","| 术式 | 当前合法最高阶 | 原高阶字段 | 原真实资源 |","|---|---|---|---|",*future,"","由真实本机已解包样本/原补充在本地分析，不附原材质、音频、用户存档或网络资源。"])
     out.parent.mkdir(parents=True,exist_ok=True);out.write_text("\n".join(text)+"\n",encoding="utf-8")
-    print(json.dumps({"stage":a.stage,"roots":active+passive,"active_roots":active,"passive_roots":passive,"legal_grades":grade,"grade_counts":dict(total),"groups":dict(Counter(group_union.values())),"sounds":dict(Counter(sound_union.values())),"array_source_rows":len(arrays),"array_source_groups":len(raw_arrays),"array_admitted_rows":len(array_rows),"array_groups":dict(Counter(gstate(g) for g in selected_arrays))},ensure_ascii=False))
+    print(json.dumps({"stage":a.stage,"roots":active+passive,"active_roots":active,"passive_roots":passive,"legal_grades":grade,"grade_counts":dict(total),"groups":dict(Counter(group_union.values())),"sounds":dict(Counter(sound_union.values())),"array_source_rows":len(arrays),"array_source_groups":len(raw_arrays),"array_admitted_rows":len(array_rows),"array_groups":dict(Counter(gstate(g) for g in selected_arrays)),"trap_admitted_rows":len(trap_rows),"trap_unique_groups":len(trap_groups),"trap_groups":dict(Counter(gstate(g) for g in trap_groups))},ensure_ascii=False))
 if __name__=="__main__":main()

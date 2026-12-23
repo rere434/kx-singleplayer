@@ -96,7 +96,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 		if not Accuracy.state(u,id).is_empty():out.append(id)
 	for id in CapLayer.NEGATIVE:
 		if not Mechanism.state(u,id).is_empty():out.append(id)
-	for id in ["400001","300072","300042"]:
+	for id in ["400001","300072","300042","300043","500006"]:
 		if include_bleed and not Mechanism.state(u,id).is_empty():out.append(id)
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
@@ -118,7 +118,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			u.school_control_status.erase(k)
 			if u.school_control_status.is_empty():u.erase("school_control_status")
 			continue
-		if k in ["300067","400001","300072","300042"]:
+		if k in ["300067","400001","300072","300042","300043","500006"]:
 			u[Mechanism.SKEY].erase(k)
 			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
 			continue
@@ -144,7 +144,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 				ControlState.clear(v);CapLayer.clear(v);Accuracy.clear(v);v.erase("trap_frozen");v.erase("trap_burning")
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
-					for id_ in ["400001","300072","300042"]:wounds.erase(id_)
+					for id_ in ["400001","300072","300042","300043","500006"]:wounds.erase(id_)
 					if wounds.is_empty():v.erase(Mechanism.SKEY)
 			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
 			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp);e[-1].merge(Mechanism.actor_proof(u,int(sk.get("rank",1))))

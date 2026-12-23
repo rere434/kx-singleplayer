@@ -109,6 +109,7 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		if updated and ((preload("res://game/control_resistance_bridge.gd").resists_poison(sim,e,who,v,id)) if id==BLOOD else preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,who,v,id)):continue
 		var power=rounded(float(actual)*.01*int(sk.secondary_pct),sk.rounding) if id==GROUP else raw if sk.blood_basis=="cast_max_hp" else actual
 		if updated:
+			if id==BLOOD and sim.advanced_dot_config.get("poison_overlap")=="replace":_remove(v,"300043")
 			if not v.has(Support.SKEY):v[Support.SKEY]={}
 			v[Support.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":power,"initial_damage":actual,"source_id":str(who.id),"source_body":str(who.get("source_appearance","")),"source_pet_key":str(who.get("source_pet_id","")),"source_pet_uid":str(who.get("assist_uid",""))}
 		var state=Support.state(v,id)

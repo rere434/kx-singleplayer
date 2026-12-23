@@ -1,5 +1,6 @@
 extends Control
 const Model=preload("res://game/double_experience_potion.gd")
+const Benefits=preload("res://game/blessing_experience.gd")
 var app;var w;var h
 var plan
 var icon:TextureRect
@@ -36,13 +37,20 @@ func refresh():
 		var id=str(app.profile[Model.KEY].get("item",Model.ID))
 		if id!=plan.item_id:plan.prepare(app.source,id)
 	var s=plan.status(app.profile,Model.Rest.now()) if present else {"ok":true,"remain":0}
-	caption.visible=present and (not s.ok or s.remain>0)
+	var daily={"ok":true,"active":false,"remain":0}
+	if app.profile.has(Benefits.KEY):
+		var m=Benefits.cached(app.source)
+		daily=m.status(app.profile,Model.Rest.now()) if m!=null else {"ok":false,"active":false,"remain":0}
+	var medicine_visible=present and (not s.ok or s.remain>0)
+	var daily_visible=app.profile.has(Benefits.KEY) and (not daily.ok or daily.active)
+	caption.visible=medicine_visible or daily_visible
 	icon.visible=caption.visible and original_status
 	if caption.visible:
-		var sec=int(s.get("remain",0))
-		caption.text="双倍经验 "+("%02d:%02d"%[floori(sec/60.),sec%60] if s.ok else "待核")
+		var d=s if medicine_visible else daily;var sec=int(d.get("remain",0))
+		caption.text=("双倍药水 " if medicine_visible else "祝福双倍 ")+("%02d:%02d"%[floori(sec/60.),sec%60] if d.ok else "待核")
 func dialog(id:String=Model.ID):
 	if opened or not context():return
+	if not Benefits.permit_potion(app.profile,app.source,Model.Rest.now()):app.tell("当前祝福每日双倍已生效或收据未核，大小瓶药不叠。");return
 	var existing=app.profile.get(Model.KEY,{})
 	if app.profile.has(Model.KEY):
 		if not existing is Dictionary or not plan.prepare(app.source,str(existing.get("item",Model.ID))):app.tell("原双倍药状态未核。");return

@@ -4,6 +4,8 @@ extends RefCounted
 
 const Core=preload("res://game/pet_core.gd")
 const AutoOrders=preload("res://game/auto_orders.gd")
+const Advanced=preload("res://game/school_advanced_dots.gd")
+const AdvancedLessons=preload("res://game/school_advanced_dot_lessons.gd")
 const Traps=preload("res://game/school_traps.gd")
 const Counter=preload("res://game/school_counter.gd")
 const CounterLessons=preload("res://game/school_counter_passives.gd")
@@ -28,6 +30,7 @@ const Opening=preload("res://game/wangyue_opening.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const SleepDraught=preload("res://game/sleep_draughts.gd")
+const XpDraught=preload("res://game/experience_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -54,6 +57,8 @@ var opening_events:Array=[]
 var opening_summary:Dictionary={}
 var opening_applied:=false
 var formation_used:=false
+var money_formation_used:=false
+var advanced_dot_config:Dictionary={}
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
@@ -67,7 +72,7 @@ var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
 	auto_orders={};traps={}
-	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
+	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -126,13 +131,13 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if not active.is_empty():
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
-		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
+		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale));var office_bonus={}
 		if not active.is_empty() and RoleCreation._exact_int(active.get("birth_mana_gain",0),0,10000000):mp+=int(active.get("birth_mana_gain",0))
 		if id=="hero1":
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
@@ -148,14 +153,17 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			h+=int(seal.hp);a+=int(seal.atk);d+=int(seal.def);s+=int(seal.spd)
 			var refine=preload("res://game/equipment_refine_smith.gd").active_bonus(profile,book)
 			h+=int(refine.hp);mp+=int(refine.mp);a+=int(refine.atk);d+=int(refine.def);s+=int(refine.spd)
+			office_bonus=book.pet_offices.bonuses(profile,mp);mp+=int(office_bonus.get("mp",0))
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
+			if not office_bonus.get("parts",[]).is_empty():u.local_pet_office=office_bonus
 			for key in ["400306","400304"]:
 				if _school_rows.has(key):u.conditional_physical=bool(_school_rows[key].get("conditional_physical",true));break
 			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0));u.socket_weapon_damage=int(gem_fx.get("weapon_damage",0))
 			var xp_gem=preload("res://game/xp_gem_reward.gd").capture(profile,book)
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
+			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)
 			var source_core=book.pet_core.apply_start(u,profile,ref_id,active)
 			if not source_core.is_empty():
 				_pet_rows[ref_id]=source_core
@@ -216,12 +224,18 @@ func snapshot()->Dictionary:
 	if not traps.is_empty():info.traps=traps.duplicate(true)
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
+		var xp_pets=XpDraught.participants(self)
+		if not xp_pets.is_empty():info[XpDraught.RECEIPT]={"battle_id":battle_id,"pets":xp_pets}
 		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
-		if key!="":info[Assist.REWARD_KEY]={"schema":"kx.school-reward/1","battle_id":battle_id,"skill":key,"formation_used":key=="100708","rounding":_school_rows[key].rounding}
+		if key!="":
+			var receipt={"schema":"kx.school-reward/1","battle_id":battle_id,"skill":key,"formation_used":key=="100708","rounding":_school_rows[key].rounding}
+			if key=="100708" and money_formation_used and _school_rows.has(AdvancedLessons.MONEY):
+				var m=_school_rows[AdvancedLessons.MONEY];receipt.merge({"money_skill":AdvancedLessons.MONEY,"money_rank":int(m.rank),"money_rounding":m.rounding})
+			info[Assist.REWARD_KEY]=receipt
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
-	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS:return {}
+	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
@@ -243,7 +257,7 @@ func actions()->Array:
 		a.append(row)
 	return a
 func targets(id:String)->Array:
-	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS:return []
+	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY:return []
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
@@ -278,7 +292,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -304,7 +318,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 		var reduced=maxi(1,roundi(total*(1.-local_boss_armor_pct*.01)))
 		if reduced<total:_ev(e,"local_wood_guard","enemy1","enemy1","local_wood_guard",total-reduced)
 		total=reduced
-	if id==Poison.BLOOD and _school_rows.has(id):total=mini(total,int(_school_rows[id].cap))
+	if id in [Poison.BLOOD,AdvancedLessons.POISON] and _school_rows.has(id):total=mini(total,int(_school_rows[id].cap))
 	total=Family.incoming(v,total)
 	var used:=0
 	for j in n:
@@ -435,6 +449,9 @@ func _advance(e:Array):
 		if Poison.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal toxins cannot grant a bonus turn to an immediately revived body
+		if Advanced.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue # actual lethal advanced DOT skips even if Core revives
 		if Traps.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal trap tick consumes this opportunity, even on revival
@@ -535,7 +552,9 @@ func act(id:String,target:String)->Dictionary:
 				else:
 					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
 		"100001":
-			if u.id=="hero1" and _school_rows.has("100708"):formation_used=true
+			if u.id=="hero1" and _school_rows.has("100708"):
+				formation_used=true
+				if u.source_type!="yuan" and _school_rows.has(AdvancedLessons.MONEY):money_formation_used=true
 			for uid in legal:
 				if sk.has("percent"):units[uid].formation_rate=.01*int(sk.percent)
 				else:units[uid].erase("formation_rate")
@@ -548,6 +567,7 @@ func act(id:String,target:String)->Dictionary:
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
+		"300043","500006":Advanced.cast(self,e,u,id,target,legal,sk)
 		"200000","200001","300000","300001":fresh_limits=Limits.cast(self,e,u,id,target,legal,sk)
 		"200009","200010","200011","300009","300010","300011":fresh_accuracy=AccuracySkills.cast(self,e,u,id,target,legal,sk)
 		"400020":
@@ -670,6 +690,7 @@ func auto_step()->Dictionary:
 		if fresh:priority.append("300005")
 		if sleep_fresh:priority.append("300526")
 		if targets("300067").any(func(x):return Support.state(units[x],"300067").is_empty()):priority.append("300067")
+		if targets("300043").size()>1 and targets("300043").any(func(x):return Support.state(units[x],"300043").is_empty()):priority.append("300043")
 		if targets("300054").size()>1:priority.append("300054")
 		priority.append("attack")
 	elif actor=="hero1" and "400028" in _school_rows:
@@ -684,6 +705,7 @@ func auto_step()->Dictionary:
 			if foe.hp>foe.max_hp*.5:priority.push_front("400020")
 	elif actor=="hero1" and "501001" in _school_rows:
 		priority=["501001","501003","attack"] if targets("501001").size()>1 else ["501003","501001","attack"]
+		if "500006" in _school_rows and targets("500006").size()==1 and targets("500006").any(func(x):return Support.state(units[x],"500006").is_empty()):priority.push_front("500006")
 		if "500052" in _school_rows and targets("500052").size()>3 and _skill("500052").targets>2:priority.push_front("500052")
 	if actor=="hero1" and "200640" in _school_rows:priority=["200640"]+priority
 	if actor=="hero1" and "200007" in _school_rows and targets("200007").any(func(x):return Support.state(units[x],"200007").is_empty()):

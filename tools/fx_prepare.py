@@ -26,10 +26,10 @@ STATUS_SPECS={
  '300000':('30000001','magic500_2','NULL','2'),
  '300001':('30000101','magic501_2','NULL','2'),
 }
-GRADED_STATUS={'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024'),'200009':('magic609_2','NULL'),'200010':('magic610_2','NULL'),'200011':('magic611_2','NULL'),'300009':('magic509_2','NULL'),'300010':('magic510_2','NULL'),'300011':('magic511_2','NULL')}
+GRADED_STATUS={'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024'),'200009':('magic609_2','NULL'),'200010':('magic610_2','NULL'),'200011':('magic611_2','NULL'),'300009':('magic509_2','NULL'),'300010':('magic510_2','NULL'),'300011':('magic511_2','NULL'),'300043':('magic_300043_sta','NULL'),'500006':('magic_406_ground','NULL')}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
 for sid,(lasting,periodic) in GRADED_STATUS.items():
- for grade,turns in enumerate(GRADE_TURNS,1):
+ for grade,turns in enumerate((2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 # Trap status/event source rows are independent of the grid-trap recipe.

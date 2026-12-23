@@ -52,9 +52,9 @@ func source_bytes(rel:String,cap:int)->PackedByteArray:
 	if b.is_empty() or b.has(0):return PackedByteArray()
 	files.append({"path":path,"len":b.size(),"mtime":FileAccess.get_modified_time(path),"sha":FileAccess.get_sha256(path)})
 	return b
-func prepare(root:String)->bool:
+func prepare(root:String,inspect_only:bool=false)->bool:
 	source=root;reader.open(root);rows={};files=[];cfg=rules();training_map=""
-	if cfg.is_empty() or not cfg.enabled:return fail("本机在线练功规则无效或关闭。")
+	if cfg.is_empty() or (not cfg.enabled and not inspect_only):return fail("本机在线练功规则无效或关闭。")
 	var version=source_bytes("version.dat",128)
 	if version.get_string_from_ascii().strip_edges()!="5670":return fail("仅已核5670。")
 	var b=source_bytes("ini/StrRes.ini",8388608);var maps=source_bytes("ini/GameMap.dat",8388608);var art=source_bytes("ani/Control.Ani",8388608);var icon=source_bytes("ani/ItemMinIcon.Ani",8388608)
@@ -95,7 +95,7 @@ func prepare(root:String)->bool:
 		for k in ["uPrice","usRequiredLevel","ucRequiredSex","ucRequiredProfession","unReqStatus"]:
 			if r[k]!="0":return fail("原祝福门槛未核。")
 		if icons.get("item"+id)!="data/itemminicon/2001100.dds":return fail("原祝福图标映射不符。")
-		rows[id]={"name":facts[0],"days":facts[1],"price":facts[2],"sig":JSON.stringify([r,strings,training_map,UI,NORMAL,GREY,BEAMS]).sha256_text()}
+		rows[id]={"name":facts[0],"days":facts[1],"price":facts[2],"hero_battle20_daily1h":r.strDesc.contains("每天1小时双倍经验") and r.strDesc.contains("战斗经验增加20%"),"sig":JSON.stringify([r,strings,training_map,UI,NORMAL,GREY,BEAMS]).sha256_text()}
 	if rows.size()!=FACTS.size():return fail("原三种祝福不齐。")
 	files.append({"path":path,"len":f.get_length(),"mtime":FileAccess.get_modified_time(path),"sha":FileAccess.get_sha256(path)})
 	why="三种原祝福、在线练功领取、原练功场排除条件已核。";return true
@@ -128,7 +128,7 @@ func activate(p:Dictionary,id:String,t:int)->Dictionary:
 	var d=p.duplicate(true);d.inventory[id]-=1
 	if d.inventory[id]==0:d.inventory.erase(id)
 	d[KEY]={"schema":1,"owner":Rest.owner(p),"id":id,"source":rows[id].sig,"uid":Crypto.new().generate_random_bytes(32).hex_encode(),"start":t,"end":t+int(rows[id].days)*int(cfg.day_seconds),"last":t,"points":a.points,"issued":int(old.get("issued",0)),"claimed":int(old.get("claimed",0)),"last_target":str(old.get("last_target",""))}
-	return {"ok":true,"profile":d,"message":"原%s已消耗，当前只开放本机在线练功权益。"%rows[id].name}
+	return {"ok":true,"profile":d,"message":"原%s已消耗，已启用本机已接的祝福权益；其余原网络特权仍未开放。"%rows[id].name}
 func credit_minute(p:Dictionary,t:int)->Dictionary:
 	if not fresh():return no("原练功资料或规则变化。")
 	var a=inspect(p,t)

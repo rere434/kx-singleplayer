@@ -113,6 +113,7 @@ func status(p:Dictionary,t:int)->Dictionary:
 	return {"ok":true,"remain":maxi(0,int(d.end)-t),"record":d.duplicate(true)}
 func use(p:Dictionary,t:int)->Dictionary:
 	if not fresh():return fail("原药水或本机规则改变。")
+	if not load("res://game/blessing_experience.gd").permit_potion(p,root,t):return fail("已有祝福每日双倍状态1或收据不可核；不消耗药水。")
 	var other_id=str(p.get(KEY,{}).get("item",ID)) if p.get(KEY,{}) is Dictionary else ""
 	var s=status(p,t)
 	if p.has(KEY) and other_id!=item_id:

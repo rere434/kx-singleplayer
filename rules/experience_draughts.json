@@ -1,0 +1,7 @@
+{
+  "schema": "kx.experience-draughts/1",
+  "enabled": true,
+  "mode": "guide",
+  "duration_seconds": 1800,
+  "apply_breeder": true
+}

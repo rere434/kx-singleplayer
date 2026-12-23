@@ -1,0 +1,1 @@
+{"schema":"kx.school-advanced-dots/1","enabled":true,"fees":{"300043":64,"500006":64,"100709":40},"upgrade":{"300043":[18,5],"500006":[18,5],"100709":[14,4]},"poison_duration_mode":"client_table","arrow_duration_mode":"client_table","arrow_burn_chance":100,"poison_overlap":"replace","burn_overlap":"replace","poison_basis":"cast_max_hp","money_rounding":"nearest"}
