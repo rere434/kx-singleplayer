@@ -11,7 +11,7 @@ func run():
 	root.size=Vector2i(1280,800)
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and click(sect) and click("男修 · 0003"),"actual creation route for "+sect):done();return
 	var form=scan_view(ui.body,"creation_page");form.name_input.text=name_;form.name_input.text_changed.emit(name_)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and int(ui.profile.created_role.school_id)==sid and ui.profile.gold==0,"real native school and no old skill"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and int(ui.profile.created_role.school_id)==sid and ui.profile.gold==0,"real native school and no old skill"):done();return
 	if not await fight_win():done();return
 	if not ck(click("本门修习") and click(skill) and click("预览修习") and click("确认修习") and int(disk().profile.martial_lessons.known[id])==1,"first victory funds existing foundational skill"):done();return
 	for rk in [2,3]:

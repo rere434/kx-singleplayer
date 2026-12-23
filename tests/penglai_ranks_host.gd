@@ -19,7 +19,7 @@ func run():
 	if not ck(home.get_file().begins_with("kx-penglai-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(home+"/") and not D.slot_artifacts(SLOT),"isolated empty player slot"):done();return
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and click("蓬莱") and click("男修 · 0003"),"create actual Penglai identity"):done();return
 	var form=scan_view(ui.body,"creation_page");form.name_input.text=HERO;form.name_input.text_changed.emit(HERO);form.nickname.text=PET;form.nickname.text_changed.emit(PET)
-	if not ck(click("核对创建信息") and click("确认新建并保存"),"new native pet saved"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存"),"new native pet saved"):done();return
 	await process_frame;await process_frame
 	if not ck(ui.screen=="world" and ui.profile.gold==0 and is_named(ui.profile) and ui.profile.level==13,"starts poor at actual chosen identity and level13"):done();return
 	if not await fight_win():done();return

@@ -15,7 +15,7 @@ func run():
 	root.size=Vector2i(1280,800)
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and (sid==1 or click(sect)) and click("男修 · 0003"),"source-backed creation buttons"):done();return
 	var f=scan_view(ui.body,"creation_page");f.name_input.text=role_name;f.name_input.text_changed.emit(role_name)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.profile.created_role.school_id==sid and ui.profile.gold==0,"actual chosen school and no initial silver"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.profile.created_role.school_id==sid and ui.profile.gold==0,"actual chosen school and no initial silver"):done();return
 	if not await fight_win():done();return
 	if not ck(school(sect) and buy(names[0],false) and buy(names[1],false) and close_course(),"first real victory funds different base spells"):done();return
 	var goal=13 if sid==1 else 23;var loops=0

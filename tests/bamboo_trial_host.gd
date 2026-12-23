@@ -12,6 +12,9 @@ func create_role()->bool:
 	if not ui.scan_result.get("ok",false) or not click("创建人物 · 选择原生幻兽"):return false
 	var form=view(ui.body,"created")
 	if form==null or not form.school_buttons.has(6):return false
+	# This regression verifies the original M22 party with its earned gear and the pet1 slot.
+	if not form.mode_buttons.has("experience"):return false
+	form.mode_buttons.experience.pressed.emit()
 	form.school_buttons[6].pressed.emit();form.body_buttons[1].pressed.emit()
 	form.name_input.text="竹影";form.name_input.text_changed.emit("竹影")
 	return click("核对创建信息") and click("确认新建并保存")

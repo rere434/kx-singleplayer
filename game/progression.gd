@@ -1,6 +1,7 @@
 extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Gear=preload("res://game/accessory_catalog.gd")
+const Role=preload("res://game/role_creation.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
 var birth_codex="user://kx_codex/catalog.json"
@@ -20,16 +21,20 @@ func _feed(mode: String="guide")->Dictionary:
 	var p := _pet("火云老道·副宠","200110",lv,1060,216,84,138,false)
 	p.total_stars=0
 	return p
-func new_profile(mode:String="guide")->Dictionary:
+func new_profile(mode:String="guide",opening:String="experience")->Dictionary:
 	# Trial samples, not the species' birth stats. Never called as a migration over an existing pet.
 	var quick := mode=="quick"
 	var local: Dictionary=fusion_policy.cfg.get("local",{})
-	var lead := _pet("火云老道","200110",1 if quick else int(local.get("starter_main_level",1)),1020,196,88,138,true)
-	lead.total_stars=0 if quick else int(local.get("starter_total_stars",0))
-	var second := _pet("BOSS树妖","311700",1,1060,176,96,120,true)
-	second.total_stars=0
-	return {"version":1,"gold":0,"xp":0,"wins":0,"level":int(book.values.hero_initial_level),"inventory":{},"equipped":"","pets":{"pet1":lead,"pet2":second,"feed1":_feed(mode)},"claimed":[],
-		"fusion_mode":mode,"fusion_grass":0 if quick else int(local.get("starter_grass",0))}
+	var roster:Dictionary={}
+	# Start with an empty pet inventory for adventure (new candidate only).
+	# The caller assigns the one verified school-native individual before saving.
+	if opening=="experience":
+		var lead := _pet("火云老道","200110",1 if quick else int(local.get("starter_main_level",1)),1020,196,88,138,true)
+		lead.total_stars=0 if quick else int(local.get("starter_total_stars",0))
+		var second := _pet("BOSS树妖","311700",1,1060,176,96,120,true)
+		second.total_stars=0;roster={"pet1":lead,"pet2":second,"feed1":_feed(mode)}
+	return {"version":1,"gold":0,"xp":0,"wins":0,"level":int(book.values.hero_initial_level),"inventory":{},"equipped":"","pets":roster,"claimed":[],
+		"fusion_mode":mode,"fusion_grass":0 if quick or opening!="experience" else int(local.get("starter_grass",0))}
 func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
@@ -59,10 +64,10 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 			pet.xp-=v.pet_level_xp;pet.level+=1;pet.attrs.atk+=v.pet_growth_atk;pet.attrs.hp+=v.pet_growth_hp
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
-	if v.reward_feed and not p.pets.has("feed1"):
+	if Role.demo_pet_rewards(p) and v.reward_feed and not p.pets.has("feed1"):
 		p.pets.feed1=_feed(str(p.get("fusion_mode","guide")))
 		if p.get("pet_individual_schema")==initials.SCHEMA:initials.assign_new(p.pets.feed1,"feed1")
-	if fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
+	if Role.demo_pet_rewards(p) and fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	preload("res://game/pet_journal.gd").settled(p,res,initials,journal_awards)
 	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵位经验池%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}

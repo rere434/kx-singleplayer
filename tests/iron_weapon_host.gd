@@ -28,7 +28,7 @@ func run():
 	var frm=form(ui.body)
 	if not ck(frm!=null and frm.service.schools.has(1),"Shushan in actual local table"):done();return
 	frm.school_buttons[1].pressed.emit();frm.body_buttons[1 if other else 0].pressed.emit();frm.name_input.text="试剑";frm.name_input.text_changed.emit("试剑")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and Iron.eligible(ui.profile) and ui.screen=="world","saved selected Shushan body"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and Iron.eligible(ui.profile) and ui.screen=="world","saved selected Shushan body"):done();return
 	if not ck(ui.world_view._actor!=null and actual_parts(ui.world_view._actor.info()).is_empty(),"created role has empty hand on actual world before purchase"):done();return
 	if not ck(click("进入斗法"),"first ordinary battle"):done();return
 	var stage=ui.stage;var actor=stage.actors.hero1;var base=int(ui.sim.units.hero1.atk);var companion=int(ui.sim.units.hero2.atk)

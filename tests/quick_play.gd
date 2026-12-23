@@ -25,7 +25,7 @@ func run():
 	await boot()
 	if not ck(ui.screen=="creation" and not Store.slot_artifacts(SLOT),"remembered folder and empty slot reaches creation again on actual cold launch"):done();return
 	var f=form(ui.body);f.school_buttons[4].pressed.emit();f.name_input.text="阿竹";f.name_input.text_changed.emit("阿竹")
-	if not ck(click("核对创建信息") and not FileAccess.file_exists(SLOT) and click("确认新建并保存") and ui.screen=="world","only explicit final click creates the character"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and not FileAccess.file_exists(SLOT) and click("确认新建并保存") and ui.screen=="world","only explicit final click creates the character"):done();return
 	var before=FileAccess.get_file_as_bytes(SLOT);var saved=disk();var coord=saved.world.cell
 	await boot()
 	if not ck(ui.screen=="world" and ui.profile.created_role.name=="阿竹" and Vector2i(int(ui.world_view.save_state().cell[0]),int(ui.world_view.save_state().cell[1]))==Vector2i(int(coord[0]),int(coord[1])) and FileAccess.get_file_as_bytes(SLOT)==before,"cold resume enters same real map and cell, no duplicate rewards or write"):done();return

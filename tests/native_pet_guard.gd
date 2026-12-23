@@ -78,7 +78,7 @@ func run()->void:
 	var form=get_form(ui.body,"_select_school");var schoolname=str(svc.schools[4].name)
 	if not ck(form!=null and click(schoolname),"choose real bear school "+schoolname):finish();return
 	form.name_input.text="屏山";form.name_input.text_changed.emit("屏山")
-	if not ck(click("核对创建信息") and click("确认新建并保存"),"ordinary creation and durable first save"):finish();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存"),"ordinary creation and durable first save"):finish();return
 	await process_frame;await process_frame
 	ui.capture_page(2);var page=get_form(ui.body,"build_roster");page.pick_seat(0)
 	ck(page.native_card.natural.text.contains("忠心护主") and page.native_card.natural.text.contains("50%"),"real roster distinguishes original effect and local split")

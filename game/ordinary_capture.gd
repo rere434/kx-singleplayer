@@ -31,20 +31,21 @@ static func rules()->Dictionary:
 			if k=="schema" or not c.has(k):return {}
 			c[k]=patch[k]
 	return c if valid_cfg(c) else {}
-func setup(host,registry,actual_map:String,births,battle,p:Dictionary,sink:Callable)->bool:
-	cfg=rules();sim=battle;source=host;profile=p;map_id=actual_map;writer=sink;allow.clear()
-	if cfg.is_empty() or not cfg.enabled or sim==null or registry==null or registry.root_path!=host or not cfg.allow.has(map_id) or not writer.is_valid() or Role.get_role(p).is_empty() or not issuer.setup(host,births):return false
-	if p.get("pet_individual_schema")!=births.SCHEMA:return false
-	battle_id=str(sim.battle_id);caught=false
+## Shared read-only source proof: the guide and the actual combat use the same validated
+## species records, not separate guesses about wild catch eligibility.
+func source_specs(host,registry,actual_map:String,births,p:Dictionary)->Dictionary:
+	cfg=rules();source=host;profile=p;map_id=actual_map
+	if cfg.is_empty() or not cfg.enabled or registry==null or registry.root_path!=host or not cfg.allow.has(map_id) or Role.get_role(p).is_empty() or not issuer.setup(host,births):return {}
+	if p.get("pet_individual_schema")!=births.SCHEMA:return {}
 	var nav=registry._read("ini/MapDestination.ini",3145728)
-	if registry._read("ini/MapDesType.ini",262144).replace("\r","").split("\n").count("13=抓蛋宠区域")!=1:return false
-	var pre=p.duplicate(true);if not cap.attach_profile(pre).ok:return false
-	var local=JSON.parse_string(FileAccess.get_file_as_string("res://rules/taming_contracts.json"))
-	for slot in ["enemy1","enemy2"]:
-		var u:Dictionary=sim.units.get(slot,{});var sid=u.get("source_type")
-		if sid not in cfg.allow[map_id] or not issuer.verified.has(sid):continue
+	if registry._read("ini/MapDesType.ini",262144).replace("\r","").split("\n").count("13=抓蛋宠区域")!=1:return {}
+	var pre=p.duplicate(true)
+	if not cap.attach_profile(pre).ok:return {}
+	var local=JSON.parse_string(FileAccess.get_file_as_string("res://rules/taming_contracts.json"));var specs={}
+	for sid in cfg.allow[map_id]:
+		if not issuer.verified.has(sid):continue
 		var o:Dictionary=registry.rows.get(sid,{});var proof:Dictionary=issuer.verified[sid];var ids:Array=IDS[sid]
-		if o.get("look","")!=ids[1] or o.get("second_look","")!=ids[1] or ids[0] not in o.get("monster_ids",[]) or proof.monster_id!=ids[0] or u.get("name")!=proof.name or u.get("source_appearance")!=proof.avatar:continue
+		if o.get("look","")!=ids[1] or o.get("second_look","")!=ids[1] or ids[0] not in o.get("monster_ids",[]) or proof.monster_id!=ids[0] or o.get("name")!=proof.name or o.get("avatar")!=proof.avatar:continue
 		var n=Field.fields(nav,str(proof.name)+"蛋宠乐园")
 		if n.get("type")!="13" or n.get("mapid")!=ids[2] or n.get("pos")!=ids[3] or not str(n.get("mark","")).contains(str(proof.name)+"蛋宠"):continue
 		var spec={}
@@ -54,23 +55,36 @@ func setup(host,registry,actual_map:String,births,battle,p:Dictionary,sink:Calla
 			if d.get("name")!=proof.name or d.get("monster_id")!=ids[0] or d.get("look")!=ids[1]:continue
 			var l=d.get("local",{})
 			for k in ["level","loyalty","hp","atk","def","spd","base_mp"]:
-				if not Role._exact_int(l.get(k),1,5000):return false
+				if not Role._exact_int(l.get(k),1,5000):return {}
 			spec={"name":d.name,"type_id":sid,"avatar":proof.avatar,"level":int(l.level),"loyalty":int(l.loyalty),"total_stars":0,"contract_mp":int(l.base_mp),"attrs":{"hp":l.hp,"atk":l.atk,"def":l.def,"spd":l.spd}}
-		if spec.get("type_id")!=sid or spec.get("avatar")!=proof.avatar or spec.get("name")!=u.name:continue
-		spec.origin="ordinary_local";allow[slot]=spec
+		if spec.get("type_id")!=sid or spec.get("avatar")!=proof.avatar or spec.get("name")!=proof.name:continue
+		spec.origin="ordinary_local";specs[sid]=spec
+	return specs
+func setup(host,registry,actual_map:String,births,battle,p:Dictionary,sink:Callable)->bool:
+	sim=battle;writer=sink;allow.clear();caught=false
+	if sim==null or not writer.is_valid():return false
+	var specs=source_specs(host,registry,actual_map,births,p)
+	if specs.is_empty():return false
+	battle_id=str(sim.battle_id)
+	for slot in ["enemy1","enemy2"]:
+		var u:Dictionary=sim.units.get(slot,{});var spec=specs.get(u.get("source_type"),{})
+		if spec.is_empty() or u.get("name")!=spec.name or u.get("source_appearance")!=spec.avatar:continue
+		allow[slot]=spec
 	return not allow.is_empty()
-func condition()->String:
-	if cfg.is_empty() or not cfg.enabled or sim==null or sim.result!="" or sim.battle_id!=battle_id or sim.actor!="hero1" or int(sim.units.hero1.hp)<=0:return "仅限正式普通战且轮到主角。"
-	if caught:return "本场已有一只入笼。"
+func quota_reason()->String:
 	if not Role._exact_int(profile.get("wins"),0,100000000):return "胜场记录异常。"
 	if profile.has(REC):
 		var rec=profile[REC]
 		if not rec is Dictionary or rec.size()!=4 or rec.get("v")!=1 or not Role._exact_int(rec.get("at_win"),0,int(profile.wins)) or not rec.get("receipt") is String or not str(rec.receipt).begins_with("ordinary:") or not str(rec.get("individual","")).begins_with("captured_"):return "本地捕捉收据异常。"
 		if int(rec.at_win)>=int(profile.wins):return "上次入笼后须先赢一场普通斗法；离场重开不能再领。"
-	# Hot path for animated cursor: do not copy a profile or read a file per frame.
 	var cages=profile.get("capture",{});if not cages is Dictionary or not cages.get("cages",{}) is Dictionary:return "牢笼记录无效。"
+	if cap.cfg.is_empty():return "本机捕兽规则异常。"
 	if cages.get("cages",{}).size()>=int(cap.cfg.local.cage_capacity):return "牢笼已满。"
 	return ""
+func condition()->String:
+	if cfg.is_empty() or not cfg.enabled or sim==null or sim.result!="" or sim.battle_id!=battle_id or sim.actor!="hero1" or int(sim.units.hero1.hp)<=0:return "仅限正式普通战且轮到主角。"
+	if caught:return "本场已有一只入笼。"
+	return quota_reason()
 func choices()->Array:
 	var a=[];if condition()!="":return a
 	for k in allow:

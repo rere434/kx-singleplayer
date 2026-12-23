@@ -33,7 +33,7 @@ func train_phase():
 	var pg=scan_view(ui.body,"creation_page")
 	if not ck(pg!=null and click("罗刹") and click("男修 · 0003") and pg.face.texture!=null,"select real school, body, native portrait"):done();return
 	pg.name_input.text=RP;pg.name_input.text_changed.emit(RP);pg.nickname.text=RN;pg.nickname.text_changed.emit(RN)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and right_role(disk().profile),"actual saved male Luosha and native pet"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and right_role(disk().profile),"actual saved male Luosha and native pet"):done();return
 	if not ck(int(ui.profile.gold)==0 and school_access() and select_lesson("绝命之刃") and not click("预览修习"),"no other school controls/no charge for empty purse"):done();return
 	if not ck(click("返回背包") and click("返回探索") and click("进入斗法") and not ui.training and ui.sparring_backup.is_empty() and ui.sim.units.hero1.skills.is_empty() and ui.sim.units.pet1.source_type=="312000","real ordinary fight with zero inherited player spells"):done();return
 	if not await go_auto():done();return

@@ -44,7 +44,7 @@ def source_branch_safe(parent,part):
     cur=parent
     for component in part.parts:
         cur=cur/component
-        if cur.exists() and linkish(cur):raise ValueError('输入分支含链接，停止：'+str(cur))
+        if (cur.exists() or cur.is_symlink()) and linkish(cur):raise ValueError('输入分支含链接，停止：'+str(cur))
 def supplement_locations(p):
     if p is None:return None,None
     if not p.is_dir():raise ValueError('补充目录不存在：'+str(p))
@@ -69,13 +69,54 @@ def select_folder():
         return result or ''
     except Exception as e:raise ValueError('不能打开文件夹选择框；请在命令行传入带引号的资源目录。'+str(e))
 
+def recipe_catalog(catalog):
+    """Explicit optional/missing state; refuse ambiguous or unstable recipe entries."""
+    found={k:None for k in sorted(import_assets.FX_RECIPE_TABLES)}
+    for k,v in catalog['entries'].items():
+        name=import_assets.fold(k)
+        if name not in found:continue
+        if found[name] is not None:raise ValueError('配方表大小写有歧义：'+k)
+        digest=v.get('sha256')
+        if v.get('parse') in ('read_error','source_changed'):
+            raise ValueError('配方表读取不稳定：'+k)
+        if v.get('bytes')==0:digest=hashlib.sha256(b'').hexdigest()
+        if not isinstance(digest,str) or len(digest)!=64:raise ValueError('配方表未取得内容哈希：'+k)
+        found[name]=[k,digest,v['bytes']]
+    return found
+
+def live_recipes(root):
+    """Only the two defined plain input tables, no broad tree or per-atlas rehash."""
+    found={}
+    for rel in sorted(import_assets.FX_RECIPE_TABLES):
+        path=root;missing=False
+        for component in PurePosixPath(rel).parts:
+            if not path.is_dir():raise ValueError('配方路径不是目录：'+str(path))
+            matches=[e for e in path.iterdir() if e.name.casefold()==component]
+            if len(matches)>1:raise ValueError('配方路径大小写有歧义：'+str(path/component))
+            if not matches:missing=True;break
+            path=matches[0]
+            if linkish(path):raise ValueError('配方路径含链接，停止：'+str(path))
+        if missing:found[rel]=None;continue
+        before=path.stat(follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode):raise ValueError('配方表不是普通文件：'+str(path))
+        digest=filehash(path);after=path.stat(follow_symlinks=False)
+        if linkish(path) or any(getattr(before,k)!=getattr(after,k) for k in ('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')):
+            raise ValueError('配方表读取期间改变：'+str(path))
+        found[rel]=[path.relative_to(root).as_posix(),digest,after.st_size]
+    return found
+
+def verify_recipes(root,expected):
+    if live_recipes(root)!=expected:
+        raise ValueError('特效配方在准备期间改变；请重新运行。旧缓存未替换。')
+
 def fingerprint(catalog,extra,skills):
-    h=hashlib.sha256(b'kx.prepare/2\0'); h.update(str(catalog['root_id']).encode())
+    h=hashlib.sha256(b'kx.prepare/3\0'); h.update(str(catalog['root_id']).encode())
+    h.update(json.dumps(recipe_catalog(catalog),sort_keys=True,ensure_ascii=True).encode())
     for src in [HERE/'fx_prepare.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
         h.update(filehash(src).encode())
     for k,v in sorted(catalog['entries'].items()):
         lower=k.casefold()
-        if lower.startswith(('c3/effect/','music/','sound/')) or lower=='ini/sdb_tsv/magictype.tsv':
+        if lower.startswith(('c3/effect/','music/','sound/')):
             if v.get('parse') in ('read_error','source_changed'):raise ValueError('源文件读取不稳定：'+k)
             h.update(json.dumps([k,v.get('sha256'),v.get('bytes')],ensure_ascii=True).encode())
     if extra:
@@ -111,7 +152,8 @@ def valid_manifest(cache,full_hashes=None):
         atlases[name]=digest
     return m,atlases
 
-def bake(root,extra,cache,signature,skills,portable):
+def bake(root,extra,cache,signature,skills,portable,recipes):
+    verify_recipes(root,recipes)
     cache.mkdir(parents=True,exist_ok=True)
     marker=cache/'prepare_receipt.json'
     if skills and (cache/'effects.json').is_file():
@@ -119,13 +161,17 @@ def bake(root,extra,cache,signature,skills,portable):
         except (ValueError,OSError):old={}
         if not old.get('selection') and old.get('signature')!=signature:
             raise ValueError('该目录已有全量或未标识的缓存；单招测试请另建空目录，未替换原 effects.json。')
+    reusable=None
     if marker.is_file():
         try:
             old=js(marker)
             if old['signature']==signature and old['manifest_sha256']==filehash(cache/'effects.json'):
                 m,a=valid_manifest(cache,old['atlases'])
-                if a:return 'reused_verified',m
+                if a:reusable=m
         except (TypeError,KeyError,ValueError,OSError):pass
+    if reusable is not None:
+        verify_recipes(root,recipes)
+        return 'reused_verified',reusable
     # NumPy/Pillow are for generating new atlases, not for playing an existing cache.
     missing=[pkg for mod,pkg in [('numpy','numpy'),('PIL','Pillow')] if importlib.util.find_spec(mod) is None]
     if missing:raise ImportError('缺少 '+', '.join(missing)+'；可自行运行 py -3 -m pip install numpy Pillow。工具不会安装，也不会联网。')
@@ -145,6 +191,7 @@ def bake(root,extra,cache,signature,skills,portable):
             if result.returncode:raise ValueError('特效预处理退出码 '+str(result.returncode)+'；原缓存未替换')
             m,a=valid_manifest(stage)
             if not a:raise ValueError('没有生成可播放图集；原缓存未替换。可先用 --check-only 盘点。')
+            verify_recipes(root,recipes)
             out=cache/'atlases'
             if out.is_symlink():raise ValueError('图集输出不可为链接')
             out.mkdir(exist_ok=True)
@@ -157,8 +204,9 @@ def bake(root,extra,cache,signature,skills,portable):
                 # Never overwrite unrelated content; address by checksum, then atomically publish manifest last.
                 if not dest.exists() or filehash(dest)!=digest:os.replace(stage/old,dest)
                 unique[target]=digest;g['src']=target
+            verify_recipes(root,recipes)
             import_assets.dump(cache/'effects.json',m)
-            import_assets.dump(marker,{'signature':signature,'selection':sorted(skills or []),'atlases':unique,'manifest_sha256':filehash(cache/'effects.json')})
+            import_assets.dump(marker,{'signature':signature,'selection':sorted(skills or []),'recipe_tables':recipes,'atlases':unique,'manifest_sha256':filehash(cache/'effects.json')})
             return 'prepared',m
     finally:
         try:lk.unlink()
@@ -227,11 +275,13 @@ def main(argv=None):
             high['mode']='check_only';emit(high);return 0 if r['ok'] else 2
         if not (root/'ini/sdb_tsv/MagicType.tsv').is_file():
             raise ValueError('没有已展开的 ini/sdb_tsv/MagicType.tsv；无法生成特效路由。索引已保存；可直接启动游戏，不会尝试读取受保护替代物。')
-        for part in ['ini/sdb_tsv/MagicType.tsv','c3/effect','sound','music']:
+        for part in ['ini/sdb_tsv/MagicType.tsv','ini/Action3DEffect.ini','c3/effect','sound','music']:
             source_branch_safe(root,Path(part))
         catalog=js(out/'catalog.json')
         if any(d.get('code')=='link_not_followed' and str(d.get('path','')).casefold().startswith(('c3/effect/','music/','sound/')) for d in catalog.get('diagnostics',[])):
             raise ValueError('特效/音效源含链接；请准备无重解析点、无符号链接的已展开数据目录')
+        recipes=recipe_catalog(catalog)
+        verify_recipes(root,recipes)
         sig=fingerprint(catalog,ef,a.skills)
         if books:
             # Importer validates the input first and atomically replaces catalog.json only on success.
@@ -240,7 +290,7 @@ def main(argv=None):
             cr=subprocess.run(bcmd,check=False)
             if cr.returncode:raise ValueError('宝典导入失败（'+str(cr.returncode)+'）；原宝典不被替换。')
             high['codex_cache']=str(data/'kx_codex')
-        mode,m=bake(root,ef,cache,sig,a.skills,a.portable)
+        mode,m=bake(root,ef,cache,sig,a.skills,a.portable,recipes)
         # Publish settings only after a successful preparation. Never touch the save slot.
         cfg=data/'connection.json'
         prior=js(cfg) if cfg.is_file() else {}

@@ -27,7 +27,7 @@ func run():
 		if form.chosen!=6:click("罗刹")
 		if not form.model_ok or form.chosen!=6:printerr("fixture lacks intended original body/school");quit(2);return
 		form.name_input.text="误选测试";form.name_input.text_changed.emit(form.name_input.text)
-		if not click("核对创建信息") or not click("确认新建并保存"):printerr("missing confirmation controls");quit(2);return
+		if not click("体验养宠") or not click("核对创建信息") or not click("确认新建并保存"):printerr("missing confirmation controls");quit(2);return
 	else:
 		if ui.screen!="home":quit(2);return
 	await process_frame

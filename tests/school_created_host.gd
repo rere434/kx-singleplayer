@@ -23,7 +23,7 @@ func run():
 	if not ck(f!=null and f.service.schools.has(sid),"real creation form"):done();return
 	if f.chosen!=sid:f.school_buttons[sid].pressed.emit()
 	f.body_buttons[1].pressed.emit();f.name_input.text=name_;f.name_input.text_changed.emit(name_)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==sid,"actual saved named male role and school"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==sid,"actual saved named male role and school"):done();return
 	if not ck(click("进入斗法") and ui.sim.units.hero1.name==name_ and ui.sim.units.hero1.source_appearance=="player_0003" and ui.sim.units.hero1.skills.is_empty() and not ui.sim.units.hero2.skills.is_empty() and click("自动 / 手动"),"named male actor really fights"):done();return
 	ck(ui.sim.units.hero1.right_hand=="" and ui.sim.units.hero2.right_hand=="" and ui.stage.loaded.hero1 and not ui.stage.actors.hero1.info().parts.any(func(piece):return str(piece.path).begins_with("c3/weapon/")),"formal named hero and companion do not borrow demo sword")
 	var turns=0;t=Time.get_ticks_msec()+45000

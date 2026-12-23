@@ -51,7 +51,7 @@ func run()->void:
 	if not ck(f.model_ok and f.actor.unit_id=="player_0001" and click("男修 · 0003") and f.actor.unit_id=="player_0003" and click("普攻") and f.actor.action=="attack","actual male and female models; playable attack preview"):finish();return
 	if not ck(click("蓬莱") and f.face.texture!=null and f.face.visible and not f.native_ok and f.pet_label.text.contains("原头像") and f.chosen==2 and not click("核对创建信息"),"correct native portrait, absent body explicit, needs name"):finish();return
 	f.name_input.text="竹溪";f.name_input.text_changed.emit(f.name_input.text);f.nickname.text="小仙球";f.nickname.text_changed.emit(f.nickname.text)
-	if not ck(click("核对创建信息") and f.confirm.visible and f.why.text.contains("竹溪") and f.why.text.contains("小仙球") and not D.slot_artifacts(SLOT),"review has no disk side effect"):finish();return
+	if not ck(click("体验养宠") and click("核对创建信息") and f.confirm.visible and f.why.text.contains("竹溪") and f.why.text.contains("小仙球") and not D.slot_artifacts(SLOT),"review has no disk side effect"):finish();return
 	if not ck(click("返回修改") and f.next.visible and not f.confirm.visible and click("核对创建信息") and click("确认新建并保存"),"explicit edit and confirm; actual first-save commit"):finish();return
 	await process_frame;await process_frame
 	if not ck(ui.screen=="world" and ui.world_view.state().avatar=="player_0003" and ui.world_view.state().cell==ui.world_view.state().spawn and ui.world_view.get_node("ExplorationHUD").status_names.hero=="竹溪" and ui.world_view.get_node("ExplorationHUD").status_names.pet=="小仙球","real map spawn, name and primary pet in exploration HUD"):finish();return

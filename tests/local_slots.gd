@@ -29,7 +29,7 @@ func run():
 		if f.chosen!=sid:click(school)
 		if not ck(f.chosen==sid and click("男修 · 0003") and f.model_ok,"source accepted selected original school and body"):done();return
 		f.name_input.text=hero;f.name_input.text_changed.emit(hero);f.nickname.text=hero+"宠";f.nickname.text_changed.emit(f.nickname.text)
-		if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and FileAccess.file_exists(own),"confirmed a real save in chosen slot"):done();return
+		if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and FileAccess.file_exists(own),"confirmed a real save in chosen slot"):done();return
 		if slot==2:
 			if not ck(click("进入斗法") and ui.sim.units.hero1.name==hero and ui.sim.units.hero1.skills.is_empty() and click("自动 / 手动"),"untrained second role starts a normal battle"):done();return
 			deadline=Time.get_ticks_msec()+45000

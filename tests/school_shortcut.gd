@@ -16,7 +16,7 @@ func run():
 	if f.chosen!=sid:click(SCHOOLS[sid])
 	if not ck(f.chosen==sid and click("男修 · 0003") and f.model_ok,"actual named school and matching body"):done();return
 	f.name_input.text="试路"+SCHOOLS[sid];f.name_input.text_changed.emit(f.name_input.text)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","confirmed saved role"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","confirmed saved role"):done();return
 	var p=ui.world_view.save_state().cell;var start=Vector2i(int(p[0]),int(p[1]));var goal=start
 	for dir in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
 		if ui.world_view.move_to_cell(start+dir):goal=start+dir;break

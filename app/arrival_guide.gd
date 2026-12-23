@@ -1,6 +1,7 @@
 extends Control
 ## Optional guidance for the real local character, not a second progression or reward system.
 const Role=preload("res://game/role_creation.gd")
+const FirstPet=preload("res://game/first_pet_path.gd")
 const Field=preload("res://game/field_taming.gd")
 const Terrain=preload("res://world/map_terrain_check.gd")
 var app
@@ -26,6 +27,16 @@ var proof
 var proof_key:String=""
 var pending:Dictionary={}
 var clock=0.
+var pet_path
+var natural=false
+var first_pet_note:Label
+var wild_note:Label
+var egg_note:Label
+var wild_route:Button
+var egg_route:Button
+var first_individual={}
+var current_wild={}
+
 func _label(par:Control,title:String,px:int,color:Color)->Label:
 	var l=Label.new();l.text=title;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",px);l.add_theme_color_override("font_color",color);par.add_child(l);return l
 func _button(par:Control,title:String,id:String,cb:Callable)->Button:
@@ -38,6 +49,7 @@ func _button(par:Control,title:String,id:String,cb:Callable)->Button:
 func setup(a,w,j)->void:
 	name="ArrivalGuide";mouse_filter=MOUSE_FILTER_IGNORE;app=a;world=w;journal=j;src=a.source;p=a.profile;slot=a.SLOT
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	natural=FirstPet.is_adventure(p)
 	if not _valid():hide();set_process(false);return
 	toggle=_button(self,"◇ 本机首程","OpenArrivalGuide",open)
 	toggle.tooltip_text="看本机可以玩的第一步；不自动转图，不影响存档。"
@@ -54,6 +66,11 @@ func setup(a,w,j)->void:
 	fight_note=_label(box,"",14,Color("#efdfc5"));fight=_button(box,"步行至试炼并开战","ApproachFirstBattle",to_battle)
 	tame_note=_label(box,"",14,Color("#efdfc5"));tame=_button(box,"步行至竹林驯宠处","ApproachFieldTaming",to_animal)
 	cages=_button(box,"查看牢笼，手动放出","OpenFirstCage",to_cage)
+	if natural:
+		box.add_child(HSeparator.new());_label(box,"自己取得可见幻兽",20,Color("#ace4c3"))
+		first_pet_note=_label(box,"",14,Color("#efdfc5"));box.move_child(cages,box.get_child_count()-1)
+		wild_note=_label(box,"",14,Color("#efdfc5"));wild_route=_button(box,"查看可捕地图","FirstWildRoute",to_wild)
+		egg_note=_label(box,"",14,Color("#efdfc5"));egg_route=_button(box,"查看孵化所","FirstEggRoute",to_egg)
 	box.add_child(HSeparator.new());_label(box,"③ 单机·竹境试炼",20,Color("#ffe5aa"))
 	chapter_note=_label(box,"",14,Color("#efdfc5"));chapter=_button(box,"查看竹境试炼手记","OpenChapterJournal",to_chapter)
 	say=_label(box,"没有任务强制顺序。可随时收起，继续自由探索。",14,Color("#a8c8cc"))
@@ -67,6 +84,11 @@ func open()->void:
 	win.popup_centered(Vector2i(mini(586,int(size.x)-24),mini(445,int(size.y)-26)))
 	var a=journal.newplayer
 	if not a.loaded and not a.scanning:a.rescan()
+	if natural:
+		pet_path=FirstPet.new();pet_path.prepare(src,p,app.growth.initials,app.field_catalog,app.book.egg_catalog)
+		first_individual=pet_path.earned(p)
+		if app.field_catalog==null and pet_path.field_ready:
+			app.field_catalog=pet_path.field_catalog
 	refresh()
 func close()->void:
 	pending={}
@@ -135,6 +157,7 @@ func refresh()->void:
 		var f=_field()
 		var why=str(f.logic.reason) if f!=null else ""
 		tame_note.text="② 竹林驯宠尚不可用。"+(why if why!="" else "需停步、原个体及动作可用，并且本档符合条件。")
+	if natural:_refresh_first_pet(st)
 func request_city()->void:
 	if not _valid() or not win.visible:return
 	var q=_city();var st:Dictionary=world.state()
@@ -172,6 +195,12 @@ func to_animal()->void:
 	world.notice.emit("到竹林（25,22）后亲自点火云老道。步行不等于捕捉。")
 func to_cage()->void:
 	if not _valid() or not win.visible:return
+	if natural:
+		if pet_path==null:return
+		first_individual=pet_path.earned(p);_refresh_first_pet(world.state())
+		if first_individual.is_empty() or cages.disabled:return
+		var target=first_individual.key;var tab=1 if first_individual.state=="cage" else 2
+		close();app.capture_page(tab,target);return
 	var id=_captured()
 	if id=="" or not p.get("capture",{}).get("cages",{}).has(id):return
 	close();app.capture_page(1)
@@ -207,3 +236,48 @@ func to_chapter()->void:
 	if chapter.disabled:return
 	var board=_chapter_board()
 	close();board.open()
+
+func _refresh_first_pet(st:Dictionary)->void:
+	if pet_path==null:return
+	var starter_note="本门原生宠：已核原模型和必需动作。" if pet_path.native_body else ("本门原生宠缺完整原模型；战斗暂用已核头像，不用别宠替代。" if pet_path.native_face else "本门原生宠的原身体／头像尚待核对。")
+	cages.disabled=first_individual.is_empty()
+	if first_individual.is_empty():
+		first_pet_note.text=starter_note+" 自己捕捉或孵化一只具有原模型的幻兽。"
+		cages.text="获得后可查看牢笼／出征"
+	else:
+		var r=first_individual;var text=str(r.name)+" · "+str(r.route)
+		match r.state:
+			"cage":first_pet_note.text=text+"｜已保存入笼，未占出征位。";cages.text="定位牢笼 · 手动放出"
+			"reserve":
+				first_pet_note.text=text+"｜已放出，当前储备。"+str(r.preview.get("message","检查原出征条件。"))
+				cages.text="定位该宠 · 出征"
+			"deployed":first_pet_note.text=text+"｜已编入出征位，尚无已结算实战记录。去普通斗法验证。";cages.text="查看该宠出征"
+			"entered":first_pet_note.text=text+"｜已记实际出阵，经验累计 +"+str(r.earned)+"。";cages.text="查看该宠出征"
+		first_pet_note.text+=" "+starter_note
+	if st.map!="bamboo":tame_note.text="另有竹林(25,22)安抚路线（本机布点）；请选择竹林再查看。普通战捕捉资格见下方。"
+	current_wild=pet_path.capture_route(p,world.list_maps(),Callable(app.journey,"can_enter"),str(st.map))
+	wild_route.disabled=not current_wild.ok or st.engaged or int(st.steps_left)!=0
+	if current_wild.ok:
+		var q=current_wild
+		wild_note.text="%s · 普通斗法许可：%s（本机固定编队）。主人红箭头回合点捕捉（或Alt+G），选择亮圈目标；失败只占回合，不扣钱。满血基础%s%%，受伤至多再加%s个百分点（本机规则；以战场实时概率为准）。"%[q.name," / ".join(q.names),str(q.base_bp/100.0),str(q.injury_bonus_bp/100.0)]
+		wild_route.text="步行至"+q.name+"斗法点" if q.map==st.map else "选择"+q.name+" · 再步行斗法"
+	else:
+		wild_note.text="普通战捕捉： "+str(current_wild.message);wild_route.text="当前没有已核可捕地图"
+	var egg=pet_path.incubation(p)
+	egg_route.disabled=st.engaged or int(st.steps_left)!=0
+	if egg.ok and egg.pending:egg_note.text="%s蛋已购买，剩余%d秒；回孵化所手动领取。"%[egg.name,egg.remaining]
+	elif egg.ok:
+		egg_note.text="%s蛋 · %d银两 / %d秒（本机配置）。%s"%[egg.name,egg.price,egg.seconds,("还缺%d银；先赢普通斗法。"%egg.short) if egg.short>0 else "银两已足，前往孵化所自行核价。"]
+	else:egg_note.text=str(egg.message)
+func to_wild()->void:
+	if not natural or not _valid() or not win.visible:return
+	_refresh_first_pet(world.state())
+	if wild_route.disabled:return
+	var mid=str(current_wild.map)
+	if world.state().map!=mid:
+		if not app.select_world_map(mid):say.text="目标地图未通过实际加载，不切图。";return
+		close();world.notice.emit("已选"+str(current_wild.name)+"。现在可走到试炼点；再次打开首程选步行斗法。");return
+	close();world.approach_encounter()
+func to_egg()->void:
+	if not natural or not _valid() or not win.visible or egg_route.disabled:return
+	close();app.capture_page(4)

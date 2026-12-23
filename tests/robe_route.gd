@@ -12,7 +12,7 @@ func run():
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<until:await process_frame
 	if not ck(ui.scan_result.get("ok",false) and click("创建人物 · 选择原生幻兽"),"normal entry"):done();return
 	var c=form(ui.body);c.school_buttons[k].pressed.emit();c.body_buttons[body_type].pressed.emit();c.name_input.text=role_name;c.name_input.text_changed.emit(role_name)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and disk().profile.created_role.school_id==k and ui.profile.gold==0 and click("进入斗法") and click("自动 / 手动"),"real identity, no initial silver, enter ordinary fight"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and disk().profile.created_role.school_id==k and ui.profile.gold==0 and click("进入斗法") and click("自动 / 手动"),"real identity, no initial silver, enter ordinary fight"):done();return
 	var turns=0
 	while ui.sim.result=="" and turns<110:ui.auto_t.timeout.emit();turns+=1;await process_frame
 	if not ck(ui.sim.result=="win" and disk().profile.gold==72 and click("返回地图") and click("幻兽与装备") and click("装备与战利品"),"one actual ordinary victory funded shop"):done();return

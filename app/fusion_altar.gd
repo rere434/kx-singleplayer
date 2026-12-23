@@ -3,6 +3,7 @@ extends PanelContainer
 ## No downloaded reference image, source texture or private client table is embedded.
 const Reader=preload("res://world/source_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
+const Role=preload("res://game/role_creation.gd")
 const GOLD=Color("#ffdf94")
 const METAL=Color("#938992")
 const DARK=Color("#322634")
@@ -32,7 +33,9 @@ func setup(h)->void:
 		var t=str(u.get("source_type",""));var a=str(u.get("source_appearance",""))
 		if a.begins_with("monster_"):appearance[t]=a
 	for k in host.profile.get("pets",{}):
-		if host.profile.pets[k].get("deployed",false):mains.append(str(k))
+		var pet=host.profile.pets[k];var native=Role.unit_pet(pet)
+		if not native.is_empty():appearance[native.id]=native.avatar
+		if pet.get("deployed",false):mains.append(str(k))
 		else:auxiliaries.append(str(k))
 	focus=str(mains[0]) if not mains.is_empty() else ""
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL;size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -77,7 +80,9 @@ func rebuild():
 	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(sc)
 	var col=pad(sc,false,5);col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var title=pad(col,true,5);txt(title,"◆  幻化炉　／　属性幻化",22,GOLD)
-	act(title,"装备与战利品",show_bag);act(title,"返回探索",func():host.enter_world())
+	act(title,"装备与战利品",show_bag)
+	if not host.training:act(title,"捕兽与出征",func():host.capture_page())
+	act(title,"返回探索",func():host.enter_world())
 	var under=pad(col,true,6);under.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var lead=pad(panel(under,Color("#20253b")),false,4);lead.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var row=pad(lead,true);txt(row,"主幻兽",17,GOLD)
@@ -111,7 +116,15 @@ func rebuild():
 				avatar.set_height_px(clampf(portrait.size.y*.65,16.,220.))
 				avatar.position=Vector2(portrait.size.x*.5,portrait.size.y*.75)
 			portrait.resized.connect(center);center.call()
-		else:avatar.queue_free();txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
+		else:
+			avatar.queue_free()
+			var verified_native=Role.unit_pet(pet)
+			var face_tex=Role.png_face(host.source,str(verified_native.look)) if not verified_native.is_empty() else null
+			if face_tex!=null:
+				var thumbnail=TextureRect.new();thumbnail.name="VerifiedNativePortrait";thumbnail.texture=face_tex;thumbnail.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;thumbnail.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				portrait.add_child(thumbnail);thumbnail.set_anchors_preset(Control.PRESET_CENTER);thumbnail.offset_left=-36;thumbnail.offset_top=-36;thumbnail.offset_right=36;thumbnail.offset_bottom=36;thumbnail.tooltip_text="原生宠真实头像；本机缺完整原模型，不画近似生物。"
+				txt(portrait,"原头像 · 本体/动作未核实",14,ROSE)
+			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
 	txt(lead,"%s　Lv.%s　★ %s"%[pet.get("name","未选"),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
 	txt(lead,"总星级见上　／　原版评分：未接入",13)
@@ -169,6 +182,11 @@ func rebuild():
 		q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
 	if auxiliaries.is_empty():txt(strip,"未出阵的副幻兽为空。",15)
 	var inv=pad(panel(col),true,5);txt(inv,"道具栏　　幻化草 ×"+str(int(host.profile.get("fusion_grass",0))),14)
+	if Role.opening_mode(host.profile)=="adventure":
+		var cfg=host.growth.fusion_policy.cfg
+		if host.growth.fusion_policy.error.is_empty():
+			txt(inv,"总星达到%d且当日已完成%d次后，每次需%d草；在本机免费范围内不耗草。"%[int(cfg.guide.higher_star_threshold),int(cfg.guide.free_per_day),int(cfg.local.grass_per_extra_confirmation)],13)
+		txt(inv,"冒险：普通胜利不补教学副宠/草。当前原生宠后山及草取得任务尚未接；可捕兽、孵化取得其他同种个体。",13,ROSE)
 	txt(inv,"吸收比例 %d%%　／　按正差计算为单机公式"%roundi(100. * float(host.book.values.fusion_rate)),13,BLUE)
 func perform():
 	if not armed:return

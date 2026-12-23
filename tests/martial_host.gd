@@ -22,7 +22,7 @@ func run():
 	if not ck(f!=null and f.service.schools.has(sid),"school exists in creation table"):done();return
 	if f.chosen!=sid:f.school_buttons[sid].pressed.emit()
 	f.body_buttons[1].pressed.emit();f.name_input.text=name_;f.name_input.text_changed.emit(name_)
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==sid,"created true school in empty slot"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==sid,"created true school in empty slot"):done();return
 	if not ck(click("进入斗法") and ui.sim.units.hero1.name==name_ and ui.sim.units.hero1.skills.is_empty() and click("自动 / 手动"),"pre-learning hero has only basic actions"):done();return
 	var turns=0;t=Time.get_ticks_msec()+45000
 	while ui.sim.result=="" and Time.get_ticks_msec()<t:ui.auto_t.timeout.emit();turns+=1;await process_frame

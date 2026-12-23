@@ -4,6 +4,13 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_new_character_opening_selection(self):
+        f=mod.groups()["creation"]["fields"]["opening.default"]
+        self.assertEqual((f["default"],f["choices"]),("adventure",["adventure","experience"]))
+        r=mod.main(["preview","--section","creation","--set","opening.default=experience"])
+        self.assertEqual((r["file"],r["overlay"]),("role_creation.local.json",{"opening":{"default":"experience"}}))
+        with self.assertRaises(ValueError):
+            mod.main(["preview","--section","creation","--set","opening.default=sandbox"])
     def test_bamboo_trial(self):
         g=mod.groups()["bamboo_trial"]
         self.assertEqual(len(g["fields"]),26)

@@ -89,7 +89,7 @@ func run()->void:
 	w=FileAccess.open(K.OVER,FileAccess.WRITE);w.store_string('{}');w.close()
 	if not ck(await launch() and click("创建人物 · 选择原生幻兽"),"real new game UI"):finish();return
 	var form=get_form(ui.body,"_select_school");form.name_input.text="山岚";form.name_input.text_changed.emit("山岚")
-	if not ck(click("核对创建信息") and click("确认新建并保存"),"formal initial saved, no old save touched"):finish();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存"),"formal initial saved, no old save touched"):finish();return
 	await process_frame;ui.pet_page();await process_frame
 	var altar=get_form(ui.body,"perform")
 	if not ck(altar!=null and click("选择 火云老道·副宠") and click("查看初值来源与折算") and click("幻化"),"actual six-stat altar UI; source panel shown; confirmation pending"):finish();return

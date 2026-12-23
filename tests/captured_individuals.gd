@@ -20,7 +20,7 @@ func launch_new()->bool:
 	if not ui.scan_result.get("ok",false) or not click("创建人物 · 选择原生幻兽"):return false
 	var form=view(ui.body,"created");if form==null:return false
 	form.name_input.text="雾山";form.name_input.text_changed.emit("雾山")
-	return click("核对创建信息") and click("确认新建并保存")
+	return click("体验养宠") and click("核对创建信息") and click("确认新建并保存")
 func run()->void:
 	root.size=Vector2i(1280,760)
 	var tmp=OS.get_environment("KX_TAMING_TMP")

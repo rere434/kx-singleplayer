@@ -72,7 +72,14 @@ func attach_profile(p:Dictionary,initialize:bool=true)->Dictionary:
 func _ok(p:Dictionary)->bool:return is_same(p,_bound) and _valid(p)
 func _not_ready()->Dictionary:return _r(false,"profile","角色未接入，或捕兽数据不兼容。")
 
+## Explicit adventure saves earn pets from the world or incubation rather than this demo.
+## No marker preserves old/experience behavior. Unknown explicit modes fail closed.
+static func training_awards_allowed(p:Dictionary)->bool:
+	var r=p.get("created_role",{})
+	return r is Dictionary and (not r.has("opening_mode") or r.get("opening_mode")=="experience")
+func _training_disabled()->Dictionary:return _r(false,"adventure","普通冒险不通过教学演练发宠；请到南门普通斗法捕捉、竹林安抚，或购蛋孵化。")
 func begin_training(p:Dictionary)->Dictionary:
+	if not training_awards_allowed(p):return _training_disabled()
 	if not _ok(p):return _not_ready()
 	if not _session.is_empty() and _session.result=="":return _r(false,"active","请先结束当前演练。")
 	if int(p.level)<int(cfg.local.min_hero_level):return _r(false,"level","未达到本地演练等级。")
@@ -81,6 +88,7 @@ func begin_training(p:Dictionary)->Dictionary:
 	return _session.duplicate(true)
 func training_state()->Dictionary:return _session.duplicate(true)
 func capture_preview(p:Dictionary,snapshot:Dictionary,target_id:String)->Dictionary:
+	if not training_awards_allowed(p):return _training_disabled()
 	if not _ok(p):return _not_ready()
 	if snapshot.get("mode")!="training_capture":return _r(false,"unverified","普通遭遇的捕获资格未获证实，本模式不允许抓取。")
 	if _session.is_empty() or snapshot.get("battle_id")!=_session.battle_id or snapshot.get("round")!=_session.round:return _r(false,"stale","不是当前演练回合。")
@@ -116,6 +124,7 @@ func attempt(p:Dictionary,snapshot:Dictionary,target_id:String,roll:int=-1)->Dic
 	yes.success=true;yes.cage_id=id;yes.chance_bp=v.chance_bp;yes.spent=v.fee
 	return yes
 func training_turn(p:Dictionary,action:String,roll:int=-1)->Dictionary:
+	if not training_awards_allowed(p):return _training_disabled()
 	if not _ok(p):return _not_ready()
 	if _session.is_empty() or _session.result!="":return _r(false,"ended","演练未开启或已结束。")
 	match action:

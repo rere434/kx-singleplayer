@@ -15,7 +15,7 @@ func run():
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<until:await process_frame
 	if not ck(ui.scan_result.get("ok",false) and click("创建人物 · 选择原生幻兽"),"opens genuine creation on 5670 assets"):done();return
 	var f=form(ui.body);f.school_buttons[4].pressed.emit();f.name_input.text="小游";f.name_input.text_changed.emit("小游")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","create named school character"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","create named school character"):done();return
 	var w=ui.world_view;var s=w.get_node_or_null("ExplorationHUD/StrollControl")
 	if not ck(s!=null and not s.button.disabled and s.skin_count==4 and s.selected=="" and not is_instance_valid(s.actor),"original four-state stroll button; initially no follower"):done();return
 	var source=FileAccess.get_file_as_bytes(SLOT);var before=ui.profile.duplicate(true)

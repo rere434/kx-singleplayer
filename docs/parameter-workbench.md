@@ -5,6 +5,7 @@
 Windows 从仓库根目录运行（macOS/Linux 将 `py -3` 替成 `python3`）。均为无交互命令，stdout JSON，失败返回2：
 ```powershell
 py -3 tools/tune_rules.py list --section battle
+py -3 tools/tune_rules.py preview --section creation --set opening.default=experience
 py -3 tools/tune_rules.py preview --section battle --set fusion_rate=0.75
 py -3 tools/tune_rules.py preview --section school --set fees.200022=5
 py -3 tools/tune_rules.py preview --section martial --set fees.100701=15 --set life_basis=maximum

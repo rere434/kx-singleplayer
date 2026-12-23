@@ -414,9 +414,11 @@ func refresh():
 	var chance=int(v.get("chance_bp",cfg.base_bp))
 	gauge.value=chance;gauge.visible=active and v.get("ok",false)
 	chance_label.text=("本次捕率 "+pct(chance)+"%　·　已安抚 "+str(int(s.weakens))+"/"+str(int(cfg.max_weakens)) if v.get("ok",false) else str(v.get("message",""))) if active else ("基础捕率 "+pct(cfg.base_bp)+"% · 单机演练")
-	btn_begin.disabled=active;btn_begin.text="重新演练" if not s.is_empty() and not active else "开始演练"
-	btn_capture.disabled=not active or not v.get("ok",false)
-	btn_weaken.disabled=not active or int(s.get("weakens",0))>=int(cfg.max_weakens);btn_leave.disabled=not active
+	var training_allowed=Capture.training_awards_allowed(user_profile)
+	if not training_allowed:intro.text="当前为冒险开局。教学演练不发永久幻兽；请从现有地图捕捉、竹林安抚或购蛋孵化。"
+	btn_begin.disabled=active or not training_allowed;btn_begin.text="重新演练" if not s.is_empty() and not active else "开始演练"
+	btn_capture.disabled=not training_allowed or not active or not v.get("ok",false)
+	btn_weaken.disabled=not training_allowed or not active or int(s.get("weakens",0))>=int(cfg.max_weakens);btn_leave.disabled=not active
 	btn_next.visible=not s.is_empty() and s.get("result","")=="caught"
 	cage_rows=system.cages(user_profile);roster_rows=system.roster(user_profile)
 	var party=system.field_party(user_profile);deployed_slots={}
@@ -435,7 +437,7 @@ func render_details():
 	if not attached:return
 	var c=selected(cage_rows,picked_cage);var p=selected(roster_rows,picked_pet)
 	native_card.update_pet(traits,p)
-	cage_stats.text="牢笼里还没有幻兽。回演练页捕捉一只。" if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
+	cage_stats.text=("牢笼里还没有幻兽。回演练页捕捉一只。" if Capture.training_awards_allowed(user_profile) else "还没有入笼幻兽。南门普通斗法可收服许可野宠；竹林也有安抚事件。") if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
 	var desc=issuer.describe(c)
 	if not desc.is_empty():cage_stats.text+="\n"+desc
 	var jc=find_journal("cage",picked_cage)

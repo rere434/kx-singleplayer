@@ -55,7 +55,7 @@ func run():
 	var form=scan_view(ui.body,"creation_page")
 	if not ck(form!=null and click("蓬莱") and click("男修 · 0003") and form.model_ok and form.service.schools[2].type_id=="402600" and form.face.texture!=null,"original school table binds source species 402600 and real portrait; male fitted"):done();return
 	form.name_input.text=HERO;form.name_input.text_changed.emit(HERO);form.nickname.text=PET;form.nickname.text_changed.emit(PET)
-	if not ck(click("核对创建信息") and form.why.text.contains(HERO) and form.why.text.contains(PET) and form.why.text.contains("蓬莱") and not D.slot_artifacts(SLOT),"named role and named pet preview without writing"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and form.why.text.contains(HERO) and form.why.text.contains(PET) and form.why.text.contains("蓬莱") and not D.slot_artifacts(SLOT),"named role and named pet preview without writing"):done();return
 	if not ck(click("确认新建并保存"),"user confirms new profile"):done();return
 	await process_frame;await process_frame
 	if not ck(ui.screen=="world" and is_named(disk().profile) and ui.world_view.state().avatar=="player_0003" and not ui.profile.has(M.KEY),"birth survives save; male model mounted on actual map"):done();return

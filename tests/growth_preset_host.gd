@@ -24,7 +24,7 @@ func run():
 	var f=form(ui.body);if f==null:ck(false,"form");done();return
 	if f.chosen!=1:f.school_buttons[1].pressed.emit()
 	f.body_buttons[1].pressed.emit();f.name_input.text="蜀山青竹";f.name_input.text_changed.emit("蜀山青竹")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","start on map"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world","start on map"):done();return
 	var g=ui.book.hero_training;var birth=disk().profile
 	if not ck(g.status(birth).enabled and g.status(birth).mode=="auto" and g.status(birth).school==1 and g.bonus(birth)==[0,0,0,0,0],"real birth uses own school by default, no retroactive lower-level bonuses"):done();return
 	var pg=point_panel()

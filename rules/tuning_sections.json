@@ -170,6 +170,12 @@
       "base": "role_creation_policy.json",
       "file": "role_creation.local.json",
       "fields": {
+        "opening.default": {
+          "type": "enum",
+          "choices": ["adventure", "experience"],
+          "label": "新角色建角页默认选中的开局（不强制，不修改旧角色）",
+          "source": "离线可玩性配置；未声称原服提供这两个开局选项。"
+        },
         "starter.level": {
           "type": "int",
           "min": 1,

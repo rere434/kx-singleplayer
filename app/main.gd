@@ -563,7 +563,7 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if popup==null:
 		popup=page_script.new();popup.name="SourceQuestReadout";world_view.add_child(popup);popup.changed.connect(save)
 	popup.open_for(local_quest_index,profile,world_view,logical_id,npc_id,source_cell)
-func capture_page(tab_index:int=0)->void:
+func capture_page(tab_index:int=0,individual:String="")->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var script=load("res://app/capture_page.gd")
 	if script==null or not script.can_instantiate():tell("捕兽面板未载入，本地存档没有变化。");return
@@ -576,7 +576,11 @@ func capture_page(tab_index:int=0)->void:
 	page.egg_catalog=book.egg_catalog
 	page.setup(profile,source)
 	if page.has_signal("taming_requested"):page.taming_requested.connect(taming_page)
-	if tab_index==1:page.select_tab(1)
+	if tab_index in [1,2,3,4]:
+		if individual!="":
+			if tab_index==1:page.picked_cage=individual
+			elif tab_index==2:page.picked_pet=individual
+		page.select_tab(tab_index)
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
 	if screen!=expected_screen or source!=expected_root or not scan_result.get("ok",false) or training or block_save:return {"ok":false,"message":"当前模式或资源目录已改变；没有写档。"}
 	return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))

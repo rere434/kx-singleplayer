@@ -14,7 +14,7 @@ func run():
 	if not ck(ui.scan_result.get("ok",false) and click("创建人物 · 选择原生幻兽"),"fresh actual creation"):done();return
 	var f=form(ui.body)
 	f.school_buttons[1].pressed.emit();f.body_buttons[0].pressed.emit();f.name_input.text="问药";f.name_input.text_changed.emit("问药")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.name=="问药","Shushan female saved"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.name=="问药","Shushan female saved"):done();return
 	if not ck(click("进入斗法") and ui.sim.units.hero1.name=="问药" and click("自动 / 手动"),"ordinary battle of created character"):done();return
 	var turns=0
 	while ui.sim.result=="" and turns<110:ui.auto_t.timeout.emit();turns+=1;await process_frame

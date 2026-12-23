@@ -4,6 +4,9 @@ import argparse, math, collections, hashlib, json, os, re, stat, struct, sys, te
 from pathlib import Path, PurePosixPath
 SCHEMA = "kx-local-catalog/1.2"
 ROOT_DIRS = {"ani","map","c3","ini","data","music","sound","ec"}
+# These small, directly consumed FX recipe tables must stay current even if a tool
+# deliberately preserved file size and mtime. Other large assets retain incremental IO.
+FX_RECIPE_TABLES = frozenset(("ini/sdb_tsv/magictype.tsv","ini/action3deffect.ini"))
 EXT = {**dict.fromkeys([".png",".jpg",".jpeg",".webp",".tga",".dds"],"image"),
        **dict.fromkeys([".wav",".ogg"],"audio"), **dict.fromkeys([".ini",".ani",".tsv",".csv",".json"],"table"),
        **dict.fromkeys([".dmap",".bmap",".pul",".scene",".rgn"],"map"),".c3":"model"}
@@ -143,7 +146,7 @@ def scan(root,out,force=False):
     # All unknown types including DAT/executables are metadata-only; no hashing/inspection.
     meta={'bytes':s.st_size,'mtime_ns':s.st_mtime_ns,'kind':cat(rel)}
     old=prev.get(rel,{});dirty=old.get('parse') in ('read_error','source_changed')
-    if not dirty and old.get('bytes')==s.st_size and old.get('mtime_ns')==s.st_mtime_ns:rows[rel]=old;cache['reused']+=1
+    if fold(rel) not in FX_RECIPE_TABLES and not dirty and old.get('bytes')==s.st_size and old.get('mtime_ns')==s.st_mtime_ns:rows[rel]=old;cache['reused']+=1
     else:
      try:
       record=camera_probe(Path(ent.path),s) if meta["kind"]=="camera" else parse_bytes(Path(ent.path),s)

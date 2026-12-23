@@ -448,7 +448,7 @@ func _oval(can:Node2D,p:Vector2,rx:float,ry:float,color:Color,stroke:=false)->vo
 	if stroke:can.draw_polyline(dots,color,1.5,true)
 	else:can.draw_colored_polygon(dots.slice(0,-1),color)
 func _text(c:Node2D,p:Vector2,txt:String,sz:int,col:Color,center:bool=false):
-	var f:=ThemeDB.fallback_font
+	var f:=get_theme_default_font()
 	if center:p.x-=f.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x*.5
 	c.draw_string_outline(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,3,Color(.025,.07,.055,.76))
 	c.draw_string(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
@@ -464,7 +464,7 @@ func paint(c:Node2D,front:bool):
 		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
 		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
 		if title_time>0 and not toast.is_empty():
-			var f=ThemeDB.fallback_font;var sw=f.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+			var f=get_theme_default_font();var sw=f.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 			c.draw_rect(Rect2(w*.5-sw*.5-12,53,sw+24,25),Color(.06,.15,.14,.87));_text(c,Vector2(w*.5,72),toast,16,GOLD,true)
 	for u in source_state.get("units",[]):
 		var id:String=u.id;var p:=_foot(id);var hh:=_height(id);var is_turn:bool=id==source_state.get("actor","");var is_sel:bool=id==hover_target if aiming else (id==selected and mode=="list")
@@ -500,7 +500,7 @@ func paint(c:Node2D,front:bool):
 		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(12,roundi(14*z))
 		if is_sel and aiming:
 			nm="目标 · "+nm
-			var tw:=ThemeDB.fallback_font.get_string_size(nm,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+			var tw:=get_theme_default_font().get_string_size(nm,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
 			c.draw_rect(Rect2(base-Vector2(tw*.5+5,fs),Vector2(tw+10,fs+5)),Color(.13,.09,.055,.94))
 		_text(c,base,nm,fs,GOLD if is_sel else (color if u.hp>0 else Color.LIGHT_GRAY),true)
 		if is_turn and u.hp>0 and str(source_state.get("result","")).is_empty():

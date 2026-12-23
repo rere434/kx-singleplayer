@@ -731,7 +731,7 @@ func _draw()->void:
 	if has_local_encounter():
 		_diamond(ep,Vector2(23,12)*k,Color("4dc5ab"))
 		_diamond(ep,Vector2(17,8)*k,Color("18483e"))
-		draw_string(ThemeDB.fallback_font,ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
+		draw_string(get_theme_default_font(),ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
 	if _quest.x>=0:
 		# Distinct outer ring stays visible even when a quest shares the encounter tile.
 		_outline_diamond(_xy(_quest),Vector2(27,15),Color("eebf64"),1.7/z)
@@ -739,7 +739,7 @@ func _draw()->void:
 		var pt:=_xy(_poi_cell)
 		draw_circle(pt,6/z,Color("193653"))
 		draw_arc(pt,6/z,0,TAU,20,Color("a0dafa"),2/z,true)
-		draw_string(ThemeDB.fallback_font,pt+Vector2(11/z,-3/z),_poi_label.left(14),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("e1f7ff"))
+		draw_string(get_theme_default_font(),pt+Vector2(11/z,-3/z),_poi_label.left(14),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("e1f7ff"))
 	if _route_end.x>=0:
 		_diamond(_xy(_route_end),Vector2(8,4),Color("ffecb6"))
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
@@ -781,7 +781,7 @@ func _draw_fixture()->void:
 				_diamond(p,Vector2(_m.step)*0.98,[Color("375954"),Color("3a605a"),Color("355651")][(x*3+y*7)%3])
 			elif x>1 and x<_m.cols-2 and y>1 and y<_m.rows-2:
 				_diamond(p,Vector2(_m.step),Color("233d43"))
-	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
+	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
 	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}

@@ -11,6 +11,7 @@ var root_path="";var chosen=0;var leader=0;var saving=false;var complete=false;v
 var actor;var native;var face:TextureRect;var stage:Control;var native_stage:Control;var model_ok=false;var native_ok=false
 var name_input:LineEdit;var nickname:LineEdit;var school_buttons:Dictionary={};var body_buttons:Array=[];var actions:Array=[]
 var info:Label;var pet_label:Label;var heading:Label;var why:Label;var next:Button;var confirm:Button;var edit:Button;var live=false
+var opening:="adventure";var mode_buttons:Dictionary={};var mode_summary:Label
 class Stage extends Control:
 	func _draw():
 		draw_rect(Rect2(Vector2.ZERO,size),Color("#282a55"));var d=Vector2(size.x*.50,size.y*.84)
@@ -37,7 +38,8 @@ func line(p:Control)->HBoxContainer:
 	var b=HBoxContainer.new();b.add_theme_constant_override("separation",8);p.add_child(b);return b
 func setup(root:String,system,commit_first:Callable)->Dictionary:
 	root_path=root;growth=system;writer=commit_first
-	var res=service.load_local(root);if not service.schools.is_empty():chosen=int(service.schools.keys()[0])
+	var res=service.load_local(root);opening=service.opening_default
+	if not service.schools.is_empty():chosen=int(service.schools.keys()[0])
 	_build();return res
 func _build():
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
@@ -59,10 +61,26 @@ func _build():
 	info=lab(right,"",14,LAV,true)
 	lab(right,"二　角色名",16,GOLD);name_input=LineEdit.new();name_input.max_length=12;name_input.placeholder_text="1–12 个字，不需真实姓名";right.add_child(name_input);name_input.text_changed.connect(func(_s):_edit_check())
 	lab(right,"原生宠昵称（可留空）",14,LAV);nickname=LineEdit.new();nickname.max_length=12;right.add_child(nickname);nickname.text_changed.connect(func(_s):_edit_check())
+	lab(right,"三　开局方式（仅新档）",16,GOLD)
+	var mrow=line(right)
+	for mode in Role.OPENING_MODES:
+		var m=button(mrow,Role.opening_caption(mode),_select_opening.bind(mode));m.toggle_mode=true;m.size_flags_horizontal=SIZE_EXPAND_FILL;mode_buttons[mode]=m
+		m.tooltip_text="仅本门1只原生宠，0草，其他宠自己获取。" if mode=="adventure" else "保留4只与教学初始数值；较快体验高级宠和幻化。"
+	mode_summary=lab(right,"",14,LAV,true)
 	why=lab(sheet,"",15,GOLD,true)
 	var ops=line(sheet);next=button(ops,"核对创建信息",_review);confirm=button(ops,"确认新建并保存",_confirm);edit=button(ops,"返回修改",_edit_check)
-	lab(sheet,"本机版保留两位同行人物、已有幻兽和教学进度。五行、发饰DIY、籍贯没有实装，不收集个人信息。战斗开局数值为本地平衡，不是原服建号数值。",13,LAV,true)
-	live=true;_select_body(leader);_select_school(chosen)
+	lab(sheet,"两种开局都保留两位同行人物。旧档不会改动。五行、发饰DIY、籍贯没有实装；出生等级、数值为单机平衡。",13,LAV,true)
+	live=true;_select_opening(opening);_select_body(leader);_select_school(chosen)
+func _opening_details()->String:
+	var local:Dictionary={} if growth==null else growth.fusion_policy.cfg.get("local",{})
+	if opening=="adventure":
+		return "1只本门原生宠（Lv.%s / %s星），0草。其余幻兽靠主动捕捉、驯兽或购蛋孵化；战胜只给正常奖励，不补教学副宠或草。"%[str(service.policy.get("level","?")),str(service.policy.get("stars","?"))]
+	return "4只：原生＋火云老道（教学Lv.%d / %d星）＋树妖Lv.1＋教学副宠Lv.%d，%d草。保留旧版教学补宠。"%[int(local.get("starter_main_level",1)),int(local.get("starter_total_stars",0)),int(local.get("starter_aux_level",1)),int(local.get("starter_grass",0))]
+func _select_opening(mode:String)->void:
+	if saving or complete or mode not in Role.OPENING_MODES:return
+	opening=mode
+	for key in mode_buttons:mode_buttons[key].set_pressed_no_signal(key==mode)
+	mode_summary.text=_opening_details();_edit_check()
 func _position():
 	if not is_instance_valid(stage):return
 	actor.position=Vector2(stage.size.x*.33,stage.size.y*.86);native.position=Vector2(stage.size.x*.72,stage.size.y*.85);face.position=Vector2(stage.size.x*.72-32,stage.size.y*.73-56);face.size=Vector2(65,65)
@@ -94,15 +112,15 @@ func _act(a:String):
 func _edit_check():
 	if not live or saving or complete:return
 	confirming=false;confirm.hide();edit.hide();next.show()
-	var good=model_ok and service.schools.has(chosen) and Role.text_ok(name_input.text) and (nickname.text.is_empty() or Role.text_ok(nickname.text)) and writer.is_valid()
+	var good=opening in Role.OPENING_MODES and model_ok and service.schools.has(chosen) and Role.text_ok(name_input.text) and (nickname.text.is_empty() or Role.text_ok(nickname.text)) and writer.is_valid()
 	next.disabled=not good;why.text="" if good else ("未读到本机造型或门派资料，不能创建。" if not model_ok or service.schools.is_empty() else "填写不超过12字的名称（可用中英文、数字、·、- 或 _）。")
 func _review():
 	if not live or next.disabled or saving or complete:return
 	confirming=true;next.hide();edit.show();confirm.show()
-	var s=service.schools[chosen];var n=nickname.text if not nickname.text.is_empty() else str(s.pet_name);why.text="新档确认：%s · %s · %s　/　主将：%s（%s）。现有存档绝不覆盖。"%[name_input.text,("女修" if leader==0 else "男修"),s.name,n,s.pet_name]
+	var s=service.schools[chosen];var n=nickname.text if not nickname.text.is_empty() else str(s.pet_name);why.text="新档确认：%s · %s · %s　/　主将：%s（%s）。\n%s：%s\n现有存档绝不覆盖。"%[name_input.text,("女修" if leader==0 else "男修"),s.name,n,s.pet_name,Role.opening_caption(opening),_opening_details()]
 func _confirm():
 	if not confirming or saving or complete or not writer.is_valid():return
-	var r=service.candidate(growth,chosen,leader,name_input.text)
+	var r=service.candidate(growth,chosen,leader,name_input.text,opening)
 	if not r.ok:why.text=r.message;return
 	if not nickname.text.is_empty():
 		if not Role.text_ok(nickname.text):why.text="宠物昵称无效。";return

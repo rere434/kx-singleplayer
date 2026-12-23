@@ -19,7 +19,7 @@ func run():
 		if not ck(click("返回资源台") and ui.screen=="home" and not FileAccess.file_exists(SLOT) and not ui.profile.has("created_role"),"cancelled guide creation did not occupy slot or change identity"):done();return
 		if not ck(click("建角后查看原作新手引导") and ui.screen=="creation","guide can be restarted"):done();return
 		var f=form(ui.body);f.school_buttons[4].pressed.emit();f.body_buttons[1].pressed.emit();f.name_input.text="小禅";f.name_input.text_changed.emit("小禅")
-		if not ck(click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==4,"explicit formal role, bamboo and guide"):done();return
+		if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and disk().profile.created_role.school_id==4,"explicit formal role, bamboo and guide"):done();return
 	var j=ui.world_view.find_child("QuestJournalHost",true,false)
 	if not ck(j!=null and j.page.visible and j.page.tab=="beginner" and ui.world_view.state().map=="bamboo","requested original guide opens on real bamboo map"):done();return
 	while j.newplayer.scanning:await process_frame

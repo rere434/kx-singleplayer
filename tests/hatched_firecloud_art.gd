@@ -48,7 +48,7 @@ func run():
 	var f=FileAccess.open(H.OVER,FileAccess.WRITE);f.store_string(JSON.stringify({"seconds":2}));f.close()
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and click("禅宗") and click("男修 · 0003"),"real named creation"):done();return
 	var form=scan_view(ui.body,"creation_page");form.name_input.text="火云行者";form.name_input.text_changed.emit("火云行者")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and int(ui.profile.gold)==0,"starts empty; real creation save"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and int(ui.profile.gold)==0,"starts empty; real creation save"):done();return
 	if not await fight_win():done();return
 	if not ck(int(ui.profile.gold)==72 and int(ui.profile.wins)==1,"earned first ordinary purse"):done();return
 	var before_capture=Cap.new().ledger(ui.profile).duplicate(true)

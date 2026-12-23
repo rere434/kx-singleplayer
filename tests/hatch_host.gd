@@ -15,7 +15,7 @@ func run():
 	var f=FileAccess.open(H.OVER,FileAccess.WRITE);f.store_string(JSON.stringify({"seconds":20}));f.close()
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and click("禅宗") and click("男修 · 0003"),"actual creation"):done();return
 	var form=scan_view(ui.body,"creation_page");form.name_input.text="海风";form.name_input.text_changed.emit("海风")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and ui.profile.gold==0,"new real profile"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.profile.gold==0,"new real profile"):done();return
 	if not await fight_win():done();return
 	var gold=int(ui.profile.gold)
 	if not ck(click("捕兽与出征") and click("孵化所"),"existing actual pet screen embedded hatch tab"):done();return

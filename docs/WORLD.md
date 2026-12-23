@@ -26,3 +26,18 @@
 `res://world/kx_world.gd` extends Control。先实例化并加入树，然后可设补充根，调用 `setup(root_path, "bamboo")`、`list_maps()`、`switch_map(id)`。信号 `map_changed(id)`、`encounter_requested()`、`notice(text)`。结算回图调用 `resume_world()`。调试用 `state()` 含本地绝对路径，不应上传；存档用 `save_state()` / `restore_state(data)`，只保存地图 ID、格位、主控和缩放。
 
 Godot CLI：`godot --headless --path . --script res://tests/world_source.gd -- "C:/你的外部根" "C:/可选原竹林补充目录"`。有图形会话时另用 `godot --path . --script res://tests/world_render.gd -- "C:/你的外部根" "-" "C:/已创建的私有截图目录"`；不要把生成的地图画面提交到公开仓。
+
+## 四图动态景物和环境声：当前源材料缺口（2026-12-24）
+
+逐图核对普通 DMAP1005 对象段、原 PUL 实际使用的 ANI 帧记录、原文件及现有补充根。未发现可无推断增加的动态原画面或新环境声，因此本轮保留现状、不造粒子或水动画。下表不是全场景已完成的声明。
+
+| 地图 | 原景物/图层数据 | 环境声与资源现状 |
+|---|---|---|
+| 竹林 bamboo | 主、背景各60块；实际帧索引全单帧；无 type-4 cover。独立附层移动字段70/70但原镜头关系仍未知。 | DMAP的直接环境音源 fallingwater01-loop.wav 缺；逻辑图202无 MusicRegion 区域。 |
+| 南门 southgate | 主、背景实际使用的 ANI 行及5条 cover 均单帧。 | 逻辑100的原曲 BGM-Title-southgate.ogg 缺，同名 Area 曲不能替代；11330/11331 未见原乐区。 |
+| 演武场 hou-pk01 | 主层和23 cover 单帧；额外 hou-pk01-bg01.pul 的192个非空格明确指 cartoonwater.ani 的 Puzzle0（FrameAmount=45，A_Water00..44.dds）。0/45源图，包含Frame0也没有；无已证帧间隔，不能借其他水花替代。 | 7个原逻辑域曲目一致，BGM-Battle-Boss.ogg 实有且现已实际播出。 |
+| 无双古洞 5topure05-01 | 主层及58 cover 的实际 ANI 帧数均1；对象段其余151条 type-19 有31个实名景物效果（如 mine_040、QinM_firefly），与一个type-15声源共210条，结构核到末尾。当前原根及补充未找到这些实名的可用效果组，亦无能证明其对应的可读 INI/ANI 映射。 | DMAP multicoloredcrystal-loop.wav 缺；逻辑10089原曲 BGM-Area-grassland02.ogg 缺，只提供01，不能替曲。 |
+
+四张地图涉及的12个逻辑域的 GameMap.dat 都列 daysound=Event-dawn、nightsound=Event-Night；SoundRes.ini 能明确关联 Event-dawn.wav、Event-Night.wav，但这两 WAV 均不在本样本。未证原昼夜时钟及触发规则，不播其他环境音。DMAP type-19（明确名、100字节记录）按同类开源 [DmapFile.cs](https://raw.githubusercontent.com/SantasCode/Tiled2Dmap/master/Dmap/DmapFile.cs) 和 [MapObjectType.cs](https://raw.githubusercontent.com/SantasCode/Tiled2Dmap/master/Dmap/MapObjectType.cs) 比较解释为新类景物效果记录；这些并非开心OL原客户端的完整渲染实现，未恢复其坐标/缩放时钟等字段。
+
+独立 Godot4.6 实跑既有 `tests/field_music.gd`：14/14通过、352条可解析原乐区，演武场原OGG混音缓冲采得4096个采样帧，观测峰值约0.0290，切图即停止并释放；竹林、缺曲图保持静音。此为真实本机音源及混音，非Windows扬声器听感。补件后应以原实名路径、帧索引、原播放节奏和同图参照再验证，不把名字或单张静态涂层算成动态已恢复。

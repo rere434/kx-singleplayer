@@ -1,5 +1,6 @@
 {
   "schema": "kx.local-role-creation/1",
   "starter": {"level":1,"loyalty":75,"stars":0,"hp":870,"atk":150,"def":80,"spd":110},
-  "note": "本地新主宠的演示起始值，不是原版出生数值。只有新档采用此策略。"
+  "opening": {"default":"adventure"},
+  "note": "仅全新建角；原生宠起始值为本机参数。冒险只送本门原生宠、不给草；体验保留现有演示赠宠与草。默认开局可以在本机覆盖，不迁移已有档。"
 }

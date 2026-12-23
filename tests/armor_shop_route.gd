@@ -14,7 +14,7 @@ func run():
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<t:await process_frame
 	if not ck(ui.scan_result.get("ok",false) and click("创建人物 · 选择原生幻兽"),"real beginning"):done();return
 	var cm=form(ui.body);cm.school_buttons[1].pressed.emit();cm.body_buttons[0].pressed.emit();cm.name_input.text="行履";cm.name_input.text_changed.emit("行履")
-	if not ck(click("核对创建信息") and click("确认新建并保存") and click("进入斗法") and click("自动 / 手动"),"fresh named character ordinary battle"):done();return
+	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and click("进入斗法") and click("自动 / 手动"),"fresh named character ordinary battle"):done();return
 	var turns=0
 	while ui.sim.result=="" and turns<100:ui.auto_t.timeout.emit();turns+=1;await process_frame
 	if not ck(ui.sim.result=="win" and disk().profile.gold==72 and click("返回地图") and click("幻兽与装备") and click("装备与战利品"),"one paid victory through actual UI"):done();return
