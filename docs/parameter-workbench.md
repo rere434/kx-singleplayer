@@ -7,9 +7,11 @@ Windows 从仓库根目录运行（macOS/Linux 将 `py -3` 替成 `python3`）�
 py -3 tools/tune_rules.py list --section battle
 py -3 tools/tune_rules.py preview --section battle --set fusion_rate=0.75
 py -3 tools/tune_rules.py preview --section school --set fees.200022=5
+py -3 tools/tune_rules.py preview --section martial --set fees.100701=15 --set life_basis=maximum
+py -3 tools/tune_rules.py preview --section native_traits --set splash_damage_percent=50
 py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out-dir "D:\游戏\新参数"
 ```
 
-`list` 列稳定键、类型、默认值、范围/枚举、来源；`preview` 只显示将写的内容。导出目录须已存在，遇到同名文件会拒绝；先备份自己的旧参数，再把生成的文件放到游戏「单机参数 / 存档说明」显示的用户数据目录，重新启动。**不要把输出指向原资源目录。** 多键可多写几次 `--set`；同一命令只处理一个系统的文件，门派传习银两项必须成组，自动把未改项补成原默认值。对已有个人覆盖不自动合并。蓝量/银两等已在存档上的数值不会因改表重写。
+`list` 列稳定键、类型、默认值、范围/枚举、来源；`preview` 只显示将写的内容。导出目录须已存在，遇到同名文件会拒绝；先备份自己的旧参数，再把生成的文件放到游戏「单机参数 / 存档说明」显示的用户数据目录，重新启动。**不要把输出指向原资源目录。** 多键可多写几次 `--set`；同一命令只处理一个系统的文件，门派传习银按各自配置成组（蓬莱两项，蜀山和罗刹四项），自动把未改项补成原默认值。对已有个人覆盖不自动合并。蓝量/银两等已在存档上的数值不会因改表重写。
 
-当前提供 `battle`（含正差吸收比例）、`alchemy`（运费/练习鼎）、`hunt`（委托门槛/掉鳞数/敌方数据）、`school`（蓬莱本机学费）、`creation`（只在新档生效的初始幻兽属性）、`music`（本地音量）。各专项还有本工具未收录的高级表，请看对应玩法文档。人物初始/装备伤害及分段表现不等于复原原服务器数值。
+当前提供 `battle`（含正差吸收比例）、`alchemy`（运费/练习鼎）、`hunt`（委托门槛/掉鳞数/敌方数据）、`school`（蓬莱本机学费）、`martial`（蜀山和罗刹的传习银、扣血基数及易伤幅度）、`native_traits`（邻位波及伤害倍率，非原文触发率）、`creation`（只在新档生效的初始幻兽属性）、`music`（本地音量）。各专项还有本工具未收录的高级表，请看对应玩法文档。人物初始/装备伤害及分段表现不等于复原原服务器数值。

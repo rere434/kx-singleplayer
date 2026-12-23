@@ -3,7 +3,9 @@ extends RefCounted
 const DefaultRules = preload("res://rules/default_rules.tres")
 const Accessories=preload("res://game/accessory_catalog.gd")
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
+var native_traits=preload("res://game/native_pet_traits.gd").new()
 var legacy_items: Dictionary={}
+var combat_school_advanced:Dictionary={}
 var school_training=preload("res://game/school_training.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
@@ -41,6 +43,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 		else: errors.append("非法参数 "+k+" = "+str(v))
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
+		combat_school_advanced={}
 		school_training=preload("res://game/school_training.gd").new()
 		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}
@@ -69,6 +72,9 @@ func _validate_encounter(enc:Variant,c:Dictionary)->Array:
 			if not sk in u.skills and sk not in ["attack","defend"]:errors.append("自动行动含未习得技能 "+str(sk))
 	return errors
 
+func load_native_traits(source:String)->Dictionary:
+	return native_traits.load_local(source)
+
 func load_accessories(source:String)->Dictionary:
 	if catalog.is_empty():return {"ok":false,"count":0,"message":"基础规则尚未载入。"}
 	catalog.items=legacy_items.duplicate(true)
@@ -78,4 +84,10 @@ func load_accessories(source:String)->Dictionary:
 	return accessory_status.duplicate()
 
 func load_school_training(source:String)->Dictionary:
-	return school_training.load_source(source)
+	var base=school_training.load_source(source)
+	combat_school_advanced={}
+	for faction in [1,6]:
+		var model=preload("res://game/martial_school.gd").new().setup_school(faction)
+		model.load_source(source)
+		combat_school_advanced[faction]=model
+	return base

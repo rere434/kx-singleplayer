@@ -30,6 +30,8 @@ class Ring extends Control:
 			var radius=minf(v.x*.36,102.)*(1.-j*.17)
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
+var traits
+var native_card
 var system
 var user_profile:Dictionary
 var root_path=""
@@ -196,6 +198,7 @@ func build_roster():
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
 	var ops=VBoxContainer.new();fl.add_child(ops);btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
+	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
 	p.add_child(prose("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
@@ -378,6 +381,7 @@ func summary(p:Dictionary)->String:
 func render_details():
 	if not attached:return
 	var c=selected(cage_rows,picked_cage);var p=selected(roster_rows,picked_pet)
+	native_card.update_pet(traits,p)
 	cage_stats.text="牢笼里还没有幻兽。回演练页捕捉一只。" if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
 	var full=roster_rows.size()>=int(system.cfg.local.pet_capacity)
 	btn_open.disabled=c.is_empty() or full

@@ -12,10 +12,20 @@ class Rules(unittest.TestCase):
         self.assertEqual(v["hunt"]["fields"]["fish_stats.hp"]["default"],360)
     def test_partial_fees_expand(self):
         self.assertEqual(mod.main(["preview","--section","school","--set","fees.200022=5"])["overlay"],{"fees":{"200022":5,"200005":20}})
+    def test_martial_shape(self):
+        out=mod.main(["preview","--section","martial","--set","fees.100701=15","--set","life_basis=maximum"])["overlay"]
+        self.assertEqual(out,{"fees":{"100001":12,"100701":15,"600008":14,"600005":24},"life_basis":"maximum"})
+        for x in ("life_basis=all","fatigue_extra_pct=100.5","fees.100701=true","fees.100701=-1"):
+            with self.assertRaises(ValueError):mod.make(mod.groups()["martial"],[x])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:
             with self.subTest(k=k,vs=vs),self.assertRaises(ValueError):mod.make(g[k],vs)
+    def test_native_traits_roundtrip(self):
+        out=mod.main(["preview","--section","native_traits","--set","splash_damage_percent=65"])
+        self.assertEqual(out["overlay"],{"splash_damage_percent":65})
+        for v in ("201","-1","true","0.2"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","native_traits","--set","splash_damage_percent="+v])
     def test_no_existing_file_touched(self):
         with tempfile.TemporaryDirectory() as tmp:
             args=["export","--section","hunt","--set","scales_per_victory=4","--out-dir",tmp]

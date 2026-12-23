@@ -1,6 +1,7 @@
 extends Control
 ## Local desktop client. Source directories never supply executable scripts.
 const Disk = preload("res://app/persistence.gd")
+const ReturnBrief = preload("res://app/return_brief.gd")
 const Catalog = preload("res://runtime/local_catalog.gd")
 const SETTINGS = "user://connection.json"
 const SLOT = "user://slot-01.json"
@@ -175,6 +176,9 @@ func _process(_dt:float)->void:
 		if book!=null and book.has_method("load_accessories"):
 			var accessories:Dictionary=book.load_accessories(source if scan_result.get("ok",false) else "")
 			scan_result["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
+		if book!=null and book.has_method("load_native_traits"):
+			var traits:Dictionary=book.load_native_traits(source if scan_result.get("ok",false) else "")
+			scan_result["native_pet_traits"]={"ok":bool(traits.get("ok",false)),"message":str(traits.get("message",""))}
 		if book!=null and book.has_method("load_school_training"):
 			var school:Dictionary=book.load_school_training(source if scan_result.get("ok",false) else "")
 			scan_result["school_training"]={"ok":bool(school.get("ok",false)),"message":str(school.get("message",""))}
@@ -191,7 +195,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"蓬莱法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"本门法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -199,7 +203,7 @@ func home()->void:
 		if not training_backup.is_empty():
 			profile=training_backup.profile;world_record=training_backup.world;training_backup={}
 
-	var left=vbox(margin(panel(body),20),13);left.add_child(label("旅程  01",14,JADE));left.add_child(label("从本地资源出发",36,GOLD));left.add_child(label("读取已有地图、角色、技能和音效。探索、斗法与存档都在本机完成。",20))
+	var left=scroll_column(margin(panel(body),20),13);left.add_child(label("旅程  01",14,JADE));left.add_child(label("从本地资源出发",36,GOLD));left.add_child(label("读取已有地图、角色、技能和音效。探索、斗法与存档都在本机完成。",20))
 	left.add_child(HSeparator.new());left.add_child(label("当前资源目录",14,JADE));left.add_child(label(source if not source.is_empty() else "尚未选择。在资源目录中应能看到 c3、map、ani 等子目录。",17))
 	var go=btn("选择资源目录…",func():open_directory("primary"),true);go.disabled=scanning!=null;left.add_child(go)
 	if not source.is_empty():var rs=btn("重新扫描 / 资源已搬家",func():start_scan(source));rs.disabled=scanning!=null;left.add_child(rs)
@@ -212,7 +216,14 @@ func home()->void:
 	var has_map=scan_result.get("ok",false) and int(scan_result.get("counts",{}).get("world_candidates",0))>0
 	var can_create=has_map and not training and not block_save and not Disk.slot_artifacts(SLOT) and ResourceLoader.exists("res://app/creation_page.gd")
 	if can_create:side.add_child(btn("创建人物 · 选择原生幻兽",creation_page,true))
-	var enter=btn("进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save;side.add_child(enter)
+	var saved=FileAccess.file_exists(SLOT)
+	var brief:Dictionary=ReturnBrief.summary(profile,world_record,scan_result)
+	if saved and not block_save:
+		side.add_child(label("上次旅程："+str(brief.hero)+" ｜ "+str(brief.map)+str(brief.position),15,GOLD))
+		side.add_child(label(str(brief.hint),13,JADE))
+	var enter=btn("进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save or (saved and not brief.can_resume);side.add_child(enter)
+	if has_map and not block_save and (not saved or brief.can_resume):
+		side.add_child(btn("查看原作新手引导",open_newplayer_from_home))
 	if can_create:side.add_child(label("不创建就直接进图，会使用示范队伍；第一次保存后保留该档，不会再显示新建入口。",13,JADE))
 	if has_map and ResourceLoader.exists("res://app/source_arena_picker.gd") and ResourceLoader.exists("res://game/source_encounters.gd"):
 		side.add_child(btn("自选演武 · 无奖励",sparring_page))
@@ -222,6 +233,13 @@ func home()->void:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
 	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
+func open_newplayer_from_home()->void:
+	if screen!="home" or not scan_result.get("ok",false) or block_save:return
+	enter_world()
+	if screen!="world" or not is_instance_valid(world_view):return
+	var j=world_view.find_child("QuestJournalHost",true,false)
+	if j!=null and j.has_method("open_newplayer"):j.open_newplayer()
+	else:tell("当前版本未安装新手原线资料页。")
 func creation_page()->void:
 	if screen!="home" or training or growth==null or block_save or not scan_result.get("ok",false) or Disk.slot_artifacts(SLOT):return
 	var path="res://app/creation_page.gd"
@@ -233,10 +251,23 @@ func creation_page()->void:
 func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:String)->Dictionary:
 	if screen!="creation" or training or block_save or source!=selected_root or not scan_result.get("ok",false):return {"ok":false,"message":"创建时资源或页面已改变，没有存档。"}
 	if not candidate.get("created_role") is Dictionary or not where.get("fresh_spawn",false) or where.get("leader") not in [0,1]:return {"ok":false,"message":"建档输入不完整，没有存档。"}
-	var data=Disk.pack_slot(candidate,where,str(scan_result.get("version","")))
+	# Perform the same terrain/collision install as play, before taking the only save slot.
+	# Detached control: does not instantiate the HUD, play music, write data, or load scripts from assets.
+	var world_script=preload("res://world/kx_world.gd")
+	var probe=world_script.new()
+	if not supplement.is_empty():probe.set_supplement_root(supplement)
+	var expected=str(where.get("map","bamboo"))
+	var ok:bool=probe.setup(source,expected)
+	var observed:Dictionary=probe.state();var born:Dictionary=probe.save_state()
+	var has_ground:bool=ok and probe.has_viewable_source_terrain();probe.free()
+	var map_id=str(born.get("map",""));var relative="map/map/"+map_id.to_lower()+".dmap"
+	if not has_ground or not observed.get("external",false) or int(observed.get("reachable",0))<2 or int(observed.get("tile_present",0))<1 or not scan_result.get("paths",{}).has(relative) or scan_result.get("collisions",{}).has(relative):
+		return {"ok":false,"message":"所选目录的出生地图、可走格或原图块不完整；没有建档。可返回更换资源目录后重试。"}
+	born.leader=int(where.leader)
+	var data=Disk.pack_slot(candidate,born,str(scan_result.get("version","")))
 	if not Disk.unpack_slot(data).ok:return {"ok":false,"message":"角色存档校验不符。"}
 	var result=Disk.write_first_slot(SLOT,data)
-	if result.ok:profile=candidate.duplicate(true);world_record=where.duplicate(true)
+	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true)
 	return result
 func start_training()->void:
 	if growth==null or block_save:return
@@ -253,7 +284,7 @@ func codex()->void:
 	var atlas=preload("res://app/codex_page.gd").new();maincol.add_child(atlas);atlas.setup(codex_path)
 	maincol.add_child(btn("返回资源台",home))
 func show_rules()->void:
-	pop.dialog_text="单机补充规则可在规则JSON或Godot .tres调整。副宠属性高于主宠时吸收率默认75%；默认按正差值计算为可替换单机规则，不称原版公式。\n存档备份位于本机用户数据目录。\n"+OS.get_user_data_dir();pop.title="规则与存档";pop.get_cancel_button().hide();pop.popup_centered(Vector2i(600,280))
+	pop.dialog_text="单机补充规则可在规则JSON或Godot .tres调整。同种单副宠的初始属性若较高，默认吸收正差的75%；有历史算例，舍入、多副宠及其他属性不视为已证。\n存档备份位于本机用户数据目录。\n"+OS.get_user_data_dir();pop.title="规则与存档";pop.get_cancel_button().hide();pop.popup_centered(Vector2i(600,280))
 func report()->void:
 	shell("report");var left=vbox(margin(panel(body),12),12);left.add_child(label("只读来源报告",30,GOLD));left.add_child(label("发现文件 ≠ 成功解析 ≠ 依赖齐全 ≠ 画面验收 ≠ 接入玩法。",19,JADE))
 	var text_box=TextEdit.new();text_box.editable=false;text_box.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -322,6 +353,7 @@ func enter_world()->void:
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and story_journal.has_method("show_newplayer_here") and story_journal.show_newplayer_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.show_story_if_routed(logical_id,npc_id,source_cell):return
@@ -339,7 +371,9 @@ func capture_page(tab_index:int=0)->void:
 	if script==null or not script.can_instantiate():tell("捕兽面板未载入，本地存档没有变化。");return
 	shell("capture");var wrap=vbox(margin(panel(body),8),5)
 	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	page.profile_changed.connect(save);page.back_requested.connect(enter_world);page.setup(profile,source)
+	page.profile_changed.connect(save);page.back_requested.connect(enter_world)
+	if book!=null and "native_traits" in book and "traits" in page:page.traits=book.native_traits
+	page.setup(profile,source)
 	if page.has_signal("taming_requested"):page.taming_requested.connect(taming_page)
 	if tab_index==1:page.select_tab(1)
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
@@ -589,15 +623,18 @@ func equipment_page()->void:
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/alchemy_page.gd"):
 		actions.add_child(btn("药鼎 · 炼丹",alchemy_page))
 
-	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/school_training_page.gd"):
-		actions.add_child(btn("蓬莱法术",school_page))
+	if not training and not block_save and scan_result.get("ok",false):
+		var deck:Dictionary=ReturnBrief.school(profile)
+		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
+		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
 func school_page()->void:
 	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false):return
-	var path="res://app/school_training_page.gd"
-	if not ResourceLoader.exists(path):return
+	var deck:Dictionary=ReturnBrief.school(profile)
+	var path=str(deck.path)
+	if path.is_empty() or not ResourceLoader.exists(path):return
 	var view=load(path)
-	if view==null or not view.can_instantiate():tell("不能载入蓬莱学技面板。");return
-	shell("school");var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if view==null or not view.can_instantiate():tell("不能载入本门学技面板。");return
+	shell("school");header_tag.text="OFFLINE  /  "+str(deck.label);var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("school",source);pg.back_requested.connect(equipment_page);pg.changed.connect(func():tell("本机学技记录已保存。"));pg.setup(profile,source)
 func hero_points_page()->void:
 	if training or block_save or book==null or not scan_result.get("ok",false):return

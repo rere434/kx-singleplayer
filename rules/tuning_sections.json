@@ -181,6 +181,70 @@
           "label": "新档原生幻兽的单机初始速度"
         }
       }
+    },
+    "martial": {
+      "base": "martial_school_policy.json",
+      "file": "martial_school.local.json",
+      "complete_nested": [
+        "fees"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放蜀山、罗刹本机传习"
+        },
+        "fees.100001": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "飞仙剑阵本机传习银（非原服价格）"
+        },
+        "fees.100701": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "万剑诀本机传习银（非原服价格）"
+        },
+        "fees.600008": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "绝命之刃本机传习银（非原服价格）"
+        },
+        "fees.600005": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "幻雷之刃本机传习银（非原服价格）"
+        },
+        "life_basis": {
+          "type": "enum",
+          "choices": [
+            "current",
+            "maximum"
+          ],
+          "label": "绝命之刃的10%生命消耗以当前或最大生命为基数"
+        },
+        "fatigue_extra_pct": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "绝命休整期间受到的额外伤害百分比"
+        }
+      }
+    },
+    "native_traits": {
+      "base": "native_traits_policy.json",
+      "file": "native_traits.local.json",
+      "fields": {
+        "splash_damage_percent": {
+          "type": "int",
+          "min": 0,
+          "max": 200,
+          "label": "原生宠邻位波及伤害占比；不是触发率",
+          "source": "单机设计。原文只给40%触发率，未提供次目标伤害倍率。"
+        }
+      }
     }
   }
 }

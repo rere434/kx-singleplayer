@@ -42,14 +42,22 @@ func describe(id: Variant, level: int = 1) -> Dictionary:
 func material_notice(id:Variant,level:int=1)->String:
 	var route:=describe(id,level)
 	if route.is_empty():return "无本机技能缓存"
-	var absent=0;var part=0;var unique={}
+	var absent=0;var unpainted=0;var part=0;var unique={}
 	for ref in route.get("groups",[]):
 		var name_=str(ref.name)
 		if unique.has(name_):continue
 		unique[name_]=true
 		var info:Dictionary=groups.get(name_,{})
-		if not info.has("src"):absent+=1
+		if not info.has("src"):
+			if info.get("status","")=="no_renderable_material" and not info.get("missing",[]).is_empty():unpainted+=1
+			else:absent+=1
 		else:part+=info.get("missing",[]).size()
+	if unpainted:
+		var unavailable=[]
+		if absent:unavailable.append("缺%d组原演出"%absent)
+		unavailable.append("%d组有动作、无可用贴图"%unpainted)
+		if part:unavailable.append("另缺%d层材质"%part)
+		return " / ".join(unavailable)
 	if absent and part:return "缺%d组 / %d层材质"%[absent,part]
 	if absent:return "缺%d组原演出"%absent
 	return "缺%d层材质"%part if part else ""

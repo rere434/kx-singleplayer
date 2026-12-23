@@ -25,6 +25,10 @@ var _elapsed:=0.
 var _visible_ratio:=0.6
 var _height_3d:=0.
 var _yaw_deg:=115.0
+var _idle_mid:=Vector3.ZERO
+var _idle_box:=0.0
+var _idle_camera_pos:=Vector3.ZERO
+var _motion_center:=Vector2.ZERO
 
 func _ready()->void:
 	if not is_instance_valid(_vp):_setup()
@@ -47,6 +51,7 @@ func configure(root_path:String,id:String,initial_action:String="idle")->bool:
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide()
+	_idle_box=0.;_motion_center=Vector2.ZERO
 	last_error="";unit_id=id;_root_path=root_path;action="";_elapsed=0.;_last_frame=-1
 	var files:Array=[];var is_person:=id in ["player_0001","player_0003"]
 	if is_person:
@@ -132,12 +137,16 @@ func _play_code(next:String,code:int)->bool:
 func set_facing(direction:int)->void:
 	look_dir=-1 if direction<0 else 1
 	# With our default source-side (yaw 115), an unmirrored nose aims left.
-	if is_instance_valid(_screen):_screen.flip_h=(look_dir>0)
+	if is_instance_valid(_screen):
+		_screen.flip_h=(look_dir>0)
+		set_height_px(height_px)
 func set_height_px(value:float)->void:
 	height_px=clampf(value,12,480)
 	if is_instance_valid(_screen):
 		var s:=height_px/(S*maxf(_visible_ratio,0.01))
 		_screen.scale=Vector2(s,s);_screen.position=Vector2(0,-height_px/2)
+		if _height_3d>0.:
+			_screen.position+=Vector2(_motion_center.x*(-1. if _screen.flip_h else 1.),-_motion_center.y)*(height_px/_height_3d)
 func reset_action()->void:
 	_elapsed=0.;_last_frame=-1;_apply_frame(0)
 func _process(delta:float)->void:
@@ -160,6 +169,32 @@ func _apply_frame(f:int)->void:
 		var cur:=ArrayMesh.new();cur.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		p.instance.mesh=cur
 	_last_frame=f
+	if _idle_box>0.:_protect_source_frame()
+
+func _protect_source_frame()->void:
+	# The original jump is retained: moving the orthographic crop produces the exact
+	# opposite compensation in the sprite's placement. Never normalise away an actual
+	# root translation or replace a weapon track. Only the offscreen sampling changes.
+	var center:=Vector2.ZERO
+	var box:=_idle_box
+	if action.begins_with("source:"):
+		var lo:=Vector2(INF,INF);var hi:=Vector2(-INF,-INF)
+		var right:=_camera.transform.basis.x;var up:=_camera.transform.basis.y
+		for part in _parts:
+			var bounds:AABB=part.instance.mesh.get_aabb()
+			for j in 8:
+				var v:=bounds.get_endpoint(j)-_idle_mid
+				var xy:=Vector2(v.dot(right),v.dot(up));lo=lo.min(xy);hi=hi.max(xy)
+		var margin:=_idle_box*.035
+		box=maxf(_idle_box,maxf(hi.x-lo.x,hi.y-lo.y)+2.*margin)
+		# Use the minimum camera movement that keeps the complete current pose inside.
+		var limit:=maxf(.1,box*.5-margin)
+		for axis in 2:center[axis]=clampf(0.,minf(hi[axis]-limit,lo[axis]+limit),maxf(hi[axis]-limit,lo[axis]+limit))
+	if center.is_equal_approx(_motion_center) and is_equal_approx(box,_camera.size):return
+	_motion_center=center;_camera.size=box
+	_camera.position=_idle_camera_pos+_camera.transform.basis.x*center.x+_camera.transform.basis.y*center.y
+	_visible_ratio=_height_3d/box
+	set_height_px(height_px)
 
 func _fit()->void:
 	# Use only the body/head/hair in the idle measurement: the sword can extend past the body.
@@ -179,6 +214,7 @@ func _fit()->void:
 	var overscan:=3.25 if unit_id=="monster_470" else 2.35
 	_camera.size=maxf(_height_3d,xmax-xmin)*overscan
 	_camera.look_at_from_position(mid+eye*500,mid,Vector3.UP)
+	_idle_mid=mid;_idle_box=_camera.size;_idle_camera_pos=_camera.position;_motion_center=Vector2.ZERO
 	_visible_ratio=_height_3d/_camera.size
 	set_height_px(height_px);set_facing(look_dir)
 

@@ -106,25 +106,27 @@ func identity(p:Dictionary)->String:
 	if not p.has("created_role"):return "auditor"
 	var a=Role.get_role(p)
 	return "penglai" if (not a.is_empty() and uint(a.get("version"),1) and uint(a.get("school_id"),6) and int(a.school_id)==2) else "other"
+func store_key()->String:return KEY
+func course_ids()->Array:return IDS
 func read(p:Dictionary)->Dictionary:
 	if not uint(p.get("level"),100000) or p.level<1 or not uint(p.get("gold"),1000000000):return fail("等级或余额异常，保留原档。")
-	if not p.has(KEY):return {"ok":true,"known":{}}
-	var s=p[KEY]
+	if not p.has(store_key()):return {"ok":true,"known":{}}
+	var s=p[store_key()]
 	if not s is Dictionary or s.size()!=3 or s.get("v")!=1 or s.get("kind")!=identity(p) or not s.get("known") is Dictionary:return fail("术修存档与当前身份不符，原档不变。")
 	for id in s.known:
-		if id not in IDS or not uint(s.known[id],1) or s.known[id]!=1:return fail("未知技能或等级，原档不变。")
+		if id not in course_ids() or not uint(s.known[id],1) or s.known[id]!=1:return fail("未知技能或等级，原档不变。")
 	return {"ok":true,"known":s.known.duplicate()}
 func granted(p:Dictionary)->Array:
 	var data=read(p);var out=[]
 	if not ready() or not data.ok or identity(p)=="other":return out
-	for id in IDS:
+	for id in course_ids():
 		if data.known.has(id) and p.level>=rows[id].level:out.append(id)
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
 	if not ready() or not rows.has(id):return fail("资料未核实或已更换，不扣费。")
 	var data=read(p)
 	if not data.ok:return data
-	if identity(p)=="other":return fail("这是蓬莱门派入门课，当前角色不可修习。")
+	if identity(p)=="other":return fail("本门派课程与当前人物身份不符，不能修习。")
 	if data.known.has(id):return fail("已学会，无需重复付费。")
 	if int(p.level)<rows[id].level:return fail("需人物达到%d级。"%int(rows[id].level))
 	if int(p.gold)<int(cfg.fees[id]):return fail("需本机传习银%d两，现有%d两。"%[cfg.fees[id],p.gold])
@@ -140,8 +142,8 @@ func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
 	if not out.ok:return out
 	if p.gold!=q.gold or p.level!=q.level or read(p).known!=q.known or identity(p)!=q.identity:return fail("人物状态已改变，请重新预览。")
 	var after=p.duplicate(true);after.gold=int(p.gold)-int(cfg.fees[q.id]);var known:Dictionary=q.known.duplicate();known[q.id]=1
-	after[KEY]={"v":1,"kind":q.identity,"known":known}
+	after[store_key()]={"v":1,"kind":q.identity,"known":known}
 	if not write.is_valid():return fail("未连接实际存档，不扣费。")
 	var ack=write.call(after)
 	if not ack is Dictionary or ack.get("ok")!=true:return fail("未能保存，本次不扣费。")
-	p.gold=after.gold;p[KEY]=after[KEY];return {"ok":true,"message":"已学会%s；第一主角行动时，点「法术」施放。"%rows[q.id].name}
+	p.gold=after.gold;p[store_key()]=after[store_key()];return {"ok":true,"message":"已学会%s；第一主角行动时，点「法术」施放。"%rows[q.id].name}

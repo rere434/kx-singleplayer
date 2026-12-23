@@ -28,7 +28,7 @@ var _face:=1
 var _avatar_index:=0
 var _actor:Node2D
 var _actor_keys=["player_0001","player_0003"]
-var _plane:=Node2D.new()
+var _plane:Node2D
 var _demo_marker:Polygon2D
 var _mini:=false
 var _full_hud:=false
@@ -64,6 +64,7 @@ func _ready() -> void:
 	clip_contents=true
 	focus_mode=Control.FOCUS_CLICK
 	mouse_filter=Control.MOUSE_FILTER_STOP
+	_plane=Node2D.new()
 	_plane.name="WorldDepth"
 	_plane.y_sort_enabled=true
 	add_child(_plane)
@@ -137,6 +138,20 @@ func setup(root_path:String="",map_id:String="bamboo")->bool:
 	if not _available.has(map_id) and not _available.is_empty() and map_id!=FIXTURE:map_id=_available[0]
 	if _available.is_empty():map_id=FIXTURE
 	return switch_map(map_id)
+
+# New-slot preflight uses the same decoder that draws the ground; a named but corrupt file does not qualify.
+func has_viewable_source_terrain()->bool:
+	if not _m.get("external",false):return false
+	var checked:Dictionary={}
+	for lay in _m.get("layers",[]):
+		for value in lay.get("files",{}).values():
+			var path=str(value)
+			if path.is_empty() or checked.has(path):continue
+			checked[path]=true
+			if _s.texture(path)!=null:return true
+			# Bound UI latency on an installation with thousands of broken tile files.
+			if checked.size()>=64:return false
+	return false
 
 func list_maps()->Array[Dictionary]:
 	var out:Array[Dictionary]=[]

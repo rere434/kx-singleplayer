@@ -6,6 +6,7 @@ const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
 const Penglai=preload("res://fx/penglai_presentation.gd")
+const SchoolPresentation=preload("res://fx/school_presentation.gd")
 const MultiHit=preload("res://fx/multi_hit_layout.gd")
 # Official battle screenshots place enemies upper left and allies on the lower right.
 # Ratios are our responsive staging, not extracted or asserted client coordinates.
@@ -195,7 +196,7 @@ func play_events(events:Array)->void:
 		if k=="cast":
 			if not actors.has(a) or not actors.has(dst):continue
 			var source_motion=-1
-			if not Penglai.KINDS.has(s):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,1)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
@@ -204,25 +205,29 @@ func play_events(events:Array)->void:
 					p=Penglai.plan(events,event_i,actions,_chest,_foot)
 					var code=int(actions.get("uAtkAction",0))
 					if int(actions.get("bHasAtk",0)) and code>0 and not _source_cast(a,code):source_motion=code
+				if SchoolPresentation.NAMES.has(s):
+					p=SchoolPresentation.plan(events,event_i,r.get("actions",{}),_chest,_foot)
+					var code=int(p.get("motion",0))
+					if code>0 and not _source_cast(a,code):source_motion=code
 				effect_time.merge(p.get("effect_time",{}),true)
 				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-			if s==MultiHit.ID or Penglai.KINDS.has(s):
+			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s):
 				var note=sk_fx.material_notice(s)
-				if Penglai.KINDS.has(s):
+				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
 					if source_motion>0:details.append("缺动作%d"%source_motion)
 					if sk_fx.missing_audio_refs(s).size()>0:details.append("缺原音")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
 			if not actors.has(dst):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k
@@ -231,6 +236,7 @@ func play_events(events:Array)->void:
 				_pop(target_id,label,c,float(n%3)*13.))
 	_repaint()
 func _skill_name(id:String)->String:
+	if SchoolPresentation.NAMES.has(id):return str(SchoolPresentation.NAMES[id])
 	return {"200022":"先天愈伤术","200005":"神兵护法","760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
 func _process(dt:float):
 	if not graph_ready:return

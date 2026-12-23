@@ -58,4 +58,6 @@ static func unpack_slot(v: Dictionary) -> Dictionary:
 	var p:Dictionary=v.profile
 	if not p.get("pets") is Dictionary or not p.get("inventory") is Dictionary or not p.get("claimed") is Array or int(p.get("version",0))!=1:
 		return {"ok":false,"message":"角色数据缺损或版本不兼容"}
+	if p.has("created_role") and preload("res://game/role_creation.gd").get_role(p).is_empty():
+		return {"ok":false,"message":"本机角色身份与门派/原生宠不符；原档已保留，不以示范队代替。"}
 	return {"ok":true,"profile":p,"world":v.world}

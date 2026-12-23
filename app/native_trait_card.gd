@@ -1,0 +1,50 @@
+extends VBoxContainer
+## Original local ledger text. Not a reconstruction of an unevidenced official trait-panel layout.
+var _index;var _row={};var natural:Label;var more:Button;var details:Label;var _key=""
+func _ui()->void:
+	if is_instance_valid(natural):return
+	natural=Label.new();natural.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;natural.add_theme_font_size_override("font_size",14);natural.add_theme_color_override("font_color",Color("#f7db9f"));add_child(natural)
+	more=Button.new();more.text="查看特性、技能与内丹的区别";more.size_flags_horizontal=SIZE_SHRINK_BEGIN;add_child(more)
+	details=Label.new();details.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_theme_font_size_override("font_size",13);details.add_theme_color_override("font_color",Color("#dae4db"));details.hide();add_child(details);more.pressed.connect(func():
+		details.visible=not details.visible;more.text="收起特性说明" if details.visible else "查看特性、技能与内丹的区别")
+func update_pet(db,pet:Dictionary)->void:
+	_ui();_index=db;_row=pet
+	if db==null or pet.get("origin","")!="local_native_starter":hide();_key="";return
+	show();var id=str(pet.get("type_id",""));var stars=pet.get("total_stars")
+	if not preload("res://game/role_creation.gd")._exact_int(stars,0,150):natural.text="本宠普通星级未核实；不启用原生特性。";more.hide();details.hide();_key="";return
+	var v=db.view(id,int(stars));if v.is_empty():natural.text="本机没有能核对到此原生宠的普通星级特性表。";more.hide();details.hide();_key="";return
+	if _key!=id:details.hide();more.text="查看特性、技能与内丹的区别";_key=id
+	more.show();var name_list=[]
+	for tr in v.current:name_list.append(tr.name)
+	var active=db.implemented(id,int(stars));var line="无已接入特性"
+	if active.has("hp"):line="实战：最大生命 +5%"
+	if active.has("splash_id"):line="实战：普攻有40%%波及一个存活邻位（波及倍率本机设为%d%%）"%int(db.policy.splash_damage_percent)
+	natural.text="原生宠 · 普通 %d 星（当前 %d 星档）｜%s\n%s"%[int(stars),v.gate," / ".join(name_list),line]
+	var ls=["当前档 · 原始特性 → 技能（没有标“实战”的仅供查对）"]
+	for tr in v.current:
+		var sks=[]
+		for sk in tr.skills:
+			var words=sk.name+" "+sk.id+"/"+str(sk.level)
+			if sk.code in ["610302401","610202401","619908301","619905501","619905301"]:words+="："+sk.desc
+			sks.append(words)
+		ls.append("• "+tr.name+" ["+tr.trait_id+"]："+("本机无可核对的技能说明" if sks.is_empty() else "；".join(sks)))
+	if v.next>=0:
+		ls.append("下一档 · 普通 %d 星，完整来源列表："%v.next)
+		for tr in v.upcoming:
+			var sks=[]
+			for sk in tr.skills:sks.append(sk.name)
+			ls.append("• "+tr.name+"："+("无可核实技能" if sks.is_empty() else " / ".join(sks)))
+	else:ls.append("本机表中没有下一档。")
+	var ci:Dictionary=db.cores.get(id,{});var warn:Dictionary=db.conflicts.get(id,{})
+	ls.append("内丹是另一套进阶，不按普通星级直接发技能。内丹1阶在官网要求20★、修为29500；本机未开放内丹授技。")
+	ls.append("技能书所学、自带法术与普通星级是不同来源；仅凭原生宠表出现6101385「仙神附体」不发技能或额外属性。")
+	if ci.has(1):
+		var names=[];for code in ci[1]:
+			if db.spells.has(code):names.append(db.spells[code].name)
+		ls.append("本物种内丹1阶资料（未授予）："+" / ".join(names))
+	for r in warn:
+		var delta=[]
+		for code in warn[r].table:
+			if not code in warn[r].tips:delta.append(code)
+		ls.append("内丹 %d 阶：两个源表名单不一致，不据此授技。分歧代码 %s"%[r," / ".join(delta)])
+	details.text="\n".join(ls)

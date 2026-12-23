@@ -29,7 +29,7 @@ func lab(p,t:String,n:int,col:Color,wrap=false)->Label:
 	if wrap:x.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	p.add_child(x);return x
 func button(p,t:String,cb:Callable)->Button:
-	var b=Button.new();b.text=t;b.custom_minimum_size.y=33;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;b.add_theme_stylebox_override("normal",style(Color("#494776"),Color("#9c94be")));b.add_theme_stylebox_override("hover",style(Color("#67659a"),GOLD));b.add_theme_stylebox_override("pressed",style(Color("#484075"),GOLD));p.add_child(b);b.pressed.connect(cb);return b
+	var b=Button.new();b.text=t;b.custom_minimum_size.y=33;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;b.add_theme_stylebox_override("normal",style(Color("#494776"),Color("#9c94be")));b.add_theme_stylebox_override("hover",style(Color("#67659a"),GOLD));b.add_theme_stylebox_override("pressed",style(Color("#484075"),GOLD));b.add_theme_color_override("font_disabled_color",GOLD);b.add_theme_color_override("icon_disabled_color",Color.WHITE);b.add_theme_stylebox_override("disabled",style(Color("#3b395f"),Color("#c5a772")));p.add_child(b);b.pressed.connect(cb);return b
 func box(p:Control,stretch:float)->VBoxContainer:
 	var card=PanelContainer.new();card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;card.size_flags_stretch_ratio=stretch;card.add_theme_stylebox_override("panel",style(Color("#33365a"),Color("#8682ae"),12));p.add_child(card)
 	var q=VBoxContainer.new();q.add_theme_constant_override("separation",6);card.add_child(q);return q

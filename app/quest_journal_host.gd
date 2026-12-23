@@ -3,6 +3,7 @@ extends VBoxContainer
 signal hunt_start_requested(quest)
 var hunt
 var local_routes
+var newplayer
 var _track_hunt=false
 var _hunt_msg=""
 const Model=preload("res://app/quest_journal_model.gd")
@@ -48,6 +49,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	page.open_story.connect(open_story_journal)
 	page.navigate.connect(func(id:String):_route(id,true))
 	local_routes=preload("res://quests/local_routes/tab.gd").new();local_routes.name="LocalRoutes";add_child(local_routes);local_routes.setup(self,page);page.other_tab_entered.connect(local_routes.on_other_tab)
+	newplayer=preload("res://quests/newplayer/page.gd").new();newplayer.name="BeginnerRoutes";add_child(newplayer);newplayer.setup(self,page)
 	if world.has_signal("quest_journal_requested") and not world.quest_journal_requested.is_connected(open_journal):world.quest_journal_requested.connect(open_journal)
 	# Restore the rewarding trail's tracker on reload only when the player actually accepted it.
 	if model.profile.has("source_story_contract"):
@@ -183,3 +185,8 @@ func _hunt_act()->void:
 
 func show_local_route_here(map_id:String,npc:String,cell:Vector2i)->bool:
 	return is_instance_valid(local_routes) and local_routes.from_here(map_id,npc,cell)
+
+func open_newplayer()->void:
+	if is_instance_valid(newplayer):newplayer.open_guide()
+func show_newplayer_here(logical:String,npc:String,cell:Vector2i)->bool:
+	return is_instance_valid(newplayer) and newplayer.here(logical,npc,cell)

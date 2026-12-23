@@ -27,6 +27,10 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 	var roster:Array=book.encounter.units
 	var field:Dictionary=Capture.formation(profile)
 	var identity=RoleCreation.get_role(profile)
+	if not identity.is_empty():
+		var extra=book.combat_school_advanced.get(int(identity.school_id))
+		if extra!=null:
+			for sid in extra.granted(profile):_school_rows[sid]=extra.rows[sid].duplicate(true)
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
@@ -69,7 +73,8 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=stats[2]
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
-		if not starter_face.is_empty():u.starter_portrait_look=starter_face
+		if not starter_face.is_empty():
+			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	round_no=1;pos=0;actor=order[0]
@@ -86,22 +91,33 @@ func actions()->Array:
 	var a=[]
 	if result!="" or not units.has(actor):return a
 	for id in ["attack"]+units[actor].skills+["defend"]:
-		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);a.append(row)
+		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
+		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
+		a.append(row)
 	return a
 func targets(id:String)->Array:
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
+	if cast_obstacle(id,units[actor],sk)!="":return []
 	if sk.target_kind=="self":return [actor]
 	var friendly:bool=sk.target_kind in ["ally","allies"]
 	var arr=[]
 	for uid in units:
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
+func life_cost(u:Dictionary,sk:Dictionary)->int:
+	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
+	return maxi(1,roundi(float(basis)*0.10))
+func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id=="100701" and int(u.get("formation",0))<=0:return "需先布下己方剑阵。"
+	if id=="600008" and life_cost(u,sk)>=int(u.hp):return "生命不足以安全施放。"
+	return ""
 func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*1.10)
+	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -142,6 +158,11 @@ func _advance(e:Array):
 			var loss:=mini(u.hp,int(u.bleed_power));u.hp-=loss
 			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
 			if u.hp<=0:_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360");_check_end();continue
+		if u.get("fatigue_phase",0)>0:
+			if u.fatigue_phase==2:
+				u.fatigue_phase=1;u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
+				_ev(e,"skip",actor,actor,"600008");_age(u);continue
+			u.fatigue_phase=0;u.fatigue_pct=0
 		if u.sleep>0 or u.bind>0:
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		break
@@ -176,6 +197,19 @@ func act(id:String,target:String)->Dictionary:
 		"100001":
 			for uid in legal:
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
+		"100701","600005":
+			var picks=[target]
+			for uid in legal:
+				if uid!=target:picks.append(uid);break
+			for uid in picks:
+				var foe:Dictionary=units[uid];_apply(e,u,foe,id,maxi(1,roundi(.50*_damage(u,foe,1.))))
+		"600008":
+			var lost=life_cost(u,sk);u.hp-=lost;_ev(e,"self_cost",u.id,u.id,id,lost)
+			for i in 3:
+				if v.hp<=0:break
+				_apply(e,u,v,id,maxi(1,floori(.67*_damage(u,v,1.))))
+			u.fatigue_phase=2;u.fatigue_pct=int(sk.get("fatigue_extra_pct",20))
+			_ev(e,"fatigue",u.id,u.id,id,1);e[-1].percent=u.fatigue_pct
 		"300077":v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)
 		"6101364":
 			legal.erase(target)
@@ -205,7 +239,9 @@ func act(id:String,target:String)->Dictionary:
 			var dmg:=_damage(u,v,ratio)
 			var old_hp:int=v.hp
 			_apply(e,u,v,id,dmg,int(sk.get("hits",1)))
-			if id=="attack":u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
+			if id=="attack":
+				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
+				if old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
 			if id=="6100320" and rng.randf()<_v.clone_chance:
 				for _i in 2:
 					if v.hp>0:_apply(e,u,v,id,_damage(u,v,ratio))
@@ -217,6 +253,8 @@ func act(id:String,target:String)->Dictionary:
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=2
 	last_message=who+" · "+str(sk.name)+" → "+v.name
+	for effect in e:
+		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
 	_check_end()
 	if result=="":_advance(e)
 	if result!="":_ev(e,"end","","","",0)
@@ -226,6 +264,10 @@ func auto_step()->Dictionary:
 	var u:Dictionary=units[actor]
 	var templ:=str(u.get("auto_template",actor))
 	var priority:Array=book.encounter.player_auto.get(templ,book.encounter.enemy_auto.get(templ,["attack"]))
+	if actor=="hero1" and "100001" in _school_rows:
+		priority=["100001","attack"] if int(u.formation)<=0 else ["100701","attack"]
+	elif actor=="hero1" and "600008" in _school_rows:
+		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)

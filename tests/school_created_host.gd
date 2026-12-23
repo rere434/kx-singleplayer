@@ -28,14 +28,19 @@ func run():
 	var turns=0;t=Time.get_ticks_msec()+45000
 	while ui.sim.result=="" and Time.get_ticks_msec()<t:ui.auto_t.timeout.emit();turns+=1;await process_frame
 	if not ck(ui.sim.result=="win" and disk().profile.gold==72 and click("返回地图"),"actual victory, 72 spendable silver"):done();return
-	if not ck(click("幻兽与装备") and click("装备与战利品") and click("蓬莱法术"),"actual skills entrance for created role"):done();return
+	if not ck(click("幻兽与装备") and click("装备与战利品"),"actual equipment entrance"):done();return
+	var can_view=click("蓬莱法术")
+	if sid==2 and not ck(can_view,"Penglai teacher available"):done();return
+	if sid!=2 and not can_view:
+		ck(ui.screen=="equipment" and disk().profile.gold==72 and not disk().profile.has(Model.KEY),"foreign school has no Penglai entry; no unauthorized charge")
 	for id in Model.IDS:
+		if not can_view:continue
 		if id=="200005":click("辅助系")
 		if sid==2:
 			if not ck(click("预览修习") and click("确认修习") and disk().profile[Model.KEY].kind=="penglai","Penglai studies as member: "+id):done();return
 		else:
 			if not ck(not click("预览修习") and not click("确认修习") and not disk().profile.has(Model.KEY) and disk().profile.gold==72,"Shushan cannot audit even with enough silver "+id):done();return
-	if not ck(click("返回背包") and click("返回探索") and await reload_host() and ui.profile.created_role.school_id==sid and click("进入斗法"),"actual save and restart"):done();return
+	if not ck((not can_view or click("返回背包")) and click("返回探索") and await reload_host() and ui.profile.created_role.school_id==sid and click("进入斗法"),"actual save and restart"):done();return
 	var hero=ui.sim.units.hero1;var other=ui.sim.units.hero2
 	ck(hero.name==name_ and ((sid==2)==("200005" in hero.skills)) and ((sid==2)==("200022" in hero.skills)) and not "200005" in other.skills and not "200022" in other.skills,"only authorized named male hero retains and can use the two spells")
 	stations.append({"school":sid,"hero":hero.name,"balance":ui.profile.gold,"first_win_actions":turns,"progression":Model.KEY in ui.profile})
