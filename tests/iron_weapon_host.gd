@@ -29,6 +29,7 @@ func run():
 	if not ck(frm!=null and frm.service.schools.has(1),"Shushan in actual local table"):done();return
 	frm.school_buttons[1].pressed.emit();frm.body_buttons[1 if other else 0].pressed.emit();frm.name_input.text="试剑";frm.name_input.text_changed.emit("试剑")
 	if not ck(click("核对创建信息") and click("确认新建并保存") and Iron.eligible(ui.profile) and ui.screen=="world","saved selected Shushan body"):done();return
+	if not ck(ui.world_view._actor!=null and actual_parts(ui.world_view._actor.info()).is_empty(),"created role has empty hand on actual world before purchase"):done();return
 	if not ck(click("进入斗法"),"first ordinary battle"):done();return
 	var stage=ui.stage;var actor=stage.actors.hero1;var base=int(ui.sim.units.hero1.atk);var companion=int(ui.sim.units.hero2.atk)
 	if not ck(stage.loaded.hero1 and actual_parts(actor.info()).is_empty() and ui.sim.units.hero1.right_hand=="","visibly unarmed before purchase"):done();return
@@ -58,7 +59,21 @@ func run():
 	wrong=was.duplicate(true);wrong.created_role.leader=(0 if other else 1);wrong.created_role.avatar=("player_0001" if other else "player_0003")
 	ck(Iron.eligible(wrong) and Iron.mode(wrong,e.record)=="" and not e.check(wrong,"wear").ok,"separate look must not use facts verified for other wearer")
 	ck(Iron.mode(ui.growth.new_profile(),e.record)=="demo","demonstration team keeps previous display")
-	if not ck(click("返回探索") and await reload_host() and ui.profile.gold==41 and ui.profile[Iron.KEY]==Iron.ID and click("进入斗法"),"restored actual equipped weapon and original bag"):done();return
+	if not ck(click("人物配点"),"attributes page reachable"):done();return
+	var points=null
+	for page in ui.body.find_children("*","VBoxContainer",true,false):
+		if page.has_method("_load_art") and "portrait" in page:points=page;break
+	ck(points!=null and actual_parts(points.portrait.info())==weapon_parts,"attribute window exact owned mesh")
+	if not ck(click("返回人物装备") and click("返回探索") and ui.world_view._actor!=null and actual_parts(ui.world_view._actor.info())==weapon_parts,"world has exact equipped mesh before restart"):done();return
+	var world=ui.world_view
+	var hud=world.get_node_or_null("ExplorationHUD");hud._refresh()
+	ck(hud.avatar!=null and actual_parts(hud.avatar.info())==weapon_parts,"world HUD has same hand")
+	ck(world._actor.set_action("walk") and actual_parts(world._actor.info())==weapon_parts,"original walking track keeps equipped mesh")
+	world.leader_next();hud._refresh()
+	ck(actual_parts(world._actor.info()).is_empty() and actual_parts(hud.avatar.info()).is_empty(),"switch to companion cannot borrow owner's weapon")
+	world.leader_next();hud._refresh()
+	ck(actual_parts(world._actor.info())==weapon_parts and actual_parts(hud.avatar.info())==weapon_parts,"switch back restores exactly the worn mesh")
+	if not ck(await reload_host() and ui.profile.gold==41 and ui.profile[Iron.KEY]==Iron.ID and ui.world_view._actor!=null and actual_parts(ui.world_view._actor.info())==weapon_parts and click("进入斗法"),"restored actual equipped weapon and original bag plus world appearance"):done();return
 	stage=ui.stage;actor=stage.actors.hero1
 	if not ck(ui.sim.units.hero1.atk==observed and ui.sim.units.hero2.atk==companion and actual_parts(actor.info())==weapon_parts and stage.loaded.hero1,"same native right-hand mesh and real ATK in combat only for wearer"):done();return
 	var shot=actor.info();ck(actor.set_action("attack") and actor.info().frames>=2 and actual_parts(actor.info())==weapon_parts,"attack uses verified 420 motion/mesh")
@@ -80,5 +95,6 @@ func run():
 	if not ck(click("幻兽与装备") and click("装备与战利品"),"can go back to paper doll"):done();return
 	pg=bag_view();ctl=counter();ctl.change.pressed.emit()
 	ck(actual_parts(pg.model_evidence).is_empty() and int(pg.stat_values[2].text)==base and disk().profile[Iron.KEY]=="" and disk().profile.inventory.get(Iron.ID)==1 and ui.profile.gold==41,"remove leaves real item but reverts model and attack")
-	ck(click("返回探索") and click("进入斗法") and ui.sim.units.hero1.atk==base and actual_parts(ui.stage.actors.hero1.info()).is_empty(),"ordinary battle reflects unequip")
+	ck(click("返回探索") and ui.world_view._actor!=null and actual_parts(ui.world_view._actor.info()).is_empty(),"unequip also removes mesh from actual world")
+	ck(click("进入斗法") and ui.sim.units.hero1.atk==base and actual_parts(ui.stage.actors.hero1.info()).is_empty(),"ordinary battle reflects unequip")
 	stations.append({"loaded_parts":weapon_parts,"idle_clip":shot.path,"base_atk":base,"equipped_atk":observed,"gold":ui.profile.gold,"ordinary_hit":amount,"turns_first_win":n});done()

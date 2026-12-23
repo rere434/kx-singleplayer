@@ -51,14 +51,23 @@ func load_local(base:String)->bool:
 		var id=str(d.get("Item"+str(j),""))
 		if id.length()!=6 or not number(id,999999) or not categories_.has(id.left(3)) or id in ids:return fail("未知类别或重复的防具货位："+id)
 		ids.append(id)
-	var f=FileAccess.open(sources[2][0],FileAccess.READ);var head=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={};var attrs=[]
+	var f=FileAccess.open(sources[2][0],FileAccess.READ)
+	if not f or f.get_length()!=sources[2][2] or f.get_length()>33554432:return fail("物品表不可读或长度发生变化。")
+	var size=f.get_length();var bytes=f.get_buffer(size)
+	if bytes.size()!=size or bytes.has(0):return fail("物品表有损或包含空字节。")
+	var decoded=bytes.get_string_from_utf8()
+	var raw=decoded.to_utf8_buffer()
+	if raw!=bytes and not (bytes.slice(0,3)==PackedByteArray([239,187,191]) and raw==bytes.slice(3)):return fail("物品表 UTF-8 有损。")
+	var lines=decoded.split("\n",true)
+	if lines.is_empty():return fail("物品表没有列头。")
+	var head=lines[0].strip_edges().trim_prefix("\uFEFF").split("\t");var col={};var attrs=[]
 	for i in 5:attrs.append("unAttrPercentAdd_"+str(i))
 	for i in 8:attrs.append("unAttrValueAdd_"+str(i))
 	for field in ["uID","szName","uPrice","usRequiredLevel"]+ALT+attrs+extra_columns():
 		if head.count(field)!=1:return fail("原物品表缺列或重复："+field)
 		col[field]=head.find(field)
-	while f.get_position()<f.get_length():
-		var line=f.get_line();var id=line.get_slice("\t",col.uID)
+	for index in range(1,lines.size()):
+		var line=lines[index].trim_suffix("\r");var id=line.get_slice("\t",col.uID)
 		if id not in ids:continue
 		var fields=line.split("\t")
 		if rows.has(id) or fields.size()!=head.size() or fields[col.szName]=="":return fail("原物品记录损坏或重复："+id)

@@ -1,0 +1,18 @@
+{
+  "schema": "kx.local-bamboo-trial/1",
+  "min_wins": 3,
+  "stages": {
+    "outpost": {
+      "percent": 100,
+      "enemy1": {"hp":1530,"mp":300,"atk":202,"def":108,"spd":121},
+      "enemy2": {"hp":1670,"mp":285,"atk":221,"def":131,"spd":104}
+    },
+    "grove": {
+      "percent":100,
+      "wood_guard_percent":35,
+      "enemy1":{"hp":2650,"mp":360,"atk":261,"def":153,"spd":106},
+      "enemy2":{"hp":1530,"mp":300,"atk":224,"def":114,"spd":134}
+    }
+  },
+  "rewards":{"first_silver":180,"first_xp":150}
+}

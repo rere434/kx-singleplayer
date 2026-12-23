@@ -15,6 +15,8 @@ var confirm_box:ConfirmationDialog
 var source_note:Label
 var fight_note:Label
 var tame_note:Label
+var chapter_note:Label
+var chapter:Button
 var go:Button
 var fight:Button
 var tame:Button
@@ -52,6 +54,8 @@ func setup(a,w,j)->void:
 	fight_note=_label(box,"",14,Color("#efdfc5"));fight=_button(box,"步行至试炼并开战","ApproachFirstBattle",to_battle)
 	tame_note=_label(box,"",14,Color("#efdfc5"));tame=_button(box,"步行至竹林驯宠处","ApproachFieldTaming",to_animal)
 	cages=_button(box,"查看牢笼，手动放出","OpenFirstCage",to_cage)
+	box.add_child(HSeparator.new());_label(box,"③ 单机·竹境试炼",20,Color("#ffe5aa"))
+	chapter_note=_label(box,"",14,Color("#efdfc5"));chapter=_button(box,"查看竹境试炼手记","OpenChapterJournal",to_chapter)
 	say=_label(box,"没有任务强制顺序。可随时收起，继续自由探索。",14,Color("#a8c8cc"))
 	_button(box,"收起指引，继续探索","CloseArrivalGuide",close)
 	confirm_box=ConfirmationDialog.new();confirm_box.title="要前往仙隐城吗？";confirm_box.get_ok_button().text="确认前往并步行";confirm_box.get_cancel_button().text="留在这里";win.add_child(confirm_box);confirm_box.confirmed.connect(travel);confirm_box.canceled.connect(func():pending={})
@@ -110,6 +114,7 @@ func _at_field()->bool:
 	return f!=null and f.formal and f.cfg_done and f.logic.source_ready and f.logic.eligible(p) and f.logic.map_ok(world.state()) and world.is_reachable_cell(Field.Cell) and world.is_reachable_cell(Field.Animal) and is_instance_valid(f.actor) and not f.actor.is_queued_for_deletion()
 func refresh()->void:
 	if not _valid() or not win.visible:return
+	_refresh_chapter()
 	var city=_city();go.disabled=not city.has("row")
 	if go.disabled:source_note.text=city.why
 	else:
@@ -170,3 +175,35 @@ func to_cage()->void:
 	var id=_captured()
 	if id=="" or not p.get("capture",{}).get("cages",{}).has(id):return
 	close();app.capture_page(1)
+
+# Actual journal owns its receipt/progress and its freshly validated configuration.
+# Reading this hint never starts combat, opens a save transaction, or sends the player anywhere.
+func _chapter_board():
+	if not is_instance_valid(world):return null
+	return world.get_node_or_null("BambooTrialJournal")
+func _refresh_chapter()->void:
+	var board=_chapter_board()
+	chapter.disabled=true
+	if board==null or not board.has_method("guide_state") or not board.has_method("open"):
+		chapter_note.text="此处没有可用的竹境试炼手记。";return
+	var q:Dictionary=board.guide_state()
+	if not q.get("ok",false):chapter_note.text=str(q.get("message","试炼资料暂不可用。"));return
+	if not q.has("stage") or not q.has("wins") or not q.has("min_wins") or not q.has("eligible"):
+		chapter_note.text="试炼手记未返回完整进度。";return
+	var st:Dictionary=world.state()
+	chapter.disabled=st.get("engaged",false) or int(st.get("steps_left",0))!=0
+	var stage=int(q.stage)
+	match stage:
+		0:
+			if q.eligible:chapter_note.text="可挑战前阵。打开手记查看目标，走到竹林指定地点才会开战。"
+			else:chapter_note.text="先赢普通斗法：%d/%d 场。可趁这几场学本门法术、挑装备，再来打前阵。"%[int(q.wins),int(q.min_wins)]
+		1:chapter_note.text="前阵已过，下一站是树妖。现在可以换宠、整备，回来接着打。"
+		2:chapter_note.text="✓ 已通关，两段试炼均有记录。可回看手记，首通奖励不再发放。"
+		_:chapter.disabled=true;chapter_note.text="试炼进度不识别，不按首通重置。";return
+	if stage<2 and st.get("map","")!="bamboo":chapter_note.text+=" 试炼在竹林；看手记不会替你切图。"
+func to_chapter()->void:
+	if not _valid() or not win.visible:return
+	_refresh_chapter()
+	if chapter.disabled:return
+	var board=_chapter_board()
+	close();board.open()

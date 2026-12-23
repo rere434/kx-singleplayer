@@ -31,6 +31,16 @@ var _face:=1
 var _avatar_index:=0
 var _actor:Node2D
 var _actor_keys=["player_0001","player_0003"]
+var _right_hand_modes:Dictionary={}
+var _appearance_root:=""
+var _formal_appearance:=false
+func set_actor_hands(source:String,modes:Dictionary)->void:
+	_appearance_root=source
+	_right_hand_modes=modes.duplicate(true);_formal_appearance=true
+func actor_hand(id:String)->String:
+	if not _formal_appearance:return "demo"
+	if _appearance_root!=_root:return ""
+	return str(_right_hand_modes.get(id,""))
 var _plane:Node2D
 var _demo_marker:Polygon2D
 var _mini:=false
@@ -432,7 +442,7 @@ func _rebuild_nodes()->void:
 		if sc and sc.can_instantiate():
 			_actor=sc.new()
 			_plane.add_child(_actor)
-			if _actor.configure(_root,_actor_keys[_avatar_index],"idle"):
+			if _actor.configure(_root,_actor_keys[_avatar_index],"idle",actor_hand(_actor_keys[_avatar_index])):
 				_actor.set_height_px(88)
 			else:
 				_plane.remove_child(_actor)
@@ -449,7 +459,7 @@ func _rebuild_nodes()->void:
 func leader_next()->void:
 	_avatar_index=1-_avatar_index
 	if _actor:
-		_actor.configure(_root,_actor_keys[_avatar_index],"walk" if _walk else "idle")
+		_actor.configure(_root,_actor_keys[_avatar_index],"walk" if _walk else "idle",actor_hand(_actor_keys[_avatar_index]))
 		_actor.set_height_px(88)
 
 func _camera_scale()->float:

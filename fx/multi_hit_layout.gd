@@ -3,10 +3,10 @@ extends RefCounted
 ## No targeting, damage or state writes belong here. Ground origin uses the hit cohort's
 ## feet centroid (local staging, not a claimed source-engine coordinate).
 const ID="100008"
-static func plan(events:Array,start:int,actions:Dictionary,chest:Callable,feet:Callable)->Dictionary:
+static func plan(events:Array,start:int,actions:Dictionary,chest:Callable,feet:Callable,skill_id:String=ID)->Dictionary:
 	if start<0 or start>=events.size() or actions.is_empty() or not chest.is_valid() or not feet.is_valid():return {}
 	var cast=events[start]
-	if cast.get("kind")!="cast" or str(cast.get("skill"))!=ID or int(actions.get("bHasHit",0))!=1:return {}
+	if cast.get("kind")!="cast" or str(cast.get("skill"))!=skill_id or int(actions.get("bHasHit",0))!=1:return {}
 	var count=clampi(int(actions.get("uHitCount",0)),0,64)
 	if count==0:return {}
 	var by_target:Dictionary={};var by_event:Dictionary={};var pulses:Array=[]
@@ -18,7 +18,7 @@ static func plan(events:Array,start:int,actions:Dictionary,chest:Callable,feet:C
 	for j in range(start+1,events.size()):
 		var e:Dictionary=events[j]
 		if e.get("kind")=="cast":break
-		if e.get("kind")!="damage" or str(e.get("skill"))!=ID or e.get("actor")!=cast.get("actor"):continue
+		if e.get("kind")!="damage" or str(e.get("skill"))!=skill_id or e.get("actor")!=cast.get("actor"):continue
 		var dest=str(e.get("target",""))
 		if dest.is_empty() or e.get("amount",0)<=0:continue
 		var idx=int(by_target.get(dest,0))

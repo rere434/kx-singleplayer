@@ -4,6 +4,7 @@ const Disk = preload("res://app/persistence.gd")
 const FirstSteps = preload("res://app/first_steps.gd")
 const ReturnBrief = preload("res://app/return_brief.gd")
 const Catalog = preload("res://runtime/local_catalog.gd")
+const SourcePrepare=preload("res://runtime/source_prepare.gd")
 const SETTINGS = "user://connection.json"
 # Selected exactly once at startup. This is a local-only launcher feature.
 var active_slot:int=0
@@ -36,6 +37,11 @@ var log_text=""
 var block_save=false
 var store_error=""
 var scanning:Thread
+var scan_job
+var scan_generation:=0
+var scan_requested:Dictionary={}
+var scan_progress:Label
+var scan_cancelled:=false
 var header_tag:Label
 var column:VBoxContainer
 var body:HBoxContainer
@@ -57,6 +63,7 @@ var field_previous:Dictionary={}
 var field_label=""
 var sparring_backup:Dictionary={}
 var hunt_session:Dictionary={} # A source quest fight can never issue ordinary win/loot.
+var bamboo_trial_session:Dictionary={} # Dedicated local milestones, never an ordinary payout.
 var sparring_catalog
 var taming_catalog
 var sparring_root=""
@@ -177,11 +184,53 @@ func choose_directory(path:String)->void:
 		if path!=source:supplement=""
 		start_scan(path)
 func start_scan(path:String)->void:
-	if scanning!=null:return
-	source=path;training=false;scan_result={};entry_hint={};entry_detail="";field_catalog=null;sparring_catalog=null;taming_catalog=null;sparring_root="";local_quest_index=null;local_quest_root="";scanning=Thread.new();var local_root=source
-	var e=scanning.start(func():return Catalog.scan(local_root))
-	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
-	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
+	# Latest choice wins, without waiting on the UI thread for an older stage.
+	scan_generation+=1;scan_cancelled=false
+	scan_requested={"source":path,"generation":scan_generation}
+	if scanning!=null:
+		scan_job.cancel()
+		source=path;scan_result={};entry_hint={};entry_detail=""
+		home();tell("已改选目录；正在安全停止上次读取。")
+		return
+	_launch_scan()
+func _launch_scan()->void:
+	if scan_requested.is_empty():return
+	var request=scan_requested;scan_requested={}
+	source=str(request.source);training=false;scan_result={};entry_hint={};entry_detail="";field_catalog=null;sparring_catalog=null;taming_catalog=null;sparring_root="";local_quest_index=null;local_quest_root=""
+	scan_job=SourcePrepare.new();scanning=Thread.new()
+	var values:Dictionary=book.values.duplicate(true) if book!=null else {}
+	var e=scanning.start(scan_job.run.bind(source,int(request.generation),values,book!=null,codex_path))
+	if e!=OK:
+		scanning=null;scan_job=null
+		scan_result={"ok":false,"status":"scan_start_failed"}
+		home();tell("不能启动后台读取："+error_string(e));return
+	home();tell("正在后台只读准备资料；可取消或改选目录。")
+func cancel_scan()->void:
+	if scanning==null:return
+	scan_generation+=1;scan_requested={};scan_cancelled=true;scan_job.cancel()
+	scan_result={};entry_hint={};entry_detail=""
+	tell("已取消，等待当前只读步骤安全结束；不会应用这次结果。")
+	if is_instance_valid(scan_progress):scan_progress.text="已取消，正在安全结束…"
+func _scan_joined(result:Variant)->void:
+	# Joined first: worker-owned RefCounted objects may now be accessed by this main thread.
+	if not scan_requested.is_empty():_launch_scan();return
+	if scan_cancelled or not result is Dictionary or result.get("generation")!=scan_generation or result.get("source")!=source or result.get("cancelled",false):
+		scan_result={"ok":false,"status":"cancelled"};entry_hint={};entry_detail="";home()
+		tell("已停止本次读取，未应用原件、未改存档。可重新选择目录。");return
+	if result.has("failure") or not result.get("scan") is Dictionary:
+		scan_result={"ok":false,"status":"prepare_failed"};entry_hint={};entry_detail="";home();tell(str(result.get("failure","后台读取失败。")));return
+	scan_result=result.scan
+	if result.has("book"):
+		book=result.book
+		growth.setup(book);growth.initials=result.births;growth.birth_codex=result.codex_path
+		sim.setup(book)
+		book.attach_egg_source(source if scan_result.get("ok",false) else "",growth.initials)
+	if scan_result.get("ok",false):
+		Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
+		tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
+	else:tell("当前目录未能用作原资源根；请看左侧「下一步」。没有改动存档。")
+	home()
+	if play_pending:_resolve_play_entry()
 func _process(_dt:float)->void:
 	if screen=="world" and is_instance_valid(world_view) and not training:
 		quest_tick+=_dt
@@ -189,31 +238,14 @@ func _process(_dt:float)->void:
 			quest_tick=0.
 			var w=world_view.save_state();var k=JSON.stringify([w.map,w.cell])
 			if k!=last_journey_key:last_journey_key=k;track_quest_position(w)
-	if scanning!=null and not scanning.is_alive():
-		var x=scanning.wait_to_finish();scanning=null;scan_result=x
-		if book!=null:
-			var pts=book.hero_training.prepare(source if scan_result.get("ok",false) else "",int(book.values.hero_initial_level))
-			scan_result["player_growth"]={"ok":bool(pts.get("ok",false)),"templates":int(pts.get("count",0)),"message":str(pts.get("message",""))}
-		if book!=null and book.has_method("load_accessories"):
-			var accessories:Dictionary=book.load_accessories(source if scan_result.get("ok",false) else "")
-			book.armor.load_local(source if scan_result.get("ok",false) else "")
-			scan_result["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
-		if book!=null and book.has_method("load_native_traits"):
-			var traits:Dictionary=book.load_native_traits(source if scan_result.get("ok",false) else "")
-			scan_result["native_pet_traits"]={"ok":bool(traits.get("ok",false)),"message":str(traits.get("message",""))}
-		if growth!=null and growth.has_method("load_birth_source"):
-			var birth:Dictionary=growth.load_birth_source(source if scan_result.get("ok",false) else "",codex_path)
-			if book!=null:book.attach_egg_source(source if scan_result.get("ok",false) else "",growth.initials)
-			scan_result["pet_birth_ranges"]={"ok":bool(birth.get("ok",false)),"rows":int(birth.get("rows",0)),"bridges":int(birth.get("bridges",0)),"message":str(birth.get("message",""))}
-		if book!=null and book.has_method("load_school_training"):
-			var school:Dictionary=book.load_school_training(source if scan_result.get("ok",false) else "")
-			scan_result["school_training"]={"ok":bool(school.get("ok",false)),"message":str(school.get("message",""))}
-		if scan_result.get("ok",false):
-			Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
-			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
-		else:tell("当前目录未能用作原资源根；请看左侧「下一步」。没有改动存档。")
-		home()
-		if play_pending:_resolve_play_entry()
+	if scanning!=null:
+		if is_instance_valid(scan_progress):
+			var status=scan_job.progress()
+			var text="已取消，正在安全结束…" if scan_cancelled else ("正在停止上次读取，稍后检查新目录…" if not scan_requested.is_empty() else str(status.stage)+" · 后台读取")
+			if scan_progress.text!=text:scan_progress.text=text
+		if not scanning.is_alive():
+			var x=scanning.wait_to_finish();scanning=null;scan_job=null
+			_scan_joined(x)
 func _resolve_play_entry()->void:
 	if screen!="home" or scanning!=null:return
 	if block_save or growth==null or sim==null:
@@ -259,6 +291,7 @@ func home()->void:
 	var key=[source,str(world_record.get("map",world_record.get("id","bamboo"))),world_record.has("cell"),scan_result.get("status",""),scanning!=null]
 	if entry_hint.get("key")!=key:
 		entry_hint=FirstSteps.overview(source,scan_result,world_record,scanning!=null);entry_hint.key=key;entry_detail=""
+	if scan_result.get("status")=="cancelled":entry_hint.text="已停止本次读取。重新选择或扫描目录后才可进入正式游戏。"
 	var helper=label(str(entry_hint.text),17);helper.name="FirstStepHint";left.add_child(helper)
 	for child in entry_hint.nested:
 		var n=btn("检查子目录："+str(child),_select_nested_root.bind(source,str(child)));left.add_child(n)
@@ -269,7 +302,10 @@ func home()->void:
 	if entry_hint.action=="tour":
 		left.add_child(btn("核验并游览这张原图",_open_entry_tour.bind(str(entry_hint.map))))
 	left.add_child(HSeparator.new());left.add_child(label("当前资源目录",14,JADE));left.add_child(label(source if not source.is_empty() else "尚未选择。在资源目录中应能看到 c3、map、ani 等子目录。",17))
-	var go=btn("选择资源目录…",func():open_directory("primary"),true);go.disabled=scanning!=null;left.add_child(go)
+	var go=btn("选择资源目录…",func():open_directory("primary"),true);left.add_child(go)
+	if scanning!=null:
+		scan_progress=label("正在后台读取…",15,GOLD);scan_progress.name="SourcePrepareProgress";left.add_child(scan_progress)
+		left.add_child(btn("取消本次读取",cancel_scan))
 	if not source.is_empty():var rs=btn("重新扫描 / 资源已搬家",func():start_scan(source));rs.disabled=scanning!=null;left.add_child(rs)
 	if scan_result.get("ok",false):
 		left.add_child(btn("选择地图补充目录…" if supplement.is_empty() else "更换已选地图补充目录…",func():open_directory("extra")))
@@ -298,7 +334,7 @@ func home()->void:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
 		side.add_child(btn("体验原创练习场（无原素材）",start_training))
-	side.add_child(btn("幻兽宝典",codex));var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
+	var codex_btn=btn("幻兽宝典",codex);codex_btn.disabled=scanning!=null;side.add_child(codex_btn);var archive=btn("本机物品 / 技能图鉴",content_browser);archive.disabled=not scan_result.get("ok",false);side.add_child(archive);var report_btn=btn("资源诊断",report);report_btn.disabled=scanning!=null;side.add_child(report_btn);side.add_child(btn("单机参数 / 存档说明",show_rules))
 	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
 func _select_nested_root(parent:String,child:String)->void:
 	if screen!="home" or scanning!=null or source!=parent or not child in FirstSteps.child_roots(parent):return
@@ -403,6 +439,10 @@ func enter_world(exact_resume:bool=false)->void:
 		world_view.source_quest_requested.connect(inspect_source_quest)
 	if not supplement.is_empty() and not training:world_view.set_supplement_root(supplement)
 	var initial_map=str(world_record.get("map",world_record.get("id","bamboo")))
+	var hand_view={}
+	if not training and profile.has("created_role"):
+		hand_view=preload("res://game/iron_weapon.gd").new().checked_appearance(source,profile)
+		world_view.set_actor_hands(source,hand_view.modes)
 	var ok=world_view.setup("" if training else source, initial_map)
 	if ok and not training and world_record.has("cell") and str(world_view.state().get("map",""))!=initial_map:
 		world_view=null;home();tell("当前资源目录没有存档地图 "+initial_map+"；请换回含该图的目录，没有用另一张地图代替或覆盖存档。");return
@@ -464,11 +504,14 @@ func enter_world(exact_resume:bool=false)->void:
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.depot_writer=_commit_world_shop.bind(world_view,profile,source,SLOT)
 				j.setup(source,profile,world_view)
+				if not training and not block_save:
+					var trial=preload("res://quests/bamboo_trial/board.gd").new();world_view.add_child(trial);trial.setup(self,world_view,j)
 				var survey=preload("res://quests/fieldlog/panel.gd").new();world_view.add_child(survey);survey.setup(self,world_view)
 				var arrival=preload("res://app/arrival_guide.gd").new()
 				world_view.add_child(arrival)
 				arrival.setup(self,world_view,j)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+	elif not hand_view.is_empty() and not hand_view.ok:tell(str(hand_view.message)+" 未更改装备；探索可继续。")
 
 func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
 	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(w) or w!=world_view or w.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:
@@ -720,6 +763,42 @@ func enter_battle(as_quest:bool=false)->void:
 	shell("battle");battle_layout()
 	if not field_label.is_empty():header_tag.text=("单机委托试炼" if as_quest else "本机普通遭遇")+"  /  "+str(field_catalog.MAPS.get(battle_map_id,""))
 	tell((field_label+" · " if not field_label.is_empty() else "")+"选择技能，再选择目标。普通结算用本地规则。")
+func start_bamboo_trial(board)->bool:
+	if screen!="world" or training or block_save or not is_instance_valid(world_view) or not is_instance_valid(board) or board!=world_view.get_node_or_null("BambooTrialJournal") or not board.window.visible or not scan_result.get("ok",false) or not FileAccess.file_exists(SLOT):return false
+	if not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty() or not field_previous.is_empty() or journey.summary().battle_bound or not journey.can_enter("bamboo"):return false
+	if not _points_valid_for_battle():return false
+	var plan=board.plan
+	if plan==null or plan.root_path!=source:return false
+	var r=plan.begin(book,profile,world_view.state(),int(Time.get_unix_time_from_system())%2147483000)
+	if not r.ok:board.conditions.text=r.message;tell(str(r.message));return false
+	capture_world();bamboo_trial_session={"plan":plan,"previous":sim,"avatars":avatar_ids,"root":source,"slot":SLOT,"profile":profile,"settlement":{}}
+	sim=r.sim;avatar_ids=r.avatars
+	board.window.hide();shell("battle");battle_layout();header_tag.text="单机竹境试炼  /  "+str(r.phase+1)+" / 2";tell(str(r.label)+" · 本地独立关卡，不发普通斗法奖。")
+	return true
+func _commit_trial(candidate:Dictionary)->Dictionary:
+	if bamboo_trial_session.is_empty() or screen!="battle" or training or block_save or source!=bamboo_trial_session.root or SLOT!=bamboo_trial_session.slot or not is_same(profile,bamboo_trial_session.profile):return {"ok":false}
+	var role=preload("res://game/role_creation.gd").get_role(profile)
+	var raw=Disk.read_json(SLOT)
+	if not raw.ok:return {"ok":false}
+	var decoded=Disk.unpack_slot(raw.value)
+	if not decoded.ok or role.is_empty() or preload("res://game/role_creation.gd").get_role(decoded.profile)!=role or not preload("res://quests/bamboo_trial/trial.gd").same_data(decoded.profile.get("bamboo_trial_v1"),profile.get("bamboo_trial_v1")):return {"ok":false}
+	for key in ["gold","xp","level","inventory","pets","claimed","wins"]:
+		if not preload("res://quests/bamboo_trial/trial.gd").same_data(decoded.profile.get(key),profile.get(key)):return {"ok":false}
+	return _commit_mode_candidate(candidate,"battle",bamboo_trial_session.root)
+func _finish_bamboo_trial()->void:
+	var r=bamboo_trial_session.settlement
+	if r.is_empty():
+		r=bamboo_trial_session.plan.settle(profile,sim,_commit_trial)
+		if r.get("ok",false):bamboo_trial_session.settlement=r
+	var hud=stage.get_node("BattleHUD");var retry=hud.ftr.get_node_or_null("RetryTrialReceipt")
+	if not r.get("ok",false):
+		if retry==null:
+			retry=btn("重试保存试炼成果",_finish_bamboo_trial);retry.name="RetryTrialReceipt";hud.ftr.add_child(retry)
+		retry.show();hud.leave_btn.text="放弃本次未保存成果"
+	else:
+		if retry!=null:retry.hide()
+		hud.leave_btn.text="返回试炼点"
+	tell(str(r.get("message","试炼未保存。")))
 func battle_layout()->void:
 	forget_children(body)
 	var scene_script=load("res://app/arena.gd");stage=scene_script.new();stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(stage)
@@ -741,6 +820,12 @@ func battle_layout()->void:
 		if rotation.prepare(sim,profile,field_catalog.registry):
 			sim.relief=rotation
 			var selector=preload("res://app/pet_relief_picker.gd").new();selector.name="PetReliefPicker";hud.add_child(selector);selector.setup(self,hud)
+	if not bamboo_trial_session.is_empty():
+		var trial_rotation=preload("res://game/pet_relief.gd").new()
+		if trial_rotation.prepare(sim,profile,bamboo_trial_session.plan.pool):
+			sim.relief=trial_rotation
+			var trial_picker=preload("res://app/pet_relief_picker.gd").new();trial_picker.name="PetReliefPicker";hud.add_child(trial_picker);trial_picker.setup(self,hud)
+		hud.leave_btn.text="返回试炼点";hud.leave_btn.tooltip_text="离开未完成的挑战无奖励；前阵已存成果保留。"
 	if not hunt_session.is_empty():hud.leave_btn.text="返回猎场";hud.leave_btn.tooltip_text="放弃未结束的任务战并回到原格；不会发放普通奖励。"
 	if not sparring_backup.is_empty():hud.leave_btn.text="返回资源台";hud.leave_btn.tooltip_text="结束演武，返回选择资源的主界面。不会更改存档或发奖励。"
 	action_list=hud.skill_picker;target_list=hud.target_picker;events_bar=hud.summary
@@ -760,10 +845,14 @@ func pick_battle_command(id:String)->void:
 func refresh_battle()->void:
 	var snap:Dictionary=sim.snapshot()
 	var hud=stage.get_node("BattleHUD");hud.sync(snap,sim.actions(),automated);stage.show_legal_targets([])
+	if not bamboo_trial_session.is_empty() and sim.local_boss_armor_pct>0 and snap.result=="":
+		hud.summary.text="木甲 −%d%%直伤 · 击退酋长解除（单机）"%sim.local_boss_armor_pct if sim.wood_guard_active() else "单机木甲已解除 · 集火树妖"
+		hud.summary.tooltip_text="本机编排的首领机制；只降低即时直接伤害，不减独立流血。非官网技能。"
 	stage.update_state(snap)
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
 			tell("自选演武结束："+str(snap.result)+"；未发奖励，未改变存档或任务。");return
@@ -779,7 +868,7 @@ func refresh_battle()->void:
 	update_targets()
 	if str(snap.actor).begins_with("enemy") or automated:auto_t.start()
 func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
-	if training or screen!="battle" or not hunt_session.is_empty() or not sparring_backup.is_empty():return
+	if training or screen!="battle" or not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty():return
 	if snap.get("result")!="win" or str(snap.get("battle_id","")).is_empty():return
 	var retry=hud.ftr.get_node_or_null("RetryOrdinaryReward")
 	if snap.battle_id in profile.claimed:
@@ -842,6 +931,8 @@ func handle_turn(res:Dictionary)->void:
 	stage.play_events(res.get("events",[]));stage.get_node("BattleHUD").performing(.38);tell(str(res.get("message","行动已结算")));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if not bamboo_trial_session.is_empty():
+		auto_t.stop();automated=false;bamboo_trial_session.plan.cancel();sim=bamboo_trial_session.previous;avatar_ids=bamboo_trial_session.avatars;bamboo_trial_session={};enter_world();return
 	if not hunt_session.is_empty():
 		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
@@ -850,6 +941,7 @@ func exit_battle()->void:
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
 	enter_world()
 func save()->void:
+	if not bamboo_trial_session.is_empty():tell("竹境试炼只写已核实阶段，不写普通奖励。");return
 	if not hunt_session.is_empty():tell("猎场只写已核实的委托进度，不写普通奖励。");return
 	if not sparring_backup.is_empty():tell("自选演武进度不会写入真实存档。");return
 	capture_world()
@@ -934,4 +1026,5 @@ func pet_page()->void:
 	var altar=preload("res://app/fusion_altar.gd").new();body.add_child(altar);altar.setup(self)
 
 func _exit_tree()->void:
-	if scanning!=null:scanning.wait_to_finish();scanning=null
+	if scanning!=null:
+		scan_job.cancel();scanning.wait_to_finish();scanning=null;scan_job=null

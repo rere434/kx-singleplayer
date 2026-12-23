@@ -33,6 +33,7 @@ func new_profile(mode:String="guide")->Dictionary:
 func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
+	if receipt.begins_with("local-bamboo-trial/"):return {"ok":false,"message":"竹境试炼战票不能兑换普通战利品。"}
 	if receipt in p.claimed: return {"ok":false,"message":"本场奖励已发放。"}
 	var v=book.values
 	var divided={}

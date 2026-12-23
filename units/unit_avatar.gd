@@ -62,11 +62,13 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 			["c3/body/100"+("1" if female else "3")+"000100","v_body"],
 			["c3/head/"+arm+("117100" if female else "117000"),"v_body"],
 			["c3/hair/"+arm+"119000","v_body"]]
-		if right_hand=="demo" or (right_hand=="420000" and id=="player_0001"):files.append(["c3/weapon/420000","v_r_weapon"])
-		elif id=="player_0003" and right_hand.begins_with("iron/3/"):
-			var lk=preload("res://game/weapon_look_link.gd");var visual=right_hand.trim_prefix("iron/3/")
+		if right_hand=="demo":files.append(["c3/weapon/420000","v_r_weapon"])
+		elif (right_hand=="420000" and female) or (right_hand.begins_with("iron/3/") and not female):
+			var lk=preload("res://game/weapon_look_link.gd")
+			var body_look=1 if female else 3
+			var visual=right_hand if female else right_hand.trim_prefix("iron/3/")
 			var db=preload("res://runtime/content_db.gd").new();db.root_path=root_path
-			if not lk.six(visual) or lk.look_up(lk.file_map(db),"420000",3).get("id","")!=visual:return _fail("Weapon does not match source look 3")
+			if not lk.six(visual) or lk.look_up(lk.file_map(db),"420000",body_look).get("id","")!=visual:return _fail("Weapon does not match explicit source look "+str(body_look))
 			files.append(["c3/weapon/"+visual,"v_r_weapon"])
 		elif right_hand!="":return _fail("No verified right hand for this look")
 

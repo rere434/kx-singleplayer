@@ -22,9 +22,11 @@ var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var _v:Dictionary
+# Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
+var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
-	relief=null;_school_rows={};_pet_rows={}
+	relief=null;local_boss_armor_pct=0;_school_rows={};_pet_rows={}
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -91,7 +93,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 				_pet_rows[art.id]=art
 				if not art.id in u.skills:u.skills.append(art.id)
 		if u.side=="enemy" and visual.begins_with("monster_") and book.pet_arts.monster_types.has(source_type):u.original_monster_target=true
-		if id=="hero1" and Iron.eligible(profile):u.right_hand=Iron.visual_mode(profile,book.iron_weapon_facts)
+		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
 		units[id]=u;order.append(id)
@@ -137,11 +139,17 @@ func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 	return ""
 func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
+func wood_guard_active()->bool:
+	return local_boss_armor_pct>0 and units.has("enemy1") and units.has("enemy2") and units.enemy1.hp>0 and units.enemy2.hp>0
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
 	if int(u.get("huabing",0))>0:total=roundi(total*(1.-.01*int(u.get("huabing_pct",10))))
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	total=PetArt.incoming(v,total)
+	if total>0 and wood_guard_active() and u.get("side")=="ally" and v.get("id")=="enemy1":
+		var reduced=maxi(1,roundi(total*(1.-local_boss_armor_pct*.01)))
+		if reduced<total:_ev(e,"local_wood_guard","enemy1","enemy1","local_wood_guard",total-reduced)
+		total=reduced
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -309,6 +317,8 @@ func act(id:String,target:String)->Dictionary:
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
+		if effect.kind=="local_wood_guard":last_message+=" · 单机木甲抵消"+str(effect.amount)+"点"
+		if local_boss_armor_pct>0 and effect.kind=="defeat" and effect.target=="enemy2":last_message+=" · 护卫倒下，木甲解除"
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
 	if relief!=null:relief.promote(self,e)

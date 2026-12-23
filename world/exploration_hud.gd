@@ -30,6 +30,7 @@ var mini_tex:Texture2D
 var skin_key:=""
 var avatar:Node2D
 var actor_id:=""
+var actor_hand:=""
 var actor_valid:=false
 var epoch:=0.
 var bottom:Array=[]
@@ -49,6 +50,8 @@ var dock_toggle:Button
 var dock_block:=Control.new()
 var log_history:Array[String]=[]
 var last_logged:=""
+var arrival_raw:=""
+var arrival_caption:=""
 var portrait_clip:Control
 var _bottom_width:=63.
 var log_text:=""
@@ -184,14 +187,15 @@ func _refresh()->void:
 	if w._m.is_empty():return
 	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
 	if last_map!=w._current_id:
-		last_map=w._current_id;mini_tex=w._s.texture(str(w._m.minimap));map_title.text=str(w.LABELS.get(last_map,"练习庭" if last_map==w.FIXTURE else last_map)).split(" ·")[0]
+		last_map=w._current_id;arrival_raw="";arrival_caption="";radar.tooltip_text="";mini_tex=w._s.texture(str(w._m.minimap));map_title.text=str(w.LABELS.get(last_map,"练习庭" if last_map==w.FIXTURE else last_map)).split(" ·")[0]
 	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]
 	var p:Dictionary=host.profile
 	var unit:String=w._actor_keys[w._avatar_index]
-	if unit!=actor_id:
-		actor_id=unit;actor_valid=false
+	var hand:String=w.actor_hand(unit)
+	if unit!=actor_id or actor_hand!=hand:
+		actor_id=unit;actor_hand=hand;actor_valid=false
 		if avatar!=null:
-			actor_valid=avatar.configure(w._root,unit,"idle");avatar.playing=false
+			actor_valid=avatar.configure(w._root,unit,"idle",hand);avatar.playing=false
 	var hn:String=str(host.book.encounter.units[w._avatar_index].name) if host.book!=null else "角色"
 	var created=preload("res://game/role_creation.gd").get_role(p)
 	if not created.is_empty() and int(created.leader)==w._avatar_index:hn=created.name
@@ -213,6 +217,14 @@ func _refresh()->void:
 		bottom[0][0].disabled=not w.has_local_encounter();bottom[0][0].tooltip_text="普通单机斗法" if w.has_local_encounter() else "此图没有配置单机遇敌点。"
 	talk_button.visible=not w._poi_npc.is_empty();talk_button.disabled=not w.can_talk_source_quest()
 	var msg:=str(host.log_text) if not str(host.log_text).is_empty() else log_text
+	# Keep exact tile/scenery counts on the minimap and in the inspector, not in the story log.
+	if msg.begins_with("外部原图块 ") and msg==w._notice and not host.training and not host.block_save and not w._tour:
+		if msg!=arrival_raw:
+			arrival_raw=msg
+			var st:Dictionary=w.state()
+			arrival_caption=arrival_line(map_title.text,int(st.get("tile_present",0)),int(st.get("tile_references",0)),int(st.get("scene_objects_found",0)),int(st.get("scene_objects",0)))
+			radar.tooltip_text=arrival_raw
+		msg=arrival_caption
 	if not msg.is_empty() and msg!=last_logged:
 		last_logged=msg;log_history.append("· "+msg)
 		while log_history.size()>7:log_history.pop_front()
@@ -222,6 +234,11 @@ func _process(dt:float)->void:
 	if w==null or not is_instance_valid(w):return
 	epoch+=dt
 	if epoch>=0.12:epoch=0.;_refresh()
+static func arrival_line(title:String,present:int,needed:int,props_present:int,props_needed:int)->String:
+	var t="来到"+(title if title!="" else "新地点")+"。"
+	if needed>0 and present<needed:t+="地面图块缺 %d/%d，缺图处会留暗底。"%[needed-present,needed]
+	if props_needed>0 and props_present<props_needed:t+="尚缺 %d 处场景摆件。"%[props_needed-props_present]
+	return t
 func _notice(t:String)->void:
 	log_text=t;notice_hits+=1
 func _toggle_dock()->void:
@@ -309,7 +326,7 @@ func _draw()->void:
 		if bounds.grow(-2).has_point(dest):
 			draw_circle(dest,float(a[2])+1.,Color("#382d26"));draw_circle(dest,float(a[2]),a[1])
 	_frame(Rect2(0,size.y-57,size.x-2,52),Color("#533526d9"))
-	_text(Vector2(14,size.y-32),"◇  竹境行记",15,GOLD)
+	_text(Vector2(14,size.y-32),"◇  开心 · 单机行记",15,GOLD)
 	if size.x>925:_text(Vector2(14,size.y-13),"WASD 移动  ·  E 遇敌  ·  Tab 换领队",11,TEXT)
 	# Source bottom frame, deliberately not a row of fake skill shortcuts.
 	if skin.has("Main_MainBG1"):draw_texture_rect_region(skin.Main_MainBG1,Rect2(shelf.position-Vector2(3,4),shelf.size+Vector2(4,5)),Rect2(0,0,552,64),Color(1,1,1,.60))

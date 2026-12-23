@@ -156,7 +156,11 @@ func _fit()->void:
 func _load_art()->void:
 	if not is_instance_valid(portrait):return
 	var role=Birth.get_role(profile);identity.text=str(role.get("name","第一主角"))+" · 属性成长"
-	var m=not resource_root.is_empty() and portrait.configure(resource_root,str(role.get("avatar","player_0001")),"idle");portrait.visible=m;missing.visible=not m
+	var looks=preload("res://game/iron_weapon.gd").new().checked_appearance(resource_root,profile)
+	var avatar_id=str(role.get("avatar","player_0001"))
+	var m=not resource_root.is_empty() and portrait.configure(resource_root,avatar_id,"idle",str(looks.modes.get(avatar_id,"")));portrait.visible=m;missing.visible=not m
+	identity.tooltip_text=looks.message if not looks.ok else "与当前真实配装一致；其余已穿物品不一定有外观模型。"
+	identity.mouse_filter=MOUSE_FILTER_STOP
 	if m:portrait.set_height_px(150)
 	paper.texture=_tex("equip_bg")
 	for lbl in [sheet_title,identity,rank,plan,missing]+sheet_values+sheet_pips:

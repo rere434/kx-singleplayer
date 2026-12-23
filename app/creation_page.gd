@@ -68,7 +68,7 @@ func _position():
 	actor.position=Vector2(stage.size.x*.33,stage.size.y*.86);native.position=Vector2(stage.size.x*.72,stage.size.y*.85);face.position=Vector2(stage.size.x*.72-32,stage.size.y*.73-56);face.size=Vector2(65,65)
 func _select_body(k:int):
 	if saving or complete:return
-	leader=k;model_ok=actor.configure(root_path,Role.AVATARS[leader],"idle");actor.visible=model_ok
+	leader=k;model_ok=actor.configure(root_path,Role.AVATARS[leader],"idle","");actor.visible=model_ok
 	for i in body_buttons.size():body_buttons[i].disabled=i==leader
 	for b in actions:b.disabled=not model_ok
 	_edit_check();_position()

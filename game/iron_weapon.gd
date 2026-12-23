@@ -31,6 +31,25 @@ static func visual_mode(p:Dictionary,facts:Dictionary)->String:
 	var result=mode(p,facts)
 	if result!=ID or candidate_look(p)==1:return result
 	return "iron/3/"+str(facts.get("visual_id",""))
+# A real named role (and its companion) must not inherit the old display-team sword.
+# Never changes the saved right hand or equipment rules; a missing proven mesh
+# is not an empty saved slot. The transaction/battle gate still checks that state.
+static func actor_visual(p:Dictionary,facts:Dictionary,avatar_id:String)->String:
+	if not p.has("created_role"):return "demo"
+	var role=Role.get_role(p)
+	if role.is_empty() or role.get("avatar","")!=avatar_id or not eligible(p):return ""
+	return visual_mode(p,facts)
+func checked_appearance(base:String,p:Dictionary)->Dictionary:
+	if not p.has("created_role"):return {"modes":{"player_0001":"demo","player_0003":"demo"},"ok":true,"message":""}
+	var facts={};var state=_gate(true,"empty","")
+	if p.has(KEY) and p.get(KEY)!="":
+		# Only a known successfully worn item can generate model facts.
+		if p.get(KEY)==ID and eligible(p):load_source(base,candidate_look(p))
+		state=equipped_state(p)
+		if state.ok and state.code=="equipped":facts=record.duplicate(true)
+	var modes={}
+	for id in Role.AVATARS:modes[id]=actor_visual(p,facts,id)
+	return {"modes":modes,"ok":state.ok,"message":"" if state.ok else state.message}
 static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
 	if mode(p,facts)!=ID:return a
 	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)

@@ -1023,6 +1023,194 @@
           "label": "青竹门巡猎所需步数"
         }
       }
+    },
+    "bamboo_trial": {
+      "base": "bamboo_trial.json",
+      "file": "bamboo_trial.local.json",
+      "fields": {
+        "min_wins": {
+          "type": "int",
+          "min": 1,
+          "max": 100,
+          "label": "首开试炼所需有奖普通胜场",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "前阵：敌方基础数值的强度百分比",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy1.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "前阵 · 海狮 · 基础生命",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy1.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "前阵 · 海狮 · 基础法力",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy1.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "前阵 · 海狮 · 基础攻击",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy1.def": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "前阵 · 海狮 · 基础防御",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy1.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "前阵 · 海狮 · 基础速度",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy2.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "前阵 · 骨将军 · 基础生命",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy2.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "前阵 · 骨将军 · 基础法力",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy2.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "前阵 · 骨将军 · 基础攻击",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy2.def": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "前阵 · 骨将军 · 基础防御",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.outpost.enemy2.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "前阵 · 骨将军 · 基础速度",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "关底：敌方基础数值的强度百分比",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy1.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "关底 · 树妖 · 基础生命",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy1.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "关底 · 树妖 · 基础法力",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy1.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "关底 · 树妖 · 基础攻击",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy1.def": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "关底 · 树妖 · 基础防御",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy1.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "关底 · 树妖 · 基础速度",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy2.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "关底 · 酋长 · 基础生命",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy2.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 50000,
+          "label": "关底 · 酋长 · 基础法力",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy2.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "关底 · 酋长 · 基础攻击",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy2.def": {
+          "type": "int",
+          "min": 1,
+          "max": 5000,
+          "label": "关底 · 酋长 · 基础防御",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.enemy2.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "关底 · 酋长 · 基础速度",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "stages.grove.wood_guard_percent": {
+          "type": "int",
+          "min": 0,
+          "max": 80,
+          "label": "酋长存活时，树妖抵消的直接伤害百分比",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "rewards.first_silver": {
+          "type": "int",
+          "min": 1,
+          "max": 10000,
+          "label": "首通银两（每个角色仅一次）",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        },
+        "rewards.first_xp": {
+          "type": "int",
+          "min": 1,
+          "max": 2000,
+          "label": "首通人物经验（每个角色仅一次）",
+          "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        }
+      }
     }
   }
 }

@@ -39,6 +39,19 @@ def main():
    routes[sid+':'+lv]=dict(groups=g,sounds=sounds,actions=actions)
    if not idset or sid in idset:needed.update(x['name'] for x in g)
  if idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
+ # Exact source model/action 401 associations for the four Bamboo Trial foes.
+ # These may not be referenced by MagicType; don't invent a group by appearance.
+ action_ini=root/'ini/Action3DEffect.ini'
+ if action_ini.is_file() and not action_ini.is_symlink() and action_ini.stat().st_size<=2097152:
+  keys={look+'.0401.000.999' for look in ('0146','0400','0469','0480')}; found={}; seen=set()
+  for line in action_ini.read_text(encoding='ascii',errors='replace').splitlines():
+   key,eq,name=line.strip().partition('=')
+   if not eq or key not in keys:continue
+   if key in seen:found.pop(key,None);continue
+   seen.add(key)
+   if re.fullmatch(r'[A-Za-z0-9_-]{1,96}',name):found[key]=name.lower()
+  needed.update(found.values())
+
  # Use only a compiler-created library from a fresh private temporary directory.
  with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
   tmp=Path(tmp)

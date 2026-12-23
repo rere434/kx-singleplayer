@@ -109,13 +109,14 @@ func load_accessories(source:String)->Dictionary:
 	accessory_status={"ok":r.ok,"count":r.count,"message":r.message}
 	return accessory_status.duplicate()
 
-func load_school_training(source:String)->Dictionary:
+func load_school_training(source:String,cancelled:Callable=Callable())->Dictionary:
 	var batch={}
 	school_training.batch_text=batch
 	var base=school_training.load_source(source)
 	school_training.batch_text=null
 	combat_school_advanced={}
 	for faction in [1,3,4,5,6]:
+		if cancelled.is_valid() and cancelled.call():return {"ok":false,"message":"已取消。"}
 		var model=preload("res://game/martial_school.gd").new().setup_school(faction)
 		model.batch_text=batch
 		model.load_source(source)

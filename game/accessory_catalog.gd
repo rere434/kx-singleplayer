@@ -26,15 +26,22 @@ static func read_external(root:String)->Dictionary:
 	if verified.size()!=TYPES.size():return fail("缺少已核类别，不能推测佩戴部位。")
 	var fd=FileAccess.open(path,FileAccess.READ)
 	if not fd or fd.get_length()>33554432:return fail("物品表不可读或超限。")
-	var header=fd.get_line().trim_prefix("\uFEFF").split("\t",true);var cols={}
+	var size=fd.get_length();var bytes=fd.get_buffer(size)
+	if bytes.size()!=size or bytes.has(0):return fail("物品表有损或包含空字节。")
+	var decoded=bytes.get_string_from_utf8()
+	var raw=decoded.to_utf8_buffer()
+	if raw!=bytes and not (bytes.slice(0,3)==PackedByteArray([239,187,191]) and raw==bytes.slice(3)):return fail("物品表 UTF-8 有损。")
+	var lines=decoded.split("\n",true)
+	if lines.is_empty():return fail("物品表没有列头。")
+	var header=lines[0].trim_suffix("\r").trim_prefix("\uFEFF").split("\t",true);var cols={}
 	for i in header.size():
 		if cols.has(header[i]):return fail("物品表列重复。")
 		cols[header[i]]=i
 	if not cols.has("uID") or not cols.has("szName"):return fail("物品表缺ID或名称。")
 	var keys=Array(header);keys.erase("strDesc");keys.erase("strTypeDesc");keys.sort()
 	var names: Array=[];var records={};var signatures={}
-	while fd.get_position()<fd.get_length():
-		var line=fd.get_line()
+	for index in range(1,lines.size()):
+		var line=lines[index].trim_suffix("\r")
 		var id=line.get_slice("\t",cols.uID)
 		if not id in IDS:continue
 		var r=line.split("\t",true)

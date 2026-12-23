@@ -33,7 +33,7 @@ static func _version(root: String) -> String:
    return ""
  return v
 
-static func scan(path: String) -> Dictionary:
+static func scan(path: String, cancelled:Callable=Callable()) -> Dictionary:
  var root := path.strip_edges().replace("\\","/").simplify_path()
  var r := {"ok":false, "status":"missing_root", "schema":SCHEMA,"root_id":root.sha256_text(),"version":"", "counts":{"files":0,"categories":{},"parsing":"not_checked","dependencies":"not_checked","preview_verified":0,"gameplay_verified":0,"world_candidates":0},"sample_paths":{},"paths":{},"collisions":{},"diagnostics":[]}
  if root.is_empty() or not root.is_absolute_path():
@@ -56,7 +56,9 @@ static func scan(path: String) -> Dictionary:
     domains.append(folder.to_lower())
     stack.append(folder)
  var recognized: Dictionary = {}
+ var checked:=0
  while not stack.is_empty():
+  if cancelled.is_valid() and cancelled.call():return {"ok":false,"status":"cancelled"}
   var rel: String = stack.pop_back()
   if rel.count("/") > 64:
    r.diagnostics.append({"code":"depth_limit","path":rel})
@@ -71,6 +73,9 @@ static func scan(path: String) -> Dictionary:
    continue
   var name := d.get_next()
   while name != "":
+   checked+=1
+   if checked%256==0 and cancelled.is_valid() and cancelled.call():
+    d.list_dir_end();return {"ok":false,"status":"cancelled"}
    var sub := rel.path_join(name)
    if d.is_link(name):
     r.diagnostics.append({"code":"link_not_followed","path":sub})
@@ -96,6 +101,8 @@ static func scan(path: String) -> Dictionary:
    name = d.get_next()
   d.list_dir_end()
  for low in r.paths:
+  checked+=1
+  if checked%256==0 and cancelled.is_valid() and cancelled.call():return {"ok":false,"status":"cancelled"}
   if low.begins_with("map/map/") and low.count("/")==2 and low.ends_with(".dmap") and not r.collisions.has(low):
    r.counts.world_candidates+=1
  for low in r.collisions:

@@ -35,6 +35,7 @@ var receipt_note:Label
 var receipt_item:=""
 var armor_slots:Dictionary={}
 var model_hint:Label
+var appearance_note:Label
 var page_info:Label
 var prev:Button
 var next:Button
@@ -198,7 +199,8 @@ func _build()->void:
 	for i in 6:
 		if not equip_native:_label(equip_view,labels[i]+"：",Vector2(62.,306.+i*20),Vector2(87,19),15)
 		stat_values.append(_label(equip_view,"",Vector2(120.,306.+i*20),Vector2(95,19),15))
-	_label(equip_view,"四类饰品作用于第一主角；槽位位置按本机编排。",Vector2(50,448),Vector2(318,33),13)
+	appearance_note=_label(equip_view,"",Vector2(48,445),Vector2(318,37),13)
+	appearance_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for i in PER_PAGE:
 		var x:=32.+(i%8)*35.;var y:=43.+floori(i/8.)*35.
 		var b:=Button.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i));b.gui_input.connect(_right_click.bind(i))
@@ -242,7 +244,7 @@ func _switch_model()->void:
 	leader=1-leader;_set_model();refresh()
 func _set_model()->void:
 	var id:="player_0001" if leader==0 else "player_0003"
-	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.visual_mode(profile,growth.book.iron_weapon_facts) if (id==str(Iron.Role.get_role(profile).get("avatar","")) and Iron.eligible(profile)) else "demo")
+	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.actor_visual(profile,growth.book.iron_weapon_facts,id))
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
@@ -314,6 +316,20 @@ func refresh()->void:
 	for slot in armor_slots:
 		var id=growth.book.armor.worn(profile,slot) if main_hero else "";var b:Button=armor_slots[slot];b.disabled=id=="";b.icon=_icon(id) if id!="" else null
 		b.text=(growth.book.armor.LABEL[slot].left(1) if id!="" and b.icon==null else "");b.tooltip_text=growth.book.armor.LABEL[slot]+" · "+(_name(id) if id!="" else "未装备");_slot(b,id!="" and id==selected,equip_native)
+	# Keep actual worn icons/names and visual appearance explicitly separate.
+	var hand=Iron.actor_visual(profile,growth.book.iron_weapon_facts,"player_0001" if leader==0 else "player_0003")
+	appearance_note.text="示范造型（非实际穿戴）" if hand=="demo" else (("右手：铁剑 · 原模型" if hand!="" else "右手：无已核实外观")+"\n衣、鞋、带、饰品目前仅属性")
+	var equipped_names=[]
+	var hand_record:=Iron.hand(profile)
+	if main_hero and hand_record!="" and hand!="demo" and hand=="":equipped_names.append("右手记录未核实，未假挂")
+	for slot in armor_slots:
+		var worn_id=growth.book.armor.worn(profile,slot) if main_hero else ""
+		if worn_id!="":equipped_names.append(growth.book.armor.LABEL[slot]+"："+_name(worn_id))
+	for slot in slots:
+		var worn_id=Gear.worn(profile,slot) if main_hero else ""
+		if worn_id!="":equipped_names.append(Gear.SLOTS[slot]+"："+_name(worn_id))
+	appearance_note.tooltip_text="；".join(equipped_names) if not equipped_names.is_empty() else "原皮肤与源动作保持。不能用相似装备模型代替。"
+	appearance_note.mouse_filter=MOUSE_FILTER_STOP
 	if is_instance_valid(iron_counter):iron_counter.visible=main_hero
 	if is_instance_valid(weapon_slot):
 		var armed=main_hero and Iron.mode(profile,growth.book.iron_weapon_facts)==Iron.ID

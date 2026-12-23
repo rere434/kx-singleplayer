@@ -4,6 +4,15 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_bamboo_trial(self):
+        g=mod.groups()["bamboo_trial"]
+        self.assertEqual(len(g["fields"]),26)
+        self.assertEqual(g["fields"]["stages.grove.wood_guard_percent"]["default"],35)
+        r=mod.main(["preview","--section","bamboo_trial","--set","min_wins=5","--set","stages.grove.enemy1.hp=3500","--set","stages.grove.wood_guard_percent=0"])
+        self.assertEqual(r["file"],"bamboo_trial.local.json")
+        self.assertEqual(r["overlay"],{"min_wins":5,"stages":{"grove":{"enemy1":{"hp":3500},"wood_guard_percent":0}}})
+        for bad in ("min_wins=0","min_wins=true","stages.grove.wood_guard_percent=81","stages.grove.enemy1.spd=2001","stages.grove.percent=74","rewards.first_xp=2001","rewards.first_item=3","stages.grove.enemy1.type=12345"):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):mod.make(g,[bad])
     def test_defaults(self):
         v=mod.groups()
         self.assertGreater(len(v["battle"]["fields"]),30)
