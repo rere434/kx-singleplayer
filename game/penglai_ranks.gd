@@ -3,6 +3,7 @@ extends "res://game/school_training.gd"
 const Healing=preload("res://game/school_healing_ranks.gd")
 const Upper=preload("res://game/penglai_upper.gd")
 const Support=preload("res://game/school_support.gd")
+const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
 const Family=preload("res://game/school_family_passives.gd")
 const Offense=preload("res://game/school_penglai_offense.gd")
@@ -10,6 +11,7 @@ const Recovery=preload("res://game/school_recovery.gd")
 var recovery=Recovery.new()
 var offense=Offense.new()
 var family=Family.new()
+var accuracy_skills=AccuracySkills.new()
 var limits=Limits.new()
 var support=Support.new()
 var sid=2
@@ -46,7 +48,7 @@ func text(path:String)->String:
 func load_source(path:String,override_path:String=LOCAL)->Dictionary:
 	read_once={};var result=_load_ranks(path,override_path);read_once=null;return result
 func _load_ranks(path:String,override_path:String)->Dictionary:
-	upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();family=Family.new();limits=Limits.new();second={};second_status="未核实二阶资料。";fees2={}
+	upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();family=Family.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();second={};second_status="未核实二阶资料。";fees2={}
 	var r=super.load_source(path,override_path)
 	if not r.ok:return r
 	for id in IDS:
@@ -96,9 +98,10 @@ func _load_ranks(path:String,override_path:String)->Dictionary:
 	for extra in offense.load_offense(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	for extra in family.load_family(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	for extra in limits.load_limits(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
+	for extra in accuracy_skills.load_accuracy(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	healing.parse_healing(self)
 	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();r.ranks_verified.merge(healing.limit);return r
-func course_ids()->Array:return IDS+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]
+func course_ids()->Array:return IDS+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func ready()->bool:
 	if files.size()!=3 or stamps.size()!=3 or not rows.has("200022") or not rows.has("200005"):return false
@@ -112,17 +115,18 @@ func read(p:Dictionary)->Dictionary:
 	var safe=p.duplicate(false);var sc=s.duplicate(false);sc.known={};safe[KEY]=sc
 	for id in s.known:
 		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
-		if (int(s.known[id])>=2 or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
+		if (int(s.known[id])>=2 or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2] or id in AccuracySkills.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
 		sc.known[id]=1
 	var r=super.read(safe)
 	if r.ok:
-		for id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]:
-			var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else Family.FACT[id].pre
+		for id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]:
+			var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else AccuracySkills.FACT[id].pre if id in AccuracySkills.COURSE_IDS[2] else Family.FACT[id].pre
 			if s.known.has(id) and not s.known.has(prior):return fail("新术修存档缺原课程前置，保留原档。")
 		r.known=s.known.duplicate()
 	return r
 func rank_row(id:String,rk:int)->Dictionary:
 	if id in Limits.COURSE_IDS[2] and not limits.unchanged(self):return {}
+	if id in AccuracySkills.COURSE_IDS[2] and not accuracy_skills.unchanged(self):return {}
 	if id==Family.SEA and rk==1:return family.current_row(self,rows.get(id,{}))
 	if id==Offense.XP and not offense.unchanged(self):return {}
 	if id==Offense.FLAME and rk==1:
@@ -154,10 +158,10 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if not ready() or not rows.has(id):return fail("原资料变更，未扣费。")
 	var s=read(p)
 	if not s.ok:return s
-	if id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]:
-		if identity(p)!="penglai" or (id!=Offense.FLAME and not (support.unchanged(self) if id in Support.PENGLAI else recovery.unchanged(self) if id in Recovery.RECOVERY_IDS else offense.unchanged(self) if id in Offense.LESSONS else limits.unchanged(self) if id in Limits.COURSE_IDS[2] else family.unchanged(self))):return fail("仅真实蓬莱门人且原状态表当前核实，才能修习。")
+	if id in Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]:
+		if identity(p)!="penglai" or (id!=Offense.FLAME and not (support.unchanged(self) if id in Support.PENGLAI else recovery.unchanged(self) if id in Recovery.RECOVERY_IDS else offense.unchanged(self) if id in Offense.LESSONS else limits.unchanged(self) if id in Limits.COURSE_IDS[2] else accuracy_skills.unchanged(self) if id in AccuracySkills.COURSE_IDS[2] else family.unchanged(self))):return fail("仅真实蓬莱门人且原状态表当前核实，才能修习。")
 		if s.known.has(id) and id not in Healing.HEAL_IDS:return fail("已达当前原表核实一级；不重复收费。")
-		var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else Family.FACT[id].pre
+		var prior=Support.FACT[id].pre if id in Support.PENGLAI else Recovery.FACT[id].pre if id in Recovery.RECOVERY_IDS else Offense.FACT[id].pre if id in Offense.LESSONS else Limits.FACT[id].pre if id in Limits.COURSE_IDS[2] else AccuracySkills.FACT[id].pre if id in AccuracySkills.COURSE_IDS[2] else Family.FACT[id].pre
 		if not s.known.has(prior):return fail("须先学习"+str(rows[prior].name)+" I。")
 	if not s.known.has(id):return super.check(p,id)
 	var old=int(s.known[id]);var rk=old+1

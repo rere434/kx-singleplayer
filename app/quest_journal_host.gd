@@ -38,6 +38,7 @@ var story_kind="story"
 func _active_story():return dialogue if story_kind=="3603" else story
 func _active_story_page():return dialogue_page if story_kind=="3603" else story_page
 var overview
+var glowcat
 var story_writer:Callable
 var depot_writer:Callable
 var story_level_step:int=100
@@ -88,6 +89,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	if not preferred.is_empty() and not story_routing:hunt_id=preferred;_ensure_hunt();_track_hunt=true
 	_sync(true)
 func attach_task_overview(app)->void:
+	glowcat=preload("res://quests/glowcat/panel.gd").new();add_child(glowcat);glowcat.setup(self,app)
 	overview=preload("res://app/task_overview.gd").new();add_child(overview);overview.setup(self,app)
 	var back=page._button("任务总览",12,459,120,32,func():page.hide();open_main_journal())
 	back.name="BackToTaskOverview";page.status_note.position.x=140;page.status_note.size.x=520

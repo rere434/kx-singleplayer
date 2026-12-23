@@ -33,6 +33,14 @@ static func extend(enc:Dictionary,count_:int)->bool:
 	for i in range(2,count_):
 		var row=enc.units[5].duplicate(true);row.id="enemy%d"%(i+1);enc.units.append(row)
 	return true
+# This separate contract is only used by the no-award nine-wave trial.
+# Ordinary sparring continues to reject one enemy and duplicate species.
+static func disaster_ids(count_:int)->Array:
+	return ["enemy1"] if count_==1 else ids(count_)
+static func extend_disaster(enc:Dictionary,count_:int)->bool:
+	if count_!=1:return extend(enc,count_)
+	if not enc.get("enemy_auto") is Dictionary or not enc.get("units") is Array or enc.units.size()!=6 or not enc.units[4] is Dictionary or not enc.units[5] is Dictionary or str(enc.units[4].get("id",""))!="enemy1" or str(enc.units[5].get("id",""))!="enemy2":return false
+	enc.units.pop_back();enc.enemy_auto.erase("enemy2");return true
 static func distinct_required(count_:int)->int:return mini(count_,9)
 static func row_sizes(count_:int)->Array:
 	if count_==10:return [4,3,3]

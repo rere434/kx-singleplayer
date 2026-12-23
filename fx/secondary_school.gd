@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
 const PET_CONTRIBUTION=["100007","500052","300072"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison"}
@@ -14,8 +14,8 @@ static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->boo
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
 	return false
-const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse","200083":"buff","200000":"buff","200001":"buff","300000":"debuff","300001":"debuff"}
-const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time","200083":"heal_over_time","200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp"}
+const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse","200083":"buff","200000":"buff","200001":"buff","300000":"debuff","300001":"debuff","200009":"buff","200010":"buff","200011":"buff","300009":"debuff","300010":"debuff","300011":"debuff"}
+const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time","200083":"heal_over_time","200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp","200009":"spd_pct","200010":"accuracy_pct","200011":"dodge_pct","300009":"spd_pct","300010":"accuracy_pct","300011":"dodge_pct"}
 
 # These original spells change the capacity of a resource, not damage or
 # healing. Signed actual simulator deltas are never inferred from the art.
@@ -31,9 +31,36 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 		if not e.has(k) or not typeof(e[k]) in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(e[k])) or float(e[k])!=floor(float(e[k])):return false
 	return int(e.base_max)>=lower and int(e.absolute_max)>=0 and int(e.before_max)>=lower and int(e.after_max)>=lower and int(e.before_current)>=0 and int(e.after_current)>=0 and int(e.before_current)<=int(e.before_max) and int(e.after_current)==mini(int(e.before_current),int(e.after_max)) and int(e.after_max)==int(e.base_max)+int(e.absolute_max)+int(e.skill_delta)
 
+const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
+const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
+
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or ATTR_SIGN.has(id)
+static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
+static func _attr_state_ok(id:String,r:Dictionary)->bool:
+	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
+
+static func attribute_result(id:String,e:Dictionary)->bool:
+	if e.get("stat")!=SUPPORT_STATS[id] or int(e.get("amount",0))<=0 or int(e.get("percent",0))*ATTR_SIGN[id]<=0:return false
+	if e.stat=="spd_pct":
+		return e.get("next_round_only",false)==true and ["speed_delta","layer_speed_delta","base_spd","absolute_spd","before_spd","after_spd"].all(func(k):return _finite_num(e.get(k))) and float(e.before_spd)>=1 and float(e.after_spd)>=1 and float(e.base_spd)>=1 and float(e.absolute_spd)>=0 and is_equal_approx(float(e.after_spd)-float(e.before_spd),float(e.speed_delta)) and is_equal_approx(float(e.after_spd),float(e.base_spd)+float(e.absolute_spd)+float(e.layer_speed_delta))
+	return e.get("hit_scope") in ["physical","all_direct"] and _finite_num(e.get("chance_delta")) and float(e.chance_delta)*ATTR_SIGN[id]>=0. and absf(float(e.chance_delta))<=absf(float(e.percent))*5.
+# Exactly one actual hit roll may be affected by the original inner core,
+# current accuracy and current dodge. Its truthful label is not a spell.
+static func attribute_evade(e:Dictionary)->bool:
+	if e.get("kind")!="evade" or int(e.get("amount",-1))!=0 or e.get("target")==e.get("actor") or str(e.get("incoming_skill","")).is_empty():return false
+	var ids=e.get("hit_statuses",[])
+	if not ids is Array or ids.is_empty() or not ids.all(func(id):return id in ["200010","200011","300010","300011"]):return false
+	var uniq={}
+	for id in ids:uniq[id]=true
+	if uniq.size()!=ids.size():return false
+	return ["core_chance","dodge_delta","accuracy_delta","chance"].all(func(k):return _finite_num(e.get(k))) and float(e.chance)>0. and float(e.chance)<=100. and is_equal_approx(float(e.chance),clampf(float(e.core_chance)+float(e.dodge_delta)-float(e.accuracy_delta),0.,100.))
+static func attribute_evade_label(e:Dictionary)->String:
+	return "闪避 · 判定%s%%"%String.num(float(e.chance),2) if attribute_evade(e) else ""
+
 static func support_result(id:String,e:Dictionary)->bool:
 	if not SUPPORT_KINDS.has(id) or e.get("kind")!=SUPPORT_KINDS[id]:return false
 	if CAP_STATUS.has(id):return capacity_result(id,e)
+	if ATTR_SIGN.has(id):return attribute_result(id,e)
 	if id=="200020":return int(e.get("amount",-1))>=0 # a paid full-life heal is still a true receiver
 	if id=="200032":return int(e.get("amount",0))>0
 	if id=="200012":
@@ -44,6 +71,12 @@ static func support_result(id:String,e:Dictionary)->bool:
 static func support_label(e:Dictionary)->String:
 	var id=str(e.get("skill",""))
 	if not support_result(id,e):return ""
+	if ATTR_SIGN.has(id):
+		var sign_="+" if int(e.percent)>0 else "−"
+		var turns="%s%d回合"%["余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
+		if e.stat=="spd_pct":return "敏捷 %s%d%% · %d→%d · 下轮生效 · %s"%[sign_,absi(int(e.percent)),int(e.before_spd),int(e.after_spd),turns]
+		var chance=float(e.chance_delta)
+		return "%s %s%d · %s判定%s%s百分点 · %s"%[ATTR_NAMES[e.stat],sign_,absi(int(e.percent)),"物理" if e.hit_scope=="physical" else "直接","+" if chance>=0. else "−",String.num(absf(chance),2),turns]
 	if CAP_STATUS.has(id):
 		var stat="生命" if e.stat=="max_hp" else "法力"
 		var text="%s上限 %s%d%% · %d→%d · %s%d回合"%[stat,"+" if int(e.percent)>0 else "−",absi(int(e.percent)),int(e.before_max),int(e.after_max),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
@@ -78,6 +111,9 @@ static func support_status(unit:Dictionary)->Array:
 	for id in CAP_STATUS:
 		var status=values.get(id,{})
 		if status is Dictionary and _capacity_value_ok(id,status):out.append({"200000":"命↑%d","200001":"法↑%d","300000":"命↓%d","300001":"法↓%d"}[id]%int(status.turns))
+	for id in ATTR_SIGN:
+		var status=values.get(id,{})
+		if status is Dictionary and _attr_state_ok(id,status):out.append({"200009":"敏↑%d","200010":"命中↑%d","200011":"闪↑%d","300009":"敏↓%d","300010":"命中↓%d","300011":"闪↓%d"}[id]%int(status.turns))
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
@@ -88,7 +124,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"]}
+const GRADED_STATUS={"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"]}
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
 const Native=preload("res://fx/native_pet_presentation.gd")
 static func state_rank(u:Dictionary,id:String)->int:
@@ -251,10 +287,13 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	for id in CAP_STATUS:
 		var r=values.get(id,{})
 		if r is Dictionary and _capacity_value_ok(id,r):out[id]=int(r.turns)
+	for id in ATTR_SIGN:
+		var r=values.get(id,{})
+		if r is Dictionary and _attr_state_ok(id,r):out[id]=int(r.turns)
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
-	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
+	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill",""))) or ATTR_SIGN.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
 # A real forced action is accompanied by the simulator's actual attack
 # result, not another cast. The explicit marker may not borrow a second
@@ -287,8 +326,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
-	if id in RECOVERY_GRADED and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
-	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) else (1 if id=="300042" else 100)
+	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
+	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id=="300042" else 100)
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)
@@ -309,7 +348,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if id in RECOVERY_GRADED and (e.has("rank") or Native.rank(cast)>1) and Native.rank(e)!=Native.rank(cast):continue
+		if requires_exact_grade(id) and (e.has("rank") or Native.rank(cast)>1) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
 		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
 		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue

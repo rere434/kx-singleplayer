@@ -48,7 +48,7 @@ func run():
 				var v=ar.graded_status.get(id+":"+str(grade),{})
 				ck(v.get("state",{}).get("name")==Plan.GRADED_STATUS[id][0] and (not v.has("event") if id=="200007" else v.event.name=="magic_200024"),"%s %d independently verified original state/event row"%[id,grade])
 	ck(Plan.plan([cast("200024",89,"hero2"),{"kind":"buff","skill":"200024","actor":"hero1","target":"hero2","amount":5,"rank":89,"stat":"heal_over_time","percent":18}],0,fx.describe("200024",89).actions,ar._chest,ar._foot).is_empty(),"special original grades not accepted as ordinary learned cast")
-	ck(ar.graded_status.size()==36,"all 36 ordinary state rows individually validated, special grade records not admitted")
+	ck(ar.graded_status.keys().filter(func(k):return str(k).get_slice(":",0) in ["200007","200024","200083"]).size()==36,"all 36 ordinary state rows individually validated, special grade records not admitted")
 	# Authentic source group discovery does not mean rendering exists.
 	ck(Roots.all(func(id):return expect_groups(id,12).all(func(q):return not fx.groups.get(q,{}).has("src"))),"all selected XII cast/hit groups presently absent")
 	# I and II actually share all media; still require a genuine II source

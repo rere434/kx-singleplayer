@@ -7,6 +7,9 @@ const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const Sword=preload("res://game/school_native_sword.gd")
+const Accuracy=preload("res://game/school_accuracy.gd")
+const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
 const CapLayer=preload("res://game/school_vital_layers.gd")
 const Poison=preload("res://game/school_poison.gd")
@@ -53,7 +56,7 @@ var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
-func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Dictionary:
+func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
@@ -161,7 +164,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 	round_no=1;pos=0;actor=order[0]
 	# Apply exactly once after the final encounter roster, stats and initial
 	# protections exist, before issuing turn one. Passive does not spend MP.
-	_apply_opening(profile)
+	if apply_opening:_apply_opening(profile)
 	return snapshot()
 func _apply_opening(profile:Dictionary):
 	if opening_applied:return
@@ -203,7 +206,7 @@ func _skill(id:String)->Dictionary:
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
 	if personal.has(id):return personal[id].duplicate(true)
-	if _school_rows.has(id) and id!=Opening.ID:
+	if _school_rows.has(id) and id!=Opening.ID and (id!=Sword.ID or actor=="hero1"):
 		var row=_school_rows[id]
 		if id in Assist.ACTIVE:return Assist.variant(self,row)
 		if id==Poison.GROUP:return Poison.variant(self,row)
@@ -231,6 +234,7 @@ func targets(id:String)->Array:
 	var arr=[]
 	for uid in units:
 		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
+		if id in Accuracy.IDS and not Accuracy.can_apply(units[uid],id):continue
 		if id in CapLayer.IDS and not CapLayer.can_apply(units[uid],id):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
@@ -239,6 +243,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 	if (id in Assist.ACTIVE or id==Poison.GROUP) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
+	if id==Sword.ID and sk.get("learned_sword",false) and sk.get("require_formation",true) and int(u.get("formation",0))<=0:return "须在己方当前实际剑阵中使用御剑术。"
 	if id=="100701" and int(u.get("formation",0))<=0:return "需先布下己方剑阵。"
 	if id=="600008" and life_cost(u,sk)>=int(u.hp):return "生命不足以安全施放。"
 	if id=="6197191" and u.get("core_active_revived",false):return "本宠本场已经主动复生一次。"
@@ -251,7 +256,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);SchoolControl.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -322,6 +327,7 @@ func _swap_yuan()->bool:
 	# Original release belongs to the charging body, never its reserve; recall
 	# relinquishes the local one-opportunity stored charge, not HP or MP.
 	Followup.cancel(recalled);Followup.cancel(yuan_reserve)
+	Accuracy.note_swap(recalled,yuan_reserve)
 	units.hero1=yuan_reserve;yuan_reserve=recalled;yuan_active="hero" if yuan_active=="yuan" else "yuan"
 	if had_early and auto_dead:
 		# Current action already resolved. Never give the replacement body a
@@ -379,10 +385,12 @@ func _advance(e:Array):
 			var treated_speed=units.values().any(func(u):return u.get(Vital.UNIT,{}).has("spd"))
 			var recheck_agility=treated_speed or vitality_ordered_speed
 			vitality_ordered_speed=treated_speed
-			if thunder_sorted_round or old_thunder or recheck_agility or (relief!=null and relief.change_round==round_no-1):
+			var school_speed_changed=units.values().any(func(x):return x.get(Accuracy.DIRTY,false))
+			if thunder_sorted_round or old_thunder or recheck_agility or school_speed_changed or (relief!=null and relief.change_round==round_no-1):
 				order.sort_custom(func(a,b):
 					var sa=Followup.initiative(units[a],round_no);var sb=Followup.initiative(units[b],round_no)
 					return sa>sb if sa!=sb else str(a)<str(b))
+			for v in units.values():v.erase(Accuracy.DIRTY)
 		if round_no>_v.max_rounds:result="lose";actor="";break
 		actor=order[pos];var u:Dictionary=units[actor]
 		if u.hp<=0:continue
@@ -436,6 +444,7 @@ func _age(u):
 	Followup.expire(u,round_no)
 	Support.age(u)
 	CapLayer.age(u)
+	Accuracy.age(u)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -450,13 +459,14 @@ func act(id:String,target:String)->Dictionary:
 	if u.mp<sk.cost:return _err("法力不足。")
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
 		if sk.get("kind") in ["core_heal","core_revive_active","core_cleanse"]:e[-1].core_source_type=u.source_type;e[-1].core_actor_appearance=u.source_appearance
+	if id==Sword.ID and sk.get("learned_sword",false):e[-1].learned_sword=true;e[-1].source_camera=sk.source_camera.duplicate(true)
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=int(sk.get("level",1))
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
@@ -495,6 +505,7 @@ func act(id:String,target:String)->Dictionary:
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
 		"200000","200001","300000","300001":fresh_limits=Limits.cast(self,e,u,id,target,legal,sk)
+		"200009","200010","200011","300009","300010","300011":fresh_accuracy=AccuracySkills.cast(self,e,u,id,target,legal,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
 			else:Followup.begin(self,e,u,sk)
@@ -539,10 +550,12 @@ func act(id:String,target:String)->Dictionary:
 				var enemy=units[uid];var sum_d:=clampi(roundi(enemy.max_hp*_v.hp_wave_ratio),_v.hp_wave_min,_v.hp_wave_max)
 				if enemy.guard:sum_d=roundi(sum_d*_v.guard_factor)
 				_apply(e,u,enemy,id,sum_d,int(sk.hits))
+		"100003":
+			if sk.get("learned_sword",false):Sword.cast(self,e,u,v,sk)
+			else:_apply(e,u,v,id,_damage(u,v,_v.sword_power),int(sk.get("hits",1)))
 		_:
 			var ratio:=1.0
 			match id:
-				"100003":ratio=_v.sword_power
 				"6100003":ratio=_v.comet_power
 				"6102319":ratio=_v.strike_power
 				"6100320":ratio=_v.clone_power
@@ -564,6 +577,9 @@ func act(id:String,target:String)->Dictionary:
 	_age(u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
+	if fresh_accuracy:
+		var stat_state=Accuracy.state(u,id)
+		if not stat_state.is_empty():stat_state.turns=int(sk.turns)
 	if fresh_limits:
 		var limit_state=Support.state(u,id)
 		if not limit_state.is_empty():limit_state.turns=int(sk.turns)
@@ -589,6 +605,7 @@ func auto_step()->Dictionary:
 	var priority:Array=book.encounter.player_auto.get(templ,book.encounter.enemy_auto.get(templ,["attack"]))
 	if actor=="hero1" and "100001" in _school_rows:
 		priority=["100001","attack"] if int(u.formation)<=0 else ["100701","attack"]
+		if "100003" in _school_rows and targets("100003").size()==1:priority.push_front("100003")
 		if "100007" in _school_rows and int(u.formation)>0 and targets("100007").size()>2:priority.push_front("100007")
 	elif actor=="hero1" and "600008" in _school_rows:
 		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]

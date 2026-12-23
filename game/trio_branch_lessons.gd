@@ -50,8 +50,28 @@ func load_branch(m)->Dictionary:
 	if cfg.is_empty() or not cfg.enabled:return fail("本机分支修习参数关闭/异常；保留已有基础术。")
 	return load_entry(m,id,DATA[id],cfg)
 
-func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary,actual_raw_gp:String="0")->Dictionary:
-	var desc=m.sections(m.text(m.files[0]),[id])
+# A deliberately scoped first-grade reader: source 300011 has repeated
+# Explain9 keys which make the high grades ambiguous, not its unique I row.
+# Still reject duplicate sections or duplicate required fields. Never use
+# this reader to assert a high grade; the normal full parser stays strict.
+static func first_grade_text(raw:String,id:String)->Dictionary:
+	var active=false;var hits=0;var out={}
+	for line in raw.split("\n",false):
+		var ln=line.strip_edges()
+		if ln.begins_with("["):
+			active=ln=="["+id+"]"
+			if active:
+				hits+=1
+				if hits!=1:return {}
+		elif active and ln.contains("="):
+			var k=ln.get_slice("=",0)
+			if k not in ["Name","Explain1"]:continue
+			if out.has(k):return {}
+			out[k]=ln.substr(k.length()+1)
+	return {id:out} if hits==1 and out.size()==2 else {}
+func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary,actual_raw_gp:String="0",only_first:bool=false)->Dictionary:
+	var raw_text=m.text(m.files[0])
+	var desc=first_grade_text(raw_text,id) if only_first else m.sections(raw_text,[id])
 	var tree=m.sections(m.text(m.files[1]),[id+"01"])
 	if not desc.has(id) or not tree.has(id+"01"):return fail("缺原分支单一说明或树节点。")
 	var n=tree[id+"01"];var d=desc[id];var known=fact.pre+"01" if fact.pre!="" else "0"

@@ -109,6 +109,7 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	# The new body was rebuilt using its own permanent attributes. Do
 	# not subtract any inherited temporary contribution from these maxima.
 	new.erase("school_vital_delta")
+	preload("res://game/school_accuracy.gd").new_body(new)
 	var states=new.get("school_support_status",{})
 	if states is Dictionary:
 		for key in ["200000","200001","300000","300001"]:states.erase(key)

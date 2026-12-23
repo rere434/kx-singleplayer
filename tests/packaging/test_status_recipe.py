@@ -32,6 +32,11 @@ def main():
   assert '200024:12' not in status_dependencies(root,set()) and '200024' in status_dependencies(root,set())
   put(ROWS+[good_grade[1].replace('magic_200024','magic_200024_5')])
   assert '200024:12' not in status_dependencies(root,set()) and '200024' in status_dependencies(root,set())
+  attr=['20000901\tmagic609_2\tNULL\t2\n','30001012\tmagic510_2\tNULL\t5\n','30001105\tmagic511_2\tNULL\t3\n']
+  put(ROWS+attr)
+  assert status_dependencies(root,{'200009','300010','300011'})=={'200009':['magic609_2'],'300010:12':['magic510_2'],'300011:5':['magic511_2']}
+  put(attr+[attr[1]])
+  assert '300010:12' not in status_dependencies(root,set()) and '300011:5' in status_dependencies(root,set())
   put(ROWS+[ROWS[1]])
   assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])

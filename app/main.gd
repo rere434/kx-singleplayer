@@ -288,7 +288,7 @@ func shell(s:String):
 	capture_world()
 	if s!="battle":auto_t.stop();automated=false
 	screen=s;world_view=null;stage=null;journey_caption=null;journey_button=null;map_picker=null;forget_children(body)
-	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"本门法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","roster_discovery":"本机物种","map_browser":"本机原图游览","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告","capture":"捕兽与出征","equipment":"人物与背包","hero_points":"人物配点","market":"本机饰品铺","creation":"创建人物","school":"本门法术","alchemy":"本机炼丹","taming":"本机驯兽委托","sparring":"无奖演武","disaster_practice":"九战预演","roster_discovery":"本机物种","map_browser":"本机原图游览","codex":"幻兽宝典","content":"本机图鉴"}.get(s,s)
 func home()->void:
 	shell("home")
 	if training:
@@ -340,6 +340,8 @@ func home()->void:
 		side.add_child(btn("本机原图游览 · 不改存档",open_map_browser))
 	if has_map and ResourceLoader.exists("res://app/source_arena_picker.gd") and ResourceLoader.exists("res://game/source_encounters.gd"):
 		side.add_child(btn("自选演武 · 无奖励",sparring_page))
+	if has_map and saved and not block_save and not xp_source_mismatch and preload("res://game/role_creation.gd").opening_mode(profile)=="adventure":
+		side.add_child(btn("九战预演 · 无奖励",disaster_practice_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -575,6 +577,7 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and is_instance_valid(story_journal.glowcat) and story_journal.glowcat.contact(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_newplayer_here") and story_journal.show_newplayer_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return
@@ -634,6 +637,7 @@ func _record_achievements_here():
 	person_achievement_writing=false
 	if result.get("ok",false):profile.clear();profile.merge(candidate,true)
 func _store_slot(candidate:Dictionary,pos:Dictionary)->Dictionary:
+	if sparring_backup.has("disaster_plan"):return {"ok":false,"message":"九战预演不会写入正式档。"}
 	if not preload("res://game/experience_progression.gd").source_matches(candidate,book.experience_source):return {"ok":false,"message":"源经验曲线身份不符，未保存。"}
 	var r=Disk.write_json_if_sha(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))),slot_revision)
 	if r.get("ok",false):
@@ -749,6 +753,58 @@ func journey_action()->void:
 		_:return
 	if r.get("changed",false):_commit_journey_plan(r)
 	else:tell(str(r.get("message","")));sync_journey_ui()
+func disaster_practice_page()->void:
+	if screen!="home" or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	if preload("res://game/role_creation.gd").opening_mode(profile)!="adventure":return
+	shell("disaster_practice");var wrap=vbox(margin(panel(body),8),4);var form=preload("res://app/disaster_trial_page.gd").new();wrap.add_child(form)
+	form.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	form.back_requested.connect(home);form.start_requested.connect(_start_disaster_practice.bind(form))
+	form.setup(source,profile)
+func _start_disaster_practice(mode:String,form)->void:
+	if screen!="disaster_practice" or not is_instance_valid(form) or form.is_queued_for_deletion() or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or form.plan.root_path!=source or not _points_valid_for_battle():return
+	var plan=form.plan;var r=plan.begin(book,profile,mode,int(Time.get_unix_time_from_system())%2000000000)
+	if not r.ok:form.status.text=r.message;tell(r.message);return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	_show_disaster_wave(r)
+func _show_disaster_wave(r:Dictionary)->void:
+	auto_t.stop();automated=false;sim=r.sim;avatar_ids=r.avatars
+	# The lightning was already resolved before the first action, not as a
+	# fictitious original weapon/skill. Only show actual amount/KO receipts.
+	sim.opening_events=r.events+sim.opening_events
+	shell("battle");battle_layout()
+	for u in sim.units.values():
+		if u.side=="enemy" and not stage.loaded.get(u.id,false):
+			sparring_backup.disaster_plan.state="aborted";exit_battle();tell("预演停止：实际敌方原模型未能呈现，不借其他身体。");return
+	var total=0
+	for item in r.losses:total+=int(item.loss)
+	tell("%s %d/9：实际本轮雷击扣除%d生命（本机分配，无原雷特效）。%s"%[sparring_backup.disaster_plan.MODES[r.mode],int(r.index)+1,total,"本次失败。" if sparring_backup.disaster_plan.state=="failed" else ""])
+func _refresh_disaster_practice(hud)->void:
+	var plan=sparring_backup.disaster_plan;var phase=plan.update_result()
+	header_tag.text="九战预演  /  %d / 9 · 无奖"%(int(plan.index)+1)
+	var next=hud.ftr.get_node_or_null("DisasterNextWave")
+	if next==null:
+		next=btn("下一战",_next_disaster_wave);next.name="DisasterNextWave";hud.ftr.add_child(next)
+	next.visible=phase=="await_next";next.disabled=not next.visible
+	next.text="确认进入第%d战"%(int(plan.index)+2)
+	hud.leave_btn.text="结束预演" if phase!="complete" else "返回资源台"
+	hud.leave_btn.tooltip_text="结束本机预演；不改正式档、不计原渡劫机会、无奖励。"
+	var count=int(plan.index)+1;var pct=int(plan.wave.get("percent",0))
+	if phase=="await_next":hud.summary.text="第%d战胜利 · 请确认下一战"%count
+	elif phase=="complete":hud.summary.text="九战预演完成 · 无奖励"
+	elif phase=="failed":hud.summary.text="第%d战失败 · 预演结束"%count
+	elif phase=="aborted":hud.summary.text="九战预演已停止"
+	else:hud.summary.text="第%d战 · 雷击%d%% · 本机"%[count,pct]
+	hud.summary.tooltip_text="只记录本场战局；正式修真/渡劫、待飞升、经验、装备、银两、胜利次数均未更改。"
+	hud.layout()
+func _next_disaster_wave()->void:
+	if screen!="battle" or not sparring_backup.has("disaster_plan"):return
+	var plan=sparring_backup.disaster_plan
+	if source!=sparring_backup.root or SLOT!=sparring_backup.slot or sparring_backup.slot_sha!=_wild_slot_sha() or not _wild_slot_current():
+		plan.state="aborted";_refresh_disaster_practice(stage.get_node("BattleHUD"));tell("正式档或资源在预演期间改变；已停止，未覆盖任何文件。");return
+	var r=plan.advance()
+	if not r.ok:_refresh_disaster_practice(stage.get_node("BattleHUD"));tell(r.message);return
+	_show_disaster_wave(r)
+
 func sparring_page()->void:
 	if training or block_save or screen=="battle" or not scan_result.get("ok",false):return
 	var path="res://game/source_encounters.gd";var view="res://app/source_arena_picker.gd"
@@ -1064,7 +1120,10 @@ func battle_layout()->void:
 	hud.choose.connect(pick_battle_command);hud.submit.connect(take_turn);hud.change_auto.connect(toggle_auto);hud.leave.connect(exit_battle)
 	hud.cancelled.connect(func():stage.show_legal_targets([]);stage.highlight_target(""))
 	refresh_battle()
-	if not sim.opening_summary.is_empty():
+	if sparring_backup.has("disaster_plan"):
+		var e=sim.take_opening_events()
+		if not e.is_empty():stage.play_events(e)
+	elif not sim.opening_summary.is_empty():
 		var note=str(sim.opening_summary.message)
 		# This is an actual resolved passive report and real HP deltas, not
 		# an invented original shooting animation or fake active spell.
@@ -1098,6 +1157,7 @@ func refresh_battle()->void:
 		hud.summary.text="木甲 −%d%%直伤 · 击退酋长解除（单机）"%sim.local_boss_armor_pct if sim.wood_guard_active() else "单机木甲已解除 · 集火树妖"
 		hud.summary.tooltip_text="本机编排的首领机制；只降低即时直接伤害，不减独立流血。非官网技能。"
 	stage.update_state(snap)
+	if sparring_backup.has("disaster_plan"):_refresh_disaster_practice(hud)
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
@@ -1105,6 +1165,9 @@ func refresh_battle()->void:
 		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
+			if sparring_backup.has("disaster_plan"):
+				var dp=sparring_backup.disaster_plan
+				tell("九战预演：完成%d/9战；%s。未发奖励、未写正式档。"%[dp.completed,"确认下一战" if dp.state=="await_next" else "本次结束"]);return
 			tell("自选演武结束："+str(snap.result)+"；未发奖励，未改变存档或任务。");return
 		if snap.result=="win":
 			if training:
@@ -1231,6 +1294,8 @@ func exit_battle()->void:
 	if not hunt_session.is_empty():
 		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
+		if sparring_backup.has("disaster_plan"):
+			var dp=sparring_backup.disaster_plan;dp.cancel()
 		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return
 	if not training:journey.abandon_battle()
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""

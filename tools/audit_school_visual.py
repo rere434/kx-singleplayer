@@ -9,8 +9,8 @@ S={"strIntoneSound":"intone","strAtkSound":"attack","strHitSound":"hit","strBack
 A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay","bHasFly","uFlyIndex","bHasHit","uHitAction","uHitCount","uHitInterval","bHasBack","uBackAction","uTimeDelayBeforeStart","uNextDelay"]
 GATE={"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 SCHOOL={1:"蜀山",2:"蓬莱",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
-STATE={"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
-GRADED_STATE={"200007","200024","200083"}
+STATE={"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
+GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011"}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
 def route(r):
     return {"groups":[{"phase":ph,"anchor":at,"name":r[k].casefold(),"field":k} for k,(ph,at) in G.items() if r[k] not in ("","NULL","0")],

@@ -2,6 +2,41 @@ extends RefCounted
 ## Read exact source model/action links. No guessed attack sounds or unproven effect aliases.
 const DB=preload("res://runtime/content_db.gd")
 const NAMES={"6101360":"绝命撕咬","100003":"御剑术"}
+# Old trial uses its real separately committed HP segments. The formally
+# learned sword has one real HP result and its own three native visual beats.
+const SWORD="100003"
+const Native=preload("res://fx/native_pet_presentation.gd")
+static func learned_sword(c:Dictionary)->bool:
+	var grade=Native.rank(c)
+	return c.get("kind")=="cast" and str(c.get("skill",""))==SWORD and c.get("learned_sword",false)==true and c.has("source_route") and c.has("rank") and grade>=1 and grade<=12
+
+static func sword_single(events:Array,start:int,actions:Dictionary,chest:Callable,foot:Callable,actual_body:String)->Dictionary:
+	if actual_body.is_empty() or start<0 or start>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
+	var cast:Dictionary=events[start]
+	if not learned_sword(cast):return {}
+	if int(actions.get("bHasAtk",0))!=1 or int(actions.get("uAtkAction",0))!=618 or int(actions.get("uAtkDelay",0))!=1000 or int(actions.get("bHasHit",0))!=1 or int(actions.get("uHitCount",0))!=3 or int(actions.get("uHitInterval",0))!=800 or int(actions.get("bHasIntone",0))!=0 or int(actions.get("uTimeDelayBeforeStart",0))!=0:return {}
+	var who=str(cast.get("actor",""));var target=str(cast.get("target",""))
+	if who.is_empty() or target.is_empty() or target==who:return {}
+	var receipt=-1;var defeated=false;var malformed=false
+	for i in range(start+1,events.size()):
+		var e:Dictionary=events[i]
+		if e.get("kind")=="cast":break
+		if str(e.get("skill",""))!=SWORD or e.get("actor")!=who:continue
+		if e.get("kind")=="damage":
+			if e.get("target")!=target or e.get("learned_sword",false)!=true or not e.has("rank") or Native.rank(e)!=Native.rank(cast) or e.get("source_body")!=actual_body or receipt>=0 or int(e.get("amount",-1))<0:malformed=true;break
+			receipt=i
+		elif e.get("kind")=="defeat" and e.get("target")==target:defeated=true
+	var pulses:Array=[]
+	for i in 3:
+		var contacts=[];var ground=Vector2.ZERO
+		if not malformed and receipt>=0 and int(events[receipt].amount)>0 and (not defeated or i==0):
+			var aim=chest.call(target);var feet=foot.call(target)
+			if aim is Vector2 and feet is Vector2:contacts.append({"id":target,"pos":aim});ground=feet
+		pulses.append({"contacts":contacts,"ground":ground})
+	var timing={}
+	if not malformed and receipt>=0:timing[receipt]=1.0 if defeated else 2.6
+	return {"pulses":pulses,"effect_time":timing,"malformed":malformed,"source_single_result":not malformed and receipt>=0}
+
 const BASIC_LOOKS=["0146","0400","0469","0480"]
 var sound_rows={}
 var effect_rows={}

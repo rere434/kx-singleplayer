@@ -1,6 +1,7 @@
 extends "res://game/trio_branch_lessons.gd"
 ## Three independent original recovery techniques. Only living field
 ## allies can receive HoT/cleanse; the actual same dead body for revive.
+const Accuracy=preload("res://game/school_accuracy.gd")
 const CapLayer=preload("res://game/school_vital_layers.gd")
 const Mechanism=preload("res://game/school_support.gd")
 const RECOVERY_IDS=["200032","200024","200012","200083"]
@@ -88,6 +89,8 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 		if int(u.get(k,0))>0:out.append(k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
+	for id in Accuracy.NEGATIVE:
+		if not Accuracy.state(u,id).is_empty():out.append(id)
 	for id in CapLayer.NEGATIVE:
 		if not Mechanism.state(u,id).is_empty():out.append(id)
 	for id in ["400001","300072","300042"]:
@@ -97,6 +100,9 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k in Accuracy.NEGATIVE:
+			if not Accuracy.remove(u,k):failed.append(k)
+			continue
 		if k in CapLayer.NEGATIVE:
 			if not CapLayer.remove(u,k):failed.append(k)
 			continue
@@ -115,6 +121,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			for suffix in extras.get(k,[]):u.erase(suffix)
 	return removed.filter(func(k):return k not in failed)
 static func clear_on_revive(u:Dictionary):
+	Accuracy.clear(u)
 	CapLayer.clear(u)
 	cleanse(u,true)
 	# Loss of battle-only statuses is a configurable local revive rule,
@@ -126,7 +133,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
 			else: # New continuous conditions end on death even if other temporary statuses are kept.
-				v.erase("school_control_status");CapLayer.clear(v)
+				v.erase("school_control_status");CapLayer.clear(v);Accuracy.clear(v)
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
 					for id_ in ["400001","300072","300042"]:wounds.erase(id_)

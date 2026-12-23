@@ -4,6 +4,8 @@ const Branches=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Support=preload("res://game/school_support.gd")
+const Sword=preload("res://game/school_native_sword.gd")
+const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
 const Poison=preload("res://game/school_poison.gd")
 const Family=preload("res://game/school_family_passives.gd")
@@ -17,7 +19,7 @@ const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001"],4:["400028","400027","400020","400001"],5:["501001","501003","500011","500052"],6:["600008","600005","600001","600007","600003"]}
+const COURSES={1:["100001","100701","100708","100007","100003"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009"],4:["400028","400027","400020","400001"],5:["501001","501003","500011","500052"],6:["600008","600005","600001","600007","600003"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -38,6 +40,8 @@ var injury=Injury.new()
 var control=SchoolControl.new()
 var family=Family.new()
 var poison=Poison.new()
+var sword= Sword.new()
+var accuracy_skills=AccuracySkills.new()
 var limits=Limits.new()
 var passive_ranks=PassiveRanks.new()
 var coop_ranks=CoopRanks.new()
@@ -48,6 +52,8 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if id==Sword.ID:return "100701"
+	if AccuracySkills.FACT.has(id):return str(AccuracySkills.FACT[id].pre)
 	if Limits.FACT.has(id):return str(Limits.FACT[id].pre)
 	if Poison.FACT.has(id):return str(Poison.FACT[id].pre)
 	if Family.FACT.has(id):return str(Family.FACT[id].pre)
@@ -59,6 +65,8 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if id==Sword.ID:return "御剑术"
+	if AccuracySkills.FACT.has(id):return str(AccuracySkills.FACT[id].name)
 	if Limits.FACT.has(id):return str(Limits.FACT[id].name)
 	if Poison.FACT.has(id):return str(Poison.FACT[id].name)
 	if Family.FACT.has(id):return str(Family.FACT[id].name)
@@ -109,7 +117,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -202,6 +210,9 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in family.load_family(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in poison.load_poison(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in limits.load_limits(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	for addon in accuracy_skills.load_accuracy(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	var learned_sword=sword.parse_sword(self)
+	if not learned_sword.is_empty():rows[learned_sword.id]=learned_sword;cfg.fees[learned_sword.id]=learned_sword.branch_fee
 	coop_ranks.parse_coop(self)
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
@@ -213,9 +224,10 @@ func ready()->bool:
 		if stamp(files[j])!=stamps[j]:return false
 	return true
 func supports_rank(id:String)->bool:
+	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -232,6 +244,7 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return {}
 	if Limits.FACT.has(id) and not limits.unchanged(self):return {}
 	if Poison.FACT.has(id) and not poison.unchanged(self):return {}
 	if id==Family.GHOST and rk==1:return family.current_row(self,rows.get(id,{}))
@@ -253,6 +266,7 @@ func granted(p:Dictionary)->Array:
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
 	var r=read(p);if not r.ok:return r
+	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return fail("原属性术状态变化，须重新核验。")
 	if Limits.FACT.has(id) and not limits.unchanged(self):return fail("原上限术状态变化，须重新核验。")
 	if Poison.FACT.has(id) and not poison.unchanged(self):return fail("群魔/血毒原状态变化，须重新核验。")
 	if Family.FACT.has(id) and not family.unchanged(self):return fail("种族被动原状态变化，须重新核验。")
@@ -270,7 +284,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")
 	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_for(id).fee(id,tier)
 	if row.is_empty():
-		var reason=str(rank_for(id).gap.get(id,"")) if sid in [3,4,5] or id in CoopRanks.SCHOOL.get(sid,[]) else ""
+		var reason=str(rank_for(id).gap.get(id,"")) if sid in [3,4,5] or id in CoopRanks.SCHOOL.get(sid,[]) or id==Sword.ID else ""
 		return fail("已到本机可核实的最高阶，没有扣银。"+reason)
 	if fee<0:return fail("升阶费用未启用。")
 	if int(p.level)<row.level:return fail("升至%d阶需人物%d级，当前%d级。"%[tier,row.level,p.level])

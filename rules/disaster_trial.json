@@ -1,0 +1,22 @@
+{
+  "schema": "kx.disaster-trial/1",
+  "enabled": true,
+  "lightning_basis": "max",
+  "between_waves": "carry",
+  "soldier_hp": 850,
+  "soldier_mp": 200,
+  "soldier_atk": 135,
+  "soldier_def": 65,
+  "soldier_spd": 100,
+  "king_hp": 1300,
+  "king_mp": 300,
+  "king_atk": 200,
+  "king_def": 95,
+  "king_spd": 115,
+  "final_hp": 1800,
+  "final_mp": 400,
+  "final_atk": 260,
+  "final_def": 125,
+  "final_spd": 130,
+  "king_growth_pct_per_star": 1
+}

@@ -104,7 +104,7 @@ func _alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and not app.training and not app.block_save and world.state().external and not world.state().tour and not world.state().engaged
 func open():
 	if not _alive():return
-	prepare_ids=["story","3603"]+journal.hunt_ids()+["survey"];loading=true;checking="";prepare_delay=.08
+	prepare_ids=["story","3603","glowcat"]+journal.hunt_ids()+["survey"];loading=true;checking="";prepare_delay=.08
 	refresh(true)
 	var v=get_parent().get_viewport().get_visible_rect().size
 	var k=minf(1.,minf((v.x-14.)/676.,(v.y-14.)/503.));var target=Vector2i(maxi(338,roundi(676*k)),maxi(252,roundi(503*k)))
@@ -116,6 +116,8 @@ func _prepare_step():
 		var id=checking;checking=""
 		if id=="story":journal._ensure_story()
 		elif id=="3603":journal._ensure_dialogue()
+		elif id=="glowcat":
+			if is_instance_valid(journal.glowcat) and journal.glowcat.q.predecessor(app.profile):journal.glowcat.read()
 		elif id=="survey":
 			var survey=world.get_node_or_null("SouthgateSurvey")
 			if survey!=null and not survey.loaded and Survey.eligible(app.profile):survey.read()
@@ -230,6 +232,7 @@ func _guide()->Array:
 	return out
 func collect()->Array:
 	var all=[_journey(),_story(),_dialogue()]
+	if is_instance_valid(journal.glowcat):all.append(journal.glowcat.overview_row(self))
 	for id in journal.hunt_ids():all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
@@ -290,6 +293,10 @@ func _dispatch(id:String,route:bool):
 		"story":
 			journal.open_story_journal()
 			if route:journal._story_go()
+		"glowcat":
+			if is_instance_valid(journal.glowcat):
+				journal.glowcat.open()
+				if route:journal.glowcat.navigate()
 		"3603":
 			journal.open_dialogue_journal()
 			if route:journal._story_go()

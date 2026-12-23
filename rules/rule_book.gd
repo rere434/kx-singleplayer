@@ -98,9 +98,10 @@ func load_override_file(path:String) -> Dictionary:
 	return setup(content)
 
 
-func _validate_encounter(enc:Variant,c:Dictionary,enemy_count:int=2)->Array:
+func _validate_encounter(enc:Variant,c:Dictionary,enemy_count:int=2,disaster_private:bool=false)->Array:
 	# Base roster stays six; explicitly checked private encounters may add enemy seats.
-	var seats=preload("res://game/local_battle_formation.gd").ids(enemy_count)
+	var formation=preload("res://game/local_battle_formation.gd")
+	var seats=formation.disaster_ids(enemy_count) if disaster_private else formation.ids(enemy_count)
 	if seats.is_empty() or not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=4+enemy_count:return ["编队需要四个友方模板及指定的2至10个敌方模板。"]
 	if not enc.get("player_auto") is Dictionary or not enc.get("enemy_auto") is Dictionary:return ["缺少自动行动优先级"]
 	var ids=["hero1","hero2","pet1","pet2"]+seats

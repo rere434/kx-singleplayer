@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "disaster_trial":{"base":"disaster_trial.json","file":"disaster_trial.local.json","fields":{"enabled":{"type":"bool","label":"允许无奖本机九战"},"lightning_basis":{"type":"enum","choices":["max","current"],"label":"各在场活体雷击基数","source":"官网九波玩家总生命比；本机按每在场单位分配，原分配未知。"},"between_waves":{"type":"enum","choices":["carry","refill"],"label":"波间仅HP/MP保留或活体回满","source":"本机关卡规则，不复起死者，不继承状态。"},"king_growth_pct_per_star":{"type":"int","min":0,"max":3,"label":"本机王类每星HP/攻/防百分比增幅","source":"自编演武数值，非原星级公式。"},"soldier_hp":{"type":"int","min":1,"max":100000,"label":"本机一般对手生命"},"soldier_mp":{"type":"int","min":1,"max":100000,"label":"本机一般对手法力"},"soldier_atk":{"type":"int","min":1,"max":100000,"label":"本机一般对手攻击"},"soldier_def":{"type":"int","min":1,"max":100000,"label":"本机一般对手防御"},"soldier_spd":{"type":"int","min":1,"max":100000,"label":"本机一般对手敏捷"},"king_hp":{"type":"int","min":1,"max":100000,"label":"本机较强对手生命"},"king_mp":{"type":"int","min":1,"max":100000,"label":"本机较强对手法力"},"king_atk":{"type":"int","min":1,"max":100000,"label":"本机较强对手攻击"},"king_def":{"type":"int","min":1,"max":100000,"label":"本机较强对手防御"},"king_spd":{"type":"int","min":1,"max":100000,"label":"本机较强对手敏捷"},"final_hp":{"type":"int","min":1,"max":100000,"label":"本机末座对手生命"},"final_mp":{"type":"int","min":1,"max":100000,"label":"本机末座对手法力"},"final_atk":{"type":"int","min":1,"max":100000,"label":"本机末座对手攻击"},"final_def":{"type":"int","min":1,"max":100000,"label":"本机末座对手防御"},"final_spd":{"type":"int","min":1,"max":100000,"label":"本机末座对手敏捷"}}},
     "person_achievements": {"base":"person_achievements.json","file":"person_achievements.local.json","fields":{"enabled":{"type":"bool","label":"启用原人物成就入口","source":"本机功能开关，不清旧成就"},"reward_milli_per_ball":{"type":"int","label":"原成就经验字段折算每颗球的分母","source":"原StrRes三位小数显示；默认1000是本机明确解读","min":1,"max":100000},"ball_exp_override":{"type":"int","label":"人物每颗经验球收益覆盖；0沿当前真实配置","source":"本机可配折算；不更改已保存经验小数余量","min":0,"max":1000000}}},
     "double_experience_potion": {"base":"double_experience_potion.json","file":"double_experience_potion.local.json","fields":{"enabled":{"type":"bool","label":"允许原小瓶双倍药水","source":"原物品2002264"},"duration_seconds":{"type":"int","label":"新药水时长（秒）","source":"原15分钟；本机新药时长可配","min":1,"max":86400},"bonus_pct":{"type":"int","label":"普通结算经验池加成百分比","source":"原双倍100%；本机可配，不重算已用药水","min":0,"max":400},"apply_pet":{"type":"bool","label":"实际出阵幻兽经验池受益","source":"原精确宠物分配未证，本机选择"},"apply_breeder":{"type":"bool","label":"保育员分流池受益","source":"本机选择，不绕过保育员条件"},"apply_yuan":{"type":"bool","label":"元婴分流池受益","source":"本机选择，不绕过元婴分流"}}},
     "local_world_boss": {"base":"local_world_boss.json","file":"local_world_boss.local.json","complete_nested":["boss_stats"],"fields":{"enabled":{"type":"bool","label":"原候选烟魔老道挑战入口","source":"本机实现原历史机制，非原服随机名单"},"chance_bp":{"type":"int","label":"普通实胜产生机会概率（万分比）","source":"本机参数，原概率未知","min":0,"max":10000},"daily_limit":{"type":"int","label":"产生机会日限","source":"本机参数，原日限未知","min":1,"max":20},"min_wins":{"type":"int","label":"本人最低普通胜场","source":"本机参数，原门槛未知","min":1,"max":10000},"reward_xp":{"type":"int","label":"独立胜利人物经验","source":"历史有经验奖，原数值未证","min":1,"max":100000},"boss_stats.hp":{"type":"int","label":"烟魔老道本机生命","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.mp":{"type":"int","label":"烟魔老道本机法力","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.atk":{"type":"int","label":"烟魔老道本机攻击","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.def":{"type":"int","label":"烟魔老道本机防御","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.spd":{"type":"int","label":"烟魔老道本机敏捷","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000}}},
@@ -2329,6 +2330,31 @@
         "pricing.200007":{"type":"int_pair","min":0,"max":50000,"label":"天风II阶本机银及逐阶加价"},
         "pricing.200032":{"type":"int_pair","min":0,"max":50000,"label":"召魂II阶本机银及逐阶加价"},
         "pricing.200083":{"type":"int_pair","min":0,"max":50000,"label":"甘露II阶本机银及逐阶加价"}
+      }
+    },
+    "school_native_sword": {
+      "base":"school_native_sword_policy.json","file":"school_native_sword.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放正式御剑术12阶"},
+        "fee":{"type":"int","min":0,"max":1000000,"label":"一级本机传习银"},
+        "upgrade":{"type":"int_pair","min":0,"max":50000,"label":"II阶本机银/逐阶加价"},
+        "require_formation":{"type":"bool","label":"正式御剑须当前己方剑阵","source":"官网及原说明任何剑阵可用；单机默认须已布阵，关闭仅本机变体"}
+      }
+    },
+    "school_accuracy": {
+      "base":"school_accuracy_policy.json","file":"school_accuracy.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放六种原命中、闪躲、敏捷术"},
+        "refresh":{"type":"bool","label":"重施只刷新剩余回合"},
+        "hit_scale":{"type":"float","min":0,"max":5,"label":"原属性1%折算概率百分点","source":"原百分比实证；概率映射系单机约定，没有新增基础失误"},
+        "hit_scope":{"type":"enum","choices":["all_direct","physical"],"label":"属性命中抽检实际范围"},
+        "speed_rounding":{"type":"enum","choices":["nearest","truncate"],"label":"敏捷绝对贡献取整"},
+        "fees.200011":{"type":"int","min":0,"max":1000000,"label":"云体风身本机传习银"},
+        "fees.200010":{"type":"int","min":0,"max":1000000,"label":"神目如电本机传习银"},
+        "fees.200009":{"type":"int","min":0,"max":1000000,"label":"清风咒本机传习银"},
+        "fees.300011":{"type":"int","min":0,"max":1000000,"label":"迷魂咒本机传习银"},
+        "fees.300010":{"type":"int","min":0,"max":1000000,"label":"扰心咒本机传习银"},
+        "fees.300009":{"type":"int","min":0,"max":1000000,"label":"迟缓咒本机传习银"}
       }
     },
     "school_vital_skills": {

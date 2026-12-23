@@ -173,17 +173,22 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
+	source_skills.merge(SecondarySchool.ATTR_SIGN)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
-	hot_event_ref=SecondarySchool.hot_tick_ref(root_path)
-	dew_event_ref=SecondarySchool.periodic_tick_ref(root_path,"200083")
+	graded_status=SecondarySchool.graded_status_refs(root_path)
+	hot_event_ref=graded_status.get("200024:1",{}).get("event",{})
+	dew_event_ref=graded_status.get("200083:1",{}).get("event",{})
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	native_array_refs=SecondarySchool.direct_array_refs(root_path)
 	control_refs.clear();control_attempted.clear();control_pending.clear()
-	graded_status=SecondarySchool.graded_status_refs(root_path)
-	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys()+["200007"]:
+	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
+		if SecondarySchool.GRADED_STATUS.has(k):continue
 		var ref=SecondarySchool.control_status_ref(root_path,k)
+		if not ref.is_empty():control_refs[k]=ref
+	for k in SecondarySchool.GRADED_STATUS:
+		var ref=graded_status.get(k+":1",{}).get("state",{})
 		if not ref.is_empty():control_refs[k]=ref
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
 		scenery.music_ref=Scenery.music(root_path,str(scenery.get("id","")),bool(scenery.get("paired",false)))
@@ -460,6 +465,9 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if k=="local_disaster_lightning":
+			if actors.has(dst) and s=="local_disaster_lightning" and amount>0:_pop(dst,"雷击 −%d"%amount,Color("#bdcbff"))
+			continue
 		if k in ["ordinary_catch","ordinary_escape"]:
 			if actors.has(dst) and k=="ordinary_catch":actors[dst].hide();_seat_generation[dst]=int(_seat_generation.get(dst,0))+1
 			_pop(dst,"已入笼" if k=="ordinary_catch" else "挣脱",JADE);continue
@@ -477,6 +485,11 @@ func play_events(events:Array)->void:
 			if PartyCast.passive_regen(e) and actors.has(dst):
 				var same:String=dst;var note="内丹回复 +%d"%amount
 				_after(.15,func():_pop(same,note,Color("#dbbaff")),[same])
+			continue
+		if k=="evade" and (s=="school_accuracy" or PartyCast.passive_evade(e)) and SecondarySchool.attribute_evade(e):
+			if actors.has(dst):
+				var same:String=dst;var note=SecondarySchool.attribute_evade_label(e)
+				_after(maxf(.15,elapsed),func():_pop(same,note,JADE),[same])
 			continue
 		if s in PartyCast.CORE_EVADE:
 			if PartyCast.passive_evade(e) and actors.has(dst):
@@ -544,17 +557,20 @@ func play_events(events:Array)->void:
 				elapsed=.15
 				continue
 			var source_motion=-1;var more_motions:Array=[];var basic_notes:Array=[]
+			var formal_sword=s==SourceCues.SWORD and (e.has("source_route") or e.has("rank") or e.has("learned_sword"))
+			var exact_grade=SecondarySchool.requires_exact_grade(s) or formal_sword
 			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID or SourceCues.NAMES.has(s) or SecondarySchool.NAMES.has(s) else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
-			if s not in SecondarySchool.RECOVERY_GRADED and fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
+			if not exact_grade and fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
 			if e.has("source_route"):
-				var rank_checker=preload("res://game/martial_ranks.gd");fx_rank=int(e.rank)
+				var rank_checker=preload("res://game/martial_ranks.gd");fx_rank=int(e.get("rank",1))
 				var route=sk_fx.describe(s,fx_rank)
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
-				if route.is_empty() and s not in SecondarySchool.RECOVERY_GRADED:fx_rank=1;route=sk_fx.describe(s,1)
+				if route.is_empty() and not exact_grade:fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
-			if s in SecondarySchool.RECOVERY_GRADED and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
+			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
+			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
@@ -579,8 +595,11 @@ func play_events(events:Array)->void:
 					p=PartyCast.contacts(events,event_i,r.get("actions",{}),_chest,_foot)
 					more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
 				if SourceCues.NAMES.has(s) and not missing_rank:
-					p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot,s)
-					more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
+					p=SourceCues.sword_single(events,event_i,r.get("actions",{}),_chest,_foot,str(actor_sources.get(a,""))) if formal_sword else MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot,s)
+					if formal_sword:
+						if p.is_empty() or p.get("malformed",false):basic_notes.append("真实单次结算来源未核；不替画命中")
+						elif p.get("source_single_result",false):basic_notes.append("原三拍 · 单次结算")
+					if not formal_sword or not p.is_empty():more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
 				if s==JianqiMotion.ID and int(e.get("rank",1))==1:
 					# Never replace an absent sword motion with the general cast/attack.
 					if actor_sources.get(a,"") in ["player_0001","player_0003"]:
@@ -609,10 +628,11 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
-				if (SecondarySchool.CONTROL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0)) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+				if (SecondarySchool.CONTROL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
+				if formal_sword and p.is_empty():missing_rank=true
 				if not missing_rank:sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
@@ -668,8 +688,8 @@ func play_events(events:Array)->void:
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
-			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"] and not SecondarySchool.CAP_STATUS.has(s):continue
-			if SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.support_result(s,e):continue
+			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"] and not SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.ATTR_SIGN.has(s):continue
+			if (SecondarySchool.CAP_STATUS.has(s) or SecondarySchool.ATTR_SIGN.has(s)) and not SecondarySchool.support_result(s,e):continue
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue

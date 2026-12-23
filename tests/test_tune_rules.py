@@ -4,6 +4,12 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_school_accuracy_fraction(self):
+        r=mod.main(["preview","--section","school_accuracy","--set","hit_scale=0.75"])
+        self.assertEqual(r["overlay"],{"hit_scale":0.75})
+        for bad in ("-0.01","5.01","true"):
+            with self.assertRaises(ValueError):
+                mod.make(mod.groups()["school_accuracy"],["hit_scale="+bad])
     def test_achievement_potion_and_boss(self):
         self.assertEqual(mod.main(["preview","--section","person_achievements","--set","reward_milli_per_ball=500"])["overlay"], {"reward_milli_per_ball":500})
         self.assertEqual(mod.main(["preview","--section","double_experience_potion","--set","apply_yuan=false","--set","bonus_pct=50"])["overlay"], {"apply_yuan":False,"bonus_pct":50})

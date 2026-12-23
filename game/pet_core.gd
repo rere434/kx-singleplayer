@@ -304,17 +304,8 @@ static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary
 # Source gives an extra dodge opportunity; the local direct physical/all
 # damage scope is explicit. An entire _apply damage batch shares one roll.
 static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
-	var chance=int(v.get("core_evade",0))
-	if chance<=0 or int(v.hp)<=0:return false
-	# Genuine forced confused attacks may injure the same side (including
-	# self under the explicit control policy). Ordinary friendly actions
-	# never acquire a new damage/dodge contract.
-	var confusion=skill=="attack" and not e.is_empty() and e[-1].get("kind")=="confusion_attack" and e[-1].get("actor")==u.id and e[-1].get("target")==v.id
-	if u.get("side")==v.get("side") and not confusion:return false
-	if v.get("core_evade_scope","all_direct")=="physical" and skill not in ["attack","400028","400027","501001","501003","600008","600005"]:return false
-	if sim.rng.randf()>=chance*.01:return false
-	sim._ev(e,"evade",u.id,v.id,str(v.core_evade_id),0);e[-1].incoming_skill=skill;e[-1].chance=chance
-	return true
+	# Shared single draw; no extra RNG for the old Core or a zero chance.
+	return preload("res://game/school_accuracy.gd").evades(sim,e,u,v,skill)
 
 static func reduce_damage(v:Dictionary,n:int)->int:
 	var pct=int(v.get("core_reduce",0))
