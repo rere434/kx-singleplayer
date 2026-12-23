@@ -179,8 +179,8 @@ func _build()->void:
 			b.pressed.connect(func():
 				if Iron.available_item(profile):selected=Iron.ID;refresh()
 			)
-		elif i in [2,3]:
-			var a_slot="belt" if i==2 else "boots";armor_slots[a_slot]=b;b.name="ArmorSlot_"+a_slot
+		elif i in [1,2,3]:
+			var a_slot={1:"robe",2:"belt",3:"boots"}[i];armor_slots[a_slot]=b;b.name="ArmorSlot_"+a_slot
 			b.pressed.connect(func():
 				var ix=owned.find(growth.book.armor.worn(profile,a_slot))
 				if ix>=0:page=floori(ix/float(PER_PAGE));selected=owned[ix];receipt_item="";refresh()
@@ -335,7 +335,7 @@ func refresh()->void:
 	elif growth.book.armor.rows.has(selected):
 		var ar=growth.book.armor.rows[selected];var old_id=growth.book.armor.worn(profile,ar.slot)
 		clear_wear.disabled=not main_hero or old_id!=selected or not iron_save.is_valid()
-		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。鞋带仅接战斗数值，无已核实穿戴外观。"%[ar.name,int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴")]
+		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。%s"%[ar.name,int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴"),(str(ar.school_name)+"门派衣仅接防御；人物原造型不换。" if ar.slot=="robe" else "鞋带仅接战斗数值，无已核实穿戴外观。")]
 	elif selected.is_empty():
 		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"
 	elif growth.book.catalog.items.has(selected):

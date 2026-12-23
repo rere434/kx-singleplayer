@@ -11,7 +11,7 @@ var school_training=preload("res://game/penglai_ranks.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var iron_weapon_facts:Dictionary={} # Checked source facts only; not saved with the character.
-var armor=preload("res://game/local_armor.gd").new()
+var armor=preload("res://game/local_loadout.gd").new()
 var catalog: Dictionary = {}
 var encounter: Dictionary = {}
 var schema: Dictionary = {}
@@ -63,7 +63,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
 		combat_school_advanced={}
-		armor=preload("res://game/local_armor.gd").new()
+		armor=preload("res://game/local_loadout.gd").new()
 		school_training=preload("res://game/penglai_ranks.gd").new()
 		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}

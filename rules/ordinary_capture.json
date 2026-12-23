@@ -1,0 +1,5 @@
+{
+  "schema": "kx.ordinary-capture/1", "enabled": true,
+  "base_bp": 4500, "injury_bonus_bp": 4000,
+  "allow": {"southgate":["100110","401800"],"hou-pk01":["200110"]}
+}

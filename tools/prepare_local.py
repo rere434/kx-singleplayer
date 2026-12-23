@@ -167,6 +167,10 @@ def bake(root,extra,cache,signature,skills,portable):
 def main(argv=None):
     args=list(sys.argv[1:] if argv is None else argv)
     # Use argparse of the independent read-only route, never fall through to the writer.
+    if '--compare-tree' in args:
+        import compare_resource_tree
+        args.remove('--compare-tree')
+        return compare_resource_tree.main(args)
     if '--playcheck' in args:
         import playcheck
         args.remove('--playcheck')
@@ -179,6 +183,7 @@ def main(argv=None):
     ap.add_argument('--pick',action='store_true',help='图形选择原资源文件夹')
     ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
     ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
+    ap.add_argument('--compare-tree',action='store_true',help='只查目标树与本机各份素材文件名和大小；单独使用 --compare-tree --help')
     ap.add_argument('--playcheck',action='store_true',help='可选原生读图到战斗体检；用 --playcheck --help 查看独立的只读参数')
     ap.add_argument('--check-only',action='store_true',help='只生成盘点报告，不更改游戏设置/特效缓存')
     ap.add_argument('--data-dir',help='独立测试数据目录；正式使用勿设')

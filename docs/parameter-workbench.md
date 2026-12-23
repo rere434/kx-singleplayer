@@ -40,3 +40,6 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 **战中换宠**：例如 `py -3 tools/tune_rules.py preview --section pet_relief --set consume_owner_turn=false`。只影响手动召唤，仍禁止同一行动快速反复换入。
 
 **蓬莱进阶**：例如 `py -3 tools/tune_rules.py preview --section penglai_upper --set "pricing.200022=[36,12]"`。这两个整数是三阶学费和往后每一阶增加的银两；另一术的必要配套键会自动补齐，真实技能耗蓝和百分比不在这个费用组里修改。
+
+
+普通野生的成功率/负伤加成可用 `ordinary_capture` 单独调；`fieldlog` 调南门兽踪簿是否开放、一次性交接经验；`martial_ranks` 给四门进修术按 [二阶费用、升阶增量] 调整。仅影响本机；捕宠名单不能在工具里扩写。

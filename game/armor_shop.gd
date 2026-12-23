@@ -5,8 +5,8 @@ func load_local(base:String,overrides:Dictionary={})->Dictionary:
 	loaded=false;items={};ids=[];cancel()
 	if not overrides.is_empty():return _bad("防具商使用原表银两基价，不接受未核的交易策略。")
 	if not armor.load_local(base):return _bad(armor.error)
-	ids=armor.ids.duplicate();items=armor.rows;store_name="防具商";loaded=true
-	return ret(true,"ready","已读取本机防具货架。")
+	ids=armor.ids.duplicate();items=armor.rows;store_name=armor.merchant()[2];loaded=true
+	return ret(true,"ready","已读取本机"+store_name+"货架。")
 func price(id:String)->int:return int(items[id].uPrice) if loaded and items.has(id) else 0
 func display_stats(id:String)->String:return armor.display(id)
 func _can_buy(p:Dictionary,id:String)->Dictionary:

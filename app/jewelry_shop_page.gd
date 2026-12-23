@@ -160,9 +160,11 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	return r
 func msg(r:Dictionary):
 	status.text=str(r.get("message",""));refresh()
+func shelf_ids()->Array:return system.ids
 func select_shelf(i:int):
-	if i<0 or i>=system.ids.size() or not system.loaded:return
-	system.cancel();token=0;chosen=system.ids[i];bag_selected=false;status.text="选中货架物品，尚未扣款。";refresh()
+	var stock=shelf_ids()
+	if i<0 or i>=stock.size() or not system.loaded:return
+	system.cancel();token=0;chosen=stock[i];bag_selected=false;status.text="选中货架物品，尚未扣款。";refresh()
 func select_bag(i:int):
 	i+=page_index*40
 	if i<0 or i>=bag_ids.size():return
@@ -197,8 +199,9 @@ func refresh():
 	bag_ids.sort();page_index=clampi(page_index,0,maxi(0,ceili(bag_ids.size()/40.)-1));var pages=maxi(1,ceili(bag_ids.size()/40.))
 	prev.disabled=page_index==0;next.disabled=page_index+1>=pages;pager.text="行囊 %d/%d"%[page_index+1,pages]
 	gold.text=str(int(profile.get("gold",0)));gold.tooltip_text="本机银两余额，其他原币种不换算"
+	var stock=shelf_ids()
 	for i in 20:
-		var b=shelf_buttons[i];var id=str(system.ids[i]) if system.loaded and i<system.ids.size() else ""
+		var b=shelf_buttons[i];var id=str(stock[i]) if system.loaded and i<stock.size() else ""
 		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else "%s · %s · 需Lv.%d\n%s\n单机价 %d 两（原表基价 %d）"%[system.items[id].name,slot_title(id),int(system.items[id].usRequiredLevel),system.display_stats(id),system.price(id),int(system.items[id].uPrice)];slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
 	for i in 40:
 		var b=bag_buttons[i];var ix=i+page_index*40;var id=str(bag_ids[ix]) if ix<bag_ids.size() else "";b.disabled=id.is_empty();b.icon=null if id=="" else icon(id);b.text="?" if id!="" and b.icon==null else ""

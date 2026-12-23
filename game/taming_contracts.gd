@@ -26,7 +26,9 @@ static func _int_ok(v,lo:int,hi:int)->bool:
 static func battle_pet(p:Dictionary,slot:String="")->Dictionary:
 	# An unknown pet cannot supply arbitrary skills, resources or actor paths via its save fields.
 	var id=p.get("type_id","")
-	if not id is String or not TYPE_LOOK.has(id) or p.get("taming_contract")!=id or p.get("origin")!="local_taming_contract" or p.get("avatar")!="monster_"+str(TYPE_LOOK[id]):return {}
+	var info=p.get("birth6",{}).get("acquired",{}) if p.get("birth6",{}) is Dictionary else {}
+	var wild=p.get("origin")=="ordinary_local" and info is Dictionary and info.get("route")=="ordinary_local" and info.get("type_id")==id and str(info.get("receipt","")).begins_with("ordinary:southgate:")
+	if not id is String or not TYPE_LOOK.has(id) or (not wild and (p.get("taming_contract")!=id or p.get("origin")!="local_taming_contract")) or p.get("avatar")!="monster_"+str(TYPE_LOOK[id]):return {}
 	var mp=p.get("contract_mp")
 	if not _int_ok(mp,1,500):return {}
 	return {"name":str(p.get("name","")),"source_type":id,"source_appearance":"monster_"+str(TYPE_LOOK[id]),"skills":[SKILL],"mp":int(mp),"auto_template":"tamed_local_"+id,"id":slot}

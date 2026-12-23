@@ -602,7 +602,9 @@ func use_source_gate()->bool:
 	notice.emit("已按原表双向锚点本机转场 · 地图 %s (%d,%d)。非原服传送脚本。"%[q.dest_domain,q.dest_cell.x,q.dest_cell.y])
 	return true
 
-func can_talk_source_quest()->bool:
+func can_talk_source_quest(include_singleplayer:bool=true)->bool:
+	if include_singleplayer and not _tour and not _poi_npc.is_empty():
+		var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.can_talk_here():return true
 	if _arrival_domain!="" and _arrival_domain!=_poi_domain:return false
 	if _occupied or not _route.is_empty() or _poi_npc.is_empty() or _poi_domain.is_empty():return false
 	if not _m.get("external",false) or not is_instance_valid(_poi_dialog) or not _poi_dialog.db.maps.has(_poi_domain):return false
@@ -613,6 +615,7 @@ func can_talk_source_quest()->bool:
 
 func request_source_quest()->bool:
 	if _tour:return false
+	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	if is_instance_valid(_merchant) and _merchant.offer():return true
 	return _request_original_dialogue()
 func source_shop_dialogue(logical:String,npc_id:String,cell:Vector2i)->bool:
@@ -627,7 +630,7 @@ func source_shop_dialogue(logical:String,npc_id:String,cell:Vector2i)->bool:
 	return false
 func _request_original_dialogue()->bool:
 	if _tour:return false
-	if not can_talk_source_quest():
+	if not can_talk_source_quest(false):
 		notice.emit("请先在原图路标中选择有原任务记录的 NPC，并走到该 NPC 身边。")
 		return false
 	source_quest_requested.emit(_poi_domain,_poi_npc,_poi_cell)

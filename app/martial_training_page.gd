@@ -37,7 +37,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var right=panel(body,"#38303a");right.get_parent().size_flags_horizontal=SIZE_EXPAND_FILL
 	title=label(right,"",24,Color("#ffe6ab"));desc=label(right,"",17);prerequisite_line=label(right,"",15,Color("#f6d589"));auxiliary_line=label(right,"",14,Color("#d0c7b3"));source_line=label(right,"",13,Color("#c6c7bd"));status=label(right,"",15,Color("#c1e4ec"))
 	var actions=HBoxContainer.new();right.add_child(actions);btn=button(actions,"预览修习",preview);yes=button(actions,"确认修习",commit);no=button(actions,"取消",cancel)
-	label(stack,"本机开放%d项本门一级术法。其他格不代表可学。"%ids.size(),12)
+	label(stack,"本机开放%d项本门术法。只开放有连续原表证据的阶数；其他格不代表可学。"%ids.size(),12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)
@@ -47,6 +47,17 @@ func refresh():
 	prerequisite_line.text="无前置课程" if r.prerequisite=="" else "前置："+str(model.rows[r.prerequisite].name)+" I"+("（已学）" if v.ok and v.known.has(r.prerequisite) else "（未学）")
 	auxiliary_line.text="" if pick!="600008" else "本机算法：扣%s生命的10%%；休整时所受直接伤害额外+%d%%。"%["当前" if model.cfg.life_basis=="current" else "最大",model.cfg.fatigue_extra_pct]
 	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
+	if faction in [1,6] and known:
+		var tier=int(v.known[pick]);var now=model.rank_row(pick,tier);var nxt=model.rank_row(pick,tier+1)
+		title.text=r.name+"　当前%d阶"%tier
+		desc.text="当前%d阶：%s"%[tier,now.get("description","本版资料不全，不能施放。")]
+		if not nxt.is_empty():
+			desc.text+="\n下一阶：人物%d级，耗法%d。%s"%[nxt.level,nxt.cost,nxt.description]
+			var fee=model.rank_catalog.fee(pick,tier+1)
+			source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
+		else:source_line.text="本机已核实最高%d阶。"%model.rank_catalog.limit.get(pick,1)
+		btn.text="预览升阶";yes.text="确认升阶"
+	else:btn.text="预览修习";yes.text="确认修习"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
 	var q=model.check(p,pick);btn.disabled=not q.ok
 	if not q.ok:status.text=q.message

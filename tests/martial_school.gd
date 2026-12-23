@@ -42,7 +42,7 @@ func go():
 			var b4=p.duplicate(true);var q=m.quote(p,id)
 			if not ck(q.ok and not m.commit(p,q.token,func(_p):return {"ok":false}).ok and b4==p,"I/O failure leaves intact"):finish();return
 			var q1=m.quote(p,id);m.cancel();ck(not m.commit(p,q1.token,write).ok and p==b4,"cancel cannot stale-write")
-			q=m.quote(p,id);ck(q.ok and m.commit(p,q.token,write).ok and not m.commit(p,q.token,write).ok and not m.check(p,id).ok,"learn once "+id)
+			q=m.quote(p,id);ck(q.ok and m.commit(p,q.token,write).ok and not m.commit(p,q.token,write).ok and int(m.read(p).known[id])==1,"first receipt cannot replay "+id)
 		p=JSON.parse_string(JSON.stringify(last));var expected=38 if sid==1 else 34
 		ck(int(p.gold)==expected and m.granted(p)==ids,"actual paid amount and cold JSON grant "+str(sid))
 		sim=Sim.new().setup(b);sim.start(p,51);focus(sim);var caster:Dictionary=sim.units.hero1;var foe:Dictionary=sim.units.enemy1

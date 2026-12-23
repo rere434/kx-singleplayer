@@ -7,6 +7,7 @@ signal change_auto
 signal leave
 signal cancelled
 var medicine
+var wild_capture
 var foe_proof
 var camera_replay
 var art_root:=""
@@ -109,7 +110,9 @@ func setup(root_path:String)->void:
 	backplate=TextureRect.new();backplate.texture=image_for("mainlongbg");backplate.mouse_filter=Control.MOUSE_FILTER_IGNORE;backplate.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;sidebar.add_child(backplate);rect(backplate,0,0,174,208);fallback_bg.visible=backplate.texture==null
 	badge=tag("",13,Color("#fff1c9"));badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;sidebar.add_child(badge);rect(badge,128,6,35,25)
 	skills_btn=add_menu("法术",func():open_mode("magic"),"mana",37,"展开当前行动者的实际技能")
-	add_menu("捕捉",func():pass,"catch",66,"本场敌人未验证可捕。到探索界面的「捕兽与出征」参加独立演练。",true)
+	add_menu("捕捉",func():
+		if is_instance_valid(wild_capture):wild_capture.choose()
+		,"catch",66,"本场敌人未验证可捕。到探索界面的「捕兽与出征」参加独立演练。",true)
 	add_menu("防御",func():choose.emit("defend"),"defence",95,"防御并回复法力，立即在自己身上生效")
 	add_menu("辅助",func():open_mode("assist"),"assistantbtn",124,"查看物品状态及无鼠标点选的指令列表")
 	add_menu("逃跑",func():open_mode("escape"),"escape",153,"退出本地战斗，不算胜利；不模拟原服逃跑率")
@@ -140,7 +143,7 @@ func open_mode(next:String):
 	if next!="aim":chosen=""
 	if not is_instance_valid(menu):return
 	wipe_dynamic();manual.visible=next=="list"
-	var title=tag({"magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
+	var title=tag({"catch":"收服 · 点击场上目标或名称","magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
 	if next=="magic":
 		for a in actions:
 			var k=str(a.id)
@@ -210,6 +213,10 @@ func performing(seconds:float):
 	execution_until=Time.get_ticks_msec()+roundi(seconds*1000);cast_lock=true;paint_mode()
 func paint_mode():
 	if is_instance_valid(medicine):medicine.sync()
+	if buttons.has("捕捉") and is_instance_valid(wild_capture):
+		var can=wild_capture.available() and not cast_lock
+		buttons["捕捉"].disabled=not can
+		buttons["捕捉"].tooltip_text="本机许可物种：点击选择战场上的存活敌方，不代表原服捕获名单。" if can else wild_capture.sys.condition() if wild_capture.sys.condition()!="" else "本场没有有据且受本机许可的存活目标。"
 	if not is_instance_valid(board):return
 	var done=not str(snap.get("result","")).is_empty()
 	var player=not str(snap.get("actor","")).begins_with("enemy")

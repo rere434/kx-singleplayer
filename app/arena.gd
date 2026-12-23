@@ -194,7 +194,7 @@ func _target_mode()->String:
 	var hud:=get_node_or_null("BattleHUD")
 	return str(hud.get("modes")) if hud!=null else ""
 func _target_at(point:Vector2)->String:
-	var aiming:=not legal.is_empty() and _target_mode()=="aim"
+	var aiming:=not legal.is_empty() and _target_mode() in ["aim","catch"]
 	var best:="";var near:=INF
 	for u in source_state.get("units",[]):
 		var id:=str(u.id)
@@ -206,7 +206,7 @@ func _target_at(point:Vector2)->String:
 		if (dist<minf(h*.60,55.) or in_ring) and dist<near:near=dist;best=id
 	return best
 func _gui_input(ev:InputEvent):
-	if ev is InputEventMouseMotion and not legal.is_empty() and _target_mode()=="aim":
+	if ev is InputEventMouseMotion and not legal.is_empty() and _target_mode() in ["aim","catch"]:
 		var under:=_target_at(ev.position)
 		if under!=hover_target:
 			hover_target=under;mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if under!="" else Control.CURSOR_ARROW;_repaint()
@@ -282,6 +282,9 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if k in ["ordinary_catch","ordinary_escape"]:
+			if actors.has(dst) and k=="ordinary_catch":actors[dst].hide();_seat_generation[dst]=int(_seat_generation.get(dst,0))+1
+			_pop(dst,"已入笼" if k=="ordinary_catch" else "挣脱",JADE);continue
 		if k=="pet_swap":
 			if a=="hero1" and dst in ["pet1","pet2"] and e.get("reason","") in ["manual","defeat"]:_swap_events[dst]=e.duplicate(true)
 			continue
@@ -296,6 +299,12 @@ func play_events(events:Array)->void:
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
 			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
+			if e.has("source_route"):
+				var rank_checker=preload("res://game/martial_ranks.gd");fx_rank=int(e.rank)
+				var route=sk_fx.describe(s,fx_rank)
+				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
+				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
+				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if missing_rank:fx_rank=-1 # Never use even a mislabelled I/II cache in place of this grade.
 			flags[a].last_order=int(flags[a].get("last_order",0))+1
 			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
@@ -320,7 +329,7 @@ func play_events(events:Array)->void:
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-			if Penglai.KINDS.has(s) and int(e.get("rank",1))>1:toast+=" %d阶"%int(e.rank)
+			if (Penglai.KINDS.has(s) or e.has("source_route")) and int(e.get("rank",1))>1:toast+=" %d阶"%int(e.rank)
 			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 				var note="本阶缓存缺失或不匹配；未播低阶演出" if missing_rank else sk_fx.material_notice(s,fx_rank)
 				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
@@ -378,7 +387,7 @@ func _text(c:Node2D,p:Vector2,txt:String,sz:int,col:Color,center:bool=false):
 	c.draw_string_outline(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,3,Color(.025,.07,.055,.76))
 	c.draw_string(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
 func paint(c:Node2D,front:bool):
-	var w:=size.x;var h:=size.y;var mode:=_target_mode();var aiming:=mode=="aim" and not legal.is_empty()
+	var w:=size.x;var h:=size.y;var mode:=_target_mode();var aiming:=mode in ["aim","catch"] and not legal.is_empty()
 	if w<40 or h<40:return
 	if front:
 		_text(c,Vector2(w*.5,maxf(29,h*.115)),"第 %d 回合"%int(source_state.get("round",1)),21,Color("#88f4dc"),true)

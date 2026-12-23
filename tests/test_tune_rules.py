@@ -56,6 +56,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(arr,{"200022":[19,2],"200005":[52,16]})
         for pair in ("[1]","[true,1]","[1,3,8]","[1,-1]","[0,100001]","19","[1.5,2]"):
             with self.assertRaises(ValueError):mod.make(mod.groups()["penglai_upper"],["pricing.200005="+pair])
+    def test_capture_fieldlog_and_martial_ranks(self):
+        self.assertEqual(mod.main(["preview","--section","ordinary_capture","--set","base_bp=0","--set","injury_bonus_bp=10000"])["overlay"],{"base_bp":0,"injury_bonus_bp":10000})
+        self.assertEqual(mod.main(["preview","--section","fieldlog","--set","hero_xp=85"])["overlay"],{"hero_xp":85})
+        self.assertEqual(mod.main(["preview","--section","martial_ranks","--set","pricing.600005=[3,5]"])["overlay"]["pricing"],{"600005":[3,5],"100001":[18,9],"100701":[25,12],"600008":[22,11]})
+        for g,x in [("ordinary_capture","base_bp=10001"),("ordinary_capture","allow.bamboo=1"),("martial_ranks","pricing.600008=[2,-3]"),("fieldlog","hero_xp=0")]:
+            with self.assertRaises(ValueError): mod.make(mod.groups()[g],[x])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:

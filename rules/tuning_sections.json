@@ -761,6 +761,81 @@
           "max": 100000
         }
       }
+    },
+    "ordinary_capture": {
+      "file": "ordinary_capture.local.json",
+      "base": "ordinary_capture.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用普通野生收服"
+        },
+        "base_bp": {
+          "type": "int",
+          "label": "基础收服概率（万分比）",
+          "min": 0,
+          "max": 10000
+        },
+        "injury_bonus_bp": {
+          "type": "int",
+          "label": "负伤概率加成上限（万分比）",
+          "min": 0,
+          "max": 10000
+        }
+      }
+    },
+    "fieldlog": {
+      "file": "fieldlog.local.json",
+      "base": "../quests/fieldlog/policy.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用南门兽踪簿"
+        },
+        "hero_xp": {
+          "type": "int",
+          "label": "一次性交接经验",
+          "min": 1,
+          "max": 500
+        }
+      }
+    },
+    "martial_ranks": {
+      "file": "martial_ranks.local.json",
+      "base": "martial_rank_policy.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用蜀山与罗刹进阶"
+        },
+        "pricing.100001": {
+          "type": "int_pair",
+          "label": "飞仙剑阵进修费用（首笔／每级增加）",
+          "min": 0,
+          "max": 50000
+        },
+        "pricing.100701": {
+          "type": "int_pair",
+          "label": "万剑诀进修费用（首笔／每级增加）",
+          "min": 0,
+          "max": 50000
+        },
+        "pricing.600008": {
+          "type": "int_pair",
+          "label": "绝命进修费用（首笔／每级增加）",
+          "min": 0,
+          "max": 50000
+        },
+        "pricing.600005": {
+          "type": "int_pair",
+          "label": "幻雷进修费用（首笔／每级增加）",
+          "min": 0,
+          "max": 50000
+        }
+      },
+      "complete_nested": [
+        "pricing"
+      ]
     }
   }
 }

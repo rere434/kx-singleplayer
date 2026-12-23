@@ -136,7 +136,8 @@ func release_cage(p:Dictionary,id:String)->Dictionary:
 	var pet:Dictionary=p.capture.cages[id].pet.duplicate(true)
 	pet.deployed=false;pet.xp=0
 	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
-	if pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract":
+	var born_wild=pet.get("origin")=="ordinary_local" and a is Dictionary and a.get("route")=="ordinary_local" and a.get("receipt")==p.capture.cages[id].battle_id and a.get("type_id")==pet.get("type_id")
+	if not born_wild and (pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract"):
 		if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
 	p.pets[id]=pet;p.capture.cages.erase(id)
 	var r:=_r(true,"released","已从笼中取出"+pet.name+"，当前未出征。",true);r.pet_id=id

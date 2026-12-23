@@ -36,7 +36,9 @@ func issue(p:Dictionary,pet:Dictionary,key:String,kind:String,receipt:String)->b
 	var a=verified.get(pet.get("type_id"))
 	if not a is Dictionary or a.avatar!=pet.get("avatar") or a.name!=pet.get("name") or receipt.is_empty():return false
 	var forest=kind=="bamboo_field_contract" and a.kind=="training" and a.monster_id=="10022" and pet.get("type_id")=="200110" and receipt=="kx-field:202:10022:v1"
-	if a.kind!=kind and not forest:return false
+	var f=receipt.split(":",true)
+	var ordinary=kind=="ordinary_local" and f.size()==5 and f[0]=="ordinary" and not f[2].is_empty() and f[3] in ["enemy1","enemy2"] and f[4]==pet.type_id and pet.get("origin")=="ordinary_local" and ((f[1]=="southgate" and f[4] in ["100110","401800"]) or (f[1]=="hou-pk01" and f[4]=="200110"))
+	if a.kind!=kind and not forest and not ordinary:return false
 	if pet.has("birth6"):return ledger.inspect(pet).ok # no edits, including when the existing record is bad
 	# Formal accounts already carry a durable per-character identity. No account, no invented link.
 	var role=R.get_role(p)

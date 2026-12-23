@@ -50,7 +50,7 @@ func run()->void:
 	if not ck(click("自选演武 · 无奖励") and ui.screen=="sparring","reenter after settlement"):finish();return
 	f=find_form(ui.body);f.start_requested.emit([second.type_id,first.type_id])
 	if not ck(ui.screen=="battle" and click("返回资源台") and ui.screen=="home" and ui.sim==normal and FileAccess.get_file_as_bytes(SLOT)==before,"midfight leave cannot alter slot"):finish();return
-	if not ck(click("进入地图　→") and ui.screen=="world" and click("进入斗法") and ui.screen=="battle" and ui.sim==normal,"normal game resumed"):finish();return
+	if not ck(click("进入地图 · 示范队（无本门修习）" if not FileAccess.file_exists(SLOT) else "进入地图　→") and ui.screen=="world" and click("进入斗法") and ui.screen=="battle" and ui.sim==normal,"normal game resumed"):finish();return
 	if not await auto_fight():finish();return
 	ck(ui.sim.result=="win" and int(disk().profile.wins)==int(pp.wins)+1 and int(disk().profile.gold)>int(pp.gold),"ordinary victory still grants precisely one win and real silver")
 	stations.append({"local_validated":opts.size(),"opponents":[first.name,second.name],"models":[first.avatar,second.avatar],"normal_wins":int(disk().profile.wins)})

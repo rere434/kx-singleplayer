@@ -35,7 +35,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 	if not identity.is_empty():
 		var extra=book.combat_school_advanced.get(int(identity.school_id))
 		if extra!=null:
-			for sid in extra.granted(profile):_school_rows[sid]=extra.rows[sid].duplicate(true)
+			for sid in extra.granted(profile):_school_rows[sid]=extra.current_row(profile,sid)
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
@@ -151,9 +151,9 @@ func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
 	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
 	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
 	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
-	if u.formation>0:core*=1.+_v.formation_bonus
+	if u.formation>0:core*=1.+u.get("formation_rate",_v.formation_bonus)
 	if v.weak>0:core*=1.+_v.weak_bonus
-	if v.formation>0:core*=1.+_v.formation_bonus
+	if v.formation>0:core*=1.+v.get("formation_rate",_v.formation_bonus)
 	if v.guard:core*=_v.guard_factor
 	return maxi(1,roundi(core))
 func _check_end():
@@ -212,6 +212,8 @@ func act(id:String,target:String)->Dictionary:
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if sk.has("route_proof"):
+		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=1
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
@@ -235,24 +237,26 @@ func act(id:String,target:String)->Dictionary:
 					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
 		"100001":
 			for uid in legal:
+				if sk.has("percent"):units[uid].formation_rate=.01*int(sk.percent)
+				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
 		"100701","600005","400028","501001","300005":
 			var picks=[target]
 			for uid in legal:
-				if uid!=target:picks.append(uid);break
+				if uid!=target and picks.size()<int(sk.get("targets",2)):picks.append(uid)
 			for uid in picks:
 				var foe:Dictionary=units[uid]
 				if id=="300005":
 					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:foe.huabing=2
 					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=10
 				else:
-					var ratio=.55 if id=="400028" else .50
+					var ratio=.01*int(sk.percent) if sk.has("percent") else (.55 if id=="400028" else .50)
 					_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))
 		"600008":
 			var lost=life_cost(u,sk);u.hp-=lost;_ev(e,"self_cost",u.id,u.id,id,lost)
 			for i in 3:
 				if v.hp<=0:break
-				_apply(e,u,v,id,maxi(1,floori(.67*_damage(u,v,1.))))
+				_apply(e,u,v,id,maxi(1,floori(.01*int(sk.get("percent",67))*_damage(u,v,1.))))
 			u.fatigue_phase=2;u.fatigue_pct=int(sk.get("fatigue_extra_pct",20))
 			_ev(e,"fatigue",u.id,u.id,id,1);e[-1].percent=u.fatigue_pct
 		"300077":v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)

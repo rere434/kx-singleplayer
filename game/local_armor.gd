@@ -12,6 +12,12 @@ var sources=[]
 var error=""
 static func uint_ok(v:Variant,limit:int=999999)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=0 and v<=limit
 static func number(v:String,max_value:int)->bool:return v.length()>0 and v.length()<=10 and v.is_valid_int() and str(int(v))==v and uint_ok(int(v),max_value)
+func merchant()->Array:return ["[Shop4]","5","防具商",20]
+func categories()->Dictionary:return TYPES
+func extra_columns()->Array:return []
+func accepted_restrictions()->Array:return []
+func check_row(_row:Dictionary,_fields:PackedStringArray,_col:Dictionary)->void:pass
+func role_issue(_p:Dictionary,_id:String)->String:return ""
 func fail(s:String)->bool:error=s;rows={};ids=[];sources=[];return false
 func load_local(base:String)->bool:
 	root=base;rows={};ids=[];sources=[];error=""
@@ -23,32 +29,32 @@ func load_local(base:String)->bool:
 		if f==null or f.get_length()<1 or f.get_length()>[2097152,2097152,33554432][i]:return fail("缺少可读原表：" + "/".join(rels[i]))
 		sources.append([path,FileAccess.get_modified_time(path),f.get_length(),FileAccess.get_sha256(path),rels[i]])
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	var types={}
+	var types={};var categories_=categories();var shop=merchant();var marker:String=shop[0]
 	for l in db._decode(FileAccess.get_file_as_bytes(sources[1][0]),false).split("\n"):
 		var p=l.strip_edges().split(",")
-		if p.size()==2 and TYPES.has(p[0]):
-			if types.has(p[0]) or p[1]!=TYPES[p[0]][0]:return fail("鞋带类别冲突，不能推定部位。")
+		if p.size()==2 and categories_.has(p[0]):
+			if types.has(p[0]) or p[1]!=categories_[p[0]][0]:return fail("装备类别冲突，不能推定部位。")
 			types[p[0]]=true
-	if types.size()!=TYPES.size():return fail("装备部位表没有全部鞋、腰带类型。")
+	if types.size()!=categories_.size():return fail("装备类别映射不完整。")
 	var data=FileAccess.get_file_as_bytes(sources[0][0]);var asc=data.get_string_from_ascii()
-	var k=asc.find("[Shop4]");var e=asc.find("\n[",k)
-	if k<0 or (k>0 and asc.unicode_at(k-1)!=10) or asc.find("[Shop4]",k+7)>=0:return fail("未找到唯一普通防具商。")
+	var k=asc.find(marker);var e=asc.find("\n[",k)
+	if k<0 or (k>0 and asc.unicode_at(k-1)!=10) or asc.find(marker,k+marker.length())>=0:return fail("未找到唯一的"+str(shop[2])+"货架。")
 	var d={}
 	for ln in db._decode(data.slice(k,e if e>k else data.size()),false).split("\n"):
 		var l=ln.strip_edges()
-		if l=="" or l=="[Shop4]":continue
+		if l=="" or l==marker:continue
 		var at=l.find("=")
 		if at<1 or d.has(l.left(at)):return fail("防具货架字段损坏或重复。")
 		d[l.left(at)]=l.substr(at+1)
-	if d.get("ID")!="5" or d.get("Type")!="1" or d.get("Name")!="防具商" or not number(d.get("ItemAmount",""),20) or int(d.ItemAmount)<1:return fail("非已核普通防具商/货架。")
+	if d.get("ID")!=shop[1] or d.get("Type")!="1" or d.get("Name")!=shop[2] or not number(d.get("ItemAmount",""),shop[3]) or int(d.ItemAmount)<1:return fail("普通商店的名称、总数或编号不符。")
 	for j in int(d.ItemAmount):
 		var id=str(d.get("Item"+str(j),""))
-		if id.length()!=6 or not number(id,999999) or not TYPES.has(id.left(3)) or id in ids:return fail("未知类别或重复的防具货位："+id)
+		if id.length()!=6 or not number(id,999999) or not categories_.has(id.left(3)) or id in ids:return fail("未知类别或重复的防具货位："+id)
 		ids.append(id)
 	var f=FileAccess.open(sources[2][0],FileAccess.READ);var head=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={};var attrs=[]
 	for i in 5:attrs.append("unAttrPercentAdd_"+str(i))
 	for i in 8:attrs.append("unAttrValueAdd_"+str(i))
-	for field in ["uID","szName","uPrice","usRequiredLevel"]+ALT+attrs:
+	for field in ["uID","szName","uPrice","usRequiredLevel"]+ALT+attrs+extra_columns():
 		if head.count(field)!=1:return fail("原物品表缺列或重复："+field)
 		col[field]=head.find(field)
 	while f.get_position()<f.get_length():
@@ -56,12 +62,13 @@ func load_local(base:String)->bool:
 		if id not in ids:continue
 		var fields=line.split("\t")
 		if rows.has(id) or fields.size()!=head.size() or fields[col.szName]=="":return fail("原物品记录损坏或重复："+id)
-		var a=TYPES[id.left(3)];var stat=a[2];var pc="unAttrPercentAdd_"+("3" if stat=="def" else "4");var va="unAttrValueAdd_"+("3" if stat=="def" else "7")
+		var a=categories_[id.left(3)];var stat=a[2];var pc="unAttrPercentAdd_"+("3" if stat=="def" else "4");var va="unAttrValueAdd_"+("3" if stat=="def" else "7")
 		var reason=""
 		for field in ALT+attrs:
-			if field not in [pc,va] and fields[col[field]]!="0":reason="仅陈列：存在未接的限制、币种、造型或属性。"
+			if field not in accepted_restrictions() and field not in [pc,va] and fields[col[field]]!="0":reason="仅陈列：存在未接的限制、币种、造型或属性。"
 		if not number(fields[col[pc]],100) or not number(fields[col[va]],9999) or not number(fields[col.uPrice],1000000) or not number(fields[col.usRequiredLevel],999) or int(fields[col.uPrice])<1 or int(fields[col.usRequiredLevel])<1 or (int(fields[col[pc]])==0 and int(fields[col[va]])==0):reason="仅陈列：数值或价格不明确。"
 		rows[id]={"id":id,"name":fields[col.szName],"slot":a[1],"stat":stat,"pct":int(fields[col[pc]]),"fixed":int(fields[col[va]]),"usRequiredLevel":int(fields[col.usRequiredLevel]),"uPrice":int(fields[col.uPrice]),"reason":reason}
+		check_row(rows[id],fields,col)
 	if rows.size()!=ids.size() or not current(true):return fail("原物品或对应的防具货架不完整或发生变化。")
 	return true
 func current(deep:=false)->bool:
@@ -75,11 +82,12 @@ func worn(p:Dictionary,slot:String)->String:
 	var v=p.get(KEY,{})
 	if not v is Dictionary:return ""
 	var id=v.get(slot,"")
-	return id if id is String and rows.has(id) and rows[id].slot==slot and rows[id].reason=="" and held(p,id) and uint_ok(p.get("level"),9999) and p.level>=rows[id].usRequiredLevel else ""
+	return id if id is String and rows.has(id) and rows[id].slot==slot and rows[id].reason=="" and role_issue(p,id)=="" and held(p,id) and uint_ok(p.get("level"),9999) and p.level>=rows[id].usRequiredLevel else ""
 func held(p:Dictionary,id:String)->bool:return p.get("inventory") is Dictionary and uint_ok(p.inventory.get(id)) and p.inventory[id]>0
+func supported_slots()->Array:return LABEL.keys()
 func stats(p:Dictionary,defense:int,speed:int)->Array:
 	var pc={"def":0,"spd":0};var fixed={"def":0,"spd":0}
-	for slot in LABEL:
+	for slot in supported_slots():
 		var id=worn(p,slot)
 		if id!="":
 			var r=rows[id];pc[r.stat]+=r.pct;fixed[r.stat]+=r.fixed
@@ -89,6 +97,8 @@ func display(id:String)->String:
 	var r=rows[id];return "%s +%d%%、+%d"%["防御" if r.stat=="def" else "敏捷",r.pct,r.fixed]
 func can_wear(p:Dictionary,id:String)->String:
 	if not rows.has(id) or rows[id].reason!="":return "没有可验证的装备资料。"
+	var who=role_issue(p,id)
+	if who!="":return who
 	if not p.get(KEY,{}) is Dictionary:return "当前防具档异常，不改档。"
 	if not held(p,id):return "背包没有该件防具。"
 	if not uint_ok(p.get("level"),9999) or p.level<rows[id].usRequiredLevel:return "需 Lv.%d 才可穿。"%rows[id].usRequiredLevel

@@ -256,10 +256,10 @@ func home()->void:
 	if saved and not block_save:
 		side.add_child(label("上次旅程："+str(brief.hero)+" ｜ "+str(brief.map)+str(brief.position),15,GOLD))
 		side.add_child(label(str(brief.hint),13,JADE))
-	var enter=btn("进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save or (saved and not brief.can_resume);side.add_child(enter)
+	var enter=btn("进入地图 · 示范队（无本门修习）" if can_create else "进入地图　→",enter_world,not can_create);enter.disabled=not has_map or sim==null or block_save or (saved and not brief.can_resume);side.add_child(enter)
 	if has_map and not block_save and (not saved or brief.can_resume):
-		side.add_child(btn("查看原作新手引导",open_newplayer_from_home))
-	if can_create:side.add_child(label("不创建就直接进图，会使用示范队伍；第一次保存后保留该档，不会再显示新建入口。",13,JADE))
+		side.add_child(btn("建角后查看原作新手引导" if can_create else "查看原作新手引导",open_newplayer_from_home))
+	if can_create:side.add_child(label("想学门派技能，请创建人物。示范队的胜利也会保存并占用本档；它不能补选门派。",13,JADE))
 	if scanning==null and not source.is_empty() and DirAccess.dir_exists_absolute(source) and ResourceLoader.exists("res://app/map_browser.gd"):
 		side.add_child(btn("本机原图游览 · 不改存档",open_map_browser))
 	if has_map and ResourceLoader.exists("res://app/source_arena_picker.gd") and ResourceLoader.exists("res://game/source_encounters.gd"):
@@ -298,19 +298,27 @@ func open_map_browser()->void:
 	pg.back_requested.connect(home);pg.setup(source,supplement)
 func open_newplayer_from_home()->void:
 	if screen!="home" or not scan_result.get("ok",false) or block_save:return
+	# The guide is not consent to start a persistent unnamed sample party in an empty slot.
+	if not Disk.slot_artifacts(SLOT):
+		creation_page(true);return
 	enter_world()
+	_show_original_guide_here()
+func _show_original_guide_here()->void:
 	if screen!="world" or not is_instance_valid(world_view):return
 	var j=world_view.find_child("QuestJournalHost",true,false)
 	if j!=null and j.has_method("open_newplayer"):j.open_newplayer()
 	else:tell("当前版本未安装新手原线资料页。")
-func creation_page()->void:
+func creation_page(guide_after:bool=false)->void:
 	if screen!="home" or training or growth==null or block_save or not scan_result.get("ok",false) or Disk.slot_artifacts(SLOT):return
 	var path="res://app/creation_page.gd"
 	if not ResourceLoader.exists(path):tell("没有安装角色创建模块。");return
 	var view=load(path)
 	if view==null or not view.can_instantiate():tell("创建人物界面未能载入，没有写档。");return
 	shell("creation");var wrap=vbox(margin(panel(body),6),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	pg.back_requested.connect(home);pg.created.connect(enter_world);pg.setup(source,growth,_create_first_profile.bind(source))
+	pg.back_requested.connect(home);pg.created.connect(func():
+		enter_world()
+		if guide_after:_show_original_guide_here()
+	);pg.setup(source,growth,_create_first_profile.bind(source))
 func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:String)->Dictionary:
 	if screen!="creation" or training or block_save or source!=selected_root or not scan_result.get("ok",false):return {"ok":false,"message":"创建时资源或页面已改变，没有存档。"}
 	if not candidate.get("created_role") is Dictionary or not where.get("fresh_spawn",false) or where.get("leader") not in [0,1]:return {"ok":false,"message":"建档输入不完整，没有存档。"}
@@ -422,6 +430,7 @@ func enter_world()->void:
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
 				j.depot_writer=_commit_world_shop.bind(world_view,profile,source,SLOT)
 				j.setup(source,profile,world_view)
+				var survey=preload("res://quests/fieldlog/panel.gd").new();world_view.add_child(survey);survey.setup(self,world_view)
 				var arrival=preload("res://app/arrival_guide.gd").new()
 				world_view.add_child(arrival)
 				arrival.setup(self,world_view,j)
@@ -666,6 +675,10 @@ func battle_layout()->void:
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
 	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
 	if not training and not block_save and not field_previous.is_empty() and not field_previous.get("custom",false) and sparring_backup.is_empty() and hunt_session.is_empty() and not journey.summary().battle_bound and field_catalog!=null:
+		var wild=preload("res://game/ordinary_capture.gd").new()
+		if wild.setup(source,field_catalog.registry,battle_map_id,growth.initials,sim,profile,_commit_mode_candidate.bind("battle",source)):
+			hud.wild_capture=preload("res://app/ordinary_catch_bridge.gd").new();hud.add_child(hud.wild_capture);hud.wild_capture.setup(self,hud,wild)
+			var cursor=preload("res://app/capture_source_cursor.gd").new();hud.add_child(cursor);cursor.setup(hud,source)
 		var rotation=preload("res://game/pet_relief.gd").new()
 		if rotation.prepare(sim,profile,field_catalog.registry):
 			sim.relief=rotation
@@ -717,6 +730,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap)
 	if not loot.get("ok",false):tell(str(loot.get("message","奖励资料无效；没有写档。")));return
 	var quest_won=false if field_previous.get("custom",false) else journey.stage_bound_win(candidate,battle_map_id,snap)
+	preload("res://quests/fieldlog/route.gd").bind_win(profile,candidate,battle_map_id,snap,not field_previous.is_empty() and not field_previous.get("custom",false) and not journey.summary().battle_bound)
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -743,6 +757,7 @@ func aim_target(i:int)->void:
 		stage.highlight_target(str(target_list.get_item_metadata(i)) if i>=0 and i<target_list.item_count else "")
 func on_arena_target(id:String)->void:
 	var hud=stage.get_node("BattleHUD")
+	if is_instance_valid(hud.wild_capture) and hud.wild_capture.aim(id):return
 	if hud.cast_lock or automated or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
 	for i in target_list.item_count:
 		if str(target_list.get_item_metadata(i))==id:
@@ -796,6 +811,7 @@ func equipment_page(purchased_id:String="")->void:
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
 		actions.add_child(btn("人物配点",hero_points_page))
@@ -830,6 +846,10 @@ func armor_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+func robe_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	shell("robe");header_tag.text="OFFLINE  /  服装商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/robe_shop_page.gd").new();pg.name="RobeShop";box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("robe",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 func grocery_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("grocery");header_tag.text="OFFLINE  /  杂货商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/grocery_shop_page.gd").new();pg.name="GroceryShop";box.add_child(pg)
