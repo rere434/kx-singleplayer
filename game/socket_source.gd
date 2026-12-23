@@ -46,6 +46,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
+	nimbus_source=null
 	root=path;snapshots=[];items={};advanced_accessory_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
@@ -188,6 +189,12 @@ func fusion_recipe(id:String,deep:=false)->Dictionary:
 	if not high.get("live",false) or high.get("kind")!=low.kind or int(high.get("rank",0))!=int(low.rank)+1 or not material_current(dest,deep):return {}
 	return {"input":id,"output":dest,"rank":int(low.rank),"quantity":10 if int(low.rank)==1 else 30,"kind":low.kind}
 func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(gem)
+var nimbus_source
+func nimbus_current(deep:=false)->bool:
+	if nimbus_source==null or nimbus_source.root!=root:
+		nimbus_source=preload("res://game/equipment_nimbus_source.gd").new()
+		if not nimbus_source.load_local(root):return false
+	return nimbus_source.current(deep)
 func piece_ok(id:String,piece:Dictionary)->bool:
 	if not has(id):return false
 	if not piece.has("socket"):return true
@@ -195,7 +202,8 @@ func piece_ok(id:String,piece:Dictionary)->bool:
 	if weapon!=(piece.socket.get("method","")=="weapon_blood"):return false
 	if weapon:
 		if not material_current(State.BLOOD):return false
-	elif int(piece.socket.holes)==2 and not materials.has(State.DRILL2):return false
+	elif int(piece.socket.holes)==2 and not materials.has(State.DRILL2) and (int(piece.get("nimbus",{}).get("opened_mask",0))&2)==0:return false
+	if piece.has("nimbus") and not nimbus_current(true):return false
 	for gem in State.socket_gems(piece):
 		if not compatible(id,gem):return false
 	return true

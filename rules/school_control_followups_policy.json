@@ -1,0 +1,1 @@
+{"schema":"kx.control-followups/1","enabled":true,"fees":{"300026":42,"300076":46,"300075":48,"400306":46,"400304":52},"escape_pct":15,"refresh":true,"confusion_scope":"all_sides","include_self":false,"sleep_wake_on_damage":false,"sleep_duration_mode":"client_table","stone_mana_mode":"client_table","bonus_mode":"base_add","damage_classification":"physical"}

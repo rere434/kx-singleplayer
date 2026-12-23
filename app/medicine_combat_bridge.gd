@@ -9,7 +9,7 @@ var grocery_ready=false
 var resistance=Resist.new()
 var resistance_ready=false
 func provider(id:String):
-	if Resist.SLEEP_FACTS.has(id):return resistance
+	if Resist.family(id)!="":return resistance
 	return grocery if Grocery.Catalog.POTIONS.has(id) else logic
 var host
 var hud
@@ -56,7 +56,7 @@ func open()->void:
 		for id in Grocery.Catalog.POTIONS:
 			if host.profile.inventory.get(id,0)>0:grocery_ready=grocery.load_source(attached_root);break
 	if not resistance_ready and host.profile.get("inventory",{}) is Dictionary:
-		for id in Resist.SLEEP_FACTS:
+		for id in Resist.ids():
 			if resistance.n(host.profile.inventory.get(id,0),1,999999):resistance_ready=resistance.load_source(attached_root);break
 	key=logic.turn_key(host.sim)
 	pet_targets.clear()
@@ -71,7 +71,8 @@ func open()->void:
 		if not service.available(attached_root,true):continue
 		for id in service.items:
 			if (service!=logic or id in Med.CRAFTED_IDS) and int(host.profile.inventory.get(id,0))<1:continue
-			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,"抗眠" if service==resistance else str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
+			if service==resistance and not resistance.available_item(id,attached_root,true):continue
+			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,Resist.title(a.group) if service==resistance else str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
 	if rows.item_count:rows.select(0)
 	render();window.popup_centered_clamped(Vector2i(514,390),.92)
 func _selected()->String:return str(rows.get_item_metadata(rows.selected)) if rows.selected>=0 and rows.selected<rows.item_count else ""
@@ -95,7 +96,7 @@ func render()->void:
 	use_btn.disabled=not checked.ok or not _active()
 	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
-	elif checked.ok and service==resistance:detail.text="给 %s：抗眠 +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中睡眠，不带出战场。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
+	elif checked.ok and service==resistance:detail.text="给 %s：%s +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中的控制，不带出战场。"%[checked.who.name,checked.label,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok:detail.text="本机目标：%s（当前行动人物）\n%s：%d → %d，本次实际 +%d；原药量 %d，最多回到上限。"%[host.sim.units[host.sim.actor].name,str(checked.stat).to_upper(),checked.from,checked.to,checked.gain,checked.nominal]
 	else:detail.text=str(checked.message)
 func _persist(candidate:Dictionary)->Dictionary:

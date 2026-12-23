@@ -1,10 +1,23 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "equipment_nimbus": {"base":"equipment_nimbus_policy.json","file":"equipment_nimbus.local.json","fields":{"enabled":{"type":"bool","label":"启用原装备灵气融合","source":"本机开关；不重设过去的灵气、孔位。"},"max_batch":{"type":"int","min":1,"max":1000,"label":"一次最多普通副件数","source":"本机界面批量上限；原6000/18000和四档增量固定。"}}},
+    "ghoststep": {"base":"ghoststep_policy.json","file":"ghoststep.local.json","fields":{"enabled":{"type":"bool","label":"鬼影步地图被动生效（保留已学习记录）"},"silver":{"type":"int","min":0,"max":1000000,"label":"本机传习银两（原Money500另列）"},"map_speed_pct":{"type":"int","min":0,"max":100,"label":"本人地图步行额外百分比","source":"原表50%，本机可调，不修改原技能记录"}}},
+    "auto_orders": {"base":"auto_orders.json","file":"auto_orders.local.json","fields":{"enabled":{"type":"bool","label":"允许修改本机自动战斗指令"},"round_limit":{"type":"int","min":1,"max":100,"label":"自定义自动指令最多完整回合","source":"历史原说明25轮；本机可调整，不改原灵活AI。"}}},
+    "equipment_seal": {
+      "base":"equipment_seal_policy.json", "file":"equipment_seal.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"启用幻兽装备封印与本机贡献","source":"本机开关；已有装备封印不消失。"},
+        "gold_per_local_silver":{"type":"int","min":1,"max":100000,"label":"每本机银折算原金币","source":"本机经济折算；封入原10000金币、释魂100000。"},
+        "local_contribution_per_ordinary_win":{"type":"int","min":0,"max":100,"label":"每已验证普通胜场所得本机师门贡献","source":"单机规则；无原服贡献获取公式。"},
+        "local_contribution_cap":{"type":"int","min":10,"max":10000000,"label":"本机师门贡献余额上限","source":"单机规则；不上调或吞已有余额。"}
+      }
+    },
     "disaster_trial":{"base":"disaster_trial.json","file":"disaster_trial.local.json","fields":{"enabled":{"type":"bool","label":"允许无奖本机九战"},"lightning_basis":{"type":"enum","choices":["max","current"],"label":"各在场活体雷击基数","source":"官网九波玩家总生命比；本机按每在场单位分配，原分配未知。"},"between_waves":{"type":"enum","choices":["carry","refill"],"label":"波间仅HP/MP保留或活体回满","source":"本机关卡规则，不复起死者，不继承状态。"},"king_growth_pct_per_star":{"type":"int","min":0,"max":3,"label":"本机王类每星HP/攻/防百分比增幅","source":"自编演武数值，非原星级公式。"},"soldier_hp":{"type":"int","min":1,"max":100000,"label":"本机一般对手生命"},"soldier_mp":{"type":"int","min":1,"max":100000,"label":"本机一般对手法力"},"soldier_atk":{"type":"int","min":1,"max":100000,"label":"本机一般对手攻击"},"soldier_def":{"type":"int","min":1,"max":100000,"label":"本机一般对手防御"},"soldier_spd":{"type":"int","min":1,"max":100000,"label":"本机一般对手敏捷"},"king_hp":{"type":"int","min":1,"max":100000,"label":"本机较强对手生命"},"king_mp":{"type":"int","min":1,"max":100000,"label":"本机较强对手法力"},"king_atk":{"type":"int","min":1,"max":100000,"label":"本机较强对手攻击"},"king_def":{"type":"int","min":1,"max":100000,"label":"本机较强对手防御"},"king_spd":{"type":"int","min":1,"max":100000,"label":"本机较强对手敏捷"},"final_hp":{"type":"int","min":1,"max":100000,"label":"本机末座对手生命"},"final_mp":{"type":"int","min":1,"max":100000,"label":"本机末座对手法力"},"final_atk":{"type":"int","min":1,"max":100000,"label":"本机末座对手攻击"},"final_def":{"type":"int","min":1,"max":100000,"label":"本机末座对手防御"},"final_spd":{"type":"int","min":1,"max":100000,"label":"本机末座对手敏捷"}}},
     "person_achievements": {"base":"person_achievements.json","file":"person_achievements.local.json","fields":{"enabled":{"type":"bool","label":"启用原人物成就入口","source":"本机功能开关，不清旧成就"},"reward_milli_per_ball":{"type":"int","label":"原成就经验字段折算每颗球的分母","source":"原StrRes三位小数显示；默认1000是本机明确解读","min":1,"max":100000},"ball_exp_override":{"type":"int","label":"人物每颗经验球收益覆盖；0沿当前真实配置","source":"本机可配折算；不更改已保存经验小数余量","min":0,"max":1000000}}},
     "double_experience_potion": {"base":"double_experience_potion.json","file":"double_experience_potion.local.json","fields":{"enabled":{"type":"bool","label":"允许原小瓶双倍药水","source":"原物品2002264"},"duration_seconds":{"type":"int","label":"新药水时长（秒）","source":"原15分钟；本机新药时长可配","min":1,"max":86400},"bonus_pct":{"type":"int","label":"普通结算经验池加成百分比","source":"原双倍100%；本机可配，不重算已用药水","min":0,"max":400},"apply_pet":{"type":"bool","label":"实际出阵幻兽经验池受益","source":"原精确宠物分配未证，本机选择"},"apply_breeder":{"type":"bool","label":"保育员分流池受益","source":"本机选择，不绕过保育员条件"},"apply_yuan":{"type":"bool","label":"元婴分流池受益","source":"本机选择，不绕过元婴分流"}}},
     "local_world_boss": {"base":"local_world_boss.json","file":"local_world_boss.local.json","complete_nested":["boss_stats"],"fields":{"enabled":{"type":"bool","label":"原候选烟魔老道挑战入口","source":"本机实现原历史机制，非原服随机名单"},"chance_bp":{"type":"int","label":"普通实胜产生机会概率（万分比）","source":"本机参数，原概率未知","min":0,"max":10000},"daily_limit":{"type":"int","label":"产生机会日限","source":"本机参数，原日限未知","min":1,"max":20},"min_wins":{"type":"int","label":"本人最低普通胜场","source":"本机参数，原门槛未知","min":1,"max":10000},"reward_xp":{"type":"int","label":"独立胜利人物经验","source":"历史有经验奖，原数值未证","min":1,"max":100000},"boss_stats.hp":{"type":"int","label":"烟魔老道本机生命","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.mp":{"type":"int","label":"烟魔老道本机法力","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.atk":{"type":"int","label":"烟魔老道本机攻击","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.def":{"type":"int","label":"烟魔老道本机防御","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000},"boss_stats.spd":{"type":"int","label":"烟魔老道本机敏捷","source":"原种身份已核，原战斗数值未确认","min":1,"max":100000}}},
+    "control_resist_draughts":{"base":"control_resist_draughts.json","file":"control_resist_draughts.local.json","fields":{"stone_enabled":{"type":"bool","label":"允许幻兽抗石化丹"},"stone_full_rounds":{"type":"int","min":1,"max":10,"label":"服用后完整战斗轮","source":"本地原10回合，官网另10分钟"},"stone_resist_pct_per_point":{"type":"int","min":1,"max":10,"label":"石化抗性每点折算本机百分点","source":"同内丹相加单次抵抗，原服务器点数换算未知"},"confusion_enabled":{"type":"bool","label":"允许幻兽抗混乱丹"},"confusion_full_rounds":{"type":"int","min":1,"max":10,"label":"服用后完整战斗轮","source":"本地原10回合，官网另10分钟"},"confusion_resist_pct_per_point":{"type":"int","min":1,"max":10,"label":"混乱抗性每点折算本机百分点","source":"同内丹相加单次抵抗，原服务器点数换算未知"}}},
     "sleep_draughts":{"base":"sleep_draughts.json","file":"sleep_draughts.local.json","fields":{"enabled":{"type":"bool","label":"允许战斗内幻兽抗眠丹"},"full_rounds":{"type":"int","min":1,"max":10,"label":"服用后有效完整战斗轮（本轮余下也有效）","source":"本地原表与丹方10轮，官网10分钟。"},"resist_pct_per_point":{"type":"int","min":1,"max":10,"label":"每原抗性点折算本机抵抗百分点","source":"原抗性点换算未知，同内丹一次概率判定属本机。"}}},
     "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"临时丹总开关（上限／敏捷／直伤）"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"},"agility_enabled":{"type":"bool","label":"允许敏捷丹（独立spd药效）"},"agility_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新敏捷丹独立时长（秒）"},"damage_bonus_enabled":{"type":"bool","label":"允许直接伤害提高丹"},"damage_bonus_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新提高直伤丹独立时长（秒）"},"damage_reduce_enabled":{"type":"bool","label":"允许直接伤害减免丹"},"damage_reduce_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新直接减伤丹独立时长（秒）"}}},
     "body_expball": {
@@ -2330,6 +2343,26 @@
         "pricing.200007":{"type":"int_pair","min":0,"max":50000,"label":"天风II阶本机银及逐阶加价"},
         "pricing.200032":{"type":"int_pair","min":0,"max":50000,"label":"召魂II阶本机银及逐阶加价"},
         "pricing.200083":{"type":"int_pair","min":0,"max":50000,"label":"甘露II阶本机银及逐阶加价"}
+      }
+    },
+    "school_control_followups": {
+      "base":"school_control_followups_policy.json","file":"school_control_followups.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"原三单控及两条件打击"},
+        "escape_pct":{"type":"int","min":0,"max":100,"label":"单控本机个人回合挣脱几率"},
+        "refresh":{"type":"bool","label":"同类成功控制替换刷新，不叠同类"},
+        "confusion_scope":{"type":"enum","choices":["all_sides","own_side"],"label":"真混乱攻击目标范围"},
+        "include_self":{"type":"bool","label":"混乱可选自身"},
+        "sleep_wake_on_damage":{"type":"bool","label":"游魂受到真实HP伤害惊醒"},
+        "sleep_duration_mode":{"type":"enum","choices":["client_table","guide_text"],"label":"游魂持续回合冲突","source":"默认5670状态2回合；原解释及官网3回合"},
+        "stone_mana_mode":{"type":"enum","choices":["client_table","guide_text"],"label":"锁石法力冲突","source":"默认5670法术44MP；原解释与官网51MP"},
+        "bonus_mode":{"type":"enum","choices":["base_add","after_base"],"label":"真实睡眠/石化额外15%计算","source":"默认普攻基数110+15%=125%；或110%×1.15"},
+        "damage_classification":{"type":"enum","choices":["physical","nonphysical"],"label":"两条件打击本机伤害分类","source":"原110%普通伤害，实际伤害类别未明，默认物理解读，原旧技能范围不变"},
+        "fees.300026":{"type":"int","min":0,"max":1000000,"label":"游魂本机传习银"},
+        "fees.300076":{"type":"int","min":0,"max":1000000,"label":"锁石本机传习银"},
+        "fees.300075":{"type":"int","min":0,"max":1000000,"label":"天魔本机传习银"},
+        "fees.400306":{"type":"int","min":0,"max":1000000,"label":"断念本机传习银"},
+        "fees.400304":{"type":"int","min":0,"max":1000000,"label":"苍宇本机传习银"}
       }
     },
     "school_native_sword": {

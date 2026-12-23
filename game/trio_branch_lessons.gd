@@ -4,6 +4,7 @@ extends RefCounted
 const Policy="res://rules/trio_branch_policy.json"
 const Override="user://trio_branches.local.json"
 const Base=preload("res://game/school_training.gd")
+const Resist=preload("res://game/control_resistance_bridge.gd")
 const Rank=preload("res://game/martial_ranks.gd")
 const IDS={3:"300526",4:"400027",5:"501003"}
 const DATA={
@@ -139,30 +140,45 @@ func unchanged(m)->bool:
 # Isolated effect handling: unlike the existing pet sleep field, this local
 # curse owns its original 2-turn contract, optional escape, and refresh rules.
 # Damage wakeup is a local choice and does not alter old pet control.
-static func apply_sleep(sim,e:Array,u:Dictionary,sk:Dictionary,target:String,legal:Array):
+static func sleep_id(u:Dictionary)->String:
+	return "300026" if u.get("shura_sleep_id")=="300026" else "300526"
+static func apply_sleep(sim,e:Array,u:Dictionary,sk:Dictionary,target:String,legal:Array,id:String="300526"):
 	var picks=[target]
 	for uid in legal:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 	for uid in picks:
 		var foe=sim.units[uid]
-		var monster=str(foe.get("source_appearance","")).begins_with("monster_")
+		var monster=str(foe.get("source_appearance","")).begins_with("monster_") if id=="300526" else foe.get("original_monster_target",false)==true and foe.get("side")=="enemy" and str(foe.get("source_pet_id",""))==""
 		var pct=int(sk.monster_pct if monster else sk.person_pct)
-		if sim.rng.randf()>=pct*.01:
-			sim._ev(e,"resist",u.id,uid,"300526",0);continue
-		if preload("res://game/pet_core.gd").resists_sleep(sim,e,u,foe,"300526"):continue
-		if sk.sleep_refresh or int(foe.get("shura_sleep",0))<=0:
+		var roll=sim.rng.randf()
+		if pct<100 and roll>=pct*.01:
+			sim._ev(e,"resist",u.id,uid,id,0)
+			if id=="300026":e[-1].reason="原中招判定未成功";e[-1].chance_pct=pct
+			continue
+		if Resist.resists(sim,e,u,foe,id,"sleep"):
+			if id=="300026":e[-1].chance_pct=pct
+			continue
+		var changed=sk.sleep_refresh or int(foe.get("shura_sleep",0))<=0
+		if changed:
+			# Two source spells share the same actual sleep family; latest
+			# successful permitted refresh replaces rather than stacks.
 			foe.shura_sleep=int(sk.turns);foe.shura_escape_pct=int(sk.sleep_escape_pct);foe.shura_wake_on_damage=bool(sk.sleep_wake_on_damage)
-		sim._ev(e,"sleep",u.id,uid,"300526",int(foe.shura_sleep))
+			if id=="300026":foe.shura_sleep_id=id
+			else:foe.erase("shura_sleep_id")
+		sim._ev(e,"sleep",u.id,uid,id,int(foe.shura_sleep))
+		if id=="300026" or sleep_id(foe)!="300526":
+			e[-1].merge({"active_skill":sleep_id(foe),"refreshed":changed,"chance_pct":pct,"rank":1,"source_body":str(u.get("source_appearance",""))})
 
 # Called once when a *living* recipient reaches its own turn, including when
 # other status will skip it. No extra RNG draws for the previously existing skills.
 static func on_turn(sim,e:Array,u:Dictionary)->bool:
-	if int(u.get("shura_sleep",0))<=0:return false
-	if sim.rng.randf()<float(u.get("shura_escape_pct",0))*.01:
-		u.shura_sleep=0;sim._ev(e,"resist",u.id,u.id,"300526",0);e[-1].reason="挣脱";return false
+	if int(u.get("shura_sleep",0))<=0:u.erase("shura_sleep_id");return false
+	var escape=int(u.get("shura_escape_pct",0));var roll=sim.rng.randf()
+	if escape>=100 or roll<float(escape)*.01:
+		u.shura_sleep=0;sim._ev(e,"resist",u.id,u.id,sleep_id(u),0);u.erase("shura_sleep_id");e[-1].reason="挣脱";return false
 	u.shura_sleep-=1
 	return true
 
 static func on_damage(e:Array,u:Dictionary,v:Dictionary,sim,actual:int):
 	if actual>0 and int(v.get("hp",0))>0 and int(v.get("shura_sleep",0))>0 and v.get("shura_wake_on_damage",false):
-		v.shura_sleep=0;sim._ev(e,"resist",v.id,v.id,"300526",0);e[-1].reason="受伤惊醒"
+		v.shura_sleep=0;sim._ev(e,"resist",v.id,v.id,sleep_id(v),0);v.erase("shura_sleep_id");e[-1].reason="受伤惊醒"

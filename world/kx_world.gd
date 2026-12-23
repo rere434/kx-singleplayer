@@ -36,6 +36,18 @@ var _actor_keys=["player_0001","player_0003"]
 var _right_hand_modes:Dictionary={}
 var _appearance_root:=""
 var _formal_appearance:=false
+var _ghoststep_provider:Callable
+var _ghoststep_pct:=0
+var _ghoststep_check_elapsed:=0.
+func set_ghoststep_provider(reader:Callable)->void:
+	_ghoststep_provider=reader;refresh_ghoststep()
+func refresh_ghoststep()->void:
+	_ghoststep_pct=0
+	if _ghoststep_provider.is_valid() and _formal_appearance and not _tour and _m.get("external",false):
+		var pct=_ghoststep_provider.call(_actor_keys[_avatar_index])
+		if pct is int and pct in range(0,101):_ghoststep_pct=pct
+func ghoststep_pct()->int:return _ghoststep_pct if _formal_appearance and not _tour and _m.get("external",false) else 0
+func walk_speed()->float:return 190.*(1.+ghoststep_pct()*.01)
 func set_actor_hands(source:String,modes:Dictionary)->void:
 	_appearance_root=source
 	_right_hand_modes=modes.duplicate(true);_formal_appearance=true
@@ -402,6 +414,7 @@ func _can_step(a:Vector2i,b:Vector2i)->bool:
 	return true
 
 func move_to_cell(goal:Vector2i, battle:bool=false, manual:bool=false)->bool:
+	refresh_ghoststep()
 	if _merchant_open() or _jump_active:return false
 	if battle and not has_local_encounter():return false
 	if _m.is_empty() or not _valid(goal):return false
@@ -545,6 +558,7 @@ func _rebuild_nodes()->void:
 func leader_next()->void:
 	if _jump_active:return
 	_avatar_index=1-_avatar_index
+	refresh_ghoststep()
 	if _actor:
 		_actor.configure(_root,_actor_keys[_avatar_index],"walk" if _walk else "idle",actor_hand(_actor_keys[_avatar_index]))
 		_actor.set_height_px(88)
@@ -588,6 +602,9 @@ func _process(delta:float)->void:
 	if _merchant_open():return
 	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
 	_epoch+=delta
+	_ghoststep_check_elapsed+=delta
+	if _ghoststep_check_elapsed>=1.:
+		_ghoststep_check_elapsed=0.;refresh_ghoststep()
 	if _jump_active:_tick_jump(delta);return
 	if not _occupied:
 		_direction_wait-=delta
@@ -603,7 +620,7 @@ func _process(delta:float)->void:
 					if _can_step(_cell,_cell+v):
 						move_to_cell(_cell+v,false,true)
 						break
-		var dist:=minf(delta,0.18)*190
+		var dist:=minf(delta,0.18)*walk_speed()
 		while not _route.is_empty() and dist>0:
 			var dst:=_xy(_route[0])
 			var diff:=dst-_feet
@@ -625,6 +642,7 @@ func _process(delta:float)->void:
 	if _actor:
 		if walking!=_walk:_actor.set_action("walk" if walking else "idle")
 		_actor.set_facing(_face)
+		_actor.walk_rate=walk_speed()/190.
 	_walk=walking
 	_update_view()
 
@@ -887,7 +905,7 @@ func _draw_fixture()->void:
 	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

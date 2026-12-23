@@ -1,0 +1,9 @@
+{
+  "schema":"kx.control-resist-draughts/1",
+  "stone_enabled":true,
+  "stone_full_rounds":10,
+  "stone_resist_pct_per_point":1,
+  "confusion_enabled":true,
+  "confusion_full_rounds":10,
+  "confusion_resist_pct_per_point":1
+}

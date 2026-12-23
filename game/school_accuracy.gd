@@ -29,11 +29,12 @@ static func state(u:Dictionary,id:String)->Dictionary:
 	return r if valid_state(id,r) else {}
 static func chance_terms(u:Dictionary,v:Dictionary,skill:String)->Dictionary:
 	var core=int(v.get("core_evade",0))
-	if v.get("core_evade_scope","all_direct")=="physical" and skill not in CORE_PHYSICAL:core=0
+	var conditional=skill in ["400306","400304"] and u.get("conditional_physical",true)
+	if v.get("core_evade_scope","all_direct")=="physical" and skill not in CORE_PHYSICAL and not conditional:core=0
 	var dodge=0.;var accuracy=0.;var used:Array[String]=[]
 	for entry in [[v,"200011"],[v,"300011"],[u,"200010"],[u,"300010"]]:
 		var id:String=entry[1];var r=state(entry[0],id)
-		if r.is_empty() or (r.hit_scope=="physical" and skill not in SCHOOL_PHYSICAL) or float(r.scale)==0.:continue
+		if r.is_empty() or (r.hit_scope=="physical" and skill not in SCHOOL_PHYSICAL and not conditional) or float(r.scale)==0.:continue
 		var points=float(r.percent)*float(r.scale)
 		if STAT[id]=="dodge_pct":dodge+=points
 		else:accuracy+=points

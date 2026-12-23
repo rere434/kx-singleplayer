@@ -141,8 +141,13 @@ static func project(p:Dictionary,ledger)->Dictionary:
 	for sid in j.seen:
 		var r=j.seen[sid].duplicate(true);r.type=sid;r.verified=authority(r,ledger);seen.append(r)
 	var home_record=p.get("singleplayer_home",{});var held=home_record.get("pets",{}) if home_record is Dictionary else {}
-	for sid in ["cage","roster","home"]:
-		var pets=p.get("capture",{}).get("cages",{}) if sid=="cage" else (p.get("pets",{}) if sid=="roster" else held)
+	var sealed={}
+	var marks=preload("res://game/addition_state.gd").inspect(p)
+	for id in marks.get("pieces",{}):
+		var seal=marks.pieces[id].get("seal",{})
+		if not seal.is_empty():sealed["装备#"+str(marks.pieces[id].uid)]=seal.pet
+	for sid in ["cage","roster","home","sealed"]:
+		var pets=p.get("capture",{}).get("cages",{}) if sid=="cage" else (p.get("pets",{}) if sid=="roster" else (held if sid=="home" else sealed))
 		if not pets is Dictionary:continue
 		for k in pets:
 			var q=pets[k]
@@ -173,6 +178,7 @@ static func project(p:Dictionary,ledger)->Dictionary:
 static func tag(r:Dictionary)->String:
 	if r.location=="cage":return "笼中"
 	if r.location=="home":return "房屋仓库"
+	if r.location=="sealed":return "已封印 · "+str(r.key)
 	if r.location=="archive":return "已不在当前名册" if r.released else "曾入笼"
 	if r.deployed:return "当前出征"
 	if r.deputy>0:return "第%d候补"%r.deputy

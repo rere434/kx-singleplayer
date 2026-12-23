@@ -33,7 +33,7 @@ func go():
 		if a.begins_with("--asset-root="):rootdata=a.trim_prefix("--asset-root=")
 	if rootdata.is_empty():printerr("Pass -- --asset-root=... with the readable source tables.");quit(2);return
 	if not ck(s.load_local(rootdata,"","").ok,"source: "+s.reason):quit(1);return
-	ck(s.recipes.size()==44 and s.HERBS.size()==120 and s.ready(),"44 recipes and 120 herbs")
+	ck(s.recipes.size()==54 and s.HERBS.size()==139 and s.ready(),"54 recipes and 139 herbs")
 	var b=Book.new();b.setup();growth=Progress.new().setup(b);sim=Sim.new().setup(b)
 	p=growth.new_profile()
 	good=func(x:Dictionary):return Disk.write_json("user://alchemy-test-slot.json",Disk.pack_slot(x,{"map":"test"}))
@@ -78,7 +78,7 @@ func go():
 		ck(used.ok and used.actual==57 and u[stat]==cap and t!=med.turn_key(sim) and not p.inventory.has(id),"ordinary battle actually consumes crafted "+id)
 		ck(not read_save().inventory.has(id),"consumption persists")
 	var pg=Page.new();root.add_child(pg);pg.persist_profile=good
-	ck(pg.setup(p,rootdata).ok and pg.choices.size()==44 and pg.bag_labels.size()==120,"visible source page")
+	ck(pg.setup(p,rootdata).ok and pg.choices.size()==54 and pg.bag_labels.size()==139,"visible source page")
 	actual_win(918);pg.request_btn.pressed.emit();ck(pg.token!=0 and pg.confirm.visible,"visible quote")
 	var oldgold=p.gold;pg.cancel.pressed.emit();ck(p.gold==oldgold and pg.token==0,"UI cancel")
 	pg.request_btn.pressed.emit();pg.confirm.pressed.emit();pg.brew_btn.pressed.emit();pg.confirm.pressed.emit();ck(p.inventory.get("1100000",0)==1 and p.gold==oldgold-8,"UI click supply → craft")

@@ -155,6 +155,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
 	if int(award.bonus_gold)>0:msg+=" · 探云手额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
+	msg+=preload("res://game/equipment_seal_credit.gd").settle(p,ordinary_breeder,res)
 	if ordinary_breeder:msg+=Wear.settled(p,book,res)
 	if not stopped.is_empty():
 		var notes=[]

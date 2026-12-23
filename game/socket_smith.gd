@@ -96,11 +96,13 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 			material=State.DRILL
 			if piece.has("socket") or State.socket_quantity(supply,material)<1 or (not a.pieces.has(id) and a.next>=1000000000):return no("只能开启该个体的第一个孔，须已持有开天宝锥。","hole")
 			piece.socket={"holes":1,"spirit":facts.materials[material].spirit,"gem":""}
+			if piece.has("nimbus"):piece.nimbus.points=mini(18000,int(piece.nimbus.points)+6000)
 			msg="开天宝锥消耗一枚，给标记件#%d开启第一个孔，记原说明6000灵气；额外灵气属性未接。"%piece.uid
 		elif op=="open2":
 			material=State.DRILL2
 			if not facts.materials.has(material) or not piece.has("socket") or int(piece.socket.holes)!=1 or State.socket_quantity(supply,material)<1:return no("须有原首孔，真实持有辟地宝钻；不跳孔。","hole")
 			piece.socket.holes=2;piece.socket.spirit=int(piece.socket.spirit)+int(facts.materials[material].spirit);piece.socket.gem2=""
+			if piece.has("nimbus"):piece.nimbus.points=18000
 			msg="消耗一枚辟地宝钻，标记件#%d开启第2孔，额外18000灵气（合计24000）；已镶宝石不变。"%piece.uid
 		elif op in ["open_weapon","open_weapon2"]:
 			material=State.BLOOD;consume=3 if op=="open_weapon" else 10

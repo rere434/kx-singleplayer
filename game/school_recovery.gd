@@ -1,6 +1,7 @@
 extends "res://game/trio_branch_lessons.gd"
 ## Three independent original recovery techniques. Only living field
 ## allies can receive HoT/cleanse; the actual same dead body for revive.
+const ControlState=preload("res://game/school_control.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
 const CapLayer=preload("res://game/school_vital_layers.gd")
 const Mechanism=preload("res://game/school_support.gd")
@@ -81,12 +82,12 @@ static func dead_eligible(u:Dictionary)->bool:
 	return id=="hero2" or str(u.get("source_pet_id",""))!=""
 static func removable(u:Dictionary,include_bleed:bool)->Array:
 	var out=[]
-	for id in ["300027","300028"]:
+	for id in ControlState.ALL_CONTROL_IDS:
 		var states=u.get("school_control_status",{})
 		var state=states.get(id,{}) if states is Dictionary else {}
 		if state is Dictionary and int(state.get("turns",0))>0:out.append(id)
 	for k in ["sleep","bind","pet_stun","weak","huabing","shura_sleep","hg_turns"]:
-		if int(u.get(k,0))>0:out.append(k)
+		if int(u.get(k,0))>0:out.append("300026" if k=="shura_sleep" and u.get("shura_sleep_id")=="300026" else k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
 	for id in Accuracy.NEGATIVE:
@@ -98,7 +99,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
-	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
+	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
 		if k in Accuracy.NEGATIVE:
 			if not Accuracy.remove(u,k):failed.append(k)
@@ -106,7 +107,10 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 		if k in CapLayer.NEGATIVE:
 			if not CapLayer.remove(u,k):failed.append(k)
 			continue
-		if k in ["300027","300028"]:
+		if k=="300026":
+			for key in ["shura_sleep","shura_escape_pct","shura_wake_on_damage","shura_sleep_id"]:u.erase(key)
+			continue
+		if k in ControlState.ALL_CONTROL_IDS:
 			u.school_control_status.erase(k)
 			if u.school_control_status.is_empty():u.erase("school_control_status")
 			continue
@@ -127,13 +131,13 @@ static func clear_on_revive(u:Dictionary):
 	# Loss of battle-only statuses is a configurable local revive rule,
 	# never loses equipment, body identity, bound XP history, mana or skills.
 	u.guard=false;u.formation=0;u.sleep=0;u.bind=0;u.weak=0;u.bleed=0;u.bleed_power=0
-	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"school_control_status","pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","hg_turns","hg_pct","bleed_from"]:u.erase(k)
+	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"school_control_status","pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","shura_sleep_id","hg_turns","hg_pct","bleed_from"]:u.erase(k)
 static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	match id:
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
 			else: # New continuous conditions end on death even if other temporary statuses are kept.
-				v.erase("school_control_status");CapLayer.clear(v);Accuracy.clear(v)
+				ControlState.clear(v);CapLayer.clear(v);Accuracy.clear(v)
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
 					for id_ in ["400001","300072","300042"]:wounds.erase(id_)

@@ -15,6 +15,10 @@ STATUS_SPECS={
  '400001':('40000101','buff_542','beat_300','3'),
  '300027':('30002701','magic_300027_sta','NULL','2'),
  '300028':('30002801','magic_300028_sta','NULL','2'),
+ '300075':('30007501','magic_300028_sta','NULL','3'),
+ '300076':('30007601','NULL','NULL','3'),
+ '300026':('30002601','magic300526_statuslast','NULL','2'),
+ '300526':('30052601','magic300526_statuslast','NULL','2'),
  '300072':('30007201','eud_skill_sy_2','NULL','3'),
  '300042':('30004201','buff_542','NULL','3'),
  '200000':('20000001','magic600_2','NULL','2'),
@@ -58,7 +62,7 @@ def status_dependencies(root, idset):
     seen.add(id_)
     if len(row)!=len(head):continue
     if tuple(row[i].casefold() for i in pos)!=tuple(q.casefold() for q in spec):continue
-    rows[id_]=[spec[1]]+([spec[2]] if spec[2]!='NULL' else [])
+    rows[id_]=([spec[1]] if spec[1]!='NULL' else [])+([spec[2]] if spec[2]!='NULL' else [])
  except UnicodeError:return {}
  return rows
 

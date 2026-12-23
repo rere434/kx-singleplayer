@@ -76,6 +76,10 @@ var action_list:OptionButton
 var target_list:OptionButton
 var auto_t:Timer
 var automated=false
+var local_auto_orders:Dictionary={}
+var auto_order_owner=""
+var auto_round_ceiling:=0
+const AutoOrders=preload("res://game/auto_orders.gd")
 var local_auto_patrol
 var local_boss_session:Dictionary={}
 var person_achievement_service
@@ -416,7 +420,9 @@ func _create_first_profile(candidate:Dictionary,where:Dictionary,selected_root:S
 	var data=Disk.pack_slot(candidate,born,str(scan_result.get("version","")))
 	if not Disk.unpack_slot(data).ok:return {"ok":false,"message":"角色存档校验不符。"}
 	var result=Disk.write_first_slot(SLOT,data)
-	if result.ok:profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256);xp_source_mismatch=false
+	if result.ok:
+		profile=candidate.duplicate(true);world_record=born.duplicate(true);slot_revision=str(result.sha256);xp_source_mismatch=false
+		local_auto_orders={};auto_order_owner=""
 	return result
 func start_training()->void:
 	if growth==null or block_save:return
@@ -475,6 +481,8 @@ func enter_world(exact_resume:bool=false)->void:
 				world_view=null;home();tell("当前素材不能恢复存档落点。已停在资源台，没有移动人物、换图或覆盖存档。");return
 			tell("存档格点在当前目录中无效，已返回安全出生点。")
 	world_view.resume_world()
+	if not training and not block_save:
+		world_view.set_ghoststep_provider(_ghoststep_world.bind(world_view,profile,source))
 	if not training:
 		var landscape=preload("res://world/region_music.gd").new();landscape.name="OriginalRegionMusic";world_view.add_child(landscape);landscape.setup(world_view,source)
 	last_journey_key=""
@@ -538,6 +546,10 @@ func enter_world(exact_resume:bool=false)->void:
 				if j.has_method("attach_task_overview"):j.attach_task_overview(self)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
 	elif not hand_view.is_empty() and not hand_view.ok:tell(str(hand_view.message)+" 未更改装备；探索可继续。")
+
+func _ghoststep_world(avatar:String,expected_world,expected_profile:Dictionary,expected_source:String)->int:
+	if training or block_save or xp_source_mismatch or screen!="world" or not is_instance_valid(expected_world) or expected_world!=world_view or not is_same(profile,expected_profile) or source!=expected_source:return 0
+	return preload("res://game/ghoststep.gd").active_pct(profile,book.combat_school_advanced.get(6),avatar)
 
 func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
 	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(w) or w!=world_view or w.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:
@@ -854,6 +866,8 @@ func _points_valid_for_battle()->bool:
 	if not training and profile.has(additions.KEY):
 		var state=additions.inspect(profile)
 		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false
+		var seal_issue=preload("res://game/equipment_seal_smith.gd").battle_issue(profile,book,growth.initials)
+		if not seal_issue.is_empty():tell(seal_issue);return false
 		var gear=preload("res://game/accessory_catalog.gd")
 		var equipped_ids=[]
 		for slot in gear.SLOTS:
@@ -1086,6 +1100,13 @@ func battle_layout()->void:
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	auto_round_ceiling=0
+	var role=preload("res://game/role_creation.gd").get_role(profile)
+	var owner=JSON.stringify([source,SLOT,role.get("name",""),role.get("avatar",""),role.get("school_id",0)])
+	if owner!=auto_order_owner:local_auto_orders={};auto_order_owner=owner
+	if not role.is_empty() and not training and AutoOrders.rules().get("enabled",false):
+		sim.auto_orders=local_auto_orders.duplicate(true)
+		hud.change_auto_orders.connect(_open_auto_orders)
 	if not sim.vital_snapshot.is_empty():
 		var vitals_clock=preload("res://app/vital_battle_clock.gd").new();stage.add_child(vitals_clock);vitals_clock.attach(self,stage,hud)
 	hud.yuan_swap=swap_yuanying
@@ -1152,6 +1173,8 @@ func swap_yuanying()->void:
 
 func refresh_battle()->void:
 	var snap:Dictionary=sim.snapshot()
+	var expired_auto=automated and auto_round_ceiling>0 and sim.round_no>=auto_round_ceiling
+	if expired_auto:automated=false;auto_t.stop();auto_round_ceiling=0
 	var hud=stage.get_node("BattleHUD");hud.sync(snap,sim.actions(),automated);stage.show_legal_targets([])
 	if not bamboo_trial_session.is_empty() and sim.local_boss_armor_pct>0 and snap.result=="":
 		hud.summary.text="木甲 −%d%%直伤 · 击退酋长解除（单机）"%sim.local_boss_armor_pct if sim.wood_guard_active() else "单机木甲已解除 · 集火树妖"
@@ -1179,6 +1202,7 @@ func refresh_battle()->void:
 	for a in sim.actions():
 		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP"%[a.name,a.cost]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
 	update_targets()
+	if expired_auto:tell("自定义自动指令达到本机回合上限，已恢复手动。")
 	if str(snap.actor).begins_with("enemy") or automated:auto_t.start()
 func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if training or screen!="battle" or not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty():return
@@ -1267,9 +1291,34 @@ func take_turn()->void:
 	if screen!="battle" or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
 	if action_list.selected<0 or target_list.selected<0:return
 	handle_turn(sim.act(str(action_list.get_item_metadata(action_list.selected)),str(target_list.get_item_metadata(target_list.selected))))
+func _open_auto_orders()->void:
+	if screen!="battle" or sim==null or sim.result!="" or training or not AutoOrders.rules().get("enabled",false):return
+	if not is_instance_valid(stage) or stage.get_node("BattleHUD").cast_lock:return
+	automated=false;auto_t.stop();auto_round_ceiling=0
+	var current_sim=sim
+	var dialog=preload("res://app/auto_orders_page.gd").new()
+	stage.add_child(dialog);dialog.setup(source,sim,local_auto_orders)
+	dialog.applied.connect(func(proposed:Dictionary):
+		if screen=="battle" and sim==current_sim:
+			for u in sim.units.values():local_auto_orders.erase(AutoOrders.actor_key(u))
+			local_auto_orders.merge(AutoOrders.clean(sim,proposed),true)
+			sim.auto_orders=local_auto_orders.duplicate(true)
+	)
+	dialog.confirmed.connect(func():
+		dialog.queue_free()
+		if screen=="battle" and sim==current_sim:refresh_battle()
+	)
+	dialog.canceled.connect(func():
+		dialog.queue_free()
+		if screen=="battle" and sim==current_sim:refresh_battle()
+	)
+	dialog.popup_centered(Vector2i(500,480))
 func toggle_auto()->void:
 	if screen!="battle" or sim.result!="":return
-	automated=not automated;tell("自动战斗" if automated else "手动战斗")
+	automated=not automated;auto_round_ceiling=0
+	if automated and not AutoOrders.clean(sim,sim.auto_orders).is_empty():
+		auto_round_ceiling=sim.round_no+int(AutoOrders.rules().get("round_limit",25))
+	tell("自动战斗" if automated else "手动战斗")
 	stage.show_legal_targets([]);stage.get_node("BattleHUD").sync(sim.snapshot(),sim.actions(),automated)
 	if automated:auto_t.start()
 func advance_auto()->void:
@@ -1338,6 +1387,8 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 装备升阶",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备封印 · 幻兽",seal_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备灵气 · 融合",nimbus_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
@@ -1452,6 +1503,14 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func nimbus_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_nimbus");var pg=preload("res://app/equipment_nimbus_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_nimbus",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
+func seal_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_seal");var pg=preload("res://app/equipment_seal_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_seal",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book,growth.initials)
 func addition_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("addition");header_tag.text="装备追加"

@@ -3,10 +3,12 @@ extends RefCounted
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
 const Core=preload("res://game/pet_core.gd")
+const AutoOrders=preload("res://game/auto_orders.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
@@ -30,6 +32,7 @@ const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
 const PetJournal=preload("res://game/pet_journal.gd")
 var book
+var auto_orders:Dictionary={} # Only local explicitly chosen current actor commands.
 var rng:=RandomNumberGenerator.new()
 var units:Dictionary={}
 var order:Array=[]
@@ -57,6 +60,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+	auto_orders={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
@@ -70,7 +74,9 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 	if not identity.is_empty():
 		var extra=book.combat_school_advanced.get(int(identity.school_id))
 		if extra!=null:
-			for sid in extra.granted(profile):_school_rows[sid]=extra.current_row(profile,sid)
+			for sid in extra.granted(profile):
+				var row:Dictionary=extra.current_row(profile,sid)
+				if not row.get("world_passive",false):_school_rows[sid]=row
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
@@ -132,8 +138,12 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if book.socket_source.weapon_id(hand) and Iron.mode(profile,book.iron_weapon_facts)==hand and mark.usable(profile,hand,book.iron_weapon_facts):
 				var wf=mark.gem_effects(mark.record(profile,hand),{"socket_gems":book.socket_source.row(hand).gems})
 				mp+=int(wf.mana);s+=int(wf.speed);gem_fx.power+=int(wf.power);gem_fx.weapon_damage=int(wf.damage)
+			var seal=preload("res://game/equipment_seal_smith.gd").active_bonus(profile,book)
+			h+=int(seal.hp);a+=int(seal.atk);d+=int(seal.def);s+=int(seal.spd)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
+			for key in ["400306","400304"]:
+				if _school_rows.has(key):u.conditional_physical=bool(_school_rows[key].get("conditional_physical",true));break
 			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0));u.socket_weapon_damage=int(gem_fx.get("weapon_damage",0))
 			var xp_gem=preload("res://game/xp_gem_reward.gd").capture(profile,book)
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
@@ -270,7 +280,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	total=Family.outgoing(u,total)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
-	total=Core.reduce_damage(v,Support.incoming(v,id,total))
+	total=Core.reduce_damage(v,Support.incoming(v,id,total,bool(u.get("conditional_physical",true))))
 	# Apply the native direct-damage draught once before socket/wood reduction and final cap.
 	total=Vital.direct_damage(u,v,total)
 	# Original reduction values are explicitly verified. Local ordering: sum the owner's
@@ -378,6 +388,8 @@ func _advance(e:Array):
 			# Preserve all old order behavior when nobody used this skill.
 			for v in units.values():
 				Followup.expire(v,round_no-1);SleepDraught.expire(v,round_no)
+			if relief!=null:
+				for v in relief.bank.values():SleepDraught.expire(v,round_no)
 			var old_thunder=thunder_sorted_round
 			thunder_sorted_round=units.values().any(func(x):return Followup.ready_release(x,round_no))
 			# Agility effects influence only the next complete initiative round.
@@ -428,14 +440,16 @@ func _advance(e:Array):
 			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
 		if shura_sleeping:
 			Followup.on_control(self,e,u)
-			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"300526");_age(u);continue
+			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,TrioBranch.sleep_id(u));_age(u);continue
 		if u.sleep>0 or u.bind>0:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
-		if new_control.has(SchoolControl.STONE):
-			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,SchoolControl.STONE);_age(u);continue
-		if new_control.has(SchoolControl.CONFUSE):
-			Followup.on_control(self,e,u);SchoolControl.forced_attack(self,e,u,new_control[SchoolControl.CONFUSE]);_age(u)
+		var active_stone=SchoolControl.active_id(new_control,"stone")
+		var active_confuse=SchoolControl.active_id(new_control,"confusion")
+		if active_stone!="":
+			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,active_stone);_age(u);continue
+		if active_confuse!="":
+			Followup.on_control(self,e,u);SchoolControl.forced_attack(self,e,u,new_control[active_confuse],active_confuse);_age(u)
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
@@ -496,8 +510,8 @@ func act(id:String,target:String)->Dictionary:
 				if sk.has("percent"):units[uid].formation_rate=.01*int(sk.percent)
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
-		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
-		"300027","300028":SchoolControl.cast(self,e,u,id,target,legal,sk)
+		"300526","300026":TrioBranch.apply_sleep(self,e,u,sk,target,legal,id)
+		"300027","300028","300075","300076":SchoolControl.cast(self,e,u,id,target,legal,sk)
 		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
 		"200032","200024","200012","200083":Recovery.cast(self,e,u,v,id,sk)
 		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
@@ -509,6 +523,7 @@ func act(id:String,target:String)->Dictionary:
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
 			else:Followup.begin(self,e,u,sk)
+		"400306","400304":ControlFollowups.strike(self,e,u,v,id,sk)
 		"400027","501003":
 			# One full source percentage, not the original animation beat count.
 			var raw=_damage(u,v,1.)
@@ -600,6 +615,8 @@ func act(id:String,target:String)->Dictionary:
 func auto_step()->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("当前不可行动。")
+	var custom=AutoOrders.selected(self)
+	if not custom.is_empty():return act(custom.skill,custom.target)
 	var u:Dictionary=units[actor]
 	var templ:=str(u.get("auto_template",actor))
 	var priority:Array=book.encounter.player_auto.get(templ,book.encounter.enemy_auto.get(templ,["attack"]))
@@ -621,6 +638,10 @@ func auto_step()->Dictionary:
 		priority.append("attack")
 	elif actor=="hero1" and "400028" in _school_rows:
 		priority=["400028","400027","attack"] if targets("400028").size()>1 else ["400027","400028","attack"]
+		# Only prefer a status-enhanced strike when a valid living target
+		# actually has that condition; ordinary baseline priority remains.
+		if "400306" in _school_rows and targets("400306").any(func(x):return ControlFollowups.condition_met(units[x],"sleep")):priority.push_front("400306")
+		if "400304" in _school_rows and targets("400304").any(func(x):return ControlFollowups.condition_met(units[x],"stone")):priority.push_front("400304")
 		if Followup.ready_release(u,round_no):priority.push_front("400020")
 		elif "400020" in _school_rows and targets("400027").size()==1:
 			var foe=units[targets("400027")[0]]
@@ -655,6 +676,7 @@ func auto_step()->Dictionary:
 				if float(units[pool[0]].hp)/units[pool[0]].max_hp<heal_threshold*.01:return act(code,pool[0])
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
+		if id in ["400306","400304"]:pool=pool.filter(func(x):return ControlFollowups.condition_met(units[x],sk.condition))
 		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())
 		if id=="200012":pool=pool.filter(func(x):return not Recovery.removable(units[x],sk.cleanse_bleed).is_empty())
 		if pool.is_empty() or sk.cost>u.mp:continue

@@ -4,6 +4,7 @@ extends Control
 signal choose(id:String)
 signal submit
 signal change_auto
+signal change_auto_orders
 signal leave
 signal cancelled
 var medicine
@@ -29,6 +30,7 @@ var name_line:Label
 var prompt:Label
 var badge:Label
 var auto_btn:Button
+var auto_settings_btn:Button
 var leave_btn:Button
 var skills_btn:Button
 var basic_btn:Button
@@ -117,6 +119,7 @@ func setup(root_path:String)->void:
 	add_menu("辅助",func():open_mode("assist"),"assistantbtn",124,"查看物品状态及无鼠标点选的指令列表")
 	add_menu("逃跑",func():open_mode("escape"),"escape",153,"退出本地战斗，不算胜利；不模拟原服逃跑率")
 	auto_btn=button(board,"自动 / 手动",func():change_auto.emit(),"auto","切换自动/手动战斗");rect(auto_btn,8,11,100,26)
+	auto_settings_btn=button(board,"修改自动指令",func():change_auto_orders.emit(),"amendbtn","修改本机当前人物/幻兽自动指令（不消耗回合）");auto_settings_btn.name="ModifyAutoOrders";rect(auto_settings_btn,112,11,56,26)
 	choice_box=PanelContainer.new();choice_box.name="CommandDetail";choice_box.add_theme_stylebox_override("panel",flat(BLUE,RIM));add_child(choice_box)
 	menu=VBoxContainer.new();menu.add_theme_constant_override("separation",3);choice_box.add_child(menu)
 	ftr=HBoxContainer.new();ftr.name="LocalShortcuts";ftr.add_theme_constant_override("separation",4);ftr.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(ftr)
@@ -230,6 +233,8 @@ func paint_mode():
 	var usable=not done and not auto_on and player and not cast_lock
 	board.visible=not done;sidebar.visible=usable and modes=="order"
 	auto_btn.visible=not done
+	auto_settings_btn.visible=not done
+	auto_settings_btn.disabled=cast_lock or not change_auto_orders.has_connections()
 	choice_box.visible=usable and modes!="order"
 	basic_btn.visible=usable and modes=="order";list_mode.visible=usable and modes=="order"
 	leave_btn.visible=true
@@ -237,6 +242,8 @@ func _process(_dt:float):
 	if cast_lock and Time.get_ticks_msec()>=execution_until:
 		cast_lock=false;paint_mode()
 func _unhandled_key_input(e:InputEvent):
+	if e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_Z or e.physical_keycode==KEY_Z) and snap.get("result","")=="":
+		change_auto.emit();get_viewport().set_input_as_handled();return
 	if source_summon_hotkey and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_C or e.physical_keycode==KEY_C) and relief_available():
 		open_relief();get_viewport().set_input_as_handled();return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE and modes!="order" and not cast_lock:

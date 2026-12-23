@@ -59,6 +59,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if faction==3 and not model.limits.error.is_empty():label(stack,model.limits.error,12)
 	if faction in [1,5,6] and not model.assistance.error.is_empty():label(stack,model.assistance.error,12)
 	if faction in [4,6] and not model.injury.error.is_empty():label(stack,model.injury.error,12)
+	if faction==6 and not model.ghoststep.error.is_empty():label(stack,model.ghoststep.error,12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
 const PET_CONTRIBUTION=["100007","500052","300072"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison"}
@@ -117,8 +117,11 @@ static func support_status(unit:Dictionary)->Array:
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
-const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30002801","magic_300028_sta","NULL","2"]}
-const CONTROL_KINDS={"300027":"stone","300028":"confusion"}
+const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30002801","magic_300028_sta","NULL","2"],"300075":["30007501","magic_300028_sta","NULL","3"],"300076":["30007601","NULL","NULL","3"]}
+const SLEEP_STATUS={"300026":["30002601","magic300526_statuslast","NULL","2"],"300526":["30052601","magic300526_statuslast","NULL","2"]}
+const CONTROL_KINDS={"300027":"stone","300028":"confusion","300075":"confusion","300076":"stone","300026":"sleep","300526":"sleep"}
+const NEW_CONTROL=["300026","300075","300076"]
+const CONDITIONAL={"400306":"sleep","400304":"stone"}
 const DOT_STATUS={"300072":["30007201","eud_skill_sy_2","NULL","3"],"300042":["30004201","buff_542","NULL","3"]}
 const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["20008301","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
 # Each ordinary grade has its own native record. Even where its original
@@ -139,7 +142,7 @@ static func _status_spec(id:String,grade:int)->Array:
 		var raw=GRADED_STATUS[id]
 		return [id+"%02d"%grade,raw[0],raw[1],str(GRADE_TURNS[grade-1])]
 	if grade!=1:return []
-	for table in [CONTROL,PERIODIC,DOT_STATUS,CAP_STATUS]:
+	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
 		if table.has(id):return table[id]
 	return []
 
@@ -151,7 +154,11 @@ static func periodic_tick_ref(source:String,id:String,grade:int=1)->Dictionary:
 
 static func control_status_ref(source:String,id:String,grade:int=1)->Dictionary:
 	var spec=_status_spec(id,grade)
-	return _status_ref(source,spec,true) if not spec.is_empty() else {}
+	return _status_ref(source,spec,true) if not spec.is_empty() and spec[1]!="NULL" else {}
+
+static func verified_null_status(source:String,id:String)->bool:
+	var spec=_status_spec(id,1)
+	return not spec.is_empty() and spec[1]=="NULL" and not _match_status_rows(source,{"only":spec}).is_empty()
 
 # One bounded read for all ordinary graded state recipes, independent of
 # which skills are currently learnable. Never repeatedly scan on ticks.
@@ -192,7 +199,7 @@ static func _match_status_rows(source:String,specs:Dictionary)->Dictionary:
 		if seen.has(key):result.erase(key);continue
 		seen[key]=true;var spec=specs[key];var row=line.split("\t",true)
 		if row.size()!=head.size():continue
-		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=str(spec[2]).to_lower() or row[cols.dwTurnAmount]!=spec[3]:continue
+		if row[cols.strStatusEffect].to_lower()!=str(spec[1]).to_lower() or row[cols.strEventEffect].to_lower()!=str(spec[2]).to_lower() or row[cols.dwTurnAmount]!=spec[3]:continue
 		result[key]=spec
 	return result
 
@@ -263,17 +270,36 @@ static func direct_flight_refs(source:String)->Dictionary:
 		if valid and not names.is_empty():out[key]=names
 	return out
 
+static func control_type(id:String)->String:return str(CONTROL_KINDS.get(id,""))
+static func control_label(id:String)->String:return str({"sleep":"睡眠","stone":"石化","confusion":"混乱"}.get(control_type(id),""))
+static func control_active_id(e:Dictionary)->String:
+	var id=str(e.get("skill",""));var active=str(e.get("active_skill",id))
+	return active if not control_type(id).is_empty() and control_type(active)==control_type(id) else ""
 static func control_result(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
-	return CONTROL_KINDS.has(id) and e.get("kind")==CONTROL_KINDS[id] and int(e.get("amount",0))>0
+	return CONTROL_KINDS.has(id) and e.get("kind")==CONTROL_KINDS[id] and int(e.get("amount",0))>0 and (id not in NEW_CONTROL or e.has("active_skill")) and not control_active_id(e).is_empty()
 
 static func control_states(u:Dictionary)->Dictionary:
 	var out={};var states=u.get("school_control_status",{})
-	if int(u.get("hp",0))<=0 or not states is Dictionary:return out
-	for id in CONTROL:
-		var st=states.get(id,{})
-		if st is Dictionary and int(st.get("turns",0))>0:out[id]=int(st.turns)
+	if int(u.get("hp",0))<=0:return out
+	if states is Dictionary:
+		for id in CONTROL:
+			var st=states.get(id,{})
+			if st is Dictionary and int(st.get("turns",0))>0:out[id]=int(st.turns)
+	var sleepy=int(u.get("shura_sleep",0));var actual_sleep=str(u.get("shura_sleep_id","300526"))
+	if sleepy>0 and SLEEP_STATUS.has(actual_sleep):out[actual_sleep]=sleepy
 	return out
+
+static func conditional_result(id:String,e:Dictionary)->bool:
+	if not CONDITIONAL.has(id) or e.get("kind")!="damage" or int(e.get("amount",-1))<0 or e.get("condition")!=CONDITIONAL[id] or typeof(e.get("condition_met"))!=TYPE_BOOL:return false
+	return _finite_num(e.get("bonus_pct")) and _finite_num(e.get("effective_damage_pct")) and float(e.bonus_pct)>=0. and float(e.effective_damage_pct)>0. and (bool(e.condition_met)==(float(e.bonus_pct)>0.))
+
+static func conditional_label(e:Dictionary)->String:
+	var id=str(e.get("skill",""))
+	if not conditional_result(id,e):return ""
+	var before="−%d"%int(e.amount)
+	if bool(e.condition_met):before+=" · %s增伤%s%%"%["睡眠" if e.condition=="sleep" else "石化",str(int(e.bonus_pct)) if float(e.bonus_pct)==floor(float(e.bonus_pct)) else String.num(float(e.bonus_pct),2)]
+	return before
 
 # The same verified native persistent layer lifecycle can serve both
 # independently recorded periodical support/injury and control.
@@ -300,7 +326,7 @@ static func lasting_result(e:Dictionary)->bool:
 # actor's subsequent attack to fabricate a hit.
 static func confusion_forced(events:Array,i:int)->bool:
 	var e=events[i]
-	if e.get("kind")!="confusion_attack" or e.get("skill")!="300028":return false
+	if e.get("kind")!="confusion_attack" or control_type(str(e.get("skill","")))!="confusion":return false
 	for j in range(i+1,events.size()):
 		var r=events[j]
 		if r.get("kind") in ["cast","confusion_attack"]:return false
@@ -327,7 +353,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
 	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
-	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id=="300042" else 100)
+	if (id in NEW_CONTROL or CONDITIONAL.has(id)) and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
+	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id=="300042" or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)
@@ -361,12 +388,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 				if not support_result(id,e):continue
 			elif id=="300005":
 				if e.get("kind")!="debuff" or e.get("stat")!="outgoing_damage" or int(e.get("percent",0))<=0 or int(e.get("amount",0))<=0:continue
-			elif CONTROL.has(id):
-				if not control_result(e):continue
-			elif id=="300526":
-				# Only committed sleep creates an original impact. A resisted attempt,
-				# later skip or an awakening event never fabricates a hit.
-				if e.get("kind")!="sleep" or int(e.get("amount",0))<=0:continue
+			elif CONTROL.has(id) or SLEEP_STATUS.has(id):
+				if not control_result(e) or (id in NEW_CONTROL and dst!=str(cast.get("target",""))):continue
+			elif CONDITIONAL.has(id):
+				if dst!=str(cast.get("target","")) or not conditional_result(id,e):continue
 			elif id=="400020":
 				if e.get("kind")!="charge" or dst!=who or int(e.get("amount",0))<=0:continue
 			elif e.get("kind")!="damage" or int(e.get("amount",0))<=0:continue

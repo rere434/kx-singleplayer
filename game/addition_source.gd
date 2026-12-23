@@ -228,6 +228,12 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
+	if piece.has("nimbus"):
+		var nimbus=source_for(path,"res://game/equipment_nimbus_source.gd",cache)
+		if nimbus==null or not nimbus.current(true) or src.left(3)!=dest.left(3):return "当前灵气原谱或同类迁移未核，不消耗标记件。"
+	if piece.has("seal"):
+		var seal_source=source_for(path,"res://game/equipment_seal_source.gd",cache)
+		if seal_source==null or not seal_source.current(true) or not seal_source.piece_ok(src,piece.seal) or not seal_source.piece_ok(dest,piece.seal):return "封印原谱或目标部位未核，不吞已封幻兽。"
 	if int(piece.rank)>0 or int(piece.points)>0:
 		var source=source_for(path,"res://game/addition_source.gd",cache)
 		if source==null:return "追加原资料暂不能核验；不消耗该件。"

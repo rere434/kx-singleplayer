@@ -287,6 +287,7 @@ func _refresh()->void:
 		last_logged=msg;log_history.append("· "+msg)
 		while log_history.size()>7:log_history.pop_front()
 		logs.text="\n\n".join(log_history)
+	radar.tooltip_text=(arrival_raw+("\n已学鬼影步：本机步行 +%d%%，不提高斗法敏捷。"%w.ghoststep_pct() if w.ghoststep_pct()>0 else "")).strip_edges()
 	queue_redraw()
 func _process(dt:float)->void:
 	if w==null or not is_instance_valid(w):return

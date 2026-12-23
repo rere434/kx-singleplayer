@@ -72,7 +72,7 @@ func run():
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"actual ordinary win "+str(i)):finish();return
 		if i in [1,6,12]:print("DAMAGE_EARNED ",i," silver=",ui.profile.gold)
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==44 and pg.model.verified_herbs.size()==120 and pg.model.current_grade(ui.profile)==8,"all 44 known recipe and120 actual herb records verified"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==54 and pg.model.verified_herbs.size()==139 and pg.model.current_grade(ui.profile)==8,"all 54 known recipe and139 actual herb records verified"):finish();return
 	var bill=0
 	for rid in ["10801","10802","10803","10804","10805","10901","10902","10903","10904","10905","10801","10901"]:
 		bill+=pg.model.fee(rid)

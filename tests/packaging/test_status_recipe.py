@@ -21,6 +21,13 @@ def main():
   put(ROWS+['20008301\tbuff_624\tmagic_200024\t2\n'])
   assert status_dependencies(root,{'200024','200083'})=={'200024':['buff_624','magic_200024'],'200083':['buff_624','magic_200024']}
   caps=['20000001\tmagic600_2\tNULL\t2\n','20000101\tmagic601_2\tNULL\t2\n','30000001\tmagic500_2\tNULL\t2\n','30000101\tmagic501_2\tNULL\t2\n']
+  controls=['30002601\tMagic300526_StatusLast\tNULL\t2\n','30052601\tMagic300526_StatusLast\tNULL\t2\n','30007501\tmagic_300028_sta\tNULL\t3\n','30007601\tNULL\tNULL\t3\n']
+  put(ROWS+controls)
+  assert status_dependencies(root,{'300026','300075','300076','300526'})=={'300026':['magic300526_statuslast'],'300526':['magic300526_statuslast'],'300075':['magic_300028_sta'],'300076':[]}
+  put(controls+[controls[3]])
+  assert '300076' not in status_dependencies(root,set())
+  put([controls[3].replace('NULL','magic_300027_sta',1)])
+  assert '300076' not in status_dependencies(root,set())
   put(ROWS+caps)
   assert status_dependencies(root,{'200000','200001','300000','300001'})=={'200000':['magic600_2'],'200001':['magic601_2'],'300000':['magic500_2'],'300001':['magic501_2']}
   put(caps+[caps[3]])

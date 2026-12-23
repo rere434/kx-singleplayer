@@ -45,13 +45,13 @@ static func inspect(p:Dictionary)->Dictionary:
 			for k in supply.stock:
 				if k==DRILL or k==MANA_GEM or not (k in [DRILL2,BLOOD,BLOOD3,BLOOD10] or gem_id(k)) or not number(supply.stock[k],1,999999):return {}
 	if a.has(REPAIR_SUPPLY) and not number(a[REPAIR_SUPPLY],0,999999):return {}
-	var used={}
+	var used={};var sealed_uids={}
 	for id in a.pieces:
 		var v=a.pieces[id]
-		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear")) or not number(p.inventory.get(id),1,999999):return {}
+		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus")) or not number(p.inventory.get(id),1,999999):return {}
 		if (int(v.rank)==NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
 		for k in v:
-			if k not in ["uid","rank","points","socket","wear"]:return {}
+			if k not in ["uid","rank","points","socket","wear","seal","nimbus"]:return {}
 		if v.has("wear") and not number(v.wear,0,100000):return {}
 		if v.has("socket"):
 			var hole=v.socket
@@ -63,8 +63,38 @@ static func inspect(p:Dictionary)->Dictionary:
 				if hole.size()!=(5 if weapon else 4) or not number(hole.get("spirit"),0 if weapon else 24000,0 if weapon else 24000) or not gem_slot(hole.get("gem2")):return {}
 			for k in hole:
 				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
+		if v.has("nimbus"):
+			var n=v.nimbus;var holes=int(v.get("socket",{}).get("holes",0))
+			if not n is Dictionary or n.size()!=3 or n.get("schema")!=1 or not number(n.get("points"),1,18000) or not number(n.get("opened_mask"),0,3) or v.get("socket",{}).get("method","")=="weapon_blood":return {}
+			var stage=2 if int(n.points)>=18000 else (1 if int(n.points)>=6000 else 0)
+			if stage!=holes or (int(n.opened_mask)&~((1<<holes)-1))!=0:return {}
+		if v.has("seal"):
+			if not seal_record_valid(v.seal):return {}
+			var uid=v.seal.pet.birth6.uid
+			if sealed_uids.has(uid) or pet_uid_present(p,uid):return {}
+			sealed_uids[uid]=true
 		used[int(v.uid)]=true
 	return a
+## A sealed pet is a full owned record removed from the usable roster, not a
+## species template or a copy. Source row and birth checks live in the smith.
+static func seal_record_valid(x)->bool:
+	if not x is Dictionary or x.size()!=7 or x.get("schema")!=1 or not x.get("key") is String or x.key.is_empty() or x.key.length()>128 or not x.get("pet") is Dictionary or not number(x.get("stars"),30,150) or x.get("stat") not in ["hp","atk","def","spd"] or not number(x.get("value"),1,1000000) or not x.get("row_sha") is String or x.row_sha.length()!=64:return false
+	var p=x.pet;var b=p.get("birth6")
+	if not number(p.get("level"),1,100000) or not number(p.get("xp"),0,2100000000) or not number(p.get("loyalty",70),0,100) or not p.get("attrs") is Dictionary:return false
+	for stat in ["hp","atk","def","spd"]:
+		if not number(p.attrs.get(stat),0 if stat=="def" else 1,100000000):return false
+	return p.get("deployed")==false and p.get("field_slot","")=="" and not p.has("relief_deputy") and not p.has("relief_first_echelon") and p.get("type_id") is String and p.type_id.is_valid_int() and p.get("name") is String and b is Dictionary and b.get("type_id")==p.type_id and b.get("uid") is String and not b.uid.is_empty() and b.uid.length()<=160 and b.get("row_sha256") is String and b.row_sha256.length()==64
+static func pet_uid_present(p:Dictionary,uid:String)->bool:
+	var home=p.get("singleplayer_home",{})
+	var cages=p.get("capture",{})
+	var groups=[p.get("pets",{}),home.get("pets",{}) if home is Dictionary else {},cages.get("cages",{}) if cages is Dictionary else {}]
+	for group in groups:
+		if not group is Dictionary:continue
+		for q in group.values():
+			if not q is Dictionary:continue
+			var pet=q.get("pet",q)
+			if pet is Dictionary and pet.get("birth6",{}) is Dictionary and pet.get("birth6",{}).get("uid")==uid:return true
+	return false
 static func record(p:Dictionary,id:String)->Dictionary:
 	return inspect(p).get("pieces",{}).get(id,{})
 static func protected_id(p:Dictionary,id:String)->bool:
@@ -151,7 +181,7 @@ static func usable(p:Dictionary,id:String,row:Dictionary)->bool:
 	return not x.has("wear") or (wear_cap(row)>0 and int(x.wear)<wear_cap(row))
 static func pure_wear(p:Dictionary,id:String)->bool:
 	var x=record(p,id)
-	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket")
+	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket") and not x.has("seal") and not x.has("nimbus")
 static func durability_text(p:Dictionary,id:String,row:Dictionary)->String:
 	var cap=wear_cap(row);if cap==0:return ""
 	var remaining=maxi(0,cap-wear_lost(p,id))
@@ -177,6 +207,8 @@ static func display(p:Dictionary,id:String)->String:
 	if info.has("socket"):
 		extra+="，一孔："+(gem_name(info.socket.gem) if info.socket.gem!="" else "空孔")
 		if int(info.socket.holes)==2:extra+="，二孔："+(gem_name(info.socket.gem2) if info.socket.gem2!="" else "空孔")
+	if info.has("nimbus"):extra+="，累计灵气%d/18000"%int(info.nimbus.points)
+	if info.has("seal"):extra+="，封印："+str(info.seal.pet.name)+" "+str(info.seal.stars)+"★"
 	return "　追加+%d（标记件 #%d%s%s）"%[int(info.rank),int(info.uid),"，未满进度%d"%int(info.points) if info.points>0 else "",extra]
 static func bonus(p:Dictionary,id:String,row:Dictionary)->Array:
 	var x=record(p,id)

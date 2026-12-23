@@ -20,10 +20,10 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	var medicines=R.new()
-	ck(medicines.load_source(src) and medicines.items.size()==5,"strict actual raw original five items")
+	ck(medicines.load_source(src) and medicines.items.size()==15,"all 15 raw original resistance items; five sleep separately checked")
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(2);return
-	ck(model.recipes.size()==44 and model.verified_herbs.size()==120,"all 44 original recipes + 120 exact raw herbs")
+	ck(model.recipes.size()==54 and model.verified_herbs.size()==139,"all 54 original recipes + 139 exact raw herbs")
 	var all_points=[3,5,5,8,9]
 	for i in 5:
 		var id=str(1100060+i);var rid=str(11301+i);var result=model.recipes.get(rid,{})
@@ -71,7 +71,7 @@ func run():
 	var quote=model.quote(pv,"11301","collect",true);var prior=pv.duplicate(true)
 	put(R.SLEEP_LOCAL,'{"enabled":false}')
 	ck(quote.ok and not model.commit(pv,quote.token,true,func(_x):return {"ok":true}).ok and pv==prior,"config disabled after preview prevents stale craft acquisition")
-	ck(not medicines.load_source(src) and model.load_local(src,"","").ok and not model.recipes.has("11301") and model.recipes.has("10905") and model.recipes.size()==39,"disabled family doesn't disable previous HP/MP/direct chains")
+	ck(medicines.load_source(src) and not medicines.items.has("1100060") and medicines.items.has("1100050") and model.load_local(src,"","").ok and not model.recipes.has("11301") and model.recipes.has("10905") and model.recipes.size()==49,"disabled family doesn't disable previous HP/MP/direct chains")
 	put(R.SLEEP_LOCAL,'{"full_rounds":11}')
 	ck(R.rules().is_empty(),"forbid invalid >10 raw rounds")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(R.SLEEP_LOCAL))
@@ -82,6 +82,6 @@ func run():
 		modified.append(line.replace("增加5点对睡眠的抗性","增加7点对睡眠的抗性") if line.begins_with("1100062\t") else line)
 	var tab=base.path_join("ini/sdb_tsv/ItemType.tsv")
 	put(tab,"\n".join(modified))
-	ck(model.load_local(base,"","").ok and model.recipes.has("11302") and not model.recipes.has("11303") and not model.recipes.has("11305") and model.recipes.has("10905") and model.recipes.size()==41,"raw vs website conflict refuses substituted row and dependent recipes only")
+	ck(model.load_local(base,"","").ok and model.recipes.has("11302") and not model.recipes.has("11303") and not model.recipes.has("11305") and model.recipes.has("10905") and model.recipes.size()==51,"raw vs website conflict refuses substituted row and dependent recipes only")
 	print("SLEEP_DRAUGHTS_GUARD ",JSON.stringify({"checks":checks,"failures":fail,"controlled":tally}))
 	quit(0 if fail.is_empty() else 1)

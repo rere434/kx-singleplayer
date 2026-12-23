@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "gold_per_local_silver": 100,
+  "local_contribution_per_ordinary_win": 1,
+  "local_contribution_cap": 100000
+}

@@ -178,7 +178,7 @@ func refresh():
 	for n in range(1,holes+1):
 		var id=first if n==1 else second
 		desc.append("第%d孔：%s%s"%[n,State.gem_name(id) if id!="" else "空孔",("\n"+Service.effect_text(f.gem_catalog.get(id,{}))) if f.gem_catalog.has(id) else ""])
-	inset.text=("\n".join(desc)+"\n合计灵气凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品、防具或主手武器"))
+	inset.text=("\n".join(desc)+"\n旧孔来源凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n开天宝锥或灵气融合6000开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品、防具或主手武器"))
 	stock_note.text="开天宝锥×%d  辟地宝钻×%d\n%s×%d"%[State.socket_quantity(supply,State.DRILL),State.socket_quantity(supply,State.DRILL2),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
 	if is_weapon:
 		inset.text=("\n".join(desc)+"\n血脂石开孔 · 已选%d孔"%selected_hole) if holes>0 else "原武器零孔\n首孔3枚血脂石\n二孔10枚血脂石"

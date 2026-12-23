@@ -12,6 +12,7 @@ var last_error := ""
 var height_px := 112.0
 var look_dir := 1
 var playing := true
+var walk_rate:=1.0 # Map-only optional stride cadence multiplier; never attack/idle/jump.
 var _root_path := ""
 var _anim_dir := ""
 var _parts:Array=[]
@@ -313,7 +314,7 @@ func reset_action()->void:
 	_elapsed=0.;_last_frame=-1;_apply_frame(0)
 func _process(delta:float)->void:
 	if _active.is_empty() or not playing or not is_visible_in_tree():return
-	_elapsed+=delta
+	_elapsed+=delta*(clampf(walk_rate,1.,2.) if action=="walk" else 1.)
 	var f:=int(_elapsed*FPS);var n:int=_active.frames
 	if action in ["idle","walk","run"]: f%=n
 	else:f=mini(n-1,f)

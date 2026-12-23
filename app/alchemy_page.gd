@@ -57,7 +57,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	recipe_scroll=ScrollContainer.new();recipe_scroll.custom_minimum_size=Vector2(0,200);recipe_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;recipe_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;left.add_child(recipe_scroll)
 	var list=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;recipe_scroll.add_child(list)
 	for id in model.IDS:
-		if id in ["10001","10101","10301","10601","10701","10801","10901","11001","11301"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠"}[id],13,Color("#f4c891"))
+		if id in ["10001","10101","10301","10601","10701","10801","10901","11001","11301","11101","11201"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠","11101":"战斗 · 幻兽抗混乱","11201":"战斗 · 幻兽抗石化"}[id],13,Color("#f4c891"))
 		if model.recipes.has(id):
 			var b=_button(list,model.recipes[id].name,func():choose(id));b.custom_minimum_size.y=30;choices[id]=b
 		else:
@@ -73,7 +73,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var lower=_margin(self,Color("#523b3c"));formula=_label(lower,"",15,Color("#f5dac0"),true);price_info=_label(lower,"",14,Color("#d9c09e"),true)
 	var actions=HBoxContainer.new();lower.add_child(actions);request_btn=_button(actions,"委托采药",func():propose("collect"));brew_btn=_button(actions,"开炉炼制",func():propose("craft"));confirm=_button(actions,"确认",finish);cancel=_button(actions,"取消",abort)
 	status=_label(lower,"选一张药方，先看已有材料。",14,Color("#ffdda5"),true)
-	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗眠丹走辅助道具（抗眠仅幻兽）；忠诚丹走幻兽照料；临时上限/敏捷/攻防丹战外背包使用。",11,Color("#dbbca8"),true)
+	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗性丹走辅助道具（抗性丹仅幻兽）；忠诚丹走幻兽照料；临时上限/敏捷/攻防丹战外背包使用。",11,Color("#dbbca8"),true)
 	refresh();return verdict
 func new_pot()->TextureRect:
 	var v=TextureRect.new();var img=Image.new();if img.load_svg_from_string(Pot.SVG)==OK:v.texture=ImageTexture.create_from_image(img)
@@ -90,7 +90,7 @@ func refresh():
 	title.text=r.name
 	if r.stat=="loyalty":desc.text="照料本人幻兽，忠诚 +%d"%r.amount
 	elif r.stat in preload("res://game/vital_draughts.gd").STATS:desc.text="战外服用 · %s +%s（临时）"%[preload("res://game/vital_draughts.gd").stat_title(r.stat),preload("res://game/vital_draughts.gd").amount_text(r.stat,r.amount)]
-	elif r.stat=="sleep_resist":desc.text="战斗内给本人幻兽 · 抗眠 +%d点（原10回合）"%int(r.amount)
+	elif r.stat in ["sleep_resist","stone_resist","confusion_resist"]:desc.text="战斗内给本人幻兽 · %s +%d点（原10回合）"%[preload("res://game/sleep_draughts.gd").title(r.stat.trim_suffix("_resist")),int(r.amount)]
 	else:desc.text="战斗内恢复 %s %d"%["生命" if r.stat=="hp" else "法力",int(r.amount)]
 	count.text="原方需 %d 级鼎 / 官网丹药 %d 级\n已有 %d 枚 · 出炉 1 枚\n%s"%[r.grade,r.medicine_level,int(p.inventory.get(r.product,0)),model.grade_gate(p,selected).message]
 	var req=[];var parts=[]

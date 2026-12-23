@@ -4,6 +4,19 @@ extends "res://game/trio_branch_lessons.gd"
 const STONE="300027"
 const CONFUSE="300028"
 const CONTROL_IDS=[STONE,CONFUSE]
+const SINGLE_STONE="300076"
+const SINGLE_CONFUSE="300075"
+const ALL_CONTROL_IDS=[STONE,CONFUSE,SINGLE_STONE,SINGLE_CONFUSE]
+static func family(id:String)->String:
+	return "stone" if id in [STONE,SINGLE_STONE] else "confusion" if id in [CONFUSE,SINGLE_CONFUSE] else ""
+static func family_id(u:Dictionary,kind:String)->String:
+	for id in ALL_CONTROL_IDS:
+		if family(id)==kind and not state(u,id).is_empty():return id
+	return ""
+static func active_id(active:Dictionary,kind:String)->String:
+	for id in ALL_CONTROL_IDS:
+		if family(id)==kind and active.has(id):return id
+	return ""
 const KEY="school_control_status"
 const FACT={
 	STONE:{"name":"凶兽封灵","level":27,"mp":50,"page":1,"pos":25,"pre":"300526","t":"enemy","targets":2,"percent":0,"uTarget":"4","hits":"1","interval":"0","tokens":["20%几率令2个人","石化","对怪70%","持续2回合","挣脱"],"description":"两名敌人各独立判定：人物/拥有的幻兽/元婴20%，有原普通怪身份的敌怪70%。中招时石化，自己的2次行动机会不能行动，受击不解除；本机可调挣脱率。"},
@@ -75,40 +88,50 @@ static func clear_one(u:Dictionary,id:String):
 	if d is Dictionary:
 		d.erase(id)
 		if d.is_empty():u.erase(KEY)
-static func clear(u:Dictionary):u.erase(KEY)
+static func clear(u:Dictionary):
+	u.erase(KEY)
+	if u.get("shura_sleep_id")=="300026":
+		for k in ["shura_sleep","shura_sleep_id","shura_escape_pct","shura_wake_on_damage"]:u.erase(k)
 static func susceptible_pct(u:Dictionary,sk:Dictionary)->int:
 	# Do not confuse the source of a sprite with owned-pet classification.
 	# Verified wild encounters explicitly mark their original monster rows.
 	var wild=u.get("original_monster_target",false)==true and u.get("side")=="enemy" and str(u.get("source_pet_id",""))==""
 	return int(sk.monster_pct if wild else sk.person_pct)
 static func resist_pct(u:Dictionary,id:String)->int:
-	var raw=u.get("core_stone_resist" if id==STONE else "core_confusion_resist",0)
-	return int(raw) if Base.uint(raw,100) else 0
+	return Resist.native_pct(u,family(id))
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary):
+	var kind=family(id)
+	if kind=="":return
 	var picks=[target]
 	for uid in legal:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 	for uid in picks:
 		var v=sim.units[uid];var pct=susceptible_pct(v,sk)
-		if sim.rng.randf()>=pct*.01:
+		var roll=sim.rng.randf()
+		if pct<100 and roll>=pct*.01:
 			sim._ev(e,"resist",u.id,uid,id);e[-1].reason="原中招判定未成功";e[-1].chance_pct=pct;continue
-		var resistance=resist_pct(v,id)
-		if resistance>0:
-			var core_roll=sim.rng.randf()
-			if resistance==100 or core_roll<resistance*.01:
-				sim._ev(e,"resist",u.id,uid,id);e[-1].reason="内丹抵抗";e[-1].chance_pct=pct;e[-1].core_resist_pct=resistance;continue
-		var old=state(v,id);var changed=old.is_empty() or sk.refresh
+		# Native initial probability already succeeded. Exactly one common
+		# Core+QA resistance draw (or native-only fallback on old builds).
+		if Resist.resists(sim,e,u,v,id,kind):
+			e[-1].chance_pct=pct;continue
+		var old_id=family_id(v,kind);var changed=old_id=="" or sk.refresh
 		if changed:
+			for other in ALL_CONTROL_IDS:
+				if family(other)==kind:clear_one(v,other)
 			if not v.has(KEY):v[KEY]={}
-			v[KEY][id]={"turns":int(sk.turns),"escape_pct":int(sk.escape_pct),"confusion_scope":str(sk.confusion_scope),"include_self":bool(sk.include_self)}
-		sim._ev(e,"stone" if id==STONE else "confusion",u.id,uid,id,int(state(v,id).turns))
+			v[KEY][id]={"turns":int(sk.turns),"escape_pct":int(sk.escape_pct),"confusion_scope":str(sk.confusion_scope),"include_self":bool(sk.include_self),"rank":int(sk.get("rank",1)),"source_id":str(u.id),"source_body":str(u.get("source_appearance",""))}
+		var active=family_id(v,kind)
+		sim._ev(e,kind,u.id,uid,id,int(state(v,active).turns))
 		e[-1].chance_pct=pct;e[-1].refreshed=changed
+		if id not in CONTROL_IDS or active!=id:e[-1].merge({"active_skill":active,"rank":int(sk.get("rank",1)),"source_body":str(u.get("source_appearance",""))})
+
 static func advance_control(sim,e:Array,u:Dictionary)->Dictionary:
 	var active={}
-	for id in CONTROL_IDS:
+	for id in ALL_CONTROL_IDS:
 		var r=state(u,id)
 		if r.is_empty():continue
-		if sim.rng.randf()<float(r.escape_pct)*.01:
+		var roll=sim.rng.randf()
+		if int(r.escape_pct)>=100 or roll<float(r.escape_pct)*.01:
 			clear_one(u,id);sim._ev(e,"resist",u.id,u.id,id);e[-1].reason="挣脱";continue
 		active[id]=r.duplicate(true);r.turns=int(r.turns)-1
 		if r.turns<=0:clear_one(u,id)
@@ -121,12 +144,12 @@ static func confusion_targets(sim,u:Dictionary,r:Dictionary)->Array:
 		out.append(k)
 	out.sort()
 	return out
-static func forced_attack(sim,e:Array,u:Dictionary,r:Dictionary):
+static func forced_attack(sim,e:Array,u:Dictionary,r:Dictionary,spell:String=CONFUSE):
 	var choices=confusion_targets(sim,u,r)
 	if choices.is_empty():
-		sim._ev(e,"skip",u.id,u.id,CONFUSE);return
+		sim._ev(e,"skip",u.id,u.id,spell);return
 	var k=str(choices[sim.rng.randi_range(0,choices.size()-1)])
-	var v=sim.units[k];sim._ev(e,"confusion_attack",u.id,v.id,CONFUSE)
+	var v=sim.units[k];sim._ev(e,"confusion_attack",u.id,v.id,spell)
 	var first=e.size()
 	sim._apply(e,u,v,"attack",sim._damage(u,v,1.))
 	for i in range(first,e.size()):

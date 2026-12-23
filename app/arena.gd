@@ -55,7 +55,7 @@ var source_cues=SourceCues.new()
 var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
 var native_array_refs:Dictionary={}
-var graded_status:Dictionary={};var control_refs:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
+var graded_status:Dictionary={};var control_refs:Dictionary={};var null_status_verified:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
 var selected:String=""
 var hover_target:=""
 var legal: Array=[]
@@ -174,6 +174,9 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
+	source_skills.merge(SecondarySchool.CONTROL)
+	source_skills.merge(SecondarySchool.SLEEP_STATUS)
+	source_skills.merge(SecondarySchool.CONDITIONAL)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -182,11 +185,12 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	native_array_refs=SecondarySchool.direct_array_refs(root_path)
-	control_refs.clear();control_attempted.clear();control_pending.clear()
-	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
+	control_refs.clear();null_status_verified.clear();control_attempted.clear();control_pending.clear()
+	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.SLEEP_STATUS.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
 		if SecondarySchool.GRADED_STATUS.has(k):continue
 		var ref=SecondarySchool.control_status_ref(root_path,k)
 		if not ref.is_empty():control_refs[k]=ref
+		elif SecondarySchool.verified_null_status(root_path,k):null_status_verified[k]=true
 	for k in SecondarySchool.GRADED_STATUS:
 		var ref=graded_status.get(k+":1",{}).get("state",{})
 		if not ref.is_empty():control_refs[k]=ref
@@ -571,7 +575,8 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
-			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
+			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
 			var own_core=not PartyCast.CORE_ACTIVE.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
@@ -628,7 +633,7 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
-				if (SecondarySchool.CONTROL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
@@ -669,7 +674,9 @@ func play_events(events:Array)->void:
 					if SecondarySchool.GRADED_STATUS.has(s):
 						var state_ref=_exact_status_ref(s,fx_rank)
 						if state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
-					if (SecondarySchool.CONTROL.has(s) or SecondarySchool.CAP_STATUS.has(s)) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CAP_STATUS.has(s):
+						if null_status_verified.has(s):details.append("原持续状态组空；显示实际状态回合")
+						elif not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 					if s in ["200024","200083"]:
 						var tick_ref=_exact_status_ref(s,fx_rank,true)
 						if tick_ref.is_empty() or not sk_fx.groups.get(tick_ref.get("name",""),{}).has("src"):details.append(("缺原甘露周期组" if s=="200083" else "缺原玉清周期组")+"；只显示实际回复")
@@ -681,9 +688,9 @@ func play_events(events:Array)->void:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("持续原组缺；按实际伤势回合显示")
 					note=" / ".join(details)
 				if not note.is_empty():toast+=" · "+note
-		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion","sleep_resist_buff"]:
+		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion","sleep_resist_buff","control_resist_buff"]:
 			if not actors.has(dst):continue
-			if k in ["stone","confusion"] and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
+			if (k in ["stone","confusion"] or (k=="sleep" and SecondarySchool.SLEEP_STATUS.has(s))) and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
 			if k=="revive" and (s not in ["200032","6197191"] or not flags[dst].has("ko")):continue
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
@@ -693,34 +700,36 @@ func play_events(events:Array)->void:
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
+			if SecondarySchool.CONDITIONAL.has(s) and k=="damage" and not SecondarySchool.conditional_result(s,e):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
-			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount}[k]
+			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount,"control_resist_buff":preload("res://game/sleep_draughts.gd").title(str(e.get("group","")))+" +%d点"%amount}[k]
 			if k=="resist" and int(e.get("sleep_draught_pct",0))>0:label=str(e.get("reason","抗眠"))
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if SecondarySchool.dot_status(e):label=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s]:label=PartyCast.core_active_label(s,e)
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s]:label=SecondarySchool.support_label(e)
-			if SecondarySchool.CONTROL.has(s):
-				if SecondarySchool.control_result(e):label=("石化" if s=="300027" else "混乱")+" · %d回合"%amount
-				elif k=="skip":label=("石化" if s=="300027" else "混乱")+" · 未行动"
+			if SecondarySchool.CONTROL_KINDS.has(s):
+				var control_name=SecondarySchool.control_label(s)
+				if SecondarySchool.control_result(e):label=control_name+" · %s%d回合"%["余" if not bool(e.get("refreshed",true)) else "",amount]
+				elif k=="skip":label=control_name+" · 未行动"
 				elif k=="resist":label=str(e.get("reason","抵抗"))
-			if s=="300526":
-				if k=="sleep":label="睡眠 · %d回合"%amount
-				elif k=="resist" and str(e.get("reason","")) in ["挣脱","受伤惊醒"]:label=str(e.reason)
-				elif k=="skip":label="睡眠 · 未行动"
+			if SecondarySchool.CONDITIONAL.has(s) and k=="damage":label=SecondarySchool.conditional_label(e)
 			if s=="400020":
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
 			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
-			if SecondarySchool.lasting_result(e):_stage_control_result(s,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(s) else 1)
+			if SecondarySchool.lasting_result(e):
+				var state_id=SecondarySchool.control_active_id(e) if SecondarySchool.control_result(e) else s
+				_stage_control_result(state_id,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(state_id) else 1)
 			if k in ["damage","bleed"]:damage_delays[dst]=maxf(result_delay,float(damage_delays.get(dst,0.)))
 			if k=="buff" and s in ["200024","200083"]:status_delays[dst]=result_delay
 			_after(result_delay,func():
 				if kk=="revive" and flags[target_id].has("ko"):return
-				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
-				if control_hit>0 and kk in ["stone","confusion","debuff"]:_source_cast(target_id,control_hit)
+				var motion_done=false
+				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
+				if not motion_done and kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	_repaint()
 func _skill_name(id:String)->String:
@@ -811,14 +820,19 @@ func paint(c:Node2D,front:bool):
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
 		# This is an explicit local text status, not a missing original sleep particle.
 		var state_labels=[]
-		var sr=preload("res://game/sleep_draughts.gd").record(u,int(source_state.get("round",0)))
-		if not sr.is_empty():state_labels.append("抗眠+%d"%int(sr.points))
-		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
+		var resist=preload("res://game/sleep_draughts.gd");var short=[]
+		for group in resist.GROUPS:
+			if not u.has(resist.unit_key(group)):continue
+			var sr=resist.record(u,int(source_state.get("round",0)),group)
+			if not sr.is_empty():short.append({"sleep":"眠","stone":"石","confusion":"乱"}[group]+"+%d"%int(sr.points))
+		if not short.is_empty():state_labels.append("抗"+"/".join(short))
+		if int(u.get("shura_sleep",0))>0 and not SecondarySchool.SLEEP_STATUS.has(str(u.get("shura_sleep_id","300526"))):state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
 		state_labels.append_array(SecondarySchool.support_status(u))
 		var family=SecondarySchool.family_label(u)
 		if not family.is_empty():state_labels.append(family)
-		for control_id in SecondarySchool.control_states(u):state_labels.append(("石%d" if control_id=="300027" else "乱%d")%SecondarySchool.control_states(u)[control_id])
+		var actual_controls=SecondarySchool.control_states(u)
+		for control_id in actual_controls:state_labels.append({"stone":"石%d","confusion":"乱%d","sleep":"眠%d"}[SecondarySchool.control_type(control_id)]%actual_controls[control_id])
 		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"
 		var base:=p+Vector2(0,maxf(14,h*.025));var fs:=maxi(11 if dense else 12,roundi((12. if dense else 14.)*z))

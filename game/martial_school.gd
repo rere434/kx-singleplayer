@@ -4,6 +4,7 @@ const Branches=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Support=preload("res://game/school_support.gd")
+const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
@@ -14,12 +15,13 @@ const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
 const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
+const GhostStep=preload("res://game/ghoststep.gd")
 const PassiveRanks=preload("res://game/wangyue_passive_ranks.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007","100003"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009"],4:["400028","400027","400020","400001"],5:["501001","501003","500011","500052"],6:["600008","600005","600001","600007","600003"]}
+const COURSES={1:["100001","100701","100708","100007","100003"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075"],4:["400028","400027","400020","400001","400306","400304"],5:["501001","501003","500011","500052"],6:["600008","600005","600001","600007","600003","600002"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -41,8 +43,10 @@ var control=SchoolControl.new()
 var family=Family.new()
 var poison=Poison.new()
 var sword= Sword.new()
+var control_followups=ControlFollowups.new()
 var accuracy_skills=AccuracySkills.new()
 var limits=Limits.new()
+var ghoststep=GhostStep.new()
 var passive_ranks=PassiveRanks.new()
 var coop_ranks=CoopRanks.new()
 var sid:int
@@ -52,11 +56,13 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if ControlFollowups.FACT.has(id):return str(ControlFollowups.FACT[id].pre)
 	if id==Sword.ID:return "100701"
 	if AccuracySkills.FACT.has(id):return str(AccuracySkills.FACT[id].pre)
 	if Limits.FACT.has(id):return str(Limits.FACT[id].pre)
 	if Poison.FACT.has(id):return str(Poison.FACT[id].pre)
 	if Family.FACT.has(id):return str(Family.FACT[id].pre)
+	if id==GhostStep.ID:return str(GhostStep.FACT.pre)
 	if SchoolControl.FACT.has(id):return str(SchoolControl.FACT[id].pre)
 	if Injury.FACT.has(id):return str(Injury.FACT[id].pre)
 	if Assist.FACT.has(id):return str(Assist.FACT[id].pre)
@@ -65,11 +71,13 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if ControlFollowups.FACT.has(id):return str(ControlFollowups.FACT[id].name)
 	if id==Sword.ID:return "御剑术"
 	if AccuracySkills.FACT.has(id):return str(AccuracySkills.FACT[id].name)
 	if Limits.FACT.has(id):return str(Limits.FACT[id].name)
 	if Poison.FACT.has(id):return str(Poison.FACT[id].name)
 	if Family.FACT.has(id):return str(Family.FACT[id].name)
+	if id==GhostStep.ID:return str(GhostStep.FACT.name)
 	if SchoolControl.FACT.has(id):return str(SchoolControl.FACT[id].name)
 	if Injury.FACT.has(id):return str(Injury.FACT[id].name)
 	if Assist.FACT.has(id):return str(Assist.FACT[id].name)
@@ -117,7 +125,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -211,9 +219,13 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in poison.load_poison(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in limits.load_limits(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in accuracy_skills.load_accuracy(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	for addon in control_followups.load_followups(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	var learned_sword=sword.parse_sword(self)
 	if not learned_sword.is_empty():rows[learned_sword.id]=learned_sword;cfg.fees[learned_sword.id]=learned_sword.branch_fee
 	coop_ranks.parse_coop(self)
+	ghoststep=GhostStep.new()
+	var step=ghoststep.load_ghoststep(self)
+	if not step.is_empty():rows[step.id]=step;cfg.fees[step.id]=step.branch_fee
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
@@ -244,10 +256,12 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if ControlFollowups.FACT.has(id) and not control_followups.unchanged(self):return {}
 	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return {}
 	if Limits.FACT.has(id) and not limits.unchanged(self):return {}
 	if Poison.FACT.has(id) and not poison.unchanged(self):return {}
 	if id==Family.GHOST and rk==1:return family.current_row(self,rows.get(id,{}))
+	if id==GhostStep.ID and (rk!=1 or not ghoststep.unchanged(self)):return {}
 	if SchoolControl.FACT.has(id) and not control.unchanged(self):return {}
 	if Injury.FACT.has(id) and not injury.unchanged(self):return {}
 	if Support.FACT.has(id) and not support.unchanged(self):return {}
@@ -265,7 +279,9 @@ func granted(p:Dictionary)->Array:
 		if not current_row(p,id).is_empty():out.append(id)
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
+	if id==GhostStep.ID and not ghoststep.unchanged(self):return fail("鬼影步原资料/本机参数发生变化，未扣费。")
 	var r=read(p);if not r.ok:return r
+	if ControlFollowups.FACT.has(id) and not control_followups.unchanged(self):return fail("原单控状态表变化，须重新核验。")
 	if AccuracySkills.FACT.has(id) and not accuracy_skills.unchanged(self):return fail("原属性术状态变化，须重新核验。")
 	if Limits.FACT.has(id) and not limits.unchanged(self):return fail("原上限术状态变化，须重新核验。")
 	if Poison.FACT.has(id) and not poison.unchanged(self):return fail("群魔/血毒原状态变化，须重新核验。")
@@ -294,9 +310,11 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or pending.token!=token:return fail("确认已失效。")
 	if not pending.known.has(pending.id):
 		var passive=pending.id==Opening.ID
+		var map_passive=pending.id==GhostStep.ID
 		var reward_passive=pending.id in Assist.PASSIVE
 		var q=super.commit(p,token,writer)
 		if passive and q.ok:q.message="已学会含沙射影；实际开战时自动触发，不需选择法术。目标数按本机原生宠星级参数。"
+		if map_passive and q.ok:q.message="已学会鬼影步；本人返回原图后常驻步行被动生效，不需施法。"
 		if reward_passive and q.ok:q.message="已学会被动；仅实际普通胜利满足技能条件时生效，不在主动法术栏。"
 		return q
 	var q=pending;pending={};var r=check(p,q.id)

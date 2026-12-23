@@ -9,7 +9,7 @@ S={"strIntoneSound":"intone","strAtkSound":"attack","strHitSound":"hit","strBack
 A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay","bHasFly","uFlyIndex","bHasHit","uHitAction","uHitCount","uHitInterval","bHasBack","uBackAction","uTimeDelayBeforeStart","uNextDelay"]
 GATE={"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 SCHOOL={1:"蜀山",2:"蓬莱",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
-STATE={"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
+STATE={"300026":("Magic300526_StatusLast","NULL","2"),"300075":("magic_300028_sta","NULL","3"),"300076":("NULL","NULL","3"),"200009":("magic609_2","NULL","2"),"200010":("magic610_2","NULL","2"),"200011":("magic611_2","NULL","2"),"300009":("magic509_2","NULL","2"),"300010":("magic510_2","NULL","2"),"300011":("magic511_2","NULL","2"),"200007":("buff_607","NULL","2"),"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
 GRADED_STATE={"200007","200024","200083","200009","200010","200011","300009","300010","300011"}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
 def route(r):
@@ -122,7 +122,7 @@ def main():
                 if found==(spec[0].lower(),spec[1].lower(),turns):proved.append(rnk)
                 else:unproved.append(rnk)
             verified=("、".join(map(str,proved))+"阶" if proved else "无")+(("；未证"+ "、".join(map(str,unproved))+"阶") if unproved else "")
-            state_rows.append((id,q["name"],verified,spec[0],gstate(spec[0]),spec[1],gstate(spec[1]) if spec[1]!="NULL" else "原表空"))
+            state_rows.append((id,q["name"],verified,spec[0],gstate(spec[0]) if spec[0]!="NULL" else "原表空",spec[1],gstate(spec[1]) if spec[1]!="NULL" else "原表空"))
     future=[]
     for id in ["100007","600007","600003"]:
         actual=next((q for q in entries if q["id"]==id),None)
