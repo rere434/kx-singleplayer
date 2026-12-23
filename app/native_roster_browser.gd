@@ -17,6 +17,7 @@ var groups:ItemList;var variants:OptionButton;var preview:Node2D;var stage:Contr
 var joined:Label;var slot_ids:Array=["",""]
 var body_files:OptionButton;var body_hint:Label
 var body_group:="";var body_stem:="1"
+var mount_page:Control;var saved_controls:Array=[];var was_paused:=false
 var count_choice:OptionButton;var extra_buttons:Array[Button]=[]
 var btn_check:Button;var btn_batch:Button;var btn_pause:Button;var btn_duel:Button;var btn_set1:Button;var btn_set2:Button;var btn_open:Button
 var active:="";var preview_look:="";var snapshot_key:="";var filter_edit:LineEdit
@@ -33,7 +34,7 @@ func _btn(n:Node,t:String,cb:Callable)->Button:
 func _gap(n:Node):
 	var v=Control.new();v.size_flags_horizontal=SIZE_EXPAND_FILL;n.add_child(v)
 func _build():
-	add_theme_constant_override("separation",5);var head=HBoxContainer.new();add_child(head);_lab(head,"本机原物种发现",22,G);_gap(head);_btn(head,"返回自选演武",func():pool.cancel();back_requested.emit())
+	add_theme_constant_override("separation",5);var head=HBoxContainer.new();add_child(head);_lab(head,"本机原物种发现",22,G);_gap(head);_btn(head,"原坐骑文件",_open_mounts);_btn(head,"返回自选演武",func():pool.cancel();back_requested.emit())
 	intro=_lab(self,"资源工具 · 同款外观放一组。只有所选各组均能读取原模型、原贴图和真正动作，才可参加无奖励演武。",14,M,true)
 	var bar=HBoxContainer.new();bar.add_theme_constant_override("separation",6);add_child(bar)
 	btn_open=_btn(bar,"读取本机目录",_open);btn_batch=_btn(bar,"核验下 4 组",_batch);btn_pause=_btn(bar,"暂停",_pause);_gap(bar)
@@ -57,6 +58,21 @@ func _build():
 	for i in range(2,11-1):
 		var b=_btn(extras,"设为第%d席"%(i+1),_assign.bind(i));b.hide();extra_buttons.append(b)
 	var end=HBoxContainer.new();add_child(end);btn_duel=_btn(end,"开始无奖演武",_go);footer=_lab(end,"",14,G,true);footer.size_flags_horizontal=SIZE_EXPAND_FILL
+func _open_mounts():
+	if is_instance_valid(mount_page):return
+	was_paused=pool.paused;pool.cancel();saved_controls=[]
+	for c in get_children():
+		if c is Control:saved_controls.append([c,c.visible]);c.hide()
+	mount_page=preload("res://app/native_mount_browser.gd").new();mount_page.size_flags_vertical=SIZE_EXPAND_FILL;mount_page.size_flags_horizontal=SIZE_EXPAND_FILL
+	add_child(mount_page);mount_page.back_requested.connect(_close_mounts);mount_page.setup(source_path)
+func _close_mounts():
+	if not is_instance_valid(mount_page):return
+	remove_child(mount_page);mount_page.queue_free();mount_page=null
+	for row in saved_controls:
+		if is_instance_valid(row[0]):row[0].visible=row[1]
+	saved_controls.clear()
+	if not was_paused:pool.resume()
+
 func _reset():
 	if started:pool.cancel()
 	pool=Scan.new();started=false;active="";preview_look="";body_group="";body_stem="1";body_files.clear();body_hint.text="仅文件预览，不等同原宠形态/进阶。";preview.hide();slot_ids=["",""];snapshot_key=""

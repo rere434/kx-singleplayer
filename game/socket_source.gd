@@ -1,6 +1,6 @@
 extends RefCounted
 ## Match the 7 native gem families to the original table, descriptions and official restrictions.
-## Only attached accessory consumers with verified runtime effects can purchase/inlay.
+## Only attached accessory and independent belt consumers with verified runtime effects can purchase/inlay.
 const GROUPS=[
 	{"kind":"power","title":"战斗力","values":[2,4,5],"mask":"255","attr":0,"phrase":"额外战斗力可增加%d点","where":"所有装备"},
 	{"kind":"damage","title":"加伤害","values":[250,400,500],"mask":"1","attr":0,"phrase":"给对方造成的伤害可以增加%d点","where":"武器"},
@@ -13,17 +13,20 @@ const GROUPS=[
 const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
+const Armor=preload("res://game/local_armor.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
 var root=""
 var snapshots=[]
 var quality=Quality.new()
 var items={}
+var belt_items={}
+var belt_source=Armor.new()
 var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};belt_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -32,7 +35,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};materials={};gem_catalog={};error="";quality=Quality.new()
+	root=path;snapshots=[];items={};belt_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -43,6 +46,11 @@ func load_local(path:String)->bool:
 	var base=Gear.read_external(root)
 	if not base.ok:return fail("原普通饰品类别或原属性不符。")
 	var grades=quality.load_local(root,base.items)
+	var raw_belts={}
+	if belt_source.load_local(root):
+		for id in belt_source.ids:
+			var r=belt_source.rows[id]
+			if r.slot=="belt" and r.reason=="" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0" and State.wear_cap(r)>0:raw_belts[id]=r
 	var raw=FileAccess.get_file_as_bytes(snapshots[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("原物品表有损。")
 	var lines=decoded.split("\n",false);if lines.is_empty():return fail("原物品表无列头。")
@@ -81,7 +89,7 @@ func load_local(path:String)->bool:
 		for i in 8:
 			if r["unAttrValueAdd_"+str(i)]!=(str(amount) if i==int(group.attr) else "0"):valid=false
 		if not valid:continue
-		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"],"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
+		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and not raw_belts.is_empty()),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
 		gem_catalog[id]=spec
 		if spec.live:materials[id]=spec
 	if not materials.has(State.MANA_GEM):return fail("初级法力宝石原用途无明确法力证据。")
@@ -93,15 +101,26 @@ func load_local(path:String)->bool:
 			for rank in range(1,5):
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
 				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
-	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿饰品。")
+	for id in raw_belts:belt_items[id]=equipment(id,raw_belts[id],true)
+	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿装备。")
 	return true
-func equipment(id:String,row:Dictionary)->Dictionary:
+func equipment(id:String,row:Dictionary,belt:=false)->Dictionary:
 	var live={}
 	for gem in gem_catalog:
 		var spec=gem_catalog[gem]
-		if spec.live and (spec.kind!="reduction" or Gear.slot_for(id) in ["charm","ear"]):live[gem]=spec.duplicate(true)
-	return {"id":id,"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live}
-func compatible(id:String,gem:String)->bool:return has(id) and items[id].gems.has(gem)
+		if not spec.live:continue
+		if spec.kind=="life" and not belt:continue
+		if spec.kind=="reduction" and (belt or Gear.slot_for(id) not in ["charm","ear"]):continue
+		live[gem]=spec.duplicate(true)
+	return {"id":id,"name":row.get("name","") if belt else row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt}
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,{}))
+func item_current(id:String,deep:=false)->bool:
+	if belt_items.has(id):return belt_source.current(deep)
+	return items.has(id) and (id in Gear.IDS or quality.current(deep))
+func material_current(id:String,deep:=false)->bool:
+	if not materials.has(id):return false
+	return materials[id].get("kind","")!="life" or (not belt_items.is_empty() and belt_source.current(deep))
+func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(gem)
 func piece_ok(id:String,piece:Dictionary)->bool:
 	if not has(id):return false
 	if not piece.has("socket"):return true
@@ -109,8 +128,8 @@ func piece_ok(id:String,piece:Dictionary)->bool:
 	for gem in State.socket_gems(piece):
 		if not compatible(id,gem):return false
 	return true
-func has(id:String)->bool:return items.has(id) and (id in Gear.IDS or quality.current())
+func has(id:String)->bool:return item_current(id)
 func transfer_issue(src:String,dest:String,piece:Dictionary={})->String:
-	if not current(true) or not has(src) or not has(dest) or ((src not in Gear.IDS or dest not in Gear.IDS) and not quality.current(true)):return "原开孔/宝石谱无法核验，不消耗此标记件。"
+	if not current(true) or not item_current(src,true) or not item_current(dest,true):return "原开孔/宝石谱无法核验，不消耗此标记件。"
 	if not piece_ok(src,piece) or not piece_ok(dest,piece):return "原孔数或每孔宝石与目标部位不符，不消耗此标记件。"
 	return ""

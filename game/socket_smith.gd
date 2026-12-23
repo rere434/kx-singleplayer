@@ -40,13 +40,13 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 	if gem=="":gem=State.MANA_GEM
 	if op in ["buy_drill","buy_drill2","buy_gem"]:
 		material=State.DRILL if op=="buy_drill" else (State.DRILL2 if op=="buy_drill2" else gem)
-		if not facts.materials.has(material):return no("没有该材料已核原效果，不能购买。","source")
+		if not facts.material_current(material):return no("没有该材料已核原效果，不能购买。","source")
 		cost=material_price(material)
 		if cost<1 or int(p.gold)<cost or State.socket_quantity(supply,material)>=999999:return no("采购银两不足或已满。","funds")
 		msg="消耗%d本机银两，购得一件%s；不是原灵石价格。"%[cost,facts.materials[material].name]
 	elif op in ["open","open2","inlay","replace"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.items[id].level):return no("需要实际持有、可佩戴且来源核实原零孔的非武器饰品。","item")
-		if not State.usable(p,id,facts.items[id]):return no("装备耐久已耗尽，先完成特修。","durability")
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品或腰带。","item")
+		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽，先完成特修。","durability")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):
 				var v=p[k]
@@ -89,7 +89,7 @@ static func reduction_pct(parts:Array,policy_:Dictionary)->float:
 	if policy_.reduction_stack=="multiply_remaining":value=100.*(1.-remaining)
 	return clampf(value,0.,float(policy_.reduction_cap))
 static func effect_text(spec:Dictionary)->String:
-	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"人物升级经验 +%d%%（待接入）","power":"战斗力 +%d（待接入）","damage":"附加伤害 +%d（武器）","life":"生命上限 +%d（衣/带）"}.get(spec.get("kind"),"")
+	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"人物升级经验 +%d%%（待接入）","power":"战斗力 +%d（待接入）","damage":"附加伤害 +%d（武器）","life":"生命上限 +%d"}.get(spec.get("kind"),"")
 	if label=="":return ""
 	return label%int(spec.value)+("，原高级另+1战斗力（仅记录）" if int(spec.rank)==3 else "")
 func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictionary:
@@ -100,7 +100,7 @@ func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictio
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("原确认已失效。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace"] and q.id not in preload("res://game/accessory_catalog.gd").IDS and not facts.quality.current(true)):return no("资料、角色或原确认已变化；未支付。","stale")
+	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true):return no("资料、角色或原确认已变化；未支付。","stale")
 	var fresh=preview(p,q.op,q.id,q.gem,q.hole)
 	if not fresh.ok or fresh!=q:return no("条件已变化；请重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var supply=State.socket_supply(a).duplicate(true)

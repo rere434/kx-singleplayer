@@ -1,5 +1,5 @@
 extends RefCounted
-## Two different systems: ordinary stars and core ranks. Only the former can activate effects.
+## Two different systems: this module activates only ordinary traits. Separate PetCore owns individual Dao advancement.
 const Role=preload("res://game/role_creation.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
 const Codec=preload("res://runtime/content_db.gd")

@@ -42,12 +42,12 @@ func update_pet(db,pet:Dictionary)->void:
 			ls.append("• "+tr.name+"："+("无可核实技能" if sks.is_empty() else " / ".join(sks)))
 	else:ls.append("本机表中没有下一档。")
 	var ci:Dictionary=db.cores.get(id,{});var warn:Dictionary=db.conflicts.get(id,{})
-	ls.append("内丹是另一套进阶，不按普通星级直接发技能。内丹1阶在官网要求20★、修为29500；本机未开放内丹授技。")
+	ls.append("内丹是另一套进阶，不按普通星级直接发技能。内丹1阶在官网要求20★、修为29500；需在独立「内丹修为」按真实个人记录领取并应用已核实被动。")
 	ls.append("技能书所学、自带法术与普通星级是不同来源；仅凭原生宠表出现6101385「仙神附体」不发技能或额外属性。")
 	if ci.has(1):
 		var names=[];for code in ci[1]:
 			if db.spells.has(code):names.append(db.spells[code].name)
-		ls.append("本物种内丹1阶资料（未授予）："+" / ".join(names))
+		ls.append("本物种内丹1阶原参考（不由此卡直接授予）："+" / ".join(names))
 	for r in warn:
 		var delta=[]
 		for code in warn[r].table:

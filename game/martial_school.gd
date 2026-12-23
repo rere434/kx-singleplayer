@@ -3,6 +3,8 @@ extends "res://game/school_training.gd"
 const Branches=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
+const MoonRanks=preload("res://game/wangyue_ranks.gd")
+const PassiveRanks=preload("res://game/wangyue_passive_ranks.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
@@ -22,6 +24,7 @@ var rank_catalog=preload("res://game/martial_ranks.gd").new()
 var branches=Branches.new()
 var followup=Followup.new()
 var opening=Opening.new()
+var passive_ranks=PassiveRanks.new()
 var sid:int
 func setup_school(i:int):
 	sid=i;return self
@@ -70,13 +73,13 @@ func _policy(more:String)->bool:
 		if not uint(c.fees.get(i),1000000):return false
 	cfg=c;return true
 func load_source(path:String,override_path:String=":auto:")->Dictionary:
-	rank_catalog=preload("res://game/trio_ranks.gd").new() if sid in [3,4] else preload("res://game/martial_ranks.gd").new();cfg={};rows={};files=[];stamps=[];pending={};root_dir=path;db.root_path=path
+	rank_catalog=MoonRanks.new() if sid==5 else preload("res://game/trio_ranks.gd").new() if sid in [3,4] else preload("res://game/martial_ranks.gd").new();cfg={};rows={};files=[];stamps=[];pending={};root_dir=path;db.root_path=path
 	var trio= sid in [3,4,5]
 	var policy_path=override_path if override_path!=":auto:" else (LOCAL_TRIO if trio else LOCAL_MARTIAL)
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();passive_ranks=PassiveRanks.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -160,6 +163,8 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 		if not next.is_empty():rows[next.id]=next;cfg.fees[next.id]=next.branch_fee
 		var free=opening.load_opening(self)
 		if not free.is_empty():rows[free.id]=free;cfg.fees[free.id]=free.branch_fee
+		if sid==5:
+			rank_catalog.parse_wangyue(self);passive_ranks.parse_passive(self)
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
@@ -169,6 +174,9 @@ func ready()->bool:
 	for j in files.size():
 		if stamp(files[j])!=stamps[j]:return false
 	return true
+func supports_rank(id:String)->bool:
+	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
+func rank_for(id:String):return passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -176,7 +184,7 @@ func read(p:Dictionary)->Dictionary:
 		known=p[store_key()].known
 		sample=p.duplicate(false);sample[store_key()]=p[store_key()].duplicate(false);sample[store_key()].known={}
 		for id in known:
-			if not uint(known[id],12 if (sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
+			if not uint(known[id],12 if supports_rank(id) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
 			sample[store_key()].known[id]=1
 	var v=super.read(sample)
 	if not v.ok:return v
@@ -187,7 +195,7 @@ func read(p:Dictionary)->Dictionary:
 func rank_row(id:String,rk:int)->Dictionary:
 	if id==Opening.ID and not opening.unchanged(self):return {}
 	if Followup.FollowData.has(id) and not followup.unchanged(self):return {}
-	return rows.get(id,{}) if rk==1 else rank_catalog.levels.get(id,{}).get(rk,{})
+	return rows.get(id,{}) if rk==1 else rank_for(id).levels.get(id,{}).get(rk,{})
 func current_row(p:Dictionary,id:String)->Dictionary:
 	var s=read(p)
 	if not s.ok or not ready() or identity(p)=="other":return {}
@@ -202,16 +210,16 @@ func check(p:Dictionary,id:String)->Dictionary:
 	var r=read(p);if not r.ok:return r
 	if id==Opening.ID and not opening.unchanged(self):return fail("开场被动原状态表已变化，须重新核验。")
 	if Followup.FollowData.has(id) and not followup.unchanged(self):return fail("后续分支原状态表已变化，须重新核验。")
-	if not r.known.has(id) or sid not in [1,3,4,6]:
+	if not r.known.has(id) or not supports_rank(id):
 		var result=super.check(p,id)
 		if not result.ok:return result
 		var pre=prerequisite(id)
 		if pre!="" and not r.known.has(pre):return fail("须先学会"+skill_name(pre)+" I。")
 		return result
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")
-	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_catalog.fee(id,tier)
+	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_for(id).fee(id,tier)
 	if row.is_empty():
-		var reason=str(rank_catalog.gap.get(id,"")) if sid in [3,4] else ""
+		var reason=str(rank_for(id).gap.get(id,"")) if sid in [3,4,5] else ""
 		return fail("已到本机可核实的最高阶，没有扣银。"+reason)
 	if fee<0:return fail("升阶费用未启用。")
 	if int(p.level)<row.level:return fail("升至%d阶需人物%d级，当前%d级。"%[tier,row.level,p.level])
@@ -227,7 +235,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	var q=pending;pending={};var r=check(p,q.id)
 	if not r.ok:return r
 	if p.gold!=q.gold or p.level!=q.level or q.known!=read(p).known or q.identity!=identity(p):return fail("状态已变化，请重新预览。")
-	var tier=int(q.known[q.id])+1;var after=p.duplicate(true);after.gold=int(p.gold)-rank_catalog.fee(q.id,tier);after[store_key()].known[q.id]=tier
+	var tier=int(q.known[q.id])+1;var after=p.duplicate(true);after.gold=int(p.gold)-rank_for(q.id).fee(q.id,tier);after[store_key()].known[q.id]=tier
 	var saved=writer.call(after) if writer.is_valid() else null
 	if not saved is Dictionary or saved.get("ok")!=true:return fail("未存好，原等级及银两不变。")
 	p.gold=after.gold;p[store_key()]=after[store_key()];return {"ok":true,"message":"%s已升%d阶，下一战生效。"%[rows[q.id].name,tier]}

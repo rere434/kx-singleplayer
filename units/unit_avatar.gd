@@ -33,6 +33,16 @@ var _motion_center:=Vector2.ZERO
 var _variant_file:=""
 var _variant_tracks:Dictionary={}
 var _variant_report:Dictionary={}
+var _mount_marker:MeshInstance3D
+var _mount_requested:=false
+var _mount_anchor:=Vector3.ZERO
+var _mount_valid:=false
+var _mount_pose:=Transform3D.IDENTITY
+var _candidate_rider:Node2D
+var _candidate_rider_root:Node3D
+var _candidate_actions:Dictionary={}
+var _candidate_group:=""
+const AXES=Basis(Vector3.RIGHT,PI*.5)
 
 func _ready()->void:
 	if not is_instance_valid(_vp):_setup()
@@ -52,7 +62,9 @@ func _fail(reason:String)->bool:
 
 func configure(root_path:String,id:String,initial_action:String="idle",right_hand:String="demo")->bool:
 	if not is_instance_valid(_vp):_setup()
-	_variant_file="";_variant_tracks.clear();_variant_report.clear()
+	clear_candidate_rider()
+	_variant_file="";_variant_tracks.clear();_variant_report.clear();_mount_valid=false;_mount_requested=false
+	if is_instance_valid(_mount_marker):_mount_marker.hide()
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide()
@@ -138,17 +150,19 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 
 func variant_report()->Dictionary:return _variant_report.duplicate(true)
 
-func configure_variant(root_path:String,folder:String,stem:String)->bool:
+func configure_variant(root_path:String,folder:String,stem:String,category:String="monster")->bool:
 	# Deliberately separate from the ordinary game avatar. The user can view file
 	# variants without assigning an unproven form or an alternative body to combat.
 	if not is_instance_valid(_vp):_setup()
+	clear_candidate_rider()
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide();_variant_tracks.clear()
-	_variant_file=stem;_variant_report={};playing=false;_idle_box=0.;_motion_center=Vector2.ZERO
-	unit_id="monster_"+folder;_root_path=root_path;_anim_dir="";action="";_elapsed=0.;_last_frame=-1
-	var x=Variants.inspect(root_path,folder,stem)
-	_variant_report={"mode":x.mode,"reason":x.reason,"actions":x.actions,"file":stem,"bind_delta":x.get("bind_delta",-1.),"bones":x.get("bones",0),"helpers":x.get("helper_names",[]),"skin":x.get("skin","")}
+	_variant_file=stem;_variant_report={};playing=false;_idle_box=0.;_motion_center=Vector2.ZERO;_mount_valid=false;_mount_requested=false
+	if is_instance_valid(_mount_marker):_mount_marker.hide()
+	unit_id=category+"_"+folder;_root_path=root_path;_anim_dir="";action="";_elapsed=0.;_last_frame=-1
+	var x=Variants.inspect(root_path,folder,stem,category)
+	_variant_report={"mode":x.mode,"reason":x.reason,"actions":x.actions,"file":stem,"bind_delta":x.get("bind_delta",-1.),"bones":x.get("bones",0),"helpers":x.get("helper_names",[]),"skin":x.get("skin",""),"category":category,"anchor_slot":x.get("anchor_slot",-1),"anchor":not x.get("anchor_bind",{}).is_empty()}
 	if not x.ok:return _fail(str(x.reason))
 	var material:=StandardMaterial3D.new()
 	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;material.cull_mode=BaseMaterial3D.CULL_DISABLED;material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -159,8 +173,79 @@ func configure_variant(root_path:String,folder:String,stem:String)->bool:
 	if x.mode=="animated":
 		if not set_action("idle"):return false
 	else:
-		action="bind";_active={"tracks":[x.bind],"unique":{x.slot:x.bind},"frames":1,"src":x.source}
+		action="bind";_active={"tracks":[x.bind],"unique":{x.slot:x.bind},"frames":1,"src":x.source,"anchor":x.get("anchor_bind",{})}
 	_apply_frame(0);_fit();_screen.show();playing=x.mode=="animated";last_error="";return true
+
+func mount_anchor()->Dictionary:
+	return {"valid":_mount_valid,"pos":_mount_anchor,"frame":_last_frame,"visible":_mount_requested and _mount_valid}
+
+func set_mount_marker(enabled:bool)->void:
+	_mount_requested=enabled
+	if enabled and _mount_valid and not is_instance_valid(_mount_marker):
+		_mount_marker=MeshInstance3D.new();_mount_marker.name="LocalDebugMountAttachment"
+		var sphere=SphereMesh.new();sphere.radius=2.5;sphere.height=5.;_mount_marker.mesh=sphere
+		var mat=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color("#79f2ff");mat.no_depth_test=true
+		_mount_marker.material_override=mat;_stage.add_child(_mount_marker)
+	if is_instance_valid(_mount_marker):
+		_mount_marker.position=_mount_anchor;_mount_marker.visible=enabled and _mount_valid
+
+func clear_candidate_rider()->void:
+	if is_instance_valid(_candidate_rider_root):_candidate_rider_root.free()
+	if is_instance_valid(_candidate_rider):_candidate_rider.free()
+	_candidate_rider=null;_candidate_rider_root=null;_candidate_actions.clear();_candidate_group=""
+
+func candidate_info()->Dictionary:
+	return {"group":_candidate_group,"actions":_candidate_actions.duplicate(),"visible":is_instance_valid(_candidate_rider_root) and _candidate_rider_root.visible,"part_count":_candidate_rider._parts.size() if is_instance_valid(_candidate_rider) else 0,"rider_frame":_candidate_rider.info().frame if is_instance_valid(_candidate_rider) else -1,"rider_source":_candidate_rider.info().path if is_instance_valid(_candidate_rider) else ""}
+
+func configure_candidate_rider(root_path:String,hero_id:String,group:String)->Dictionary:
+	clear_candidate_rider()
+	if not _mount_valid or _variant_report.get("category")!="mount" or _variant_report.get("mode")!="animated" or root_path!=_root_path or hero_id not in ["player_0001","player_0003"] or group not in ["1","2","3","4","5","6","7","8","9"]:return {"ok":false,"reason":"需已核对的原坐骑挂点和真实人物动作目录"}
+	var sex=hero_id.trim_prefix("player_")
+	var rel="c3/"+sex+"/420/"+group
+	var local=preload("res://runtime/local_path.gd")
+	if local.file(root_path,rel+"/100.c3").is_empty():return {"ok":false,"reason":"无所选人物专用目录的原待机动作"}
+	var rider=get_script().new();add_child(rider)
+	if not rider.configure(root_path,hero_id,"idle","demo"):
+		rider.free();return {"ok":false,"reason":"真实人物自身主体部件缺失"}
+	rider._anim_dir=rel;rider._clips.clear();rider._active.clear();rider.action="";rider.playing=false
+	# The same named original code must be present in BOTH clips. We never use
+	# the regular walking/sword action as a substitute for this directory.
+	var candidates={}
+	for a in _variant_report.actions:
+		var code=int(CODES[a]);var file=local.file(root_path,rel+"/%03d.c3"%code)
+		if file.is_empty() or not rider._prepare_code(a,code):continue
+		var clip=rider._clips[a];var valid=true;var first_by_part=[];var moved=false
+		for i in rider._parts.size():
+			var p=rider._parts[i];var m=clip.tracks[i];var first=Reader.skinned(p.mesh,Reader.at_frame(m,0));first_by_part.append(first)
+			for at in [0,int(m.frames*.5),int(m.frames)-1]:
+				var vs=Reader.skinned(p.mesh,Reader.at_frame(m,at))
+				for j in vs.size():
+					if not vs[j].is_finite():valid=false;break
+					if vs[j].distance_squared_to(first[j])>.000001:moved=true
+				if not valid:break
+			if not valid:break
+		if valid and moved:candidates[a]=int(clip.frames)
+	if not candidates.has("idle") or not rider.set_action("idle"):
+		rider.free();return {"ok":false,"reason":"所选人物目录和坐骑原动作无法共同核验待机"}
+	_candidate_actions=candidates;_candidate_group=group;_candidate_rider=rider
+	_candidate_rider_root=Node3D.new();_candidate_rider_root.name="LocalDiagnosticRider";_stage.add_child(_candidate_rider_root)
+	# Use the actual component meshes produced by the same avatar reader, inside
+	# the SAME 3D viewport and original v_mount pose; no 2D paste or hand offset.
+	for p in rider._parts:p.instance.reparent(_candidate_rider_root,false)
+	rider._screen.hide();rider._idle_box=0.;rider.playing=false
+	_sync_candidate_rider(_last_frame)
+	return {"ok":true,"actions":candidates.duplicate(),"reason":"仅原文件挂点组合候选；人物子目录映射、骑姿比例和原同步规则未证"}
+
+func _sync_candidate_rider(frame:int)->void:
+	if not is_instance_valid(_candidate_rider_root):return
+	_candidate_rider_root.visible=_mount_valid and _candidate_actions.has(action)
+	if not _candidate_rider_root.visible:return
+	_candidate_rider_root.transform=_mount_pose
+	if _candidate_rider.action!=action and not _candidate_rider.set_action(action):
+		_candidate_rider_root.hide();return
+	var n=maxi(1,int(_candidate_rider.info().frames))
+	var f=posmod(frame,n) if action in ["idle","walk","run"] else mini(n-1,maxi(0,frame))
+	_candidate_rider.inspect_frame(f)
 
 func set_action(next:String)->bool:
 	next= {"die":"ko","death":"ko","skill":"cast","move":"walk"}.get(next,next)
@@ -185,7 +270,7 @@ func _prepare_code(next:String,code:int)->bool:
 		if not _variant_tracks.has(code):return _fail("该文件原绑定/动作未核实，未借用其他模型动作")
 		if not _clips.has(next):
 			var row=_variant_tracks[code];var m=row.motion
-			_clips[next]={"tracks":[m],"unique":{_parts[0].slot:m},"frames":m.frames,"src":row.path}
+			_clips[next]={"tracks":[m],"unique":{_parts[0].slot:m},"frames":m.frames,"src":row.path,"anchor":row.get("anchor",{})}
 		return true
 	if not _clips.has(next):
 		var src:=_anim_dir+"/%03d.c3"%code
@@ -245,7 +330,16 @@ func _apply_frame(f:int)->void:
 		arrays[Mesh.ARRAY_VERTEX]=positions;arrays[Mesh.ARRAY_TEX_UV]=raw.uv;arrays[Mesh.ARRAY_INDEX]=raw.index
 		var cur:=ArrayMesh.new();cur.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		p.instance.mesh=cur
+	var anchor:Dictionary=_active.get("anchor",{})
+	_mount_valid=false
+	if not anchor.is_empty():
+		var t:Transform3D=Reader.at_frame(anchor,f)[0];var v=t.origin
+		if v.is_finite():
+			_mount_anchor=Vector3(v.x,-v.z,v.y);_mount_pose=Transform3D(AXES*t.basis*AXES.inverse(),_mount_anchor);_mount_valid=_mount_pose.basis.x.is_finite() and _mount_pose.basis.y.is_finite() and _mount_pose.basis.z.is_finite()
+	if is_instance_valid(_mount_marker):
+		_mount_marker.position=_mount_anchor;_mount_marker.visible=_mount_requested and _mount_valid
 	_last_frame=f
+	_sync_candidate_rider(f)
 	if _idle_box>0.:_protect_source_frame()
 
 func _protect_source_frame()->void:

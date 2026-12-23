@@ -3,16 +3,19 @@ extends RefCounted
 const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
+const Armor=preload("res://game/local_armor.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
 var root=""
 var files=[]
 var items={}
+var belt_items={}
+var belt_source=Armor.new()
 var quality=Quality.new()
 var ore={}
 var error=""
 func fail(why:String)->bool:
-	error=why;files=[];items={};ore={};return false
+	error=why;files=[];items={};belt_items={};ore={};return false
 func current(deep:=false)->bool:
 	if files.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -21,7 +24,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];items={};ore={};error="";quality=Quality.new()
+	root=path;files=[];items={};belt_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new()
 	if not path.is_absolute_path():return fail("缺本机展开原表。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -59,11 +62,19 @@ func load_local(path:String)->bool:
 				var n=str(int(id)+rank);var row=quality.items.get(n,{})
 				var cap=State.wear_cap(row)
 				if cap>0:items[n]={"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"max":cap}
-	if items.is_empty() or not current(true):return fail("无可靠耐久饰品谱。")
+	if belt_source.load_local(root):
+		for id in belt_source.ids:
+			var belt=belt_source.rows[id];var cap=State.wear_cap(belt)
+			if belt.slot=="belt" and belt.reason=="" and belt.get("ucGem1")=="0" and belt.get("ucGem2")=="0" and cap>0:
+				belt_items[id]={"name":belt.name,"level":int(belt.usRequiredLevel),"uAmountLimit":belt.uAmountLimit,"max":cap}
+	if items.is_empty() or not current(true):return fail("无可靠耐久装备谱。")
 	return true
-func has(id:String)->bool:
-	return items.has(id) and (id in Gear.IDS or quality.current())
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,{}))
+func item_current(id:String,deep:=false)->bool:
+	if belt_items.has(id):return belt_source.current(deep)
+	return items.has(id) and (id in Gear.IDS or quality.current(deep))
+func has(id:String)->bool:return item_current(id)
 func transfer_issue(src:String,dest:String,lost:int)->String:
-	if not current(true) or not has(src) or not has(dest) or ((src not in Gear.IDS or dest not in Gear.IDS) and not quality.current(true)):return "原耐久字段缺证，不能迁移该标记个体。"
-	if lost>=int(items[src].max) or lost>=int(items[dest].max):return "耐久已耗尽，不能借升级/品改恢复；先特修。"
+	if not current(true) or not item_current(src,true) or not item_current(dest,true):return "原耐久字段缺证，不能迁移该标记个体。"
+	if lost>=int(row(src).max) or lost>=int(row(dest).max):return "耐久已耗尽，不能借升级/品改恢复；先特修。"
 	return ""

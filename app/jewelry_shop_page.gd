@@ -241,10 +241,11 @@ func refresh():
 		var why=system._can_buy(profile,chosen);buy.tooltip_text=why.message if not why.ok else "预览单件报价；二次确认后扣本机银两。"
 		equip.disabled=not live or count<1 or worn_id(chosen)==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
 		if live:
-			var wear_state=preload("res://game/addition_state.gd");var original=system.book.catalog.items.get(chosen,{})
-			if count>0 and Gear.IDS.has(chosen):
-				panel_info.text+="　｜　"+wear_state.durability_text(profile,chosen,original)
-				if not wear_state.usable(profile,chosen,original):equip.disabled=true
+			var wear_state=preload("res://game/addition_state.gd");var original=system.book.catalog.get("items",{}).get(chosen,{})
+			if count>0 and (Gear.IDS.has(chosen) or r.get("slot","")=="belt"):
+				var wear_row=r if r.get("slot","")=="belt" else original
+				panel_info.text+="　｜　"+wear_state.durability_text(profile,chosen,wear_row)
+				if not wear_state.usable(profile,chosen,wear_row):equip.disabled=true
 			panel_info.text+="　｜　"+comparison(chosen)
 			var projected:=delta(chosen)
 			if projected!="":panel_info.text+="　"+projected

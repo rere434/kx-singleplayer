@@ -1,0 +1,19 @@
+{
+  "schema":"kx.source-handoff/1",
+  "enabled":false,
+  "hero_xp_divisor":100,
+  "plans":[
+    {
+      "id":"3551","book":"Questinfo.dat","start":"[落难强盗 4176 10089 52 46]","end":"[金镶玉 4086 2080 75 66]",
+      "kind":"transfer","objective":"将萤火瓶带给[npc 金镶玉 4086 2080 75 66][chk_item 1 2011201 1]",
+      "previous":"3550","item":"2011201","item_name":"萤火瓶","supply":"unresolved","reviewed":false,"content_sha":"",
+      "note":"原沙漠图尚缺；历史攻略称强盗赠瓶，本机文案指荧光猫携瓶，不能确定取得机制。须先完成3550并验证物品来源与正式地图转场。"
+    },
+    {
+      "id":"3552","book":"Questinfo.dat","start":"[金镶玉 4086 2080 75 66]","end":"[花花 4175 10089 41 28]",
+      "kind":"transfer","objective":"将金缕玉衣带给[npc 花花 4175 10089 41 28][chk_item 1 2011202 1]",
+      "previous":"3551","item":"2011202","item_name":"金缕玉衣","supply":"unresolved","reviewed":false,"content_sha":"",
+      "note":"金镶玉和金缕玉衣原表存在，但缺原沙漠图和3551真实交物，必须核实同一任务袋交接及本机真实入口，不能凭文本提前发衣。"
+    }
+  ]
+}

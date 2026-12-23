@@ -407,7 +407,7 @@ func play_events(events:Array)->void:
 				elapsed=.15
 				continue
 			var source_motion=-1;var more_motions:Array=[];var basic_notes:Array=[]
-			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID or SourceCues.NAMES.has(s) else 1
+			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) or s==JianqiMotion.ID or SourceCues.NAMES.has(s) or SecondarySchool.NAMES.has(s) else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
 			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
@@ -417,6 +417,7 @@ func play_events(events:Array)->void:
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
 				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
+			if SecondarySchool.NAMES.has(s) and int(e.get("rank",1))>1 and not e.has("source_route"):missing_rank=true
 			if PartyCast.OUTCOME.has(s):
 				# These offline assignments only know rank I; don't downgrade newer data.
 				missing_rank=missing_rank or NativePetPresentation.rank(e)!=1

@@ -222,4 +222,4 @@ func exchange(p:Dictionary,now:int)->Dictionary:
 		n.inventory[k]-=count
 		if n.inventory[k]==0:n.inventory.erase(k)
 	n.inventory[PERMIT]=1;st.permit=true;st.last=now;n[KEY]=st
-	return {"ok":true,"profile":n,"message":"已兑换原闲庭小居建造令。原住宅待后续导入/核验，本次不冒充已建屋、不扣令。"}
+	return {"ok":true,"profile":n,"message":"已兑换原闲庭小居建造令。可到地图→本机房屋管理登记；原住宅内部仍待核验，本次不扣令。"}

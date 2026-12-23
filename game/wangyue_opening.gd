@@ -81,7 +81,7 @@ static func target_count(t:Dictionary,stars:int)->int:
 		if stars>=int(k):n=int(t.get(k,0))
 	return n
 static func apply(sim,p:Dictionary,row:Dictionary,events:Array)->Dictionary:
-	if not row.get("passive",false) or row.get("rank")!=1 or not sim.units.has("hero1"):return {}
+	if not row.get("passive",false) or not Role._exact_int(row.get("rank"),1,9) or not sim.units.has("hero1"):return {}
 	var stars=starter_stars(p)
 	if stars<0:return {"stars":stars,"targets":0,"hits":[],"message":"含沙射影：原生宠记录未核实，本次不触发"}
 	var n=target_count(row.opening_targets,stars)
@@ -95,10 +95,10 @@ static func apply(sim,p:Dictionary,row:Dictionary,events:Array)->Dictionary:
 		if v.side=="enemy" and v.hp>0 and picks.size()<n:picks.append(id)
 	if picks.is_empty():return {}
 	sim._ev(events,"opening_passive",u.id,u.id,ID,0)
-	events[-1].stars=stars;events[-1].target_count=picks.size()
+	events[-1].stars=stars;events[-1].target_count=picks.size();events[-1].rank=int(row.rank)
 	var hits=[]
 	for id in picks:
 		var v=sim.units[id];var old=int(v.hp)
 		sim._apply(events,u,v,ID,mini(int(row.opening_cap),sim._damage(u,v,1.)))
 		hits.append({"id":id,"hp_loss":old-int(v.hp)})
-	return {"stars":stars,"targets":picks.size(),"hits":hits,"message":"含沙射影 I · 原生宠%d星 · 开场%d名敌人，总损血%d（本机）"%[stars,hits.size(),hits.reduce(func(total,x):return total+int(x.hp_loss),0)]}
+	return {"rank":int(row.rank),"stars":stars,"targets":picks.size(),"hits":hits,"message":"含沙射影 %d阶 · 原生宠%d星 · 开场%d名敌人，总损血%d（本机）"%[int(row.rank),stars,hits.size(),hits.reduce(func(total,x):return total+int(x.hp_loss),0)]}

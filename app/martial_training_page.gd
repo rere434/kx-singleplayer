@@ -68,21 +68,23 @@ func refresh():
 	if pick=="500011":
 		var opening=preload("res://game/wangyue_opening.gd")
 		var stars=opening.starter_stars(p)
-		auxiliary_line.text=("原生宠%d星 · 本机至多%d个目标 · 每名最多60点" %[stars,opening.target_count(r.opening_targets,stars)] if stars>=0 else "无可核原生宠，战前不触发")+"；每场仅一次，不在主动技能栏。"
+		var actual=model.rank_row(pick,int(v.known.get(pick,1))) if v.ok else {}
+		auxiliary_line.text=("原生宠%d星 · 本机至多%d个目标 · 每名最多%d点" %[stars,opening.target_count(r.opening_targets,stars),int(actual.get("opening_cap",r.opening_cap))] if stars>=0 else "无可核原生宠，战前不触发")+"；每场仅一次，不在主动技能栏。"
+		if v.ok and v.known.has(pick) and actual.is_empty():auxiliary_line.text="当前保存阶位缺原版核实，记录保留，本场不触发。"
 	if pick=="400020":auxiliary_line.text="原蓄气证据；次回合%s，%s。"%["普攻+130额外点" if r.charge_mode=="extra" else "130基础合计","受控取消" if r.charge_cancel_on_control else "受控延至下一次行动"]
 	if pick=="300526":auxiliary_line.text="本机：每次行动前%d%%可挣脱；%s；%s。"%[r.sleep_escape_pct,"重施刷新" if r.sleep_refresh else "重施不刷新","有效直接受伤惊醒" if r.sleep_wake_on_damage else "受伤不立即惊醒"]
 	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
-	if faction in [1,3,4,6] and known:
+	if model.supports_rank(pick) and known:
 		var tier=int(v.known[pick]);var now=model.rank_row(pick,tier);var nxt=model.rank_row(pick,tier+1)
 		title.text=r.name+"　当前%d阶"%tier
 		desc.text="当前%d阶：%s"%[tier,now.get("description","本版资料不全，不能施放。")]
 		if not nxt.is_empty():
 			desc.text+="\n下一阶：人物%d级，耗法%d。%s"%[nxt.level,nxt.cost,nxt.description]
-			var fee=model.rank_catalog.fee(pick,tier+1)
+			var fee=model.rank_for(pick).fee(pick,tier+1)
 			source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
 		else:
-			source_line.text="本机已核实最高%d阶。"%model.rank_catalog.limit.get(pick,1)
-			if faction in [3,4]:source_line.text+=str(model.rank_catalog.gap.get(pick,""))
+			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
+			if faction in [3,4,5]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0

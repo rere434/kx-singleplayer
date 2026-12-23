@@ -2,6 +2,7 @@ extends RefCounted
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
+const Core=preload("res://game/pet_core.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
@@ -106,10 +107,12 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
 			var protected=book.armor.stats(profile,d,s);d=protected[0];s=protected[1]
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
+			var belt_fx=book.armor.socket_effects(profile,book.socket_source);h+=int(belt_fx.life);mp+=int(belt_fx.mana);s+=int(belt_fx.speed);gem_fx.power+=int(belt_fx.power)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
 			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0))
 		if id in ["pet1","pet2"] and not active.is_empty():
+			book.pet_core.apply_start(u,profile,ref_id,active)
 			var art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				_pet_rows[ref_id]={art.id:art}
@@ -435,7 +438,7 @@ func act(id:String,target:String)->Dictionary:
 			if id=="6100320" and rng.randf()<_v.clone_chance:
 				for _i in 2:
 					if v.hp>0:_apply(e,u,v,id,_damage(u,v,ratio))
-			if id=="6101173" and v.hp>0 and rng.randf()<_v.sleep_chance:v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
+			if id=="6101173" and v.hp>0 and rng.randf()<_v.sleep_chance and not Core.resists_sleep(self,e,u,v,id):v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
 			if id=="6101360" and v.hp>0:v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)

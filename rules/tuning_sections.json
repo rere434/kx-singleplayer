@@ -15,6 +15,28 @@
       "base": "sparring_policy.json", "file": "sparring.local.json",
       "fields": {"max_enemies":{"type":"int","min":2,"max":10,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
     },
+    "local_home": {
+      "base":"local_home.json","file":"local_home.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"本机房屋管理","source":"单机，无假原住宅场景"},
+        "registration_level":{"type":"int","min":1,"max":202,"label":"首宅等级","source":"官网首宅30"},
+        "gold_divisor":{"type":"int","min":1,"max":1000000,"label":"原金币折算单机银","source":"单机经济比例"},
+        "build_time_divisor":{"type":"int","min":1,"max":144000,"label":"建筑工作时间压缩","source":"原无表头需求数值的单机解释"},
+        "materials_per_level":{"type":"int","min":1,"max":10000,"label":"建筑每级消耗杉木/黄铜各数量","source":"本机资源循环补充"},
+        "material_stack":{"type":"int","min":1,"max":10000,"label":"仓库材料每格数量","source":"本机堆叠约定，原仓容量表保留"},
+        "xp_per_ball":{"type":"int","min":0,"max":100000,"label":"经验球每单位折算人物经验","source":"原球份额，单机换算（0禁领）"},
+        "hero_level_cap":{"type":"int","min":1,"max":100000,"label":"经验库单机人物上限","source":"可配单机限制"},
+        "day_offset_hours":{"type":"int","min":-12,"max":14,"label":"每日领取日界时区","source":"单机日界默认UTC+8"}
+      }
+    },
+    "pet_core_training": {
+      "base":"pet_core_training.json","file":"pet_core_training.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开启本机内丹实战修为领取","source":"本机独立修为渠道；非原服红宠/水晶"},
+        "points_per_win":{"type":"int","min":1,"max":100000,"label":"每次本人未领取胜场的修为","source":"本机节奏；原15阶阈值不改"},
+        "stat_percent":{"type":"int","min":1,"max":200,"label":"内丹原生命/敏捷效果战斗折算百分比","source":"原技能明文数值；默认100%逐值实现"}
+      }
+    },
     "raw_collection": {
       "base":"raw_collection.json","file":"raw_collection.local.json",
       "fields":{
@@ -1994,6 +2016,50 @@
           "max": 10,
           "label": "原生宠80星起命中数量",
           "source": "该术真正星级数量映射未核；本机单调近似，不是原格子数表"
+        }
+      }
+    },
+    "wangyue_ranks": {
+      "base": "wangyue_ranks_policy.json",
+      "file": "wangyue_ranks.local.json",
+      "complete_nested": [
+        "pricing"
+      ],
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放已核实望月六合箭与万箭升阶"
+        },
+        "pricing.501001": {
+          "type": "int_pair",
+          "min": 0,
+          "max": 50000,
+          "label": "六合箭升阶 [II阶银费,各阶增价]",
+          "source": "单机设计；等级、MP及实际伤害按5670原表"
+        },
+        "pricing.501003": {
+          "type": "int_pair",
+          "min": 0,
+          "max": 50000,
+          "label": "万箭穿心升阶 [II阶银费,各阶增价]",
+          "source": "单机设计；等级、MP及实际伤害按5670原表"
+        }
+      }
+    },
+    "wangyue_passive_ranks": {
+      "base": "wangyue_passive_ranks_policy.json",
+      "file": "wangyue_passive_ranks.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放含沙射影II–IX原始升阶（X–XII暂锁冲突）"
+        },
+        "pricing": {
+          "type": "int_pair",
+          "min": 0,
+          "max": 50000,
+          "label": "含沙射影进修 [二阶售价、逐阶增价]",
+          "source": "单机设计，原始等级和单敌伤害上限仍按5670与官网相符部分"
         }
       }
     }

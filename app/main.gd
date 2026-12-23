@@ -575,7 +575,7 @@ func capture_page(tab_index:int=0,individual:String="")->void:
 	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	page.profile_changed.connect(save);page.back_requested.connect(enter_world)
 	if book!=null and "native_traits" in book and "traits" in page:page.traits=book.native_traits
-	page.pet_arts=book.pet_arts
+	page.pet_arts=book.pet_arts;page.pet_core=book.pet_core
 	page.birth_ledger=growth.initials;page.persist_profile=_commit_mode_candidate.bind("capture",source)
 	page.egg_catalog=book.egg_catalog
 	page.setup(profile,source)
@@ -740,18 +740,27 @@ func _points_valid_for_battle()->bool:
 		var state=additions.inspect(profile)
 		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false
 		var gear=preload("res://game/accessory_catalog.gd")
+		var equipped_ids=[]
 		for slot in gear.SLOTS:
 			var id=gear.worn(profile,slot)
+			if id!="":equipped_ids.append(id)
+		var belt=book.armor.worn(profile,"belt")
+		var raw_armor=profile.get("armor_worn_v1",{})
+		if raw_armor is Dictionary and raw_armor.get("belt","") is String and state.pieces.has(raw_armor.get("belt","")) and raw_armor.get("belt","")!=belt:
+			tell("已标记腰带缺原穿戴资料，未开战或改档。");return false
+		if belt!="":equipped_ids.append(belt)
+		for id in equipped_ids:
 			if not state.pieces.has(id):continue
-			var piece=state.pieces[id]
+			var piece=state.pieces[id];var is_belt=id==belt
+			var row=book.armor.rows.get(id,{}) if is_belt else book.catalog.items.get(id,{})
 			if int(piece.rank)>0 or int(piece.points)>0:
-				if not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("addition_rows"):
+				if is_belt or not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not row.has("addition_rows"):
 					tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
 			if piece.has("socket"):
 				if preload("res://game/socket_smith.gd").settings().is_empty():tell("宝石本机配置异常，未改档或开战。");return false
-				if not book.socket_source.current(true) or not book.socket_source.has(id) or (id not in gear.IDS and not book.socket_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("socket_mana") or not book.socket_source.piece_ok(id,piece):
+				if not book.socket_source.current(true) or not book.socket_source.item_current(id,true) or (not is_belt and not row.has("socket_mana")) or not book.socket_source.piece_ok(id,piece):
 					tell("当前已佩戴的开孔/镶嵌个体缺原谱，不静默取消属性。");return false
-			if piece.has("wear") and (not book.wear_source.current(true) or not book.wear_source.has(id) or (id not in gear.IDS and not book.wear_source.quality.current(true)) or additions.wear_cap(book.catalog.items.get(id,{}))<1 or int(piece.wear)>additions.wear_cap(book.catalog.items.get(id,{}))):
+			if piece.has("wear") and (not book.wear_source.current(true) or not book.wear_source.item_current(id,true) or additions.wear_cap(row)<1 or int(piece.wear)>additions.wear_cap(row)):
 				tell("已磨损标记件缺有效耐久原谱，未开战；未改档。");return false
 	# Refresh the active hand for ordinary, practice and quest copies. Merely owning an item is not wearing it.
 	book.iron_weapon_facts.clear()
@@ -1208,7 +1217,7 @@ func hero_points_page()->void:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return _store_slot(candidate,world_record),source)
 func repair_page()->void:
-	if screen not in ["equipment","market"] or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	if screen not in ["equipment","market","armor"] or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("repair");header_tag.text="装备修理"
 	var pg=preload("res://app/repair_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("repair",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
@@ -1238,7 +1247,7 @@ func equipment_forge_page()->void:
 func armor_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.repair_requested.connect(repair_page);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 func robe_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("robe");header_tag.text="OFFLINE  /  服装商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/robe_shop_page.gd").new();pg.name="RobeShop";box.add_child(pg)

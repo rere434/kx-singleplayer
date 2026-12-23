@@ -129,6 +129,7 @@ static func apply_sleep(sim,e:Array,u:Dictionary,sk:Dictionary,target:String,leg
 		var pct=int(sk.monster_pct if monster else sk.person_pct)
 		if sim.rng.randf()>=pct*.01:
 			sim._ev(e,"resist",u.id,uid,"300526",0);continue
+		if preload("res://game/pet_core.gd").resists_sleep(sim,e,u,foe,"300526"):continue
 		if sk.sleep_refresh or int(foe.get("shura_sleep",0))<=0:
 			foe.shura_sleep=int(sk.turns);foe.shura_escape_pct=int(sk.sleep_escape_pct);foe.shura_wake_on_damage=bool(sk.sleep_wake_on_damage)
 		sim._ev(e,"sleep",u.id,uid,"300526",int(foe.shura_sleep))

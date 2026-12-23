@@ -61,7 +61,7 @@ func go():
 			ck(m.granted(foreign).is_empty() and not m.quote(foreign,id).ok and foreign==backup,"existing unavailable high-rank record preserved, unusable")
 		else:ck(m.rank_catalog.limit[id]==12 and m.rank_catalog.gap[id]=="","highest legal grade")
 		ck(not m.quote(p,id).ok,"max grade cannot be repurchased")
-	var moon=b.combat_school_advanced[5];ck(moon.rank_row("501001",2).is_empty(),"unresearched moon remains established rank I")
+	var moon=b.combat_school_advanced[5];ck(moon.rank_row("501001",2).get("percent")==51 and moon.rank_catalog.limit.get("501001")==12,"separate new verified Wangyue chain does not change other school ranks")
 	for v in [{"enabled":false},{"pricing":{"300005":[10,2]}},{"bad":true},{"enabled":1}]:
 		var file=FileAccess.open(Up.OVERRIDE,FileAccess.WRITE);file.store_string(JSON.stringify(v));file.close();var u=Up.new();u.load_policy();ck(u.fee("300005",3)<0,"invalid/disabled offline pricing")
 	var f=FileAccess.open(Up.OVERRIDE,FileAccess.WRITE);f.store_string('{"pricing":{"300005":[1,3],"400028":[2,4]}}');f.close()

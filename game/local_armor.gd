@@ -1,6 +1,7 @@
 extends RefCounted
 ## Verified ordinary boots/belts. Never treats merchant ID, thumbnail or current mesh as a wearable model.
 const Db=preload("res://runtime/content_db.gd")
+const Mark=preload("res://game/addition_state.gd")
 const TYPES={"181":["防御型鞋子类","boots","def"],"180":["敏捷型鞋子类","boots","spd"],"160":["防御型腰带类","belt","def"],"161":["敏捷型腰带类","belt","spd"]}
 const LABEL={"boots":"鞋子","belt":"腰带"}
 const KEY="armor_worn_v1"
@@ -66,6 +67,8 @@ func load_local(base:String)->bool:
 	for field in ["uID","szName","uPrice","usRequiredLevel"]+ALT+attrs+extra_columns():
 		if head.count(field)!=1:return fail("原物品表缺列或重复："+field)
 		col[field]=head.find(field)
+	for f_ in ["uAmountLimit","ucGem1","ucGem2"]:
+		if head.count(f_)==1:col[f_]=head.find(f_)
 	for index in range(1,lines.size()):
 		var line=lines[index].trim_suffix("\r");var id=line.get_slice("\t",col.uID)
 		if id not in ids:continue
@@ -77,6 +80,8 @@ func load_local(base:String)->bool:
 			if field not in accepted_restrictions() and field not in [pc,va] and fields[col[field]]!="0":reason="仅陈列：存在未接的限制、币种、造型或属性。"
 		if not number(fields[col[pc]],100) or not number(fields[col[va]],9999) or not number(fields[col.uPrice],1000000) or not number(fields[col.usRequiredLevel],999) or int(fields[col.uPrice])<1 or int(fields[col.usRequiredLevel])<1 or (int(fields[col[pc]])==0 and int(fields[col[va]])==0):reason="仅陈列：数值或价格不明确。"
 		rows[id]={"id":id,"name":fields[col.szName],"slot":a[1],"stat":stat,"pct":int(fields[col[pc]]),"fixed":int(fields[col[va]]),"usRequiredLevel":int(fields[col.usRequiredLevel]),"uPrice":int(fields[col.uPrice]),"reason":reason}
+		for f_ in ["uAmountLimit","ucGem1","ucGem2"]:
+			if col.has(f_):rows[id][f_]=fields[col[f_]]
 		check_row(rows[id],fields,col)
 	if rows.size()!=ids.size() or not current(true):return fail("原物品或对应的防具货架不完整或发生变化。")
 	return true
@@ -98,7 +103,7 @@ func stats(p:Dictionary,defense:int,speed:int)->Array:
 	var pc={"def":0,"spd":0};var fixed={"def":0,"spd":0}
 	for slot in supported_slots():
 		var id=worn(p,slot)
-		if id!="":
+		if id!="" and Mark.usable(p,id,rows[id]):
 			var r=rows[id];pc[r.stat]+=r.pct;fixed[r.stat]+=r.fixed
 	return [defense+roundi(defense*pc.def*.01)+fixed.def,speed+roundi(speed*pc.spd*.01)+fixed.spd]
 func display(id:String)->String:
@@ -112,6 +117,7 @@ func can_wear(p:Dictionary,id:String)->String:
 	if not held(p,id):return "背包没有该件防具。"
 	if not uint_ok(p.get("level"),9999) or p.level<rows[id].usRequiredLevel:return "需 Lv.%d 才可穿。"%rows[id].usRequiredLevel
 	if worn(p,rows[id].slot)==id:return "已佩戴"
+	if rows[id].slot=="belt" and not Mark.usable(p,id,rows[id]):return "腰带耐久为零或原资料未核；请先完成特修。"
 	return ""
 func change(p:Dictionary,id:String,remove:bool,save:Callable)->Dictionary:
 	var why=can_wear(p,id)

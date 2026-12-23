@@ -85,7 +85,7 @@ func setup(hud,world,host):
 	process_btn=btn("RawProcess","加工车载原料",_start.bind("process"));acts.add_child(process_btn)
 	permit_btn=btn("RawPermit","兑换小居建造令",_exchange);acts.add_child(permit_btn)
 	inventory=text_("",13);inventory.custom_minimum_size=Vector2(470,86);inventory.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;root.add_child(inventory)
-	var m=text_("原品质1成品会入实际背包；本机只完成采集、运输、加工和建造令兑换，不声称原房屋已建。",12);m.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;m.custom_minimum_size=Vector2(470,35);root.add_child(m)
+	var m=text_("原品质1成品会入实际背包；本机完成采集、运输、加工及令牌兑换；探索地图菜单可登记本机房屋，不冒称已建原宅。",12);m.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;m.custom_minimum_size=Vector2(470,35);root.add_child(m)
 	page.resized.connect(_center);h.resized.connect(_layout);w.map_changed.connect(func(_id):close());_layout()
 func _center():
 	if is_instance_valid(page):page.position=(size-page.size)*.5
@@ -216,7 +216,7 @@ func _refresh():
 	for k in model.raw:
 		var it=model.raw[k].product;var cnt=p.inventory.get(it,0)
 		if cnt>0:processed.append(model.items[it].name+"×"+str(cnt))
-	inventory.text="人物银 %d　原料载重 %d/%d　"%[p.gold,cargo,model.capacity(p)]+("、".join(parts) if not parts.is_empty() else "空")+"\n实际成品："+("、".join(processed) if not processed.is_empty() else "无")+"\n换令：杉木 %d/%d、黄铜矿 %d/%d；Lv.%d开放。"%[wood,q,ore,q,model.settings.permit_level]+(" 已换原建造令。" if l.permit else "")
+	inventory.text="人物银 %d　原料载重 %d/%d　"%[p.gold,cargo,model.capacity(p)]+("、".join(parts) if not parts.is_empty() else "空")+"\n实际成品："+("、".join(processed) if not processed.is_empty() else "无")+"\n换令：杉木 %d/%d、黄铜矿 %d/%d；Lv.%d开放。"%[wood,q,ore,q,model.settings.permit_level]+(" 已换原建造令；前往本机房屋管理。" if l.permit else "")
 	var cursor="data/cursor/mine1.dds" if node.kind==1 else "data/cursor/tree1.dds";sign.icon=w._s.texture(w._s.locate(cursor));sign.expand_icon=true;sign.add_theme_constant_override("icon_max_width",18)
 	var rel=str(icons.get("item"+node.product,""));icon.texture=w._s.texture(w._s.locate(rel)) if rel.begins_with("data/") else null;icon.visible=icon.texture!=null
 	if not working:meter.value=100 if left>0 else 0

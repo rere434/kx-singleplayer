@@ -33,6 +33,10 @@ class Ring extends Control:
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
+var pet_core
+var core_btn:Button
+var core_dialog:ConfirmationDialog
+var core_quote={}
 var hatch_panel
 var egg_catalog
 var deputy_pool
@@ -244,6 +248,9 @@ func build_roster():
 	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
 	art_confirm=ConfirmationDialog.new();art_confirm.title="单机神技研习";art_confirm.ok_button_text="确认研习";art_confirm.cancel_button_text="取消";add_child(art_confirm)
 	art_confirm.confirmed.connect(_commit_art);art_confirm.canceled.connect(func():art_quote={})
+	core_btn=button("内丹修为",_preview_core,ops)
+	core_dialog=ConfirmationDialog.new();core_dialog.title="内丹修为 · 综合素质";core_dialog.ok_button_text="领取本机修为";core_dialog.cancel_button_text="返回";add_child(core_dialog)
+	core_dialog.confirmed.connect(_commit_core);core_dialog.canceled.connect(func():core_quote={})
 	btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
 	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
@@ -297,6 +304,29 @@ func _commit_art():
 	var q=art_quote.duplicate(true);art_quote={}
 	if not attached or tab_idx!=2 or q.get("key")!=picked_pet or not is_visible_in_tree():return
 	on_result(pet_arts.commit_rank(user_profile,q,persist_profile,birth_ledger) if q.has("rank") else pet_arts.learn(user_profile,q,persist_profile));refresh()
+func _preview_core():
+	if pet_core==null or not attached or tab_idx!=2 or core_dialog.visible:return
+	var v=pet_core.view(user_profile,picked_pet)
+	core_quote=pet_core.quote(user_profile,picked_pet) if v.ok else {}
+	core_dialog.get_ok_button().disabled=not core_quote.get("ok",false)
+	if not v.ok:core_dialog.dialog_text=v.message
+	else:
+		var grade="尚未达到1阶" if v.rank==0 else "%d星神兽 · 内丹评分 %d星"%[v.rank,v.score]
+		var lines=["%s　%s"%[v.name,grade],"独立修为 %d / %d　（不是总星级）"%[v.points,v.next_threshold],"原当前内丹技能："]
+		for sk in v.skills:
+			lines.append("· "+sk.name+"  "+("已实装："+sk.desc.trim_prefix("被动：") if sk.has("effect") else "原资料可查，作用尚未接入"))
+		if v.skills.is_empty():lines.append("无")
+		if v.next_skills.size()>0:lines.append("下一内丹阶原技能："+str(v.next_skills.map(func(x):return x.name)).replace('"',"").left(180))
+		lines.append("本人未领取胜场 %d；本次使用 %d 场，增加 %d 修为。" % [v.available,v.use,v.win_gain])
+		if v.house_available>0:lines.append("精修阁待领取 %d，本次领取 %d，计入同一内丹。" % [v.house_available,v.house_use])
+		if not v.house_note.is_empty():lines.append(v.house_note)
+		lines.append("本机补充获取方式，不等于原红宠、水晶儿或原服精修。")
+		core_dialog.dialog_text="\n".join(lines)
+	core_dialog.popup_centered(Vector2i(610,470))
+func _commit_core():
+	var q=core_quote.duplicate(true);core_quote={}
+	if not attached or tab_idx!=2 or picked_pet!=q.get("key") or not q.get("ok",false) or not is_visible_in_tree():return
+	on_result(pet_core.commit(user_profile,q,persist_profile));refresh()
 func _can_show_rank()->bool:
 	var pet=user_profile.get("pets",{}).get(picked_pet)
 	return pet is Dictionary and pet.has(pet_arts.KEY) and pet.get("type_id")=="200110" and not pet_arts.ranks.uid(pet).is_empty()
@@ -538,6 +568,11 @@ func render_details():
 	first_button.tooltip_text="可手动召唤替换主战位；不自动接替阵亡主将。不占两个常驻席。先撤下副将或常驻出阵。"
 	deputy_button.text="撤下第%d副将"%(picked_vice+1) if picked_vice>=0 else "登记为候补副将"
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
+	core_btn.visible=pet_core!=null and not p.is_empty() and pet_core.plans.has(p.get("type_id",""))
+	if core_btn.visible:
+		var dao=pet_core.view(user_profile,picked_pet)
+		core_btn.disabled=not dao.ok;core_btn.tooltip_text=str(dao.message)
+		if dao.ok:pet_stats.text+="\n内丹修为 %d · %s"%[dao.points,("%d阶"%dao.rank if dao.rank>0 else "未达1阶")]
 	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
 	if art_button.visible:
 		var advance=_can_show_rank()
@@ -605,9 +640,11 @@ func show_sighting(i:int)->void:
 func show_journal_pet(i:int)->void:
 	if i<0 or i>=journal_pets.item_count:return
 	journal_seen.deselect_all();journal_choice=journal_pets.get_item_metadata(i);journal_focus=journal_choice.uid
-	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location=="archive"
+	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location in ["archive","home"]
+	if journal_choice.location=="home":journal_detail.text+="\n当前在本机房屋幻兽仓库；探索 → 地图 → 本机房屋管理取出。";journal_jump.tooltip_text="非当前随身个体，先到本机房屋管理取出"
+	else:journal_jump.tooltip_text=""
 func jump_journal()->void:
-	if journal_choice.is_empty() or journal_choice.location=="archive":return
+	if journal_choice.is_empty() or journal_choice.location in ["archive","home"]:return
 	var key=journal_choice.key
 	if journal_choice.location=="cage":picked_cage=key;select_tab(1);pick_cage_card(key);return
 	picked_pet=key;select_tab(2)

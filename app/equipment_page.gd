@@ -278,7 +278,7 @@ func _name(id:String)->String:
 	if growth.book.quality_source!=null and growth.book.quality_source.gem.get("id")==id:return "白碧石"
 	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)+Addition.display(profile,id)
 	if growth.book.catalog.items.has(id) and not Addition.record(profile,id).is_empty():return str(growth.book.catalog.items[id].szName)+Addition.display(profile,id)
-	if growth.book.armor.rows.has(id):return str(growth.book.armor.rows[id].name)
+	if growth.book.armor.rows.has(id):return str(growth.book.armor.rows[id].name)+Addition.display(profile,id)
 	if iron.entries.has(id):return str(iron.entries[id].name)
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
@@ -403,6 +403,15 @@ func refresh()->void:
 		var ar=growth.book.armor.rows[selected];var old_id=growth.book.armor.worn(profile,ar.slot)
 		clear_wear.disabled=not main_hero or old_id!=selected or not iron_save.is_valid()
 		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。%s"%[ar.name,int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴"),(str(ar.school_name)+"门派衣仅接防御；人物原造型不换。" if ar.slot=="robe" else "鞋带仅接战斗数值，无已核实穿戴外观。")]
+		if ar.slot=="belt" and growth.book.wear_source.has(selected):
+			detail.text+="\n"+Addition.durability_text(profile,selected,ar)
+			var marked=Addition.record(profile,selected)
+			if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d开孔/耐久独立。"%[int(profile.inventory[selected]),int(marked.uid)]
+			var stones=[]
+			for id in Addition.socket_gems(marked):
+				var spec=growth.book.socket_source.gem_catalog.get(id,{})
+				stones.append(Addition.gem_name(id)+"："+preload("res://game/socket_smith.gd").effect_text(spec))
+			if not stones.is_empty():detail.text+="\n"+"；".join(stones)+"；仅本件正常佩戴时生效。"
 	elif selected.is_empty():
 		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"
 	elif growth.book.catalog.items.has(selected):
@@ -419,7 +428,7 @@ func refresh()->void:
 				var spec=growth.book.socket_source.gem_catalog.get(g,{})
 				desc.append(Addition.gem_name(g)+"："+preload("res://game/socket_smith.gd").effect_text(spec))
 			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
-	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品特修材料（单机银两采购），不可佩戴。"
+	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
 	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
@@ -430,7 +439,7 @@ func refresh()->void:
 	elif raw_facts.has(selected):
 		var tip="材质经本机采集加工；可在探索→地图→挖矿与伐木兑换建造令。"
 		if selected in ["811010","812010","840010"]:tip="原生产工具；探索→地图→挖矿与伐木，不能作为战斗装备佩戴。"
-		elif selected=="2013562":tip="原闲庭小居建造令；当前原房屋实体尚未核验，不冒称已建房或消耗令牌。"
+		elif selected=="2013562":tip="原闲庭小居建造令；探索→地图→本机房屋管理可登记。原房屋实体尚未核验，不冒称已建房。"
 		detail.text="%s　×%d\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),tip]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]
 

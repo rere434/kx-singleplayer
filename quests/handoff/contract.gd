@@ -1,0 +1,211 @@
+extends RefCounted
+## Future limited original two-node handoff. NOT mounted in gameplay in this build.
+## Defaults off. A real host must supply normal travel admission, actual F contact,
+## a trusted predecessor receipt and its existing atomic writer. No client commands run.
+const Source=preload("res://quests/hunt3557/source.gd")
+const Reader=preload("res://world/source_reader.gd")
+const Terrain=preload("res://world/map_terrain_check.gd")
+const Travel=preload("res://game/local_travel.gd")
+const SQ=preload("res://game/source_quest.gd")
+const BASE="res://rules/quest_handoff.json"
+const LOCAL="user://quest_handoff.local.json"
+const KEY="native_handoff_v1"
+var src=Source.new()
+var facts={}
+var gaps=[]
+var policy={}
+var plan={}
+var checks={}
+var root_path=""
+var extra_path=""
+var level_step=100
+var _receipt_stamp=""
+var _settings_stamps={}
+var _contact={}
+var _admitted:Dictionary={}
+var _definition_path=BASE
+var _policy_path=LOCAL
+func _err(m:String)->Dictionary:return {"ok":false,"message":m}
+func _num(x,lo:int,hi:int)->bool:return (x is int or x is float) and is_finite(float(x)) and x==floor(x) and x>=lo and x<=hi
+func _gap(s:String):if s not in gaps:gaps.append(s)
+func _doc(path:String)->Dictionary:
+	var f=FileAccess.open(path,FileAccess.READ)
+	if not f or f.get_length()<1 or f.get_length()>65536:return {}
+	var raw=f.get_buffer(f.get_length());f.close()
+	var j=JSON.new()
+	if j.parse(raw.get_string_from_utf8())!=OK or not j.data is Dictionary:return {}
+	_settings_stamps[path]=src._hash_bytes(raw)
+	return j.data
+func _rules(id:String,definition:String,overlay:String)->bool:
+	var b=_doc(definition)
+	if b.get("schema")!="kx.source-handoff/1" or not b.get("plans") is Array or b.plans.size()>30 or not b.get("enabled") is bool or not _num(b.get("hero_xp_divisor"),1,100000):return false
+	policy={"enabled":b.enabled,"hero_xp_divisor":int(b.hero_xp_divisor)}
+	for r in b.plans:
+		if not r is Dictionary or not r.get("id") is String:return false
+		if r.id!=id:continue
+		if not plan.is_empty():return false
+		plan=r.duplicate(true)
+	if plan.is_empty():return false
+	for k in plan:
+		if k not in ["id","book","start","end","kind","objective","previous","item","item_name","supply","reviewed","content_sha","note"]:return false
+	for k in ["id","book","start","end","kind","objective","previous","item","item_name","supply","content_sha","note"]:
+		if not plan.get(k) is String or plan[k].length()>8192:return false
+	if not plan.get("reviewed") is bool or plan.book not in ["Questinfo.dat","QuestInfo2.dat"] or plan.kind not in ["dialogue","transfer"] or plan.supply not in ["none","npc_grant","unresolved"] or not plan.previous.is_valid_int() or int(plan.previous)<0:return false
+	if overlay!="":
+		if FileAccess.file_exists(overlay):
+			var o=_doc(overlay)
+			if o.is_empty() and not _settings_stamps.has(overlay):return false
+			for k in o:
+				if k=="enabled" and o[k] is bool:policy[k]=o[k]
+				elif k=="hero_xp_divisor" and _num(o[k],1,100000):policy[k]=int(o[k])
+				else:return false # user cannot promote or edit source proof
+		else:_settings_stamps[overlay]=""
+	return true
+func _item_is_quest()->bool:
+	var rel="ini/sdb_tsv/ItemType.tsv";var path=src._files.locate(rel)
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	if not f or f.get_length()<1 or f.get_length()>128*1024*1024:return false
+	var sha=FileAccess.get_sha256(path);var hdr=f.get_line().trim_prefix("\uFEFF").split("\t")
+	var i=hdr.find("uID");var n=hdr.find("szName");var k=hdr.find("strTypeDesc")
+	if i<0 or n<0 or k<0 or hdr.count("uID")!=1 or hdr.count("szName")!=1 or hdr.count("strTypeDesc")!=1:return false
+	var found=false
+	while f.get_position()<f.get_length():
+		var line=f.get_line();if line.length()>32768:return false
+		if i==0 and not line.begins_with(plan.item+"\t"):continue
+		var c=line.split("\t")
+		if c.size()<=maxi(i,maxi(n,k)) or c[i]!=plan.item:continue
+		if found or c[n].strip_edges()!=plan.item_name or c[k].strip_edges()!="任务物品":return false
+		found=true
+	f.close()
+	return found and FileAccess.get_sha256(path)==sha and src._remember(rel,sha)
+func _map(n:Dictionary,r)->Dictionary:
+	var m=src._section("ini/GameMap.dat",n.map,8*1024*1024)
+	var path=str(m.get("file","")).replace("\\","/").to_lower()
+	var id=path.get_file().get_basename()
+	var info={"npc":n,"physical":id,"path":path,"flag":false,"terrain":"missing","reachable":false,"normal_entry":false}
+	if path!="map/map/"+id+".dmap" or not r.valid_stem(id):
+		_gap("原逻辑域 "+n.map+" 没有唯一物理图映射");return info
+	info.normal_entry=_admitted.get(n.map,"")==id
+	if not info.normal_entry:_gap("原域 "+n.map+" / "+id+" 尚无已验证的正式地图入口（游览模式不算）")
+	var flag=src._section("ini/MapFlagNPC.ini",n.id,8*1024*1024)
+	info.flag=flag.get("mapid")==n.map and flag.get("tips")==n.name and str(flag.get("pos","")).replace(" ","")=="%d,%d"%[n.cell[0],n.cell[1]]
+	if not info.flag:_gap("原NPC "+n.id+" "+n.name+" 旗标缺失或身份/位置不符")
+	var physical=src._files.locate(path)
+	if physical=="":_gap("缺原物理地图 "+path);return info
+	if not src._remember(path,FileAccess.get_sha256(physical)):_gap("原地图文件不能取得签名");return info
+	if not checks.has(id):
+		var audit=Terrain.new();audit.begin(r,id)
+		while audit.phase=="checking":audit.step(256,100000)
+		checks[id]=audit
+	var t=checks[id];info.terrain=t.phase
+	if t.phase!="ready":_gap(id+" 原图层未通过实际解码："+t.why);return info
+	info.reachable=not Travel.path(t.raw,t.start,Vector2i(int(n.cell[0]),int(n.cell[1]))).is_empty()
+	if not info.reachable:_gap("从真实探测出生无法核到原NPC脚格："+n.id)
+	return info
+func load_local(path:String,extra:String,id:String,admitted:Dictionary,xp_step:int=100,definition:String=BASE,overlay:String=LOCAL)->bool:
+	facts.clear();gaps.clear();policy.clear();plan.clear();checks.clear();_settings_stamps.clear();_contact.clear();_receipt_stamp="";_admitted=admitted.duplicate(true)
+	root_path=path;extra_path=extra;level_step=xp_step;_definition_path=definition;_policy_path=overlay
+	src=Source.new();src.contract={"id":id,"legacy":false};src.root=path;src._files.open(path)
+	src._codec.root_path=path;src._codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	if not _num(level_step,1,1000000) or not _rules(id,definition,overlay):_gap("有限交接定义或本机规则无效");return false
+	if not policy.enabled:_gap("默认关闭：尚未允许本机交接")
+	if not plan.reviewed:_gap("来源与实际玩法未审核放行")
+	if plan.supply=="unresolved":_gap("原任务道具取得方式尚无唯一证据")
+	var primary=plan.book;var q=src._section("ini/"+primary,"quest_id:"+id,8*1024*1024)
+	for field in SQ.FIELDS:
+		if str(q.get(field,"")).is_empty():_gap("原任务缺字段 "+field);return false
+	if not src.unique_in_other(id,primary):_gap(src.error);return false
+	for k in q:
+		if k not in ["type","name","canaccept","lv_min","lv_max","rank","auto","first","prequest","map","sex","beginnpcid","finishnpcid","prize","intentiondesp","intentamount","intention0","content","synopsis"]:_gap("未知附加条件 "+k);return false
+	if q.get("type")!="31" or q.get("canaccept")!="0" or q.get("auto")!="2" or q.get("first")!="1" or q.get("rank")!="1" or q.get("sex")!="0" or q.get("map")!="0" or q.intentamount!="1" or q.prequest!=plan.previous or q.beginnpcid!=plan.start or q.finishnpcid!=plan.end or q.intention0!=plan.objective or not q.lv_min.is_valid_int() or not q.lv_max.is_valid_int() or int(q.lv_min)<1 or int(q.lv_max)<int(q.lv_min):_gap("原类型、身份、等级、目标或前置与有限模板不符");return false
+	var sq=SQ.new();var a=sq._endpoint(q.beginnpcid);var b=sq._endpoint(q.finishnpcid)
+	if a.is_empty() or b.is_empty() or a.map==b.map:_gap("此契约只支持两个原逻辑图现场交接");return false
+	var target=q.finishnpcid.trim_prefix("[").trim_suffix("]")
+	if plan.kind=="transfer":
+		if not plan.item.is_valid_int() or int(plan.item)<1 or plan.item_name.is_empty() or q.intention0!="将%s带给[npc %s][chk_item 1 %s 1]"%[plan.item_name,target,plan.item]:_gap("不是唯一原任务物品的单次交付形状");return false
+		if not _item_is_quest():_gap("原任务物品号、名称/类型不唯一或缺失")
+		if plan.supply!="npc_grant":_gap("当前只支持已证明由起点NPC交出的单一任务物品")
+	else:
+		if plan.item!="" or plan.item_name!="" or plan.supply!="none" or q.intention0!="与[npc %s]对话[chk_quest 4979 0 1 1]"%target:_gap("不是单一已知字面交谈条件");return false
+	if plan.content_sha!=q.content.sha256_text():_gap("原正文没有匹配已审核的取得方式证据")
+	var prize=src._prize(q.prize)
+	if prize.is_empty():_gap("原人物/元婴奖不能严格分离");return false
+	var r=Reader.new();r.open(path,extra)
+	var from=_map(a,r);var to=_map(b,r)
+	if from.physical!="" and from.physical==to.physical:_gap("两个逻辑域共用实体图的真实转场尚未核验，不作为跨图交付")
+	facts={"id":id,"row":q,"start":from,"end":to,"item":plan.item,"name":q.name,"original_hero":prize[0],"original_yuan":prize[1],"award":floori(float(prize[0])/int(policy.hero_xp_divisor)),"previous":plan.previous,"supply":plan.supply}
+	src.data={"identity":id}
+	if not src.is_current():_gap("原数据文件在核对期间变化")
+	_receipt_stamp=JSON.stringify([id,q.beginnpcid,q.finishnpcid,q.intention0,q.content,q.prequest,q.lv_min,q.lv_max,q.prize,plan.item,plan.supply,from.path,to.path,src.fingerprints.get(from.path,""),src.fingerprints.get(to.path,"")]).sha256_text()
+	return gaps.is_empty()
+func readiness()->Dictionary:return {"ok":not facts.is_empty() and gaps.is_empty(),"gaps":gaps.duplicate(),"facts":facts.duplicate(true),"runtime_mounted":false}
+func fresh()->bool:
+	if not readiness().ok or not src.is_current():return false
+	for path in _settings_stamps:
+		var stamp=FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+		if stamp!=_settings_stamps[path]:return false
+	for terrain in checks.values():
+		if not terrain.unchanged():return false
+	return true
+func _phase(p:Dictionary)->Dictionary:
+	var all=p.get(KEY,{})
+	if not all is Dictionary or all.size()>30:return {}
+	if not all.has(plan.id):return {"v":1,"id":plan.id,"phase":0,"bag":{},"xp":0,"stamp":_receipt_stamp}
+	var s=all[plan.id]
+	if not s is Dictionary or s.get("v")!=1 or s.get("id")!=plan.id or s.get("stamp")!=_receipt_stamp or not _num(s.get("phase"),1,2) or not s.get("bag") is Dictionary or not _num(s.get("xp"),0,99999999) or (int(s.phase)==1 and s.xp!=0):return {}
+	# JSON reads integer quantities as exact whole floats. Validate by value;
+	# never require a representation-specific Dictionary equality.
+	if plan.kind=="transfer" and int(s.phase)==1:
+		if s.bag.size()!=1 or not _num(s.bag.get(plan.item),1,1):return {}
+	elif not s.bag.is_empty():return {}
+	return s
+func status(p:Dictionary,previous:Callable)->Dictionary:
+	if not readiness().ok:return _err("交接未开放："+ "；".join(gaps))
+	var s=_phase(p)
+	if s.is_empty() or not _num(p.get("level"),1,9999999) or not _num(p.get("xp"),0,level_step-1):return _err("原签名或本机角色收据无效。")
+	var st={"ok":true,"phase":int(s.phase),"done":s.phase==2,"target":facts.start if s.phase==0 else facts.end,"bag":s.bag.duplicate(true)}
+	if s.phase<2:
+		if int(p.level)<int(facts.row.lv_min) or int(p.level)>int(facts.row.lv_max):st.blocked="未达到原任务等级。"
+		elif plan.previous!="0" and (not previous.is_valid() or previous.call(plan.previous)!=true):st.blocked="尚无前置任务的真实结算收据。"
+	return st
+func _map_matches(w:Dictionary,target:Dictionary)->bool:
+	var n=target.npc;var logical=str(w.get("known_travel_domain",""))
+	# A blank arrival domain is allowed only when this trusted host admits
+	# exactly one logical domain for the physical map.
+	var domain_ok=logical==n.map or (logical=="" and _admitted.values().count(target.physical)==1)
+	return w.get("external",false) and not w.get("tour",false) and not w.get("engaged",false) and w.get("source","")==root_path and str(w.get("supplement_root","")).replace("\\","/").trim_suffix("/")==extra_path.replace("\\","/").trim_suffix("/") and w.get("map","")==target.physical and domain_ok
+func _here(world,target:Dictionary)->bool:
+	if not is_instance_valid(world) or not world.has_method("can_talk_source_quest") or not world.can_talk_source_quest():return false
+	var w:Dictionary=world.state();var n=target.npc;var c=w.get("cell",[])
+	return _map_matches(w,target) and w.get("steps_left",-1)==0 and w.get("poi_domain","")==n.map and w.get("poi_npc_id","")==n.id and w.get("poi_cell",[])==n.cell and c is Array and c.size()==2 and _num(c[0],0,8191) and _num(c[1],0,8191) and maxi(absi(int(c[0])-n.cell[0]),absi(int(c[1])-n.cell[1]))<=1
+func route(p:Dictionary,world,previous:Callable)->bool:
+	var s=status(p,previous)
+	if not s.get("ok",false) or s.done or s.has("blocked") or not fresh() or not is_instance_valid(world):return false
+	var w=world.state();var target=s.target;var n=target.npc
+	_contact.clear()
+	# Caller must separately use the verified normal travel entry. No teleport here.
+	if not _map_matches(w,target):return false
+	return world.navigate_source_quest(n.map,n.id,Vector2i(int(n.cell[0]),int(n.cell[1])))
+func contact(p:Dictionary,world,logical:String,npc:String,cell:Vector2i,previous:Callable)->bool:
+	# Wire from the actual world.source_quest_requested event, not a list selection.
+	_contact.clear();var s=status(p,previous)
+	if not s.get("ok",false) or s.done or s.has("blocked") or not fresh() or not _here(world,s.target):return false
+	var n=s.target.npc
+	if logical!=n.map or npc!=n.id or [cell.x,cell.y]!=n.cell:return false
+	_contact={"phase":s.phase,"world":world.get_instance_id()}
+	return true
+func confirm(p:Dictionary,world,expected:int,previous:Callable,writer:Callable)->Dictionary:
+	var s=status(p,previous)
+	if not s.get("ok",false):return s
+	if s.done or s.has("blocked") or s.phase!=expected or _contact.get("phase",-1)!=expected or not _here(world,s.target) or _contact.get("world",0)!=world.get_instance_id() or not writer.is_valid() or not fresh():return _err("须实际前往正确原NPC、完成前置且当面F确认。")
+	var candidate=p.duplicate(true);var a=_phase(candidate).duplicate(true);a.phase=expected+1
+	var award=int(facts.award) if expected==1 else 0
+	a.bag={plan.item:1} if expected==0 and plan.kind=="transfer" else {};a.xp=award
+	var total=int(candidate.xp)+award;candidate.level=int(candidate.level)+floori(float(total)/level_step);candidate.xp=total%level_step
+	if candidate.level>9999999:return _err("角色等级越界。")
+	if not candidate.has(KEY):candidate[KEY]={}
+	candidate[KEY][plan.id]=a
+	var result=writer.call(candidate)
+	if not result is Dictionary or result.get("ok")!=true:return _err("写档失败；原材料与经验保留不动。")
+	p[KEY]=candidate[KEY].duplicate(true);p.level=candidate.level;p.xp=candidate.xp;_contact.clear()
+	return {"ok":true,"phase":a.phase,"xp":award}

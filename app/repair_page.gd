@@ -93,13 +93,13 @@ func refresh():
 	ids=profile.get("inventory",{}).keys().filter(func(k):return k is String and Gear.owned(profile,k));ids.sort();page=clampi(page,0,maxi(0,ceili(ids.size()/40.)-1))
 	for i in 40:
 		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i]
-		var nm=str(f.items.get(id,{}).get("name",f.ore.get("name",id) if id==State.GOLD_ORE else id))
+		var nm=str(f.row(id).get("name",f.ore.get("name",id) if id==State.GOLD_ORE else id))
 		icon(b,id,nm.left(2));b.disabled=id=="" or not f.has(id);art.slotstyle(b,id!="" and id==chosen)
-		b.tooltip_text=nm+State.display(profile,id)+" "+State.durability_text(profile,id,f.items.get(id,{}));badges[i].text=str(profile.inventory[id]) if id!="" else ""
+		b.tooltip_text=nm+State.display(profile,id)+" "+State.durability_text(profile,id,f.row(id));badges[i].text=str(profile.inventory[id]) if id!="" else ""
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var name_=str(f.items.get(chosen,{}).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
+	var name_=str(f.row(chosen).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	icon(ore_slot,State.GOLD_ORE if ore>0 else "","持有×%d"%ore if ore>0 else "未持有")
-	var durability=State.durability_text(profile,chosen,f.items.get(chosen,{}));inset.text=durability if durability!="" else "请选择已核实的饰品"
+	var durability=State.durability_text(profile,chosen,f.row(chosen));inset.text=durability if durability!="" else "请选择已核实的饰品或腰带"
 	var n=system.preview(profile,"normal",chosen);var s=system.preview(profile,"special",chosen)
 	for b in [[ore_button,"buy"],[normal_button,"normal"],[special_button,"special"]]:
 		var ready=system.preview(profile,b[1],chosen);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message

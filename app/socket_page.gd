@@ -123,10 +123,10 @@ func refresh():
 	var f=system.facts;var state=State.inspect(profile);var supply=State.socket_supply(state)
 	ids=profile.get("inventory",{}).keys().filter(func(k):return k is String and Gear.owned(profile,k));ids.sort();page=clampi(page,0,maxi(0,ceili(ids.size()/40.)-1))
 	for i in 40:
-		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=str(f.items.get(id,{}).get("name",f.materials.get(id,{}).get("name",id)))
+		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=str(f.row(id).get("name",f.materials.get(id,{}).get("name",id)))
 		icon(b,id,nm.left(2));b.disabled=id=="" or not f.has(id);art.slotstyle(b,id!="" and id==chosen);b.tooltip_text=nm+State.display(profile,id);badges[i].text=str(profile.inventory[id]) if id!="" else ""
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.items.get(chosen,{}).get("name","放入装备"))
+	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.row(chosen).get("name","放入装备"))
 	icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	var holes=int(socket.get("holes",0))
 	if selected_hole>maxi(1,holes):selected_hole=1
@@ -139,7 +139,7 @@ func refresh():
 	for n in range(1,holes+1):
 		var id=first if n==1 else second
 		desc.append("第%d孔：%s%s"%[n,State.gem_name(id) if id!="" else "空孔",("\n"+Service.effect_text(f.gem_catalog.get(id,{}))) if f.gem_catalog.has(id) else ""])
-	inset.text=("\n".join(desc)+"\n合计灵气凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品"))
+	inset.text=("\n".join(desc)+"\n合计灵气凭据%d\n已选第%d孔"%[int(socket.spirit),selected_hole] if holes>0 else ("原物品为零孔\n需开天宝锥开启第1孔\n不能直接镶嵌" if f.has(chosen) else "请选择已核饰品或腰带"))
 	stock_note.text="开天宝锥×%d  辟地宝钻×%d\n%s×%d"%[State.socket_quantity(supply,State.DRILL),State.socket_quantity(supply,State.DRILL2),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
 	for b in [[drill_button,"buy_drill"],[drill2_button,"buy_drill2"],[gem_button,"buy_gem"],[open_button,"open"],[open2_button,"open2"],[inlay_button,"inlay"],[replace_button,"replace"]]:
 		var ready=system.preview(profile,b[1],chosen,chosen_gem,selected_hole);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message

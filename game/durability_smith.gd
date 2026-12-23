@@ -36,14 +36,16 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 	for slot in Gear.SLOTS:
 		var id=Gear.worn(p,slot)
 		if id!="" and Gear.owned(p,id) and b.catalog.items.has(id):worn.append(id)
+	var belt_id=b.armor.worn(p,"belt")
+	if belt_id!="" and Gear.owned(p,belt_id):worn.append(belt_id)
 	if worn.is_empty():return ""
 	if not source.current(true):return " · 耐久原谱暂缺，本次不扣耐久。"
 	var a=State.inspect(p).duplicate(true)
 	if a.is_empty():return " · 旧个体账本无法核验，本次不扣耐久。"
 	var reports=[];var warnings=[];var step=int(cfg.wear_per_victory_raw)
 	for id in worn:
-		if not source.has(id) or (id not in Gear.IDS and not source.quality.current(true)):continue
-		var cap=int(source.items[id].max)
+		if not source.item_current(id,true):continue
+		var cap=int(source.row(id).max)
 		var old=a.pieces.get(id,{"uid":a.next,"rank":0,"points":0})
 		var lost=int(old.get("wear",0))
 		if lost>=cap:continue
@@ -51,9 +53,9 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 			if a.next>=1000000000:continue
 			a.next=int(a.next)+1
 		old.wear=mini(cap,lost+step);a.pieces[id]=old
-		reports.append(source.items[id].name+" "+str((cap-int(old.wear))/10.0)+"/"+str(cap/10.0))
+		reports.append(source.row(id).name+" "+str((cap-int(old.wear))/10.0)+"/"+str(cap/10.0))
 		if cap-int(old.wear)<=cap/5:
-			warnings.append(str(source.items[id].name)+("耐久0，下一战该件属性失效，先找特修。" if int(old.wear)==cap else "低耐久，请普通修理。"))
+			warnings.append(str(source.row(id).name)+("耐久0，下一战该件属性失效，先找特修。" if int(old.wear)==cap else "低耐久，请普通修理。"))
 	if reports.is_empty():return ""
 	p[State.KEY]=a
 	return " · 耐久："+", ".join(reports)+("；"+" ".join(warnings) if not warnings.is_empty() else "")
@@ -71,15 +73,15 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if int(a.get(State.REPAIR_SUPPLY,0))>=999999 or int(p.gold)<cost:return no("银两不足或金矿库存已满。","funds")
 		msg="采购一块品质10的金矿，扣%d单机银两，非原灵石价。"%cost
 	elif op in ["normal","special"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品。","item")
-		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.items[id].max)
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品或腰带。","item")
+		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.row(id).max)
 		if lost<=0 or lost>cap:return no("该标记件未磨损或耐久状态异常。","durability")
 		if op=="normal" and lost>=cap:return no("耐久为零，普通修理无效；需要品质10的金矿进行特修。","broken")
 		if op=="special" and lost<cap:return no("非零耐久可普通修理；不多耗金矿。","not_broken")
 		if op=="special" and int(a.get(State.REPAIR_SUPPLY,0))<1:return no("特修需实际持有一块已核品质10金矿。","ore")
 		cost=ceili(lost/10.0)*int(policy.silver_per_point) if op=="normal" else int(policy.special_silver)
 		piece.wear=0
-		msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.items[id].name,(cap-lost)/10.0,cap/10.0,cost])+("，同时消耗一块品质10金矿，100%修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。")
+		msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.row(id).name,(cap-lost)/10.0,cap/10.0,cost])+("，同时消耗一块品质10金矿，100%修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。")
 	else:return no("未知修理操作。")
 	if int(p.gold)<cost:return no("需%d银，余额不足；没有支付。"%cost,"funds")
 	return {"ok":true,"message":msg,"op":op,"id":id,"cost":cost,"piece":piece}
@@ -91,7 +93,7 @@ func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("修理确认已失效。","stale")
 	var q=pending.quote;var before=pending.snap;cancel()
-	if p!=before or not facts.current(true) or (q.op!="buy" and q.id not in Gear.IDS and not facts.quality.current(true)):return no("原表或档位已变；未支付。","stale")
+	if p!=before or not facts.current(true) or (q.op!="buy" and not facts.item_current(q.id,true)):return no("原表或档位已变；未支付。","stale")
 	var fresh=preview(p,q.op,q.id)
 	if not fresh.ok or fresh!=q:return no("当前档位状态改变，重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var ore=int(a.get(State.REPAIR_SUPPLY,0));c.gold=int(c.gold)-q.cost

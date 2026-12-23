@@ -172,7 +172,7 @@ func preview(p:Dictionary,id:String,qty)->Dictionary:
 	var total=int(qty)*unit
 	var state=preload("res://game/addition_state.gd");var marked={};var description=""
 	if state.pure_wear(p,id):
-		if kind!="jewelry":return no("仅已核饰品耐久标记可折价回收。","restricted")
+		if kind!="jewelry" and not (kind=="armor" and shop.items[id].get("slot","")=="belt"):return no("仅已核饰品与腰带纯耐久标记可折价回收。","restricted")
 		var rec=state.record(p,id);var max_=state.wear_cap(shop.items[id]);var remaining=maxi(0,max_-int(rec.wear))
 		var used_price=(unit*remaining)/max_ if max_>0 else 0
 		if used_price<1:return no("当前纯耐久标记件折价不足1银；不会自动销毁，也不替你卖其它副本。","worth")
