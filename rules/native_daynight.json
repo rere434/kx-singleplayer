@@ -1,0 +1,1 @@
+{"schema":"kx.native-daynight/1","enabled":true,"clock_mode":"wall","day_seconds":3000,"nightfall_seconds":600,"night_seconds":3000,"dawn_seconds":600,"clock_offset_seconds":0,"fixed_phase":"day","fixed_progress":0.5,"sound_enabled":true,"sound_gain_db":-18,"phase_bgm_enabled":true,"tint_strength":1.0}

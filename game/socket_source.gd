@@ -14,6 +14,7 @@ const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
 const Armor=preload("res://game/local_armor.gd")
+const Robe=preload("res://game/local_robe.gd")
 const Weapon=preload("res://game/weapon_socket_source.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
@@ -22,14 +23,17 @@ var snapshots=[]
 var quality=Quality.new()
 var items={}
 var belt_items={}
+var boots_items={}
+var robe_items={}
 var belt_source=Armor.new()
+var robe_source=Robe.new()
 var weapon_source=Weapon.new()
 var weapon_items={}
 var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};belt_items={};weapon_items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};belt_items={};boots_items={};robe_items={};weapon_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -38,7 +42,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};belt_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();weapon_source=Weapon.new()
+	root=path;snapshots=[];items={};belt_items={};boots_items={};robe_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -49,12 +53,18 @@ func load_local(path:String)->bool:
 	var base=Gear.read_external(root)
 	if not base.ok:return fail("原普通饰品类别或原属性不符。")
 	var grades=quality.load_local(root,base.items)
-	var raw_belts={};var raw_weapons={}
+	var raw_belts={};var raw_boots={};var raw_robes={};var raw_weapons={}
 	if weapon_source.load_local(root):raw_weapons=weapon_source.rows
 	if belt_source.load_local(root):
 		for id in belt_source.ids:
 			var r=belt_source.rows[id]
-			if r.slot=="belt" and r.reason=="" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0" and State.wear_cap(r)>0:raw_belts[id]=r
+			if r.reason=="" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0" and State.wear_cap(r)>0:
+				if r.slot=="belt":raw_belts[id]=r
+				elif r.slot=="boots":raw_boots[id]=r
+	if robe_source.load_local(root):
+		for id in robe_source.ids:
+			var r=robe_source.rows[id]
+			if r.reason=="" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0" and State.wear_cap(r)>0:raw_robes[id]=r
 	var raw=FileAccess.get_file_as_bytes(snapshots[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("原物品表有损。")
 	var lines=decoded.split("\n",false);if lines.is_empty():return fail("原物品表无列头。")
@@ -100,7 +110,7 @@ func load_local(path:String)->bool:
 		for i in 8:
 			if r["unAttrValueAdd_"+str(i)]!=(str(amount) if i==int(group.attr) else "0"):valid=false
 		if not valid:continue
-		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and not raw_belts.is_empty()) or (group.kind=="damage" and not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10)),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
+		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and (not raw_belts.is_empty() or not raw_robes.is_empty())) or (group.kind=="damage" and not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10)),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
 		gem_catalog[id]=spec
 		if spec.live:materials[id]=spec
 	if not materials.has(State.MANA_GEM):return fail("初级法力宝石原用途无明确法力证据。")
@@ -113,31 +123,34 @@ func load_local(path:String)->bool:
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
 				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
 	for id in raw_belts:belt_items[id]=equipment(id,raw_belts[id],true)
+	for id in raw_boots:boots_items[id]=equipment(id,raw_boots[id],false,false,"boots")
+	for id in raw_robes:robe_items[id]=equipment(id,raw_robes[id],false,false,"robe")
 	if not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10):
 		for id in raw_weapons:weapon_items[id]=equipment(id,raw_weapons[id],false,true)
 	else:
 		for id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:materials.erase(id)
 	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿装备。")
 	return true
-func equipment(id:String,row:Dictionary,belt:=false,weapon:=false)->Dictionary:
+func equipment(id:String,row:Dictionary,belt:=false,weapon:=false,armor_slot: String="")->Dictionary:
 	var live={}
 	for gem in gem_catalog:
 		var spec=gem_catalog[gem]
 		if not spec.live:continue
-		if spec.kind=="life" and not belt:continue
+		if spec.kind=="life" and not belt and armor_slot!="robe":continue
 		if spec.kind=="damage" and not weapon:continue
-		if spec.kind=="reduction" and (belt or weapon or Gear.slot_for(id) not in ["charm","ear"]):continue
+		if spec.kind=="reduction" and (belt or weapon or armor_slot!="" or Gear.slot_for(id) not in ["charm","ear"]):continue
 		live[gem]=spec.duplicate(true)
-	return {"id":id,"name":row.get("name","") if (belt or weapon) else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon}
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,weapon_items.get(id,{})))
+	return {"id":id,"name":row.get("name","") if (belt or weapon or armor_slot!="") else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon,"armor_slot":"belt" if belt else armor_slot}
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,{})))))
 func item_current(id:String,deep:=false)->bool:
-	if belt_items.has(id):return belt_source.current(deep)
+	if belt_items.has(id) or boots_items.has(id):return belt_source.current(deep)
+	if robe_items.has(id):return robe_source.current(deep)
 	if weapon_items.has(id):return weapon_source.current(deep)
 	return items.has(id) and (id in Gear.IDS or quality.current(deep))
 func material_current(id:String,deep:=false)->bool:
 	if not materials.has(id):return false
 	var kind=materials[id].get("kind","")
-	if kind=="life":return not belt_items.is_empty() and belt_source.current(deep)
+	if kind=="life":return (not belt_items.is_empty() and belt_source.current(deep)) or (not robe_items.is_empty() and robe_source.current(deep))
 	if kind=="damage" or id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:return not weapon_items.is_empty() and weapon_source.current(deep)
 	return true
 func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(gem)
@@ -153,6 +166,8 @@ func piece_ok(id:String,piece:Dictionary)->bool:
 		if not compatible(id,gem):return false
 	return true
 func has(id:String)->bool:return item_current(id)
+func role_issue(p:Dictionary,id:String)->String:
+	return robe_source.role_issue(p,id) if robe_items.has(id) else ""
 func transfer_issue(src:String,dest:String,piece:Dictionary={})->String:
 	if not current(true) or not item_current(src,true) or not item_current(dest,true):return "原开孔/宝石谱无法核验，不消耗此标记件。"
 	if not piece_ok(src,piece) or not piece_ok(dest,piece):return "原孔数或每孔宝石与目标部位不符，不消耗此标记件。"

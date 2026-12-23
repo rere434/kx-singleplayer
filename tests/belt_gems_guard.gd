@@ -41,12 +41,12 @@ func run():
 	var writer=func(_p):return {"ok":true}
 	var baseline=model(b,p)
 	var facts=s.facts
-	ck(facts.row(base).gems.size()==9 and facts.row(agility).gems.size()==9 and not facts.has(shoe) and not facts.compatible(charm,"8001013") and not facts.compatible(mirror,"8001013") and not facts.compatible(base,"8001007"),"only verified belt original slots support life, no copied reduction, no boots or accessory life")
+	ck(facts.row(base).gems.size()==9 and facts.row(agility).gems.size()==9 and facts.has(shoe) and not facts.compatible(shoe,"8001013") and not facts.compatible(charm,"8001013") and not facts.compatible(mirror,"8001013") and not facts.compatible(base,"8001007"),"only verified belt original slots support life, no copied reduction, no boots or accessory life")
 	for id in ["8001013","8001014","8001015"]:
 		var spec=facts.gem_catalog[id];var fx=State.gem_effects({"socket":{"gem":id}},{"socket_gems":facts.row(base).gems})
 		ck(fx.life==spec.value and spec.source_numeric,"native belt HP"+str(spec.value))
 	ck(transact(s,p,"buy_drill2","",writer) and not s.quote(p,"open2",base).ok,"actual second tool cannot skip first")
-	ck(transact(s,p,"buy_drill","",writer) and not s.quote(p,"open",shoe).ok and transact(s,p,"open",base,writer),"actual first hole only valid belt")
+	ck(transact(s,p,"buy_drill","",writer) and s.preview(p,"open",shoe).ok and transact(s,p,"open",base,writer),"original nonweapon tools accept true shoes and belt; do not consume shoe materials here")
 	ck(transact(s,p,"buy_gem","",writer,"8001013") and not s.quote(p,"inlay",charm,"8001013").ok and transact(s,p,"inlay",base,writer,"8001013"),"real held life +500 belongs to belt")
 	var uid=State.record(p,base).uid;var with_hp=model(b,p)
 	ck(with_hp.units.hero1.max_hp==baseline.units.hero1.max_hp+500 and with_hp.units.hero1.def==baseline.units.hero1.def and with_hp.units.hero2.max_hp==baseline.units.hero2.max_hp,"exact life on real main belt only, original defense unchanged")
@@ -82,6 +82,6 @@ func run():
 	ck(offer.ok and offer.wear_mark.uid==State.record(p,agility).uid and offer.total<offer.unit and resale.commit(p,offer.token,writer).ok and p.inventory[agility]==1 and State.record(p,agility).is_empty() and int(p.gold)==cash+offer.total and State.record(p,next).uid==uid,"ordinary belt resale consumes only the selected worn UID, retains ordinary twin and unrelated upgraded belt")
 	var shopfile=src.path_join("ini/shop.dat");var raw=FileAccess.get_file_as_bytes(shopfile);var changed=raw.duplicate();changed.append_array("\n[Shop4]\n".to_utf8_buffer());put(shopfile,changed)
 	ck(not facts.item_current(next,true) and not facts.piece_ok(next,State.record(p,next)) and not repairer.facts.item_current(next,true),"stale belt-specific merchant evidence rejects actual state")
-	ck(s.setup(src) and s.facts.belt_items.is_empty() and s.facts.items.size()==85 and s.facts.materials.size()==11,"missing belt data disables only this family, leaves original 85 accessories")
+	ck(s.setup(src) and s.facts.belt_items.is_empty() and s.facts.items.size()==85 and s.facts.materials.size()==14 and s.facts.robe_items.size()==24,"missing Shop4 disables both shoes and belts, preserves 85 accessories and robe life gems")
 	put(shopfile,raw);ck(s.setup(src) and s.facts.belt_items.size()==8,"restored original independently")
 	print("BELT_GEMS_GUARD ",JSON.stringify({"checks":n,"errors":errors,"restored_life_delta":1000,"restored_mana_delta":400,"source_belts":8}));quit(0 if errors.is_empty() else 1)

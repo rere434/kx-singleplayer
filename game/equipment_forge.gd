@@ -4,6 +4,7 @@ const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Armor=preload("res://game/local_armor.gd")
+const Robe=preload("res://game/local_robe.gd")
 const Quality=preload("res://game/quality_source.gd")
 const Addition=preload("res://game/addition_state.gd")
 const AddSource=preload("res://game/addition_source.gd")
@@ -15,6 +16,8 @@ const LOCAL="user://equipment_forge.local.json"
 const RELS=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","shop.dat"],["ini","EquipImprove.dat"]]
 var root=""
 var armor=Armor.new()
+var robe=Robe.new()
+var robe_routes={}
 var goods={}
 var weapon_source=Weapon.new()
 var weapon_routes={}
@@ -46,9 +49,9 @@ static func read_policy()->Dictionary:
 		if not (id_ok(k) or (k is String and Gear.slot_for(k)!="" and k.right(1) in ["1","2","3","4"])) or not Role._exact_int(c.fee_overrides[k],1,1000000):return {}
 	return c
 func refuse(s:String)->Dictionary:
-	error=s;routes={};graded_routes={};weapon_routes={};goods={};source_files=[];grades=Quality.new();return bad(s,"source")
+	error=s;routes={};graded_routes={};weapon_routes={};robe_routes={};goods={};source_files=[];grades=Quality.new();return bad(s,"source")
 func load_local(path:String)->Dictionary:
-	root=path;goods={};routes={};graded_routes={};weapon_routes={};weapon_source=Weapon.new();grades=Quality.new();source_files=[];cancel();error="";policy=read_policy()
+	root=path;goods={};routes={};graded_routes={};weapon_routes={};robe_routes={};weapon_source=Weapon.new();robe=Robe.new();grades=Quality.new();source_files=[];cancel();error="";policy=read_policy()
 	if policy.is_empty() or not policy.enabled:return refuse("本机锻造策略关闭或无效；没有改动装备。")
 	if path.is_empty() or not path.is_absolute_path():return refuse("缺少本机展开资料。")
 	var db=Db.new();db.root_path=root;var limits=[128,2097152,33554432,2097152,2097152]
@@ -68,6 +71,10 @@ func load_local(path:String)->Dictionary:
 			var row=armor.rows[id]
 			if row.reason=="":
 				goods[id]={"id":id,"name":row.name,"level":row.usRequiredLevel,"price":row.uPrice,"slot":row.slot,"kind":"armor","stat":row.stat,"pct":row.pct,"fixed":row.fixed}
+	if robe.load_local(path):
+		for id in robe.ids:
+			var r_=robe.rows[id]
+			if r_.reason=="":goods[id]={"id":id,"name":r_.name,"level":r_.usRequiredLevel,"price":r_.uPrice,"slot":"robe","kind":"robe","stat":r_.stat,"pct":r_.pct,"fixed":r_.fixed,"school":r_.school,"sex":r_.sex}
 	if weapon_source.load_local(path):
 		for id in weapon_source.rows:
 			var w=weapon_source.rows[id]
@@ -95,6 +102,8 @@ func load_local(path:String)->Dictionary:
 		if a.kind!=b.kind or a.slot!=b.slot or a.stat!=b.stat or a.level<1 or b.level<=a.level or b.level>=70 or a.price<1 or b.price<=a.price or a.pct<0 or a.fixed<0 or b.pct<a.pct or b.fixed<a.fixed or (b.pct==a.pct and b.fixed==a.fixed):continue
 		if a.kind=="weapon":
 			if a.class==b.class and int(b.required_skill)==int(a.required_skill)+1:weapon_routes[id]=next
+		elif a.kind=="robe":
+			if a.school==b.school and a.sex==b.sex:robe_routes[id]=next
 		else:routes[id]=next
 	# A separate grade proof never allows an ordinary white endpoint to turn into a graded one.
 	# Keeping the old graph independent means missing grade corroboration cannot invent or delete white routes.
@@ -116,8 +125,8 @@ func load_local(path:String)->Dictionary:
 	for id in policy.fee_overrides:
 		if target(id)=="":return refuse("费用覆盖包含没有核实的装备边 "+id)
 	if routes.is_empty() or not current(true):return refuse("未找到两个都在原表及既有可穿目录的连续低级阶段。")
-	return {"ok":true,"count":routes.size(),"graded_count":graded_routes.size(),"weapon_count":weapon_routes.size(),"message":"已核实 %d 段白品、%d 段保持品质及%d段待本人核验的武器连续等级谱。"%[routes.size(),graded_routes.size(),weapon_routes.size()]}
-func target(id:String)->String:return str(routes.get(id,graded_routes.get(id,weapon_routes.get(id,""))))
+	return {"ok":true,"count":routes.size(),"graded_count":graded_routes.size(),"weapon_count":weapon_routes.size(),"robe_count":robe_routes.size(),"message":"已核实 %d 段白品、%d 段保持品质、%d 段本派衣服及%d段待本人核验的武器连续等级谱。"%[routes.size(),graded_routes.size(),robe_routes.size(),weapon_routes.size()]}
+func target(id:String)->String:return str(routes.get(id,graded_routes.get(id,weapon_routes.get(id,robe_routes.get(id,"")))))
 func current(deep:bool=false)->bool:
 	if source_files.size()!=RELS.size() or read_policy()!=policy:return false
 	var db=Db.new();db.root_path=root
@@ -128,7 +137,7 @@ func current(deep:bool=false)->bool:
 func worn(p:Dictionary,id:String)->String:
 	if not goods.has(id):return ""
 	var r=goods[id]
-	return Iron.hand(p) if r.kind=="weapon" else (Gear.worn(p,r.slot) if r.kind=="accessory" else armor.worn(p,r.slot))
+	return Iron.hand(p) if r.kind=="weapon" else (Gear.worn(p,r.slot) if r.kind=="accessory" else (robe.worn(p,r.slot) if r.kind=="robe" else armor.worn(p,r.slot)))
 func fee(id:String)->int:
 	var dest=target(id)
 	if dest=="":return 0
@@ -151,6 +160,10 @@ func preview(p:Dictionary,id:String)->Dictionary:
 	if not current():return bad("原表或本机费用已改变，请退出重新打开。","source")
 	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not uint(p.get("gold"),1000000000) or not Role._exact_int(p.get("level"),1,100000):return bad("须正式人物及有效余额、背包。","profile")
 	var a=goods[id];var b=goods[dest];var have=p.inventory.get(id,0);var owns_dest=p.inventory.get(dest,0)
+	if a.kind=="robe":
+		var gate=robe.role_issue(p,id)
+		if gate=="":gate=robe.role_issue(p,dest)
+		if gate!="":return bad(gate,"role")
 	if a.kind=="weapon":
 		var gate=weapon_source.upgrade_issue(p,id,dest)
 		if gate!="":return bad(gate,"weapon")

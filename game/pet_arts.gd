@@ -147,8 +147,8 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array,ski
 			sim._ev(e,"debuff",u.id,uid,id,2);e[-1].stat="incoming_damage";e[-1].percent=pct
 		return
 	# Use a normal-hit baseline once. Armor, guard and seeded damage rolls are local battle rules.
-	sim._apply(e,u,v,id,maxi(1,roundi(1.40*sim._damage(u,v,1.0))))
-	if v.hp<=0:return
+	if not sim._apply(e,u,v,id,maxi(1,roundi(1.40*sim._damage(u,v,1.0)))):return
+	if v.hp<=0 or e.any(func(x):return x.kind=="revive" and x.target==v.id):return
 	var mob=bool(v.get("original_monster_target",false))
 	var chance=40 if mob else 20
 	if sim.rng.randi_range(1,100)<=chance:

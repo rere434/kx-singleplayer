@@ -12,7 +12,7 @@ func go():
 	var book=B.new();book.setup();if not ck(book.load_school_training(src).ok,"local original tables"):finish();return
 	losses(book.combat_school_advanced[1]);var role=Birth.new();role.load_local(src);var growth=Growth.new().setup(book)
 	for sid in [1,6]:
-		var m=book.combat_school_advanced[sid];var ids=m.course_ids();var p=role.candidate(growth,sid,1,"验阶").profile;p.gold=100000;p.level=180
+		var m=book.combat_school_advanced[sid];var ids=m.BASE_COURSES[sid];var p=role.candidate(growth,sid,1,"验阶").profile;p.gold=100000;p.level=180
 		var alternative=role.candidate(growth,2,1,"他派").profile;alternative.gold=100000;alternative.level=180
 		if not ck(m.rank_catalog.limit.get(ids[0],0)==12 and m.rank_catalog.limit.get(ids[1],0)==12,"both original independent grade chains "+str(sid)):finish();return
 		ck(not m.quote(p,ids[1]).ok and not m.quote(alternative,ids[0]).ok,"secondary prerequisite/opposite sect")

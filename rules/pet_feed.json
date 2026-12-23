@@ -1,0 +1,6 @@
+{
+  "schema": "kx.pet-feed/1",
+  "enabled": true,
+  "silver": 24,
+  "energy_divisor": 15
+}

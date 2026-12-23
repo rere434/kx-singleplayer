@@ -112,7 +112,7 @@ func forge_floor(id:String)->int:
 	var direct=allowed.get(id,{})
 	if direct.is_empty():return 0
 	var lowest=int(shop.price(id))
-	if kind not in ["jewelry","armor"]:return lowest
+	if kind not in ["jewelry","armor","robe"]:return lowest
 	var smith_policy={}
 	if ResourceLoader.exists("res://game/equipment_forge.gd"):
 		var script=load("res://game/equipment_forge.gd")
@@ -172,7 +172,7 @@ func preview(p:Dictionary,id:String,qty)->Dictionary:
 	var total=int(qty)*unit
 	var state=preload("res://game/addition_state.gd");var marked={};var description=""
 	if state.pure_wear(p,id):
-		if kind!="jewelry" and not (kind=="armor" and shop.items[id].get("slot","")=="belt"):return no("仅已核饰品与腰带纯耐久标记可折价回收。","restricted")
+		if kind not in ["jewelry","armor","robe"]:return no("仅已核饰品与普通防具纯耐久标记可折价回收。","restricted")
 		var rec=state.record(p,id);var max_=state.wear_cap(shop.items[id]);var remaining=maxi(0,max_-int(rec.wear))
 		var used_price=(unit*remaining)/max_ if max_>0 else 0
 		if used_price<1:return no("当前纯耐久标记件折价不足1银；不会自动销毁，也不替你卖其它副本。","worth")

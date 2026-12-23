@@ -6,6 +6,7 @@ signal breeder_requested
 const Medicine=preload("res://game/battle_medicine.gd")
 var medicine_rows:Dictionary={}
 var care_rows:Dictionary={}
+var feed_row:Dictionary={}
 var raw_facts:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -97,6 +98,9 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 			var model=care.new()
 			if model.load_source(source):care_rows=model.items.duplicate(true)
 			break
+	if preload("res://game/pet_feed.gd").ITEM in owned and not source.is_empty():
+		var feeder=preload("res://game/pet_feed.gd").new()
+		if feeder.setup(source,growth.book.values,growth.initials):feed_row=feeder.row.duplicate(true)
 	selected=str(owned[0]) if not owned.is_empty() else ""
 	_build()
 	if Iron.eligible(profile) or School.eligible(profile):
@@ -275,6 +279,7 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if feed_row.get("id","")==id and id!="":return str(feed_row.name)
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
 	if id==Addition.PACK:return "+1补天石礼包"
@@ -308,6 +313,7 @@ func _eligible(id:String)->String:
 	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if care_rows.has(id):return "幻兽忠诚丹不可佩戴。"
+	if feed_row.get("id","")==id and id!="":return "圣兽魔晶不可佩戴。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
 	if not Addition.usable(profile,id,growth.book.catalog.items[id]):return "耐久为0或资料未核；请先特修。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
@@ -356,7 +362,7 @@ func refresh()->void:
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or care_rows.has(id) or iron.entries.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or care_rows.has(id) or feed_row.get("id","")==id or iron.entries.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
@@ -421,8 +427,8 @@ func refresh()->void:
 	elif growth.book.armor.rows.has(selected):
 		var ar=growth.book.armor.rows[selected];var old_id=growth.book.armor.worn(profile,ar.slot)
 		clear_wear.disabled=not main_hero or old_id!=selected or not iron_save.is_valid()
-		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。%s"%[ar.name,int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴"),(str(ar.school_name)+"门派衣仅接防御；人物原造型不换。" if ar.slot=="robe" else "鞋带仅接战斗数值，无已核实穿戴外观。")]
-		if ar.slot=="belt" and growth.book.wear_source.has(selected):
+		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。%s"%[ar.name,int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴"),(str(ar.school_name)+"门派衣接原防御及实际宝石；人物原造型不换。" if ar.slot=="robe" else "鞋带仅接战斗数值，无已核实穿戴外观。")]
+		if growth.book.wear_source.has(selected):
 			detail.text+="\n"+Addition.durability_text(profile,selected,ar)
 			var marked=Addition.record(profile,selected)
 			if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d开孔/耐久独立。"%[int(profile.inventory[selected]),int(marked.uid)]
@@ -455,6 +461,8 @@ func refresh()->void:
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
+	elif feed_row.get("id","")==selected and selected!="":
+		detail.text="%s ×%d · 原能量1800\n捕兽与出征 → 选定本宠 → 喂食魔晶。主人Lv.20起；不可佩戴。"%[feed_row.name,int(profile.inventory[selected])]
 	elif care_rows.has(selected):
 		var pill:Dictionary=care_rows[selected]
 		detail.text="%s　×%d · 幻兽忠诚 +%d（最多100）\n捕兽与出征 → 选定本宠 → 照料本宠。不可佩戴。"%[pill.name,int(profile.inventory[selected]),int(pill.amount)]

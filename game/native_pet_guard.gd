@@ -41,9 +41,10 @@ func divert(sim,events:Array,att:Dictionary,to:Dictionary,id:String,damage:int)-
 		var lost=claimed
 		if values.pet_guard=="owner_then_pet" and p.get("guard",false):
 			lost=clampi(roundi(float(claimed)*float(sim._v.guard_factor)),1,claimed)
+		lost=sim.core_reduce_damage(p,lost)
 		p.hp-=lost
 		sim._ev(events,"native_cover",str(p.id),str(to.id),"6199150",claimed);events[-1].pet_loss=lost
 		sim._ev(events,"damage",str(att.id),str(p.id),id,lost)
-		if p.hp==0:sim._ev(events,"defeat",str(att.id),str(p.id),id)
+		if p.hp==0:sim._defeat(events,str(att.id),p,id)
 		return claimed
 	return 0

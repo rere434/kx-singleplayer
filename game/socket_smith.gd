@@ -54,7 +54,9 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 		if State.socket_quantity(supply,State.BLOOD)>999999-produce:return no("血脂石库存过满。","stock")
 		msg="消耗一个%s，按原说明获得%d枚血脂石。"%[facts.materials[material].name,produce]
 	elif op in ["open","open2","inlay","replace","open_weapon","open_weapon2"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品、腰带或本人主手武器。","item")
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品、防具或本人主手武器。","item")
+		var role_issue=facts.role_issue(p,id)
+		if role_issue!="":return no(role_issue,"role")
 		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽，先完成特修。","durability")
 		var weapon=facts.weapon_items.has(id)
 		if weapon and not facts.weapon_source.equipped(p,id):return no("武器必须是本人当前已核实主手；副手尚未接入。","weapon")

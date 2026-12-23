@@ -51,3 +51,6 @@ GODOT=/path/to/godot4.6 sh tests/graded_forge_guard.sh --asset-root=/path/to/KX5
 若源件有[补天石追加标记](equipment-addition.md)，确认明确带同一UID/追加级/进度迁移到目标；同ID其余普通件不会继承，目标已有另一标记件则拒绝交易。
 
 已核[开孔/镶嵌](equipment-sockets.md)也随同标记件迁移，同一ID普通剩余件不复制。
+
+
+更新：M37[普通防具三槽](equipment-armor-completion.md)另接六派衣服18段原相邻等级谱，保持门派限制、鞋原六段、腰带原六段和标记UID。

@@ -117,7 +117,7 @@ func can_wear(p:Dictionary,id:String)->String:
 	if not held(p,id):return "背包没有该件防具。"
 	if not uint_ok(p.get("level"),9999) or p.level<rows[id].usRequiredLevel:return "需 Lv.%d 才可穿。"%rows[id].usRequiredLevel
 	if worn(p,rows[id].slot)==id:return "已佩戴"
-	if rows[id].slot=="belt" and not Mark.usable(p,id,rows[id]):return "腰带耐久为零或原资料未核；请先完成特修。"
+	if not Mark.usable(p,id,rows[id]):return "防具耐久为零或原资料未核；请先完成特修。"
 	return ""
 func change(p:Dictionary,id:String,remove:bool,save:Callable)->Dictionary:
 	var why=can_wear(p,id)

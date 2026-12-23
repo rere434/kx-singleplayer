@@ -41,7 +41,7 @@ func run():
 	s.buy.pressed.emit();s.confirm.pressed.emit()
 	if not ck(disk().profile.gold==41 and disk().profile.inventory.get(id)==1 and not ui.profile.has(Robe.KEY),"paid item received, not automatically worn"):done();return
 	var visual_item=s.icon(id)!=null;s.back.pressed.emit();pg=bag()
-	if not ck(pg.selected==id and pg.detail.text.contains("仅接防御") and not pg.wear.disabled,"landing on purchased robe and truthful visual notice"):done();return
+	if not ck(pg.selected==id and pg.detail.text.contains("门派衣接原防御") and not pg.wear.disabled,"landing on purchased robe and truthful visual notice"):done();return
 	pg.wear.pressed.emit()
 	var after=int(pg.stat_values[3].text);var expected=before+roundi(before*.03)+5
 	if not ck(after==expected and disk().profile[Robe.KEY].robe==id and pg.armor_slots.robe.disabled==false and disk().profile.inventory[id]==1,"wear, slot, real defense, no deletion"):done();return

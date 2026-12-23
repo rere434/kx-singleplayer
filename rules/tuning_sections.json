@@ -1,6 +1,14 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "pet_feed": {
+      "base": "pet_feed.json", "file": "pet_feed.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"开启原固定1800点圣兽魔晶单机补给与喂食","source":"本机开关，原喂食限制保持。"},
+        "silver": {"type":"int","min":1,"max":1000000,"label":"一颗圣兽魔晶单机银费","source":"本机补足，非原NPC、灵石价或掉率。"},
+        "energy_divisor": {"type":"int","min":1,"max":1800,"label":"原能量折算本机XP的除数","source":"单机折算，原1800能量不变；非原服XP公式。"}
+      }
+    },
     "pet_care": {
       "base": "pet_care.json", "file": "pet_care.local.json",
       "fields": {
@@ -45,7 +53,11 @@
         "points_per_win":{"type":"int","min":1,"max":100000,"label":"每次本人未领取胜场的修为","source":"本机节奏；原15阶阈值不改"},
         "stat_percent":{"type":"int","min":1,"max":200,"label":"内丹原五维强化效果战斗折算百分比","source":"原技能明文数值；默认100%逐值实现"},
         "heal_cap_percent":{"type":"int","min":1,"max":100,"label":"原治疗上限的本机折算百分比","source":"原等级6000/8000上限；实际恢复为缺失生命和此上限的较小值"},
-        "auto_heal_below":{"type":"int","min":0,"max":100,"label":"自动战斗治疗活友生命低于百分比","source":"本机自动战斗优先策略；0关闭"}
+        "auto_heal_below":{"type":"int","min":0,"max":100,"label":"自动战斗治疗活友生命低于百分比","source":"本机自动战斗优先策略；0关闭"},
+        "evade_scope":{"type":"enum","choices":["physical","all_direct"],"label":"内丹额外闪避的直接伤害范围","source":"原额外闪避概率；多段同一次伤害结算共享一掷，本机范围可调"},
+        "revive_first_attempt_only":{"type":"bool","label":"自动复活只在第一次阵亡时尝试","source":"原每战只自动复活一次；失败后被主动复活能否再试，默认否，属本机规则"},
+        "clear_temp_on_revive":{"type":"bool","label":"复活清除临时战斗状态","source":"本机状态重置方案；原生命概率上限不变"},
+        "active_revive_percent":{"type":"int","min":1,"max":80,"label":"内丹复生生命恢复百分比","source":"原最高80%；上限内本机默认80%"}
       }
     },
     "raw_collection": {
@@ -2159,6 +2171,67 @@
           "max": 1000000,
           "label": "祛邪术本机传习银"
         }
+      }
+    },
+    "school_assistance": {
+      "base": "school_assistance_policy.json",
+      "file": "school_assistance.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "启用真实主将协同与战后经济被动"
+        },
+        "base_targets": {
+          "type": "int",
+          "min": 2,
+          "max": 3,
+          "label": "未满10星的本机起始命中数",
+          "source": "原10星及以后目标数原文明确，未满10星数量为本机选择"
+        },
+        "reward_rounding": {
+          "type": "enum",
+          "choices": [
+            "nearest",
+            "floor",
+            "ceil"
+          ],
+          "label": "战后被动奖励的取整方式",
+          "source": "单机选择，不修改原始技能百分比"
+        },
+        "fees.100708": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "天机心法本机传习银"
+        },
+        "fees.100007": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "驭兽术本机传习银"
+        },
+        "fees.600001": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "探云手本机传习银"
+        },
+        "fees.600007": {
+          "type": "int",
+          "min": 0,
+          "max": 1000000,
+          "label": "百影之刃本机传习银"
+        }
+      }
+    },
+    "school_injury": {
+      "base":"school_injury_policy.json","file":"school_injury.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放虎煞袭与饮血之刃"},
+        "refresh":{"type":"bool","label":"重施内伤刷新（非叠加）","source":"单机选择，原重施规则未证"},
+        "rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"初次HP损失派生的整数取整","source":"单机选择"},
+        "fees.400001":{"type":"int","min":0,"max":1000000,"label":"虎煞袭本机传习银"},
+        "fees.600003":{"type":"int","min":0,"max":1000000,"label":"饮血之刃本机传习银"}
       }
     }
   }

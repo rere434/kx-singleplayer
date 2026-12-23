@@ -1,1 +1,1 @@
-{"schema":"kx.pet-core/1","enabled":true,"points_per_win":5000,"stat_percent":100,"heal_cap_percent":100,"auto_heal_below":65}
+{"schema":"kx.pet-core/1","enabled":true,"points_per_win":5000,"stat_percent":100,"heal_cap_percent":100,"auto_heal_below":65,"evade_scope":"all_direct","revive_first_attempt_only":true,"clear_temp_on_revive":true,"active_revive_percent":80}

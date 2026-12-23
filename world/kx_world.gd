@@ -44,6 +44,8 @@ func actor_hand(id:String)->String:
 	if _appearance_root!=_root:return ""
 	return str(_right_hand_modes.get(id,""))
 var _plane:Node2D
+var _daylight
+var _daylight_tint:Color=Color.WHITE
 var _demo_marker:Polygon2D
 var _mini:=false
 var _full_hud:=false
@@ -93,6 +95,8 @@ func _ready() -> void:
 	_plane.name="WorldDepth"
 	_plane.y_sort_enabled=true
 	add_child(_plane)
+	_daylight=preload("res://world/native_daylight.gd").new();add_child(_daylight);_daylight.setup(self)
+	if not _root.is_empty():_daylight.configure(_root)
 	_label=Label.new()
 	_label.name="MapSourceLabel"
 	_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -161,6 +165,7 @@ func setup(root_path:String="",map_id:String="bamboo")->bool:
 	_tour=false
 	_root=root_path
 	_s.open(_root,_extra)
+	if is_instance_valid(_daylight):_daylight.configure(_root)
 	_available=_s.ids()
 	if not _available.has(map_id) and not _available.is_empty() and map_id!=FIXTURE:map_id=_available[0]
 	if _available.is_empty():map_id=FIXTURE
@@ -718,6 +723,12 @@ func _mini_rect()->Rect2:
 	var ww:=minf(200,size.x*0.30)
 	return Rect2(size.x-ww-15,42,ww,minf(144,ww/aspect))
 
+func _apply_daylight(color:Color)->void:
+	if _daylight_tint.is_equal_approx(color):return
+	_daylight_tint=color
+	if is_instance_valid(_plane):_plane.modulate=color
+	queue_redraw()
+func daylight_status()->Dictionary:return _daylight.summary() if is_instance_valid(_daylight) else {}
 func _draw()->void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("17242a"))
 	if _m.is_empty():return
@@ -734,7 +745,7 @@ func _draw()->void:
 				var tile:int=l.ids[y*int(l.cols)+x]
 				if tile==65535:continue
 				var tex:Texture2D=_s.texture(l.files.get(tile,""))
-				if tex:draw_texture_rect(tex,Rect2(off+Vector2(x,y)*128,Vector2(128,128)),false)
+				if tex:draw_texture_rect(tex,Rect2(off+Vector2(x,y)*128,Vector2(128,128)),false,_daylight_tint)
 	if _show_grid:
 		# Cull in screen space instead of iterating the entire country.
 		var c:=_inverse(_camera)

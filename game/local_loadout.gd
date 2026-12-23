@@ -23,10 +23,16 @@ func stats(p:Dictionary,defense:int,speed:int)->Array:
 			var i=rows[id];pc[i.stat]+=i.pct;flat[i.stat]+=i.fixed
 	return [defense+roundi(defense*pc.def*.01)+flat.def,speed+roundi(speed*pc.spd*.01)+flat.spd]
 
-## Only the actually equipped, independently verified belt may use this family's sockets.
+## Independent physical pieces, only the actually equipped original slot. Shoes cannot add life.
 func socket_effects(p:Dictionary,source)->Dictionary:
-	var id=worn(p,"belt")
-	if id=="" or not source.has(id) or not Mark.usable(p,id,rows[id]):return Mark.gem_effects({}, {})
-	var proof=source.row(id)
-	if not proof.get("belt",false):return Mark.gem_effects({}, {})
-	return Mark.gem_effects(Mark.record(p,id),{"socket_gems":proof.gems})
+	var out=Mark.gem_effects({}, {})
+	for slot in LABEL:
+		var id=worn(p,slot)
+		if id=="" or not source.has(id) or not Mark.usable(p,id,rows[id]):continue
+		var proof=source.row(id)
+		if proof.get("armor_slot","")!=slot or source.role_issue(p,id)!="":continue
+		var marked=Mark.record(p,id)
+		if not source.piece_ok(id,marked):continue
+		var fx=Mark.gem_effects(marked,{"socket_gems":proof.gems})
+		for k in ["mana","speed","life","power"]:out[k]+=int(fx[k])
+	return out

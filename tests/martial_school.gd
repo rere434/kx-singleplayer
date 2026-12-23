@@ -26,7 +26,7 @@ func go():
 	var sample=growth.new_profile();sample.gold=80;var sim=Sim.new().setup(b);sim.start(sample,1)
 	ck("100003" in sim.units.hero1.skills and not "600008" in sim.units.hero1.skills,"old sample unchanged")
 	for sid in [1,6]:
-		var m=b.combat_school_advanced[sid];var ids=m.course_ids();var p=make.candidate(growth,sid,1,"测试仙").profile;p.gold=72
+		var m=b.combat_school_advanced[sid];var ids=m.BASE_COURSES[sid];var p=make.candidate(growth,sid,1,"测试仙").profile;p.gold=72
 		var wrong=make.candidate(growth,2,1,"其他门派").profile;wrong.gold=72
 		ck(m.identity(wrong)=="other" and not m.check(wrong,ids[0]).ok and not m.check(sample,ids[0]).ok,"no foreign school or legacy auditing "+str(sid))
 		var broken=p.duplicate(true);broken.created_role.starter_type="bad"

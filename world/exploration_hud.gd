@@ -239,7 +239,8 @@ func _refresh()->void:
 	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
 	if last_map!=w._current_id:
 		last_map=w._current_id;arrival_raw="";arrival_caption="";radar.tooltip_text="";mini_tex=w._s.texture(str(w._m.minimap));map_title.text=w.map_caption(last_map,str(w.state().known_travel_domain)).split(" ·")[0]
-	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]
+	var daylight:Dictionary=w.daylight_status()
+	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]+(" · "+str(daylight.label) if daylight.get("enabled",false) else "")
 	var p:Dictionary=host.profile
 	var unit:String=w._actor_keys[w._avatar_index]
 	var hand:String=w.actor_hand(unit)

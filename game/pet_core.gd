@@ -23,16 +23,16 @@ var source_error=""
 static func bad(s:String)->Dictionary:return {"ok":false,"message":s}
 static func policy()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not p is Dictionary or p.size()!=6 or p.get("schema")!=SCHEMA:return {}
+	if not p is Dictionary or p.size()!=10 or p.get("schema")!=SCHEMA:return {}
 	if FileAccess.file_exists(LOCAL):
 		var f=FileAccess.open(LOCAL,FileAccess.READ)
 		if not f or f.get_length()>8192:return {}
 		var patch=JSON.parse_string(f.get_as_text())
 		if not patch is Dictionary:return {}
 		for k in patch:
-			if k not in ["enabled","points_per_win","stat_percent","heal_cap_percent","auto_heal_below"]:return {}
+			if k not in ["enabled","points_per_win","stat_percent","heal_cap_percent","auto_heal_below","evade_scope","revive_first_attempt_only","clear_temp_on_revive","active_revive_percent"]:return {}
 			p[k]=patch[k]
-	if not p.get("enabled") is bool or not Role._exact_int(p.get("points_per_win"),1,100000) or not Role._exact_int(p.get("stat_percent"),1,200) or not Role._exact_int(p.get("heal_cap_percent"),1,100) or not Role._exact_int(p.get("auto_heal_below"),0,100):return {}
+	if not p.get("enabled") is bool or not Role._exact_int(p.get("points_per_win"),1,100000) or not Role._exact_int(p.get("stat_percent"),1,200) or not Role._exact_int(p.get("heal_cap_percent"),1,100) or not Role._exact_int(p.get("auto_heal_below"),0,100) or p.get("evade_scope") not in ["physical","all_direct"] or not p.get("revive_first_attempt_only") is bool or not p.get("clear_temp_on_revive") is bool or not Role._exact_int(p.get("active_revive_percent"),1,80):return {}
 	p.points_per_win=int(p.points_per_win);p.stat_percent=int(p.stat_percent)
 	return p
 func hashes()->Dictionary:
@@ -97,7 +97,7 @@ func load_local(root:String,traits)->Dictionary:
 	var data=traits.blob("ini/sdb_tsv/MagicType.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false)
 	if data.is_empty():return bad("内丹法术原表缺失")
 	var head=data[0].strip_edges().split("\t",true)
-	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp","uTarget","bHasAtk","uAtkAction","bHasHit","uHitCount","strHitEffect"]
+	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp","uTarget","bHasAtk","uAtkAction","bHasHit","uHitCount","strHitEffect","strAtkEffect"]
 	for k in wanted:
 		if head.count(k)!=1:return bad("内丹法术原表字段不合法")
 	var actual={};var routes={}
@@ -108,7 +108,8 @@ func load_local(root:String,traits)->Dictionary:
 		if not skills.has(key):continue
 		if actual.has(key):actual[key]=[];routes.erase(key);continue
 		actual[key]=[cells[head.find("uSort")],cells[head.find("strUsrOrPet")],cells[head.find("dwCostMp")],cells[head.find("dwCostHp")],cells[head.find("dwCostGp")]]
-		if key in ["619719201","629719201"] and [cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strHitEffect")].to_lower()]==["2","1","901","1","1","magic_200020"]:
+		var active_visual={"619719201":["magic_200020","null"],"629719201":["magic_200020","null"],"619719101":["null","null"],"619719601":["eud_removebad","magic_fz_discharge"]}
+		if active_visual.has(key) and [cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strHitEffect")].to_lower(),cells[head.find("strAtkEffect")].to_lower()]==["2","1","901","1","1"]+active_visual[key]:
 			routes[key]=SourceRoute.provenance(head,cells)
 	var matched=0
 	for code in skills:
@@ -119,6 +120,13 @@ func load_local(root:String,traits)->Dictionary:
 			var mana=400 if rank_==1 else 500;var cap=6000 if rank_==1 else 8000
 			if actual.get(code)==["1002","E",str(mana),"0","0"] and row.name==str(rank_)+"级治疗" and row.desc=="主动：消耗%d点法力值，治疗友方单体，最高恢复%d点生命值"%[mana,cap] and not routes.get(code,{}).is_empty():
 				row.effect="heal";row.amount=cap;row.cost=mana;row.route_proof=routes[code];matched+=1
+			continue
+		if code in ["619719101","619719601"]:
+			var revive=code=="619719101";var mp=1500 if revive else 1000
+			var name_="复生" if revive else "解除不良"
+			var desc_="主动：消耗1500点法力值，复活一个单位，复活后最高恢复80%生命，每场战斗只能复活1次" if revive else "主动：消耗1000点法力值，能够立即解除单体的所有不良状态"
+			if actual.get(code)==["1002","E",str(mp),"0","0"] and row.name==name_ and row.desc==desc_ and not routes.get(code,{}).is_empty():
+				row.effect="revive_active" if revive else "cleanse";row.amount=80 if revive else 0;row.cost=mp;row.route_proof=routes[code];matched+=1
 			continue
 		if actual.get(code)!=["1001","E","0","0","0"]:continue
 		var id=str(row.id);var grade=id.substr(1,1).to_int()
@@ -135,6 +143,22 @@ func load_local(root:String,traits)->Dictionary:
 			kind="def";amount=500;explanation="被动：防御属性提升500"
 		elif id=="6199307":
 			kind="mp";amount=1000;explanation="被动：法力值属性提升1000"
+		elif id.ends_with("97200") and grade>=1 and grade<=5:
+			kind="evade";amount=[30,40,50,60,70][grade-1];explanation="被动：多一次额外闪避的机会，额外闪避几率%d%%"%amount
+		elif id=="6198200":
+			kind="evade";amount=50;explanation="被动：多一次额外闪避的机会，额外闪避几率50%"
+		elif id.ends_with("98076") and grade>=1 and grade<=4:
+			kind="regen";amount=[3000,3500,4000,4500][grade-1];explanation="被动：每回合自动回复20%%生命（上限%d）"%amount
+		elif id=="6199305":
+			kind="reduce";amount=10;explanation="被动：受到伤害减少10%"
+		elif id.ends_with("01305") and grade>=1 and grade<=7:
+			kind="reduce";amount=[3,5,8,10,15,18,20][grade-1];explanation="被动：受到伤害减少%d%%"%amount
+		elif id.ends_with("97197") and grade>=1 and grade<=8:
+			var chance=[40,70,80,90,100,100,100,100][grade-1];var percent=[30,50,75,80,80,80,80,80][grade-1];var cap=[10000,10000,10000,10000,10000,12000,14000,15000][grade-1]
+			var exact="被动：在战斗中阵亡之后有%d%%%s几率复活%d%%的生命(上限10000)。"%[chance,"定" if grade==3 else "",percent] if grade<=5 else "被动：阵亡后有100%%几率复活，复活后生命回复80%%（上限%d），每场战斗只能自动复活一次。"%cap
+			if row.name=="%d级自动复活"%grade and row.desc==exact:
+				row.effect="revive";row.amount=grade;row.chance=chance;row.percent=percent;row.cap=cap;matched+=1
+			continue
 		if kind!="" and row.desc==explanation:
 			row.effect=kind;row.amount=amount;matched+=1
 	if hashes()!=h:return bad("读入时原资料发生变化")
@@ -229,12 +253,21 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 	if not pet.has(KEY):return {}
 	var v=view(p,key)
 	if not v.ok or v.policy.is_empty() or v.rank==0 or not pet.has(KEY) or journal_record(p,key,pet).is_empty():return {}
-	var out={"hp":0,"spd":0,"atk":0,"def":0,"mp":0,"sleep":0,"rank":v.rank,"points":v.points,"active":{},"auto_heal_below":int(v.policy.auto_heal_below)}
+	var out={"hp":0,"spd":0,"atk":0,"def":0,"mp":0,"sleep":0,"evade":0,"regen":0,"reduce":0,"rank":v.rank,"points":v.points,"active":{},"auto_heal_below":int(v.policy.auto_heal_below),"evade_scope":v.policy.evade_scope,"revive_first_attempt_only":v.policy.revive_first_attempt_only,"clear_temp_on_revive":v.policy.clear_temp_on_revive,"revive":{},"regen_id":"","reduce_id":"","evade_id":""}
 	var strongest={}
 	for row in v.skills:
 		var kind=row.get("effect","")
-		if kind in ["hp","spd","sleep","atk","def","mp"]:out[kind]=maxi(out[kind],int(row.amount))
+		if kind in ["hp","spd","sleep","atk","def","mp","evade","regen","reduce"]:
+			if int(row.amount)>int(out[kind]):
+				out[kind]=int(row.amount)
+				if kind in ["evade","regen","reduce"]:out[kind+"_id"]=row.id
 		elif kind=="heal" and (strongest.is_empty() or int(row.amount)>int(strongest.amount)):strongest=row
+		elif kind=="revive" and (out.revive.is_empty() or int(row.amount)>int(out.revive.amount)):out.revive=row.duplicate(true)
+		elif kind in ["revive_active","cleanse"]:
+			var desc_=str(row.desc)+"。本机仅处理现有可核验状态，不影响装备或持久化。"
+			var active={"id":row.id,"name":row.name,"kind":"core_"+kind,"rank":1,"target_kind":"dead_ally" if kind=="revive_active" else "ally","targets":1,"level":1,"cost":int(row.cost),"description":desc_,"route_proof":row.route_proof.duplicate(true)}
+			if kind=="revive_active":active.percent=int(v.policy.active_revive_percent)
+			out.active[row.id]=active
 	# Stats scale separate from raw reference values; never stacks same family.
 	for k in ["hp","spd","atk","def","mp"]:out[k]=roundi(out[k]*float(v.policy.stat_percent)/100.)
 	if not strongest.is_empty():
@@ -247,6 +280,10 @@ func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictio
 	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
 	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
 	unit.core_sleep_resist=e.sleep;unit.core_rank=e.rank;unit.core_auto_heal=int(e.auto_heal_below)
+	unit.core_evade=e.evade;unit.core_evade_scope=e.evade_scope;unit.core_evade_id=e.evade_id
+	unit.core_regen=e.regen;unit.core_regen_id=e.regen_id;unit.core_reduce=e.reduce;unit.core_reduce_id=e.reduce_id
+	unit.core_revive=e.revive.duplicate(true);unit.core_revive_first_attempt_only=e.revive_first_attempt_only;unit.core_clear_temp=e.clear_temp_on_revive
+	unit.core_revive_attempted=false;unit.core_revived=false;unit.core_active_revived=false
 	return e.active.duplicate(true)
 static func heal(sim,events:Array,actor:Dictionary,patient:Dictionary,row:Dictionary):
 	# The source gives a maximum, not a lower amount equation; this is the
@@ -258,3 +295,51 @@ static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary
 	if pct<=0 or sim.rng.randf()>=pct*.01:return false
 	sim._ev(events,"resist",attacker.id,target.id,spell,0);events[-1].reason="内丹抗昏睡"
 	return true
+
+
+# Source gives an extra dodge opportunity; the local direct physical/all
+# damage scope is explicit. An entire _apply damage batch shares one roll.
+static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
+	var chance=int(v.get("core_evade",0))
+	if chance<=0 or u.get("side")==v.get("side") or int(v.hp)<=0:return false
+	if v.get("core_evade_scope","all_direct")=="physical" and skill not in ["attack","400028","400027","501001","501003","600008","600005"]:return false
+	if sim.rng.randf()>=chance*.01:return false
+	sim._ev(e,"evade",u.id,v.id,str(v.core_evade_id),0);e[-1].incoming_skill=skill;e[-1].chance=chance
+	return true
+
+static func reduce_damage(v:Dictionary,n:int)->int:
+	var pct=int(v.get("core_reduce",0))
+	return maxi(1,roundi(n*(1.-.01*pct))) if n>0 and pct>0 else n
+
+static func tick(sim,e:Array,v:Dictionary):
+	var cap=int(v.get("core_regen",0))
+	if cap<=0 or v.hp<=0 or v.hp>=v.max_hp:return
+	var n=mini(v.max_hp-v.hp,mini(cap,roundi(v.max_hp*.20)))
+	if n<=0:return
+	v.hp+=n;sim._ev(e,"heal",v.id,v.id,str(v.core_regen_id),n);e[-1].phase="core_regen";e[-1].core_source_type=v.source_type;e[-1].core_actor_appearance=v.source_appearance
+
+static func dead_eligible(u:Dictionary)->bool:
+	var id=str(u.get("id",""))
+	return int(u.get("hp",1))==0 and u.get("side")=="ally" and id in ["hero1","hero2","pet1","pet2"] and str(u.get("source_appearance",""))!="" and (id.begins_with("hero") or str(u.get("source_pet_id",""))!="")
+
+static func clear_temp(u:Dictionary):
+	if u.get("core_clear_temp",false):load("res://game/school_recovery.gd").clear_on_revive(u)
+
+static func try_revive(sim,e:Array,u:Dictionary)->bool:
+	var spec=u.get("core_revive",{})
+	if u.hp!=0 or not spec is Dictionary or spec.is_empty() or u.get("core_revived",false) or (u.get("core_revive_attempted",false) and u.get("core_revive_first_attempt_only",true)):return false
+	u.core_revive_attempted=true
+	if int(spec.chance)<100 and sim.rng.randf()>=.01*int(spec.chance):return false
+	clear_temp(u);u.hp=clampi(roundi(float(u.max_hp)*.01*int(spec.percent)),1,mini(int(u.max_hp),int(spec.cap)));u.core_revived=true
+	sim._ev(e,"revive",u.id,u.id,str(spec.id),u.hp);e[-1].phase="core_auto_revive";e[-1].core_source_type=u.source_type;e[-1].core_actor_appearance=u.source_appearance;e[-1].core_pet_key=u.source_pet_id
+	return true
+
+static func cast_recovery(sim,e:Array,u:Dictionary,v:Dictionary,sk:Dictionary):
+	if sk.kind=="core_revive_active":
+		u.core_active_revived=true
+		if u.get("core_clear_temp",true):load("res://game/school_recovery.gd").clear_on_revive(v)
+		v.hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*int(sk.percent)*.01)))
+		sim._ev(e,"revive",u.id,v.id,sk.id,v.hp);e[-1].phase="core_active_revive"
+	else:
+		var removed=load("res://game/school_recovery.gd").cleanse(v,true)
+		sim._ev(e,"cleanse",u.id,v.id,sk.id,removed.size());e[-1].removed=removed;e[-1].phase="core_cleanse"

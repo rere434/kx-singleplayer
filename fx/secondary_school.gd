@@ -1,6 +1,15 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃"}
+const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃"}
+
+static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
+	if not STAR_SKILLS.has(str(c.get("skill",""))) or c.get("actor")!="hero1" or c.get("main_pet_id")!="pet1":return false
+	var key=str(c.get("main_pet_key",""));var uid=str(c.get("main_pet_uid",""));var look=str(c.get("main_pet_appearance",""));var stars=int(c.get("main_pet_stars",-1));var target_count=int(c.get("target_count",-1))
+	if key.is_empty() or look.is_empty() or stars<0 or target_count<1 or target_count>7 or appearances.get("pet1")!=look:return false
+	for unit in snap.get("units",[]):
+		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
+	return false
 const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse"}
 const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time"}
 
@@ -27,13 +36,17 @@ static func support_label(e:Dictionary)->String:
 static func support_status(unit:Dictionary)->Array:
 	var out:Array=[];var values=unit.get("school_support_status",{})
 	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in ["200007","300067","200024"]:
+	for id in ["200007","300067","200024","400001"]:
 		var status=values.get(id,{})
-		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d"}[id]%int(status.turns))
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d"}[id]%int(status.turns))
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
-static func hot_tick_ref(source:String)->Dictionary:
+const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
+static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
+static func periodic_tick_ref(source:String,id:String)->Dictionary:
+	if not PERIODIC.has(id):return {}
+	var spec=PERIODIC[id]
 	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
 	var path=db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
 	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
@@ -46,20 +59,32 @@ static func hot_tick_ref(source:String)->Dictionary:
 	while f.get_position()<f.get_length():
 		var line=f.get_line()
 		if line.length()>32768:return {}
-		if line.get_slice("\t",cols.dwSkillID)!="20002401":continue
+		if line.get_slice("\t",cols.dwSkillID)!=spec[0]:continue
 		seen+=1;var row=line.split("\t",true)
 		if row.size()!=head.size():return {}
-		if row[cols.strStatusEffect].to_lower()!="buff_624" or row[cols.strEventEffect].to_lower()!="magic_200024" or row[cols.dwTurnAmount]!="2":return {}
-		result={"name":"magic_200024","field":"strEventEffect","anchor":"target"}
+		if row[cols.strStatusEffect].to_lower()!=spec[1] or row[cols.strEventEffect].to_lower()!=spec[2] or row[cols.dwTurnAmount]!=spec[3]:return {}
+		result={"name":spec[2],"field":"strEventEffect","anchor":"target"}
 	return result if seen==1 else {}
 
 static func hot_tick(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="200024" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
 
+static func injury_tick(e:Dictionary)->bool:
+	return e.get("kind")=="damage" and str(e.get("skill",""))=="400001" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
+static func injury_status(e:Dictionary)->bool:
+	return e.get("kind")=="debuff" and str(e.get("skill",""))=="400001" and e.get("stat")=="internal_injury" and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0
+static func drain_result(e:Dictionary)->bool:
+	return e.get("kind")=="heal" and str(e.get("skill",""))=="600003" and e.get("phase")=="drain" and e.get("target")==e.get("actor") and int(e.get("amount",-1))>=0
+
 static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable)->Dictionary:
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
+	var result_actor=who;var limit=100
+	if STAR_SKILLS.has(id):
+		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
+		limit=clampi(int(cast.get("target_count",0)),0,7)
+		if id=="100007":result_actor="pet1"
 	# 400020's verified original row is self-target charge only, not release.
 	if id=="400020" and (cast.get("phase","")!="charge" or cast.get("target","")!=who):return {}
 	var beats:=clampi(int(actions.get("uHitCount",0)),0,32) if int(actions.get("bHasHit",0)) else 0
@@ -72,13 +97,18 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		t+=maxi(int(actions.get(p[2],0)),0)*.001
 	var last:=t+maxi(0,beats-1)*gap
 	if int(actions.get("bHasBack",0)) and int(actions.get("uBackAction",0))>0:timeline.append({"at":last,"code":int(actions.uBackAction)})
-	var got={};var dead={};var result={}
+	var got={};var dead={};var result={};var extra_status={};var drain=-1
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
-		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=who:continue
+		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if id=="400001" and injury_tick(e):continue # later victim-turn tick has its own original status route
+		if id=="400001" and injury_status(e):extra_status[dst]=i;continue
+		if id=="600003" and drain_result(e):
+			if drain<0:drain=i
+			continue
 		if e.get("kind")=="defeat":dead[dst]=true
-		elif not got.has(dst):
+		elif not got.has(dst) and got.size()<limit:
 			if SUPPORT_KINDS.has(id):
 				if not support_result(id,e):continue
 			elif id=="300005":
@@ -91,7 +121,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 				if e.get("kind")!="charge" or dst!=who or int(e.get("amount",0))<=0:continue
 			elif e.get("kind")!="damage" or int(e.get("amount",0))<=0:continue
 			got[dst]=i
-	for dst in got:result[got[dst]]=t if dead.has(dst) else last
+	for dst in got:
+		result[got[dst]]=t if dead.has(dst) else last
+		if extra_status.has(dst) and not dead.has(dst):result[extra_status[dst]]=last
+	if id=="600003" and drain>=0 and (not got.is_empty() or (int(events[drain].get("amount",-1))==0 and int(events[drain].get("actual_initial_loss",-1))==0)):result[drain]=last
 	var pulses:Array=[]
 	for i in beats:
 		var entries=[];var mid=Vector2.ZERO
@@ -101,7 +134,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if not aim is Vector2:continue
 			entries.append({"id":dst,"pos":aim});mid+=Vector2(foot.call(dst))
 		pulses.append({"contacts":entries,"ground":mid/maxi(1,entries.size())})
-	return {"motions":timeline,"pulses":pulses,"effect_time":result}
+	return {"motions":timeline,"pulses":pulses,"effect_time":result,"first_impact":t}
 
 static func release_effect_time(events:Array,idx:int)->Dictionary:
 	# No release route is recovered. Use local result-label timing ONLY, not the

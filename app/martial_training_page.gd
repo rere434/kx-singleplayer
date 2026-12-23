@@ -32,7 +32,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var left=panel(body,"#26384a");var center=CenterContainer.new();left.add_child(center)
 	var frame=Control.new();board_frame=frame;frame.custom_minimum_size=Vector2(228,262);center.add_child(frame)
 	board=TextureRect.new();board.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board.stretch_mode=TextureRect.STRETCH_SCALE;board.size=frame.custom_minimum_size;board.texture=skin_for(key);board.mouse_filter=Control.MOUSE_FILTER_IGNORE;frame.add_child(board)
-	if faction in [3,4,5]:
+	if faction in [1,3,4,5,6]:
 		for id in ids:
 			var page_key="Skill_%d-%dBG"%[faction,model.rows[id].page]
 			if skin_for(page_key)==null:continue
@@ -53,6 +53,8 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if faction in [3,4] and not model.followup.error.is_empty():label(stack,model.followup.error,12)
 	if faction==5 and not model.opening.error.is_empty():label(stack,model.opening.error,12)
 	if faction==3 and not model.support.error.is_empty():label(stack,model.support.error,12)
+	if faction in [1,6] and not model.assistance.error.is_empty():label(stack,model.assistance.error,12)
+	if faction in [4,6] and not model.injury.error.is_empty():label(stack,model.injury.error,12)
 	lesson(pick);return ok
 func refresh():
 	var r=model.rows[pick];var v=model.read(p);var known=v.ok and v.known.has(pick)
@@ -60,7 +62,7 @@ func refresh():
 	board.texture=skin_for(page_key);board_caption.text="原术树 · 第%d页"%r.page if board.texture!=null else "本机缺本页原底板；不借其他页"
 	for id in board_nodes:board_nodes[id].visible=board.texture!=null and model.rows[id].page==r.page
 	skill_node=board_nodes.get(pick)
-	if faction in [3,4,5] and skill_node==null:board_caption.text+="；本术原槽未标定，使用左侧真实图标课程。"
+	if faction in [1,3,4,5,6] and skill_node==null:board_caption.text+="；本术原槽未标定，使用左侧真实图标课程。"
 	who.text="%s　·　%s门人　｜　Lv.%d　｜　银两 %d"%[p.created_role.name,Extra.SCHOOL_NAMES[faction],p.level,p.gold]
 	title.text=r.name+"　Ⅰ　"+("已习得" if known else "未习得")
 	desc.text="学习等级 %d　·　耗法 %d\n%s"%[r.level,r.cost,r.description]

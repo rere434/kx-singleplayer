@@ -86,16 +86,18 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 			for u in res.get("units",[]):
 				if u is Dictionary and u.get("id")=="pet2" and u.get("source_pet_id") in actual and not u.source_pet_id in eligible_actual:eligible_actual.append(u.source_pet_id)
 		for key in eligible_actual:prior_gates[key]=adventure_pet_xp_status(p,p.pets[key])
-	var xp_route=Yuan.split(p,res,int(v.reward_xp))
+	var award=preload("res://game/school_assistance.gd").reward_adjustment(p,res,book,ordinary_breeder)
+	if not award.ok:return award
+	var xp_route=Yuan.split(p,res,int(award.xp))
 	if not xp_route.ok:return xp_route
-	var training_award=Breeder.divert(p,int(v.reward_xp),int(v.level_xp),ordinary_breeder)
+	var training_award=Breeder.divert(p,int(award.xp),int(v.level_xp),ordinary_breeder)
 	if not training_award.ok:return training_award
 	if xp_route.bound and training_award.diverted:return {"ok":false,"message":"本场元婴与保育员经验归属冲突，未发奖励。"}
-	p.claimed.append(receipt);p.wins+=1;p.gold+=v.reward_gold
+	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
 	else:
-		p.xp+=v.reward_xp
+		p.xp+=int(award.xp)
 		while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
 	var journal_awards={}
 	for key in p.pets:
@@ -114,10 +116,8 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 			var units=res.get("units",[])
 			if not units is Array or not units.any(func(u):return u is Dictionary and u.get("side")=="ally" and u.get("source_pet_id")==key and u.get("source_type")==pet.type_id and u.get("source_appearance")==pet.avatar):continue
 		if earned<=0:continue
-		journal_awards[key]=earned
-		pet.xp+=earned
-		while pet.xp>=v.pet_level_xp:
-			pet.xp-=v.pet_level_xp;pet.level+=1;pet.attrs.atk+=v.pet_growth_atk;pet.attrs.hp+=v.pet_growth_hp
+		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned,v)
+		if gained.ok:journal_awards[key]=earned
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
 	if Role.demo_pet_rewards(p) and v.reward_feed and not p.pets.has("feed1"):
@@ -128,14 +128,16 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 	preload("res://game/pet_journal.gd").settled(p,res,initials,journal_awards)
 	var hero_xp=0 if training_award.diverted else int(xp_route.hero)
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
-	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[v.reward_gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
+	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[award.gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
+	if int(award.bonus_xp)>0:msg+=" · 天机经验池额外 +%d"%int(award.bonus_xp)
+	if int(award.bonus_gold)>0:msg+=" · 探云手额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
 	if ordinary_breeder:msg+=Wear.settled(p,book,res)
 	if not stopped.is_empty():
 		var notes=[]
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
 		msg+=" · "+"；".join(notes)
-	var reward={"ok":true,"gold":v.reward_gold,"xp":hero_xp,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
+	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	return reward
 func equip(p:Dictionary,item_id:String)->Dictionary:

@@ -37,8 +37,9 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 	for slot in Gear.SLOTS:
 		var id=Gear.worn(p,slot)
 		if id!="" and Gear.owned(p,id) and b.catalog.items.has(id):worn.append(id)
-	var belt_id=b.armor.worn(p,"belt")
-	if belt_id!="" and Gear.owned(p,belt_id):worn.append(belt_id)
+	for slot in b.armor.LABEL:
+		var id=b.armor.worn(p,slot)
+		if id!="" and Gear.owned(p,id):worn.append(id)
 	var hand=Iron.hand(p)
 	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_items.has(hand):worn.append(hand)
 	if worn.is_empty():return ""
@@ -76,7 +77,9 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if int(a.get(State.REPAIR_SUPPLY,0))>=999999 or int(p.gold)<cost:return no("银两不足或金矿库存已满。","funds")
 		msg="采购一块品质10的金矿，扣%d单机银两，非原灵石价。"%cost
 	elif op in ["normal","special"]:
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品、腰带或武器。","item")
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品、防具或武器。","item")
+		var role_issue=facts.role_issue(p,id)
+		if role_issue!="":return no(role_issue,"role")
 		if facts.weapon_items.has(id) and (not Iron.available_item(p,id) or int(Role.get_role(p).school_id)!=int(facts.weapon_source.rows[id].school)):return no("未核本人已持武器。","weapon")
 		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.row(id).max)
 		if lost<=0 or lost>cap:return no("该标记件未磨损或耐久状态异常。","durability")

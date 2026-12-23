@@ -53,7 +53,7 @@ func fee(id:String,tier:int)->int:
 	return int(price[id][0])+(tier-2)*int(price[id][1])
 func parse(m,desc,tree,raw,cols,first)->void:
 	levels={};limit={};load_policy()
-	for id in m.course_ids():
+	for id in m.course_ids().filter(func(x):return x in COURSE):
 		levels[id]={};limit[id]=1
 		var base=first[id];var re=RegEx.new();re.compile(RX[id]);var ex=m.rows[id]
 		for rk in range(2,MAX+1):

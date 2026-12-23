@@ -241,6 +241,12 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 
 **独立腰带：**[原八件腰带耐久、双孔与生命宝石](docs/equipment-belt-gems.md)，原防御或敏捷不复用饰品属值，生命/法力/敏捷由独立实体加成，原等级进阶保留实物状态。
 
-**原内丹与修为：**[真实15阶、独立个体修为](docs/pet-core-training.md)：实际普通胜场的可配单机领取、原精修阁待领取同一余额；已核实原增强生命、敏捷、抗睡进入实际战斗，未核原技能明确留空。
+**原内丹与修为：**[真实15阶、独立个体修为](docs/pet-core-training.md)：实际普通胜场的可配单机领取、原精修阁待领取同一余额；已核实原五维、抗睡、治疗、额外闪避、个人回合回复、实际减伤和同体复生/解除不良进入真实战斗；其余未核原技能明确留空。
 
 **原主手武器开孔：**[血脂石3/10、双孔与三档附伤宝石](docs/equipment-main-hand-gems.md)，56原候选、本人实际武器原身份与熟练校验，独立实物等级锻造、耐久/维修及两孔迁移；原副手尚未有实体。
+
+**原普通防具完整三槽：**[八鞋、六派24衣、已有八腰带](docs/equipment-armor-completion.md)，两孔、原适用宝石、耐久修理、原同族等级升级及独立UID。本门衣服新增18条等级边；鞋能正常非武器开孔，不能镶生命宝石，不借原穿戴外观。
+
+**原图与普通冒险补充：** [原昼夜](docs/native-daynight.md)、[原日玩法打气球](docs/local-balloon.md)、[原忠诚丹](docs/pet-care.md)、[原圣兽魔晶](docs/pet-feed.md)、[鞋衣腰带普通养成与双孔](docs/equipment-armor-completion.md)。未核原掉率/服务器数值的本机补充独立可配置。
+
+**更多原门派技能：**[灵血心诀、天风护体、魔血化骨](docs/school-support-m36.md)、[召魂术、玉清心诀、祛邪术](docs/school-recovery-m36.md)、[真实主将协攻与普通战收益](docs/school-assistance-economy.md)、[虎煞和饮血](docs/school-injury-drain.md)。原动作/音画缺件不借图冒称。

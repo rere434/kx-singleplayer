@@ -79,12 +79,13 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 		if int(u.get(k,0))>0:out.append(k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
+	if include_bleed and not Mechanism.state(u,"400001").is_empty():out.append("400001")
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed)
 	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
-		if k=="300067":
+		if k in ["300067","400001"]:
 			u[Mechanism.SKEY].erase(k)
 			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
 			continue
@@ -104,6 +105,11 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	match id:
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
+			else: # Inner injury ends on death even if other temporary statuses are kept.
+				var wounds=v.get(Mechanism.SKEY,{})
+				if wounds is Dictionary:
+					wounds.erase("400001")
+					if wounds.is_empty():v.erase(Mechanism.SKEY)
 			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
 			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp)
 		"200024":

@@ -19,6 +19,7 @@ var current=""
 var last_location=[]
 var gain:float=-20.0
 var enabled=true
+var daylight_override=false
 var section_count=0
 func setup(world,source:String)->void:
 	owner_world=world;reader.open(source);domains.clear();regions.clear();last_location=[];section_count=0
@@ -104,8 +105,12 @@ func _existing(rel:String)->bool:
 func _reset()->void:
 	if is_instance_valid(player):player.stop();player.stream=null
 	held_key="";current="";expected="";queue.clear();body_tracks=[];delay=0;next_in=0
+# Only an actually loaded exact GameMap phase OGG may temporarily take this audio channel.
+func set_daylight_override(active:bool)->void:
+	if active==daylight_override:return
+	daylight_override=active;_reset();last_location=[]
 func update(w:Dictionary)->void:
-	if not ready_source or not enabled:return
+	if not ready_source or not enabled or daylight_override:return
 	var xy=w.get("cell",[])
 	if not w.get("external",false) or not xy is Array or xy.size()!=2:
 		if held_key!="":_reset()
@@ -134,7 +139,7 @@ func _play_next()->void:
 	s.loop=false;player.stream=s;player.play();current=file;reason="本机区域原曲："+file;next_in=0
 func _ended()->void:current="";next_in=maxf(.001,delay)
 func _process(dt:float)->void:
-	if not ready_source or not is_instance_valid(owner_world):return
+	if not ready_source or not is_instance_valid(owner_world) or daylight_override:return
 	pulse-=dt
 	if pulse<=0:pulse=.30;update(owner_world.state())
 	if next_in>0:

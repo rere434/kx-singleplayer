@@ -99,7 +99,7 @@ func refresh():
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var name_=str(f.row(chosen).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	icon(ore_slot,State.GOLD_ORE if ore>0 else "","持有×%d"%ore if ore>0 else "未持有")
-	var durability=State.durability_text(profile,chosen,f.row(chosen));inset.text=durability if durability!="" else "请选择已核实的饰品或腰带"
+	var durability=State.durability_text(profile,chosen,f.row(chosen));inset.text=durability if durability!="" else "请选择已核实的饰品、防具或主手武器"
 	var n=system.preview(profile,"normal",chosen);var s=system.preview(profile,"special",chosen)
 	for b in [[ore_button,"buy"],[normal_button,"normal"],[special_button,"special"]]:
 		var ready=system.preview(profile,b[1],chosen);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
