@@ -1,0 +1,150 @@
+extends Node2D
+## FX presentation never changes game state. Positions supplied in this Node2D's local space.
+signal action_cue(skill_id: String, phase: String, source_action: int)
+signal asset_missing(skill_id: String, field: String, name: String, reason: String)
+const ExternalAudio = preload("res://audio/external_audio.gd")
+var audio := ExternalAudio.new()
+var routes := {}
+var groups := {}
+var cache_root := ""
+var active: Array[Dictionary] = []
+var _queue: Array[Dictionary] = []
+var _textures := {}
+var issued_fx := 0
+var issued_sounds := 0
+var missing_counts := {}
+var view_factor := 1.0 # UI zoom; does not change time.
+var last_action := ""
+
+func setup(asset_root: String, cache_dir: String = "") -> bool:
+	clear_fx()
+	routes.clear()
+	groups.clear()
+	_textures.clear()
+	cache_root = cache_dir if not cache_dir.is_empty() else OS.get_environment("KX_FX_CACHE")
+	if cache_root.is_empty():
+		cache_root = "user://kx_fx"
+	if audio.get_parent() == null:
+		add_child(audio)
+	var path := cache_root.path_join("effects.json")
+	var result: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if not result is Dictionary or result.get("version", 0) != 1:
+		audio.setup(asset_root)
+		return false
+	routes = result.get("routes", {})
+	groups = result.get("groups", {})
+	audio.setup(asset_root,result.get("audio", {}))
+	return not routes.is_empty()
+
+func describe(id: Variant, level: int = 1) -> Dictionary:
+	return routes.get(str(id) + ":" + str(level), {})
+
+func _missing(id: String, field: String, key: String, reason: String) -> void:
+	var s := field + "/" + key + "/" + reason
+	missing_counts[s] = int(missing_counts.get(s,0)) + 1
+	asset_missing.emit(id,field,key,reason)
+
+func _push_layer(id: String, ref: Dictionary, pos: Vector2) -> bool:
+	var key := str(ref.name)
+	var g: Dictionary = groups.get(key,{})
+	if not g.has("src"):
+		_missing(id, str(ref.field), key, g.get("status","not prepared"))
+		return false
+	if not _textures.has(key):
+		var rel := str(g.src)
+		if rel.contains("..") or not rel.begins_with("atlases/") or rel.count("/") != 1:
+			return false
+		var img := Image.load_from_file(cache_root.path_join(rel))
+		if not img or img.is_empty():
+			_missing(id, str(ref.field), key, "atlas unreadable")
+			return false
+		if _textures.size() >= 16:
+			_textures.erase(_textures.keys()[0])
+		_textures[key] = ImageTexture.create_from_image(img)
+	active.append({"meta":g,"texture":_textures[key],"pos":pos,"time":0.0,"screen":ref.anchor=="screen"})
+	issued_fx += 1
+	queue_redraw()
+	return true
+
+func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, level: int = 1) -> bool:
+	var sid := str(id)
+	var r := describe(sid, level)
+	if r.is_empty():
+		_missing(sid,"skill",sid,"level absent")
+		return false
+	var fields: Dictionary = r.actions
+	var gate := {"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
+	if not gate.has(phase) or int(fields.get(gate[phase],0)) == 0:
+		return false
+	var source_action := int(fields.get({"intone":"uIntoneAction","attack":"uAtkAction","hit":"uHitAction","back":"uBackAction"}[phase],0))
+	last_action = sid + ":" + phase + ":" + str(source_action)
+	action_cue.emit(sid,phase,source_action)
+	var sounded := false
+	var sound := str(r.sounds.get(phase,""))
+	if not sound.is_empty():
+		if audio.play(sound):
+			sounded = true
+			issued_sounds += 1
+		else: _missing(sid,phase+"Sound",sound,"external audio absent")
+	var shown := false
+	for ref in r.groups:
+		if ref.phase != phase:
+			continue
+		var pos := caster if ref.anchor == "caster" else target
+		if ref.anchor == "screen":
+			pos = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect().get_center()
+		shown = _push_layer(sid,ref,pos) or shown
+	return shown or sounded
+
+func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1) -> bool:
+	var r := describe(id,level)
+	if r.is_empty():
+		_missing(str(id),"skill",str(id),"level absent")
+		return false
+	var a: Dictionary = r.actions
+	var t := maxf(0,float(a.uTimeDelayBeforeStart)) / 1000.0
+	for ph in ["intone","attack","hit","back"]:
+		var gate: String = {"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}[ph]
+		if int(a.get(gate,0)) == 0: continue
+		var count := clampi(int(a.uHitCount),1,64) if ph=="hit" else 1
+		for i in count:
+			var step := {"id":id,"ph":ph,"src":caster,"dst":target,"level":level,"time":t}
+			if t <= 0: play_phase(id,ph,caster,target,level)
+			else: _queue.append(step)
+			if ph == "hit" and i < count-1: t += maxf(0,float(a.uHitInterval))/1000.0
+		if ph == "intone": t += maxf(0,float(a.uIntoneDelay))/1000.0
+		if ph == "attack": t += maxf(0,float(a.uAtkDelay))/1000.0
+	if int(a.bHasFly):
+		_missing(str(id),"uFlyIndex",str(a.uFlyIndex),"flight not implemented")
+	return true
+
+func clear_fx() -> void:
+	active.clear()
+	_queue.clear()
+	queue_redraw()
+
+func _process(dt: float) -> void:
+	if active.is_empty() and _queue.is_empty(): return
+	for slot in active:
+		slot.time += dt
+	var redraw := not active.is_empty()
+	active = active.filter(func(s): return s.time < float(s.meta.duration))
+	var todo := _queue
+	_queue = []
+	for ev in todo:
+		ev.time -= dt
+		if ev.time <= 0: play_phase(ev.id,ev.ph,ev.src,ev.dst,ev.level)
+		else: _queue.append(ev)
+	if redraw: queue_redraw()
+
+func _draw() -> void:
+	for slot in active:
+		var g: Dictionary = slot.meta
+		var n := mini(int(g.frames)-1,int(float(slot.time)*float(g.fps)))
+		var cols := int(g.cols)
+		var cell := Vector2(g.cellW,g.cellH)
+		var extent := float(g.displayW)*view_factor*(float(g.screenScale) if slot.screen else 1.0)
+		var sz := Vector2(extent,extent*cell.y/cell.x)
+		var src := Rect2(Vector2(n%cols,floori(float(n)/cols))*cell,cell)
+		var dest := Rect2(slot.pos-Vector2(g.anchor[0],g.anchor[1])*sz,sz)
+		draw_texture_rect_region(slot.texture,dest,src)

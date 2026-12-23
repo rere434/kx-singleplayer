@@ -1,0 +1,326 @@
+{
+  "appearance_pairs": {
+    "200110": [
+      "101",
+      "101"
+    ],
+    "300800": [
+      "469",
+      "469"
+    ],
+    "311700": [
+      "146",
+      "146"
+    ],
+    "412600": [
+      "470",
+      "470"
+    ]
+  },
+  "skills": {
+    "100001": {
+      "name": "飞仙剑阵",
+      "description": "己方全体输出和承伤均增2%。",
+      "cost": 1,
+      "hits": 1,
+      "target_kind": "allies",
+      "source": {
+        "idType": "100001",
+        "uLevel": "1",
+        "uTarget": "8",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "NULL",
+        "strHitEffect": "NULL",
+        "strAtkSound": "sound\\Skill-fxjz.wav",
+        "strIntoneEffect": "lineupchange",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "100003": {
+      "name": "御剑术",
+      "description": "单体三段，合计105%攻击。",
+      "cost": 48,
+      "hits": 3,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "100003",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "800",
+        "strAtkEffect": "magic_100003_1",
+        "strHitEffect": "magic_100003_3",
+        "strAtkSound": "sound\\Skill-yjs.wav",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "100008": {
+      "name": "剑气千秋",
+      "description": "全体受总生命2%的伤害，有上下限。",
+      "cost": 18,
+      "hits": 2,
+      "target_kind": "enemies",
+      "source": {
+        "idType": "100008",
+        "uLevel": "1",
+        "uTarget": "7",
+        "uArea": "0",
+        "uHitInterval": "500",
+        "strAtkEffect": "Magic_100008_role",
+        "strHitEffect": "shhill_si",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "300077": {
+      "name": "天魔血煞",
+      "description": "单个敌人三回合内多受10%伤害。",
+      "cost": 0,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "300077",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "800",
+        "strAtkEffect": "Magic_300081_role",
+        "strHitEffect": "NULL",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "760023": {
+      "name": "雷刃式·试演",
+      "description": "单体近战演示，名称和攻击倍率为单机补充，消耗与音画资源ID来自原表。",
+      "cost": 15,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "760023",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "NULL",
+        "strHitEffect": "100knife1_atk",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "100knife1_conjure",
+        "strIntoneSound": "sound/Skill-ltzr.wav",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6100003": {
+      "name": "彗星乱舞",
+      "description": "彗星单体攻击；单机补充倍率。",
+      "cost": 150,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6100003",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "800",
+        "strAtkEffect": "NULL",
+        "strHitEffect": "NULL",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6101173": {
+      "name": "1级魔眼催眠",
+      "description": "50%伤害，25%概率睡眠三回合。",
+      "cost": 800,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6101173",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "sleep_use",
+        "strHitEffect": "NULL",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6100320": {
+      "name": "1级幻影分身击",
+      "description": "98%伤害，15%概率再击两次。",
+      "cost": 100,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6100320",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "underset_appear",
+        "strHitEffect": "underset_accept",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6100321": {
+      "name": "1级圣光束缚",
+      "description": "25%概率束缚敌人三回合。",
+      "cost": 300,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6100321",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "lock_appear",
+        "strHitEffect": "NULL",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6102319": {
+      "name": "1级强力打击",
+      "description": "单体105%伤害。",
+      "cost": 100,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6102319",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "reveal_conjure",
+        "strHitEffect": "reveal_accept",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6101364": {
+      "name": "春风拂体",
+      "description": "选择两名队友恢复15%生命。",
+      "cost": 900,
+      "hits": 1,
+      "target_kind": "ally",
+      "source": {
+        "idType": "6101364",
+        "uLevel": "1",
+        "uTarget": "5",
+        "uArea": "0",
+        "uHitInterval": "0",
+        "strAtkEffect": "cuttr_godtr",
+        "strHitEffect": "cuttr_goddis",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    },
+    "6101360": {
+      "name": "绝命撕咬",
+      "description": "120%伤害，随后两次流血。",
+      "cost": 900,
+      "hits": 1,
+      "target_kind": "enemy",
+      "source": {
+        "idType": "6101360",
+        "uLevel": "1",
+        "uTarget": "1",
+        "uArea": "0",
+        "uHitInterval": "800",
+        "strAtkEffect": "monster408_403",
+        "strHitEffect": "5_561_320",
+        "strAtkSound": "NULL",
+        "strIntoneEffect": "NULL",
+        "strIntoneSound": "NULL",
+        "dwCostHp": "0",
+        "dwCostGp": "0"
+      }
+    }
+  },
+  "items": {
+    "110010": {
+      "szName": "水纹佩符",
+      "usRequiredLevel": "13",
+      "uPrice": "146",
+      "unAttrValueAdd_0": "0",
+      "unAttrValueAdd_1": "8",
+      "unAttrPercentAdd_0": "0",
+      "unAttrPercentAdd_1": "4"
+    },
+    "111010": {
+      "szName": "火纹佩符",
+      "usRequiredLevel": "13",
+      "uPrice": "146",
+      "unAttrValueAdd_0": "28",
+      "unAttrValueAdd_1": "0",
+      "unAttrPercentAdd_0": "4",
+      "unAttrPercentAdd_1": "0"
+    }
+  },
+  "statuses": {
+    "20011401": {
+      "strStatusName": "天罡玄元术",
+      "dwTurnAmount": "3"
+    },
+    "30007701": {
+      "strStatusName": "天魔血煞",
+      "dwTurnAmount": "3"
+    }
+  },
+  "pet_growth": {
+    "200110": {
+      "ucCanBeImprove": "1",
+      "ucInitAddValue_0": "1020",
+      "ucGrowAddValue_0": "1500"
+    }
+  },
+  "pet_names": {
+    "200110": "火云老道",
+    "300800": "骨将军",
+    "311700": "BOSS树妖",
+    "412600": "凤凰"
+  },
+  "source_paths": [
+    "ini/MagicExplain.ini",
+    "ini/sdb_tsv/MagicType.tsv",
+    "ini/sdb_tsv/ItemType.tsv",
+    "ini/sdb_tsv/SkillStatus.tsv",
+    "ini/sdb_tsv/EudemonExceedAttr.tsv",
+    "ini/EudemonType.ini"
+  ],
+  "note": "明文来源节选。target_kind是描述的本地解释；mode数值、站位与裁定另见可调默认规则。"
+}

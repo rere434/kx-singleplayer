@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "provenance": "两种角色体型与四只生物外观来自客户端；相同外观可被多种条目共用。队伍、技能配给、面板数值、职业与操作方式为单机演示，不是原生职业或专属技能的证明。",
+  "units": [
+    {
+      "id": "hero1",
+      "name": "女修",
+      "hp": 1580,
+      "mp": 340,
+      "atk": 218,
+      "def": 122,
+      "spd": 124,
+      "skills": [
+        "760023",
+        "100003",
+        "100001",
+        "100008"
+      ],
+      "source_type": "local_hero_f",
+      "source_appearance": "player_0001"
+    },
+    {
+      "id": "hero2",
+      "name": "男修",
+      "hp": 1650,
+      "mp": 300,
+      "atk": 205,
+      "def": 112,
+      "spd": 118,
+      "skills": [
+        "300077",
+        "6100003"
+      ],
+      "source_type": "local_hero_m",
+      "source_appearance": "player_0003"
+    },
+    {
+      "id": "pet1",
+      "name": "火云老道",
+      "hp": 1020,
+      "mp": 320,
+      "atk": 196,
+      "def": 88,
+      "spd": 138,
+      "skills": [
+        "6102319",
+        "6100320",
+        "6101173"
+      ],
+      "source_type": "200110",
+      "source_appearance": "monster_101"
+    },
+    {
+      "id": "pet2",
+      "name": "BOSS树妖",
+      "hp": 1060,
+      "mp": 360,
+      "atk": 176,
+      "def": 96,
+      "spd": 120,
+      "skills": [
+        "6101364",
+        "6100321"
+      ],
+      "source_type": "311700",
+      "source_appearance": "monster_146"
+    },
+    {
+      "id": "enemy1",
+      "name": "骨将军",
+      "hp": 1320,
+      "mp": 260,
+      "atk": 212,
+      "def": 128,
+      "spd": 100,
+      "skills": [
+        "6101360"
+      ],
+      "source_type": "300800",
+      "source_appearance": "monster_469"
+    },
+    {
+      "id": "enemy2",
+      "name": "凤凰",
+      "hp": 1080,
+      "mp": 300,
+      "atk": 188,
+      "def": 92,
+      "spd": 133,
+      "skills": [
+        "6100003"
+      ],
+      "source_type": "412600",
+      "source_appearance": "monster_470"
+    }
+  ],
+  "player_auto": {
+    "hero1": [
+      "100008",
+      "100003",
+      "760023",
+      "attack"
+    ],
+    "hero2": [
+      "6100003",
+      "attack"
+    ],
+    "pet1": [
+      "6102319",
+      "6100320",
+      "attack"
+    ],
+    "pet2": [
+      "6101364",
+      "attack"
+    ]
+  },
+  "enemy_auto": {
+    "enemy1": [
+      "6101360",
+      "attack"
+    ],
+    "enemy2": [
+      "6100003",
+      "attack"
+    ]
+  }
+}

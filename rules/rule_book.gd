@@ -1,0 +1,63 @@
+extends RefCounted
+## 校验后整体替换，失败则保留原配置；JSON 只包含标量且不允许引入任意资源。
+const DefaultRules = preload("res://rules/default_rules.tres")
+var values: Dictionary = {}
+var catalog: Dictionary = {}
+var encounter: Dictionary = {}
+var schema: Dictionary = {}
+func _json(path: String) -> Variant:
+	if not FileAccess.file_exists(path): return null
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dictionary:
+	var s = _json("res://rules/schema.json")
+	var cat = _json("res://rules/source_catalog.json")
+	if not s is Dictionary or not cat is Dictionary or preset == null: return {"ok":false,"errors":["缺少规则或资料文件。"]}
+	var enc=_json("res://rules/demo_encounter.json")
+	var enc_errors:=_validate_encounter(enc,cat)
+	if not enc_errors.is_empty(): return {"ok":false,"errors":enc_errors}
+	var errors: Array = []
+	var next := {}
+	for k in overrides:
+		if not s.has(k): errors.append("未知参数 "+str(k))
+	for k in s:
+		var meta:Dictionary=s[k]
+		var v=overrides.get(k,preset.get(k))
+		var base=preset.get(k)
+		if base==null: errors.append("缺参数 "+k);continue
+		var good:bool=false
+		match typeof(base):
+			TYPE_BOOL: good=typeof(v)==TYPE_BOOL
+			TYPE_STRING: good=v is String and v in meta.choices
+			TYPE_FLOAT,TYPE_INT:
+				if typeof(v) in [TYPE_FLOAT,TYPE_INT]:
+					good=is_finite(float(v)) and v>=meta.min and v<=meta.max and (typeof(base)!=TYPE_INT or v==floor(v))
+					if good: v=int(v) if typeof(base)==TYPE_INT else float(v)
+		if good: next[k]=v
+		else: errors.append("非法参数 "+k+" = "+str(v))
+	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
+	if errors.is_empty(): values=next;schema=s;catalog=cat;encounter=enc
+	return {"ok":errors.is_empty(),"errors":errors}
+func load_override_file(path:String) -> Dictionary:
+	var content=_json(path)
+	if not content is Dictionary: return {"ok":false,"errors":["覆盖文件必须是可读 JSON 对象。"]}
+	return setup(content)
+
+
+func _validate_encounter(enc:Variant,c:Dictionary)->Array:
+	if not enc is Dictionary or not enc.get("units") is Array or enc.units.size()!=6:return ["演示编队必须为六单位。"]
+	if not enc.get("player_auto") is Dictionary or not enc.get("enemy_auto") is Dictionary:return ["缺少自动行动优先级"]
+	var ids=["hero1","hero2","pet1","pet2","enemy1","enemy2"]
+	var errors=[]
+	for i in ids.size():
+		var u=enc.units[i]
+		if not u is Dictionary or u.get("id")!=ids[i] or not u.get("skills") is Array or str(u.get("name","")).is_empty():return ["编队ID/技能列表/名字有误"]
+		for key in ["hp","mp","atk","def","spd"]:
+			var n=u.get(key)
+			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or n!=floor(n) or n<=0 or n>100000:errors.append("非法编队数值 "+u.id+"."+key)
+		for sk in u.skills:
+			if not c.skills.has(sk):errors.append("未找到编队技能 "+str(sk))
+		var ai=enc.player_auto.get(u.id,enc.enemy_auto.get(u.id))
+		if not ai is Array or not "attack" in ai:return ["自动行动缺少普攻保底："+u.id]
+		for sk in ai:
+			if not sk in u.skills and sk not in ["attack","defend"]:errors.append("自动行动含未习得技能 "+str(sk))
+	return errors

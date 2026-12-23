@@ -1,0 +1,314 @@
+extends Control
+## Local desktop client. Source directories never supply executable scripts.
+const Disk = preload("res://app/persistence.gd")
+const Catalog = preload("res://runtime/local_catalog.gd")
+const SETTINGS = "user://connection.json"
+const SLOT = "user://slot-01.json"
+const JADE=Color("#a6d1aa")
+const INK=Color("#102b29")
+const GOLD=Color("#edd5a4")
+const MIST=Color("#bfd2c6")
+const WHITE=Color("#f2f4e7")
+var source=""
+var supplement=""
+var prepare_cfg={}
+var codex_path="user://kx_codex/catalog.json"
+var training=false
+var training_backup:Dictionary={}
+var selection_mode="primary"
+var scan_result={}
+var profile={}
+var world_record={"id":"bamboo"}
+var book
+var growth
+var sim
+var screen=""
+var log_text=""
+var block_save=false
+var store_error=""
+var scanning:Thread
+var header_tag:Label
+var column:VBoxContainer
+var body:HBoxContainer
+var foot:Label
+var directory:FileDialog
+var pop:ConfirmationDialog
+var world_view
+var stage
+var events_bar:Label
+var action_list:OptionButton
+var target_list:OptionButton
+var auto_t:Timer
+var automated=false
+var autoplay_test=false
+var test_result={}
+var job_kind=""
+var version_tag="0.1"
+var avatar_ids={"hero1":"player_0001","hero2":"player_0003","pet1":"monster_101","pet2":"monster_146","enemy1":"monster_469","enemy2":"monster_470"}
+var session_notice=""
+func cbox(bg:Color,border:Color=Color("#335149"),r:int=8)->StyleBoxFlat:
+	var s=StyleBoxFlat.new(); s.bg_color=bg;s.border_color=border;s.set_border_width_all(1);s.set_corner_radius_all(r)
+	s.content_margin_left=14;s.content_margin_right=14;s.content_margin_top=10;s.content_margin_bottom=10
+	return s
+func label(t:String,sz:int=17,col:Color=MIST)->Label:
+	var q=Label.new();q.text=t;q.add_theme_color_override("font_color",col);q.add_theme_font_size_override("font_size",sz);q.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	return q
+func btn(t:String,cb:Callable,primary:bool=false)->Button:
+	var b=Button.new();b.text=t;b.pressed.connect(cb);b.custom_minimum_size.y=42;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal",cbox(Color("#315849") if primary else Color("#203e38"),Color("#849e75") if primary else Color("#416053")))
+	b.add_theme_stylebox_override("hover",cbox(Color("#406557"),Color("#afbd8b")));b.add_theme_color_override("font_color",WHITE);return b
+func margin(p:Node,px:int=18)->MarginContainer:
+	var m=MarginContainer.new();for key in ["margin_left","margin_right","margin_top","margin_bottom"]: m.add_theme_constant_override(key,px)
+	p.add_child(m);return m
+func vbox(p:Node,spacing:int=10)->VBoxContainer:
+	var v=VBoxContainer.new();v.add_theme_constant_override("separation",spacing);p.add_child(v);return v
+func panel(p:Node,width:int=0)->PanelContainer:
+	var q=PanelContainer.new();q.add_theme_stylebox_override("panel",cbox(Color("#18332f")));q.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	if width>0:q.custom_minimum_size.x=width
+	else:q.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	p.add_child(q);return q
+func tell(t:String)->void:
+	log_text=t
+	if is_instance_valid(foot):foot.text=t
+func forget_children(n:Node)->void:
+	for q in n.get_children(): n.remove_child(q);q.queue_free()
+func _ready()->void:
+	if DisplayServer.get_name()!="headless":DisplayServer.window_set_min_size(Vector2i(890,570))
+	var back=ColorRect.new();back.color=Color("#0c201e");add_child(back);back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var m=margin(self,18);m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column=vbox(m,11);var top=HBoxContainer.new();column.add_child(top);top.add_theme_constant_override("separation",16)
+	var mark=label("開",34,GOLD);mark.custom_minimum_size.x=48;top.add_child(mark)
+	var name=label("开心   /   单机行记",26,WHITE);name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(name)
+	header_tag=label("LOCAL  •  OFFLINE",13,JADE);top.add_child(header_tag)
+	var line=HSeparator.new();column.add_child(line);body=HBoxContainer.new();body.add_theme_constant_override("separation",12);body.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(body)
+	foot=label("本地优先　/　不登录，不联网，不改原资源",15,JADE);column.add_child(foot)
+	directory=FileDialog.new();directory.file_mode=FileDialog.FILE_MODE_OPEN_DIR;directory.access=FileDialog.ACCESS_FILESYSTEM;directory.title="选择含 ani、c3、map、data、ini 的已导出资源根目录";directory.dir_selected.connect(choose_directory);add_child(directory)
+	pop=ConfirmationDialog.new();add_child(pop)
+	auto_t=Timer.new();auto_t.wait_time=.42;auto_t.timeout.connect(advance_auto);add_child(auto_t)
+	var cfg=Disk.read_json(SETTINGS)
+	if cfg.ok:
+		source=str(cfg.value.get("root",""));supplement=str(cfg.value.get("supplement",""))
+	var helper=Disk.read_json("user://prepare.local.json")
+	if helper.ok:
+		prepare_cfg=helper.value
+		if str(prepare_cfg.get("root",""))==source:
+			supplement=str(prepare_cfg.get("supplement_map",supplement))
+	var override_path="user://rules.local.json"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--asset-root="):source=a.trim_prefix("--asset-root=")
+		elif a.begins_with("--supplement-root="):supplement=a.trim_prefix("--supplement-root=")
+		elif a.begins_with("--codex-index="):codex_path=a.trim_prefix("--codex-index=")
+		elif a.begins_with("--rules-file="):override_path=a.trim_prefix("--rules-file=")
+	var book_script=load("res://rules/rule_book.gd");var sim_script=load("res://game/battle_sim.gd");var pro_script=load("res://game/progression.gd")
+	if book_script!=null and book_script.can_instantiate():
+		book=book_script.new()
+		var r:Dictionary=book.load_override_file(override_path) if FileAccess.file_exists(override_path) else book.setup()
+		if not r.ok:store_error="开发参数无效，没有静默替换："+str(r.get("errors",[]));book=null
+	if book!=null and sim_script!=null and sim_script.can_instantiate() and pro_script!=null and pro_script.can_instantiate():
+		sim=sim_script.new();sim.setup(book);growth=pro_script.new();growth.setup(book);profile=growth.new_profile()
+		var load_slot=Disk.read_json(SLOT)
+		if load_slot.ok:
+			var v=Disk.unpack_slot(load_slot.value)
+			if v.ok:profile=v.profile;world_record=v.world
+			else:store_error=v.message;block_save=true
+		elif not load_slot.get("absent",false):store_error=load_slot.message;block_save=true
+	else:
+		if store_error.is_empty():store_error="玩法模块未完整加载，请运行完整版本。"
+	home()
+	if not source.is_empty():start_scan.call_deferred(source)
+func open_directory(mode:String)->void:
+	selection_mode=mode
+	directory.title="选择地图补充包目录（可选）" if mode=="extra" else "选择已导出资源根目录"
+	directory.popup_centered_ratio(.72)
+func choose_directory(path:String)->void:
+	if selection_mode=="extra":
+		supplement=path
+		Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
+		home();tell("已记住补充目录，下次进入地图时加载。")
+	else:
+		if path!=source:supplement=""
+		start_scan(path)
+func start_scan(path:String)->void:
+	if scanning!=null:return
+	source=path;training=false;scan_result={};scanning=Thread.new();var local_root=source
+	var e=scanning.start(func():return Catalog.scan(local_root))
+	if e!=OK:scanning=null;tell("不能启动扫描："+error_string(e));return
+	home();tell("正在只读扫描目录…（首次较慢，请保留窗口）")
+func _process(_dt:float)->void:
+	if scanning!=null and not scanning.is_alive():
+		var x=scanning.wait_to_finish();scanning=null;scan_result=x
+		if scan_result.get("ok",false):
+			Disk.write_json(SETTINGS,{"root":source,"supplement":supplement})
+			tell("已索引 %d 个本地文件。可识别不等于已接玩法。" % int(scan_result.counts.files))
+		else:tell("不能使用该目录："+str(scan_result.get("status","unknown"))+"。没有启用伪造资源。")
+		home()
+func capture_world()->void:
+	if is_instance_valid(world_view):
+		var data=world_view.save_state()
+		if not data.is_empty():world_record=data
+func shell(s:String):
+	capture_world()
+	if s!="battle":auto_t.stop();automated=false
+	screen=s;world_view=null;stage=null;forget_children(body)
+	header_tag.text="OFFLINE  /  "+{"home":"资源台","world":"探索","battle":"斗法","pets":"养成","report":"资源报告"}.get(s,s)
+func home()->void:
+	shell("home")
+	if training:
+		training=false
+		if not training_backup.is_empty():
+			profile=training_backup.profile;world_record=training_backup.world;training_backup={}
+
+	var left=vbox(margin(panel(body),20),13);left.add_child(label("旅程  01",14,JADE));left.add_child(label("从本地资源出发",36,GOLD));left.add_child(label("读取已有地图、角色、技能和音效。探索、斗法与存档都在本机完成。",20))
+	left.add_child(HSeparator.new());left.add_child(label("当前资源目录",14,JADE));left.add_child(label(source if not source.is_empty() else "尚未选择。在资源目录中应能看到 c3、map、ani 等子目录。",17))
+	var go=btn("选择资源目录…",func():open_directory("primary"),true);go.disabled=scanning!=null;left.add_child(go)
+	if not source.is_empty():var rs=btn("重新扫描 / 资源已搬家",func():start_scan(source));rs.disabled=scanning!=null;left.add_child(rs)
+	if scan_result.get("ok",false):
+		left.add_child(btn("选择地图补充目录…" if supplement.is_empty() else "更换已选地图补充目录…",func():open_directory("extra")))
+	var info="尚未读取实体文件" if scan_result.is_empty() else "目录版本 %s   /   %s 个已索引文件" % [scan_result.get("version","?"),scan_result.get("counts",{}).get("files",0)]
+	left.add_child(label(info,15,JADE))
+	var side=vbox(margin(panel(body,330),8),12);side.add_child(label("我的行囊",25,GOLD))
+	side.add_child(label("单人本地档  01",15));side.add_child(label("等级 %d　/　金币 %d　/　胜场 %d"%[int(profile.get("level",0)),int(profile.get("gold",0)),int(profile.get("wins",0))]))
+	var enter=btn("进入地图　→",enter_world,true);enter.disabled=not scan_result.get("ok",false) or sim==null or block_save;side.add_child(enter)
+	if not scan_result.get("ok",false) and scanning==null and sim!=null and not block_save:
+		side.add_child(btn("体验原创练习场（无原素材）",start_training))
+	side.add_child(btn("幻兽宝典",codex));side.add_child(btn("资源诊断",report));side.add_child(btn("单机参数 / 存档说明",show_rules))
+	if not store_error.is_empty():side.add_child(label(store_error,14,Color("#f2b09e")))
+func start_training()->void:
+	if growth==null or block_save:return
+	training_backup={"profile":profile.duplicate(true),"world":world_record.duplicate(true)}
+	training=true;profile=growth.new_profile();world_record={}
+	enter_world()
+func codex()->void:
+	shell("codex")
+	var maincol=vbox(margin(panel(body),14),9)
+	var atlas=preload("res://app/codex_page.gd").new();maincol.add_child(atlas);atlas.setup(codex_path)
+	maincol.add_child(btn("返回资源台",home))
+func show_rules()->void:
+	pop.dialog_text="单机补充规则可在规则JSON或Godot .tres调整。副宠属性高于主宠时吸收率默认75%；默认按正差值计算为可替换单机规则，不称原版公式。\n存档备份位于本机用户数据目录。\n"+OS.get_user_data_dir();pop.title="规则与存档";pop.get_cancel_button().hide();pop.popup_centered(Vector2i(600,280))
+func report()->void:
+	shell("report");var left=vbox(margin(panel(body),12),12);left.add_child(label("只读来源报告",30,GOLD));left.add_child(label("发现文件 ≠ 成功解析 ≠ 依赖齐全 ≠ 画面验收 ≠ 接入玩法。",19,JADE))
+	var text_box=TextEdit.new();text_box.editable=false;text_box.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);text_box.text=JSON.stringify(small,"  ");left.add_child(text_box)
+	left.add_child(btn("返回",home))
+func enter_world()->void:
+	if not scan_result.get("ok",false) and not training:return
+	shell("world");var wscript=load("res://world/kx_world.gd")
+	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
+	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
+	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
+	if not supplement.is_empty() and not training:world_view.set_supplement_root(supplement)
+	var initial_map=str(world_record.get("map",world_record.get("id","bamboo")))
+	var ok=world_view.setup("" if training else source, initial_map)
+	if ok and world_record.has("cell") and not training:
+		if not world_view.restore_state(world_record):tell("存档格点在当前目录中无效，已返回安全出生点。")
+	world_view.resume_world()
+	world_view.map_changed.connect(func(_id):capture_world())
+	var col=vbox(margin(panel(body,225),4),8);col.add_child(label("竹境行记",25,GOLD));col.add_child(label("探索 / 选择地图",14,JADE))
+	var choose=OptionButton.new();choose.custom_minimum_size.y=36
+	for row in world_view.list_maps():
+		var id=str(row.get("id",""));choose.add_item(str(row.get("name",id)));choose.set_item_metadata(choose.item_count-1,id)
+		if id==world_view.state().get("map","bamboo"):choose.select(choose.item_count-1)
+	choose.item_selected.connect(func(i):world_view.switch_map(choose.get_item_metadata(i)));col.add_child(choose)
+	col.add_child(label("WASD 或方向键移动，点地面寻路。E 或下方按钮进入试炼。",16))
+	col.add_child(btn("进入斗法",enter_battle,true));col.add_child(btn("幻兽与装备",pet_page));col.add_child(btn("保存进度",save));col.add_child(btn("资源台",home))
+	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
+func enter_battle()->void:
+	if sim==null or screen=="battle":return
+	capture_world();shell("battle");sim.start(profile,int(Time.get_unix_time_from_system())%2147483000);battle_layout()
+	tell("选择技能，再选择目标。回合与数值用本地规则结算。")
+func battle_layout()->void:
+	forget_children(body)
+	var scene_script=load("res://app/arena.gd");stage=scene_script.new();stage.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stage.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(stage)
+	if prepare_cfg.get("root","")==source and not OS.has_environment("KX_FX_CACHE"):
+		stage.set_meta("prepared_fx_cache",str(prepare_cfg.get("fx_cache","")))
+	stage.setup("" if training else source,avatar_ids,sim.snapshot())
+	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
+	var side=vbox(margin(panel(body,290),2),6);side.add_child(label("斗法司",26,GOLD));events_bar=label("",15,JADE);side.add_child(events_bar)
+	action_list=OptionButton.new();action_list.custom_minimum_size.y=43;action_list.item_selected.connect(func(_i):update_targets());side.add_child(action_list)
+	target_list=OptionButton.new();target_list.custom_minimum_size.y=39;target_list.item_selected.connect(aim_target);side.add_child(target_list)
+	side.add_child(btn("施放所选技能",take_turn,true));side.add_child(btn("自动 / 手动",toggle_auto));side.add_child(btn("返回地图",exit_battle))
+	var hint=label("菜单按真实技能目录关联演出。缺失的素材会记录，不会拿不相干的法术补位。",13)
+	side.add_child(hint);refresh_battle()
+func refresh_battle()->void:
+	var snap:Dictionary=sim.snapshot();events_bar.text="第 %s 回合　/　%s"%[snap.round,snap.actor]
+	stage.update_state(snap)
+	action_list.clear();target_list.clear()
+	if str(snap.result)!="":
+		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if snap.result=="win":
+			var rewards=growth.claim_reward(profile,snap);result_text+="　"+str(rewards.get("message",""));save()
+		events_bar.text=result_text;tell(result_text);return
+	for a in sim.actions():
+		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP"%[a.name,a.cost]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
+	update_targets()
+	if str(snap.actor).begins_with("enemy") or automated:auto_t.start()
+func update_targets()->void:
+	target_list.clear()
+	if action_list.selected<0:return
+	var id=str(action_list.get_item_metadata(action_list.selected));var snap=sim.snapshot()
+	for t in sim.targets(id):
+		var name=str(t)
+		for u in snap.units:
+			if u.id==t:name=u.name;break
+		target_list.add_item(name);target_list.set_item_metadata(target_list.item_count-1,str(t))
+	aim_target(target_list.selected)
+func aim_target(i:int)->void:
+	if is_instance_valid(stage) and stage.has_method("highlight_target"):
+		stage.highlight_target(str(target_list.get_item_metadata(i)) if i>=0 and i<target_list.item_count else "")
+func on_arena_target(id:String)->void:
+	for i in target_list.item_count:
+		if str(target_list.get_item_metadata(i))==id:
+			target_list.select(i);aim_target(i);return
+func take_turn()->void:
+	if screen!="battle" or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
+	if action_list.selected<0 or target_list.selected<0:return
+	handle_turn(sim.act(str(action_list.get_item_metadata(action_list.selected)),str(target_list.get_item_metadata(target_list.selected))))
+func toggle_auto()->void:
+	automated=not automated;tell("自动战斗" if automated else "手动战斗")
+	if automated:auto_t.start()
+func advance_auto()->void:
+	auto_t.stop()
+	if screen!="battle" or str(sim.snapshot().result)!="":return
+	if automated or str(sim.snapshot().actor).begins_with("enemy"):handle_turn(sim.auto_step())
+func handle_turn(res:Dictionary)->void:
+	if not res.get("ok",false):tell(str(res.get("message","行动无效")));return
+	stage.play_events(res.get("events",[]));tell(str(res.get("message","行动已结算")));refresh_battle()
+func exit_battle()->void:
+	if screen!="battle":return
+	enter_world()
+func save()->void:
+	capture_world()
+	if training:tell("原创练习场不写真实进度。");return
+	if block_save or profile.is_empty():tell("存档锁定，先处理版本或错误。");return
+	var r=Disk.write_json(SLOT,Disk.pack_slot(profile,world_record,str(scan_result.get("version",""))));tell("已保存本机进度" if r.ok else str(r.message))
+func pet_page()->void:
+	shell("pets");var left=vbox(margin(panel(body),15),9);left.add_child(label("幻兽修习",31,GOLD));left.add_child(label("消耗未出阵副宠，将较高属性的一部分吸收给主宠。预览不扣除副宠。",17))
+	var choice=OptionButton.new()
+	for k in profile.get("pets",{}):
+		var p:Dictionary=profile.pets[k]
+		if p.get("deployed",false):choice.add_item(str(p.get("name",k)));choice.set_item_metadata(choice.item_count-1,k)
+	left.add_child(choice);var feed=OptionButton.new()
+	for k in profile.get("pets",{}):
+		var p:Dictionary=profile.pets[k]
+		if not p.get("deployed",false):feed.add_item(str(p.get("name",k)));feed.set_item_metadata(feed.item_count-1,k)
+	left.add_child(feed);var preview=label("",18,JADE);left.add_child(preview)
+	var update=func():
+		if choice.selected<0 or feed.selected<0:preview.text="无可用主宠或副宠。胜利后再来。";return
+		var r=growth.fusion_preview(profile,choice.get_item_metadata(choice.selected),feed.get_item_metadata(feed.selected))
+		preview.text=str(r.get("message",""))+"\n属性增量："+JSON.stringify(r.get("gains",{}))+"\n吸收率："+str(r.get("rate","—"))
+	choice.item_selected.connect(func(_i):update.call());feed.item_selected.connect(func(_i):update.call());update.call()
+	left.add_child(btn("确认消耗副宠并幻化",func():
+		if choice.selected<0 or feed.selected<0:return
+		var r=growth.fuse(profile,choice.get_item_metadata(choice.selected),feed.get_item_metadata(feed.selected));if r.ok:save()
+		tell(str(r.message));pet_page(),true))
+	var side=vbox(margin(panel(body,305),6),8);side.add_child(label("装备与战利品",24,GOLD))
+	side.add_child(label("金币 %d    等级 %d"%[profile.get("gold",0),profile.get("level",0)]));var has=false
+	for id in profile.get("inventory",{}):
+		if int(profile.inventory[id])<=0:continue
+		has=true;var item_id=str(id);side.add_child(btn("装备 "+item_id+"  ×"+str(profile.inventory[id]),func():
+			var r=growth.equip(profile,item_id);if r.ok:save()
+			tell(str(r.message));pet_page()))
+	if not has:side.add_child(label("尚未取得战利品。",15))
+	side.add_child(btn("返回探索",enter_world))
+func _exit_tree()->void:
+	if scanning!=null:scanning.wait_to_finish();scanning=null

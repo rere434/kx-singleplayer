@@ -1,0 +1,345 @@
+{
+  "engine": "Godot 4.6.stable.official.89cea1439 (Linux headless, Dummy audio)",
+  "scope": "Main scene with real local data; skill dispatch and WAV acceptance verified, not pixel appearance or listening/Windows testing. All runs isolated; no source assets or user save fields included.",
+  "runs": {
+    "main_external_root": {
+      "checks": {
+        "75% positive-delta preview is non-mutating": true,
+        "MP and selected target only": true,
+        "actual reachable route traversed": true,
+        "auto mode control": true,
+        "available maps listed": true,
+        "battle loot can be equipped": true,
+        "battle screen": true,
+        "both native exploration avatars": true,
+        "candidate targets are exactly two enemies": true,
+        "cast button sent": true,
+        "consumed only selected auxiliary": true,
+        "disk contains actual last position and leader": true,
+        "duplicate settlement has no effect": true,
+        "exploration screen": true,
+        "external root explicitly selected": true,
+        "fresh UI instance reindexes": true,
+        "fresh instance loaded complete profile": true,
+        "isolated disposable profile": true,
+        "legal selection via skill menu": true,
+        "main scene process scan complete": true,
+        "manual save control": true,
+        "map selector switches and returns": true,
+        "menu selection highlights matching combatant": true,
+        "new battle reflects equipped stats and fused pet": true,
+        "one reward gold item receipt and win": true,
+        "original battle geometry and music": true,
+        "pet page control": true,
+        "real map grid and tiles": true,
+        "real source FX anchors and loaded WAV": true,
+        "reload restored position and leader": true,
+        "return map control": true,
+        "same map cell and leader": true,
+        "save and backup created": true,
+        "stage hitbox selects corresponding target in menu": true,
+        "two heroes two pets two enemies": true,
+        "valid logical save, no asset paths": true,
+        "victory": true
+      },
+      "evidence": {
+        "battle": {
+          "result": "win",
+          "round": 5,
+          "turns_after_manual": 21
+        },
+        "cast": {
+          "cost": 15,
+          "enemy1_unchanged": true,
+          "enemy2_after": 904,
+          "enemy2_before": 1080,
+          "mp_after": 1345,
+          "mp_before": 1360,
+          "skill": "760023",
+          "target": "enemy2"
+        },
+        "departure": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "equipped": "110010",
+        "fusion": {
+          "before": {
+            "atk": 196,
+            "def": 88,
+            "hp": 1020,
+            "spd": 138
+          },
+          "expected_after": {
+            "atk": 211,
+            "def": 88,
+            "hp": 1050,
+            "spd": 138
+          },
+          "gains": {
+            "atk": 15,
+            "def": 0,
+            "hp": 30,
+            "spd": 0
+          }
+        },
+        "fx": {
+          "audio": {
+            "intone": "sound/skill-ltzr.wav"
+          },
+          "cues": [
+            [
+              "760023",
+              "intone",
+              903
+            ],
+            [
+              "760023",
+              "hit",
+              320
+            ]
+          ],
+          "groups": [
+            {
+              "anchor": "caster",
+              "field": "strIntoneEffect",
+              "name": "100knife1_conjure",
+              "phase": "intone"
+            },
+            {
+              "anchor": "target",
+              "field": "strHitEffect",
+              "name": "100knife1_atk",
+              "phase": "hit"
+            }
+          ],
+          "real_cache": true,
+          "shown": 2,
+          "sounds": 1
+        },
+        "hitbox": {
+          "at": "(715.92, 280.8023)",
+          "picked": "enemy1",
+          "selected": "enemy1",
+          "size": "(942.0, 472.0)"
+        },
+        "map": "bamboo",
+        "map_tiles": 60,
+        "map_tiles_referenced": 120,
+        "reachable": 585,
+        "rebattle": {
+          "hero_hp_after": 1580,
+          "hero_hp_before": 1580,
+          "hero_mp_after": 1422,
+          "hero_mp_before": 1360,
+          "pet_hp": 1050
+        },
+        "reloaded": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "returned": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "reward": {
+          "count": 1,
+          "gold": 72,
+          "item": "110010",
+          "wins": 1,
+          "xp": 45
+        },
+        "scan_files": 15565,
+        "supplement_files": 0
+      },
+      "failure_stage": "",
+      "ok": true,
+      "passed_count": 37
+    },
+    "plus_bamboo_supplement": {
+      "checks": {
+        "75% positive-delta preview is non-mutating": true,
+        "MP and selected target only": true,
+        "actual reachable route traversed": true,
+        "auto mode control": true,
+        "available maps listed": true,
+        "battle loot can be equipped": true,
+        "battle screen": true,
+        "both native exploration avatars": true,
+        "candidate targets are exactly two enemies": true,
+        "cast button sent": true,
+        "consumed only selected auxiliary": true,
+        "disk contains actual last position and leader": true,
+        "duplicate settlement has no effect": true,
+        "exploration screen": true,
+        "external root explicitly selected": true,
+        "fresh UI instance reindexes": true,
+        "fresh instance loaded complete profile": true,
+        "isolated disposable profile": true,
+        "legal selection via skill menu": true,
+        "main scene process scan complete": true,
+        "manual save control": true,
+        "map selector switches and returns": true,
+        "menu selection highlights matching combatant": true,
+        "new battle reflects equipped stats and fused pet": true,
+        "one reward gold item receipt and win": true,
+        "original battle geometry and music": true,
+        "pet page control": true,
+        "real map grid and tiles": true,
+        "real source FX anchors and loaded WAV": true,
+        "reload restored position and leader": true,
+        "return map control": true,
+        "same map cell and leader": true,
+        "save and backup created": true,
+        "stage hitbox selects corresponding target in menu": true,
+        "supplement forwarded and in use": true,
+        "two heroes two pets two enemies": true,
+        "valid logical save, no asset paths": true,
+        "victory": true
+      },
+      "evidence": {
+        "battle": {
+          "result": "win",
+          "round": 5,
+          "turns_after_manual": 21
+        },
+        "cast": {
+          "cost": 15,
+          "enemy1_unchanged": true,
+          "enemy2_after": 904,
+          "enemy2_before": 1080,
+          "mp_after": 1345,
+          "mp_before": 1360,
+          "skill": "760023",
+          "target": "enemy2"
+        },
+        "departure": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "equipped": "110010",
+        "fusion": {
+          "before": {
+            "atk": 196,
+            "def": 88,
+            "hp": 1020,
+            "spd": 138
+          },
+          "expected_after": {
+            "atk": 211,
+            "def": 88,
+            "hp": 1050,
+            "spd": 138
+          },
+          "gains": {
+            "atk": 15,
+            "def": 0,
+            "hp": 30,
+            "spd": 0
+          }
+        },
+        "fx": {
+          "audio": {
+            "intone": "sound/skill-ltzr.wav"
+          },
+          "cues": [
+            [
+              "760023",
+              "intone",
+              903
+            ],
+            [
+              "760023",
+              "hit",
+              320
+            ]
+          ],
+          "groups": [
+            {
+              "anchor": "caster",
+              "field": "strIntoneEffect",
+              "name": "100knife1_conjure",
+              "phase": "intone"
+            },
+            {
+              "anchor": "target",
+              "field": "strHitEffect",
+              "name": "100knife1_atk",
+              "phase": "hit"
+            }
+          ],
+          "real_cache": true,
+          "shown": 2,
+          "sounds": 1
+        },
+        "hitbox": {
+          "at": "(715.92, 280.8023)",
+          "picked": "enemy1",
+          "selected": "enemy1",
+          "size": "(942.0, 472.0)"
+        },
+        "map": "bamboo",
+        "map_tiles": 120,
+        "map_tiles_referenced": 120,
+        "reachable": 585,
+        "rebattle": {
+          "hero_hp_after": 1580,
+          "hero_hp_before": 1580,
+          "hero_mp_after": 1422,
+          "hero_mp_before": 1360,
+          "pet_hp": 1050
+        },
+        "reloaded": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "returned": {
+          "cell": [
+            21,
+            22
+          ],
+          "leader": 1,
+          "map": "bamboo",
+          "zoom": 1.1
+        },
+        "reward": {
+          "count": 1,
+          "gold": 72,
+          "item": "110010",
+          "wins": 1,
+          "xp": 45
+        },
+        "scan_files": 15565,
+        "supplement_files": 60
+      },
+      "failure_stage": "",
+      "ok": true,
+      "passed_count": 38
+    }
+  }
+}

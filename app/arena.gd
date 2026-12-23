@@ -1,0 +1,252 @@
+extends Control
+## Arena 6000: supplied floor + skydome, original C3 coordinates, UV, triangles and bind pose.
+## Lens and projected unit formation are local presentation choices. No exported art in project.
+signal target_picked(id: String)
+const Reader=preload("res://units/c3_reader.gd")
+const Avatar=preload("res://units/unit_avatar.gd")
+const Fx=preload("res://fx/skill_fx.gd")
+const FEET={"hero1":Vector2(.325,.66),"hero2":Vector2(.22,.49),"pet1":Vector2(.17,.79),"pet2":Vector2(.42,.86),"enemy1":Vector2(.76,.72),"enemy2":Vector2(.82,.49)}
+const HEIGHT={"hero1":.203,"hero2":.177,"pet1":.164,"pet2":.174,"enemy1":.236,"enemy2":.189}
+const GOLD=Color("#f5db9e")
+const JADE=Color("#a9ecbd")
+const ROSE=Color("#eea992")
+const INK=Color("#122422")
+var source_state:Dictionary={}
+var actors:Dictionary={}
+var clips:Dictionary={}
+var loaded:Dictionary={}
+var tex_flags:Dictionary={}
+var arena_vp:SubViewport
+var back:TextureRect
+var marks:Overlay
+var shadows:Overlay
+var sk_fx
+var selected:String=""
+var flags:Dictionary={}
+var tips:Array=[]
+var graph_ready:=false
+var refs:Dictionary={}
+var title_time:=0.
+var toast:=""
+var missing_units:=0
+var _music_ok:=false
+var bg_meshes:Array=[]
+class Overlay extends Node2D:
+	var owner_arena
+	var front:=true
+	func _draw():
+		if is_instance_valid(owner_arena):owner_arena.paint(self,front)
+
+func _make_geo(root_path:String)->bool:
+	if root_path.is_empty():return false
+	var dir=root_path.path_join("c3/3dbattle/6000")
+	var geom=[]
+	for i in [1,2]:
+		var base=dir.path_join(str(i))
+		var raw=Reader.layout(base+".c3")
+		if raw.is_empty() or raw.body.is_empty():return false
+		var m=Reader.block_for(raw,"v_body",raw.names.find("v_body"),1)
+		if m.is_empty():return false
+		var img:=Image.new();var f:=FileAccess.open(base+".dds",FileAccess.READ)
+		if not f or f.get_length()<128 or f.get_length()>20000000:return false
+		var blob=f.get_buffer(f.get_length())
+		if blob.slice(0,4).get_string_from_ascii()!="DDS " or blob.decode_u32(12)>4096 or blob.decode_u32(16)>4096:return false
+		if img.load_dds_from_buffer(blob)!=OK:return false
+		if img.is_compressed() and img.decompress()!=OK:return false
+		img.generate_mipmaps()
+		var arr=[];arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX]=Reader.skinned(raw.body,Reader.at_frame(m,0));arr[Mesh.ARRAY_INDEX]=raw.body.index;arr[Mesh.ARRAY_TEX_UV]=raw.body.uv
+		var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+		var mat=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.cull_mode=BaseMaterial3D.CULL_DISABLED;mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mat.albedo_texture=ImageTexture.create_from_image(img)
+		geom.append([mesh,mat,arr[Mesh.ARRAY_VERTEX].size(),arr[Mesh.ARRAY_INDEX].size()/3])
+	arena_vp=SubViewport.new();arena_vp.name="Arena6000MeshViewport";arena_vp.own_world_3d=true
+	arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE;arena_vp.size=Vector2i(960,640);add_child(arena_vp)
+	var n=Node3D.new();arena_vp.add_child(n)
+	for g in geom:
+		var mi=MeshInstance3D.new();mi.mesh=g[0];mi.material_override=g[1];n.add_child(mi);bg_meshes.append({"vertices":g[2],"triangles":g[3]})
+	var cam=Camera3D.new();cam.fov=51.;cam.far=10000.;cam.near=1.;n.add_child(cam)
+	cam.look_at_from_position(Vector3(400,450,1050),Vector3(-75,150,-35),Vector3.UP);cam.current=true
+	back=TextureRect.new();back.name="Original6000Geometry";back.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	back.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;back.texture=arena_vp.get_texture();back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(back);back.z_index=-5
+	return true
+
+func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
+	clip_contents=true;mouse_filter=Control.MOUSE_FILTER_STOP
+	if graph_ready:
+		update_state(snap);return
+	graph_ready=true
+	source_state=snap.duplicate(true)
+	if not _make_geo(root_path):tex_flags.fallback=true
+	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=-2;add_child(shadows)
+	for u in snap.get("units",[]):
+		var uid:String=u.id;var av=Avatar.new();av.name="Avatar_"+uid
+		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
+		var real:bool=not root_path.is_empty() and avatar_ids.has(uid) and av.configure(root_path,str(avatar_ids[uid]),"idle")
+		loaded[uid]=real
+		if real:
+			av.set_facing(1 if u.side=="ally" else -1)
+		else:
+			av.hide();missing_units+=1
+	sk_fx=Fx.new();sk_fx.name="OriginalSkillFX";add_child(sk_fx);sk_fx.z_index=10
+	var fx_cache:=OS.get_environment("KX_FX_CACHE")
+	if fx_cache.is_empty():fx_cache=str(get_meta("prepared_fx_cache",""))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fx-cache="):fx_cache=a.trim_prefix("--fx-cache=")
+	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
+	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
+	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
+	resized.connect(_layout);_layout();update_state(snap)
+
+func _layout():
+	if not graph_ready:return
+	if is_instance_valid(arena_vp):
+		arena_vp.size=Vector2i(maxi(160,int(size.x)),maxi(120,int(size.y)));arena_vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+	for uid in actors:
+		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(FEET[uid].y*7)
+		if loaded[uid]:av.set_height_px(_height(uid))
+	if is_instance_valid(sk_fx):sk_fx.view_factor=clampf(size.y/620.,.45,1.6)
+	_repaint()
+func _repaint():
+	if is_instance_valid(shadows):shadows.queue_redraw()
+	if is_instance_valid(marks):marks.queue_redraw()
+	queue_redraw()
+func _foot(id:String)->Vector2:return size*Vector2(FEET.get(id,Vector2(.5,.5)))
+func _height(id:String)->float:return maxf(30.,minf(size.y*float(HEIGHT.get(id,.18)),size.x*.19))
+func _chest(id:String)->Vector2:return _foot(id)-Vector2(0,_height(id)*.53)
+func highlight_target(id:String)->void:selected=id;_repaint()
+func _gui_input(ev:InputEvent):
+	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
+		var best:="";var near:=INF
+		for u in source_state.get("units",[]):
+			var h:=_height(u.id);var dist:float=ev.position.distance_to(_chest(u.id))
+			if u.hp>0 and dist<minf(h*.60,55) and dist<near:near=dist;best=u.id
+		if not best.is_empty():highlight_target(best);target_picked.emit(best);accept_event()
+func update_state(snap:Dictionary)->void:
+	var last_result=str(source_state.get("result",""))
+	source_state=snap.duplicate(true)
+	if last_result=="" and snap.get("result","")=="win" and is_instance_valid(sk_fx):sk_fx.audio.play("sound/bor_eas_win.wav",-15)
+	for u in snap.get("units",[]):
+		if not actors.has(u.id):continue
+		if int(u.hp)<=0 and not flags[u.id].has("ko"):
+			flags[u.id].ko=true
+			var id:String=u.id
+			# Allow a last impact before the fall. Subsequent redraws do not restart the clip.
+			_after(.24,func():_action(id,"ko",false))
+	_repaint()
+func _after(t:float,fn:Callable)->void:
+	var tw=create_tween();tw.tween_interval(t);tw.tween_callback(fn)
+func _action(id:String,act:String,restore:bool=true)->void:
+	if not actors.has(id) or not loaded[id]:return
+	if flags[id].has("ko") and act not in ["ko","hit"]:return
+	var av=actors[id];clips[id]+=1
+	if av.set_action(act):av.reset_action()
+	elif act=="cast" and av.set_action("attack"):av.reset_action()
+	if restore:
+		var version:int=clips[id]
+		_after(.53 if act=="hit" else .80,func():
+			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"))
+func _pop(id:String,text:String,c:Color,offset:float=0.):
+	tips.append({"id":id,"text":text,"color":c,"age":0.,"offset":offset});_repaint()
+func play_events(events:Array)->void:
+	var elapsed:=.15
+	var cnts={}
+	for e in events:
+		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if k=="cast":
+			if not actors.has(a) or not actors.has(dst):continue
+			_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			if s.is_valid_int():
+				var r:Dictionary=sk_fx.describe(s,1)
+				sk_fx.play_skill(int(s),_chest(a),_chest(dst),1)
+				if not r.is_empty():
+					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
+			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
+			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
+		elif k in ["damage","heal","bleed","buff","weaken","bind","sleep","guard","resist","skip"]:
+			if not actors.has(dst):continue
+			var n:int=cnts.get(dst,0);cnts[dst]=n+1
+			var label:String={"damage":"−%d"%amount,"heal":"+%d"%amount,"bleed":"流血 −%d"%amount,"buff":"剑阵","weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动"}[k]
+			var c:Color=Color("#bcffb0") if k in ["heal","buff","guard"] else (Color("#ffbd8d") if k in ["damage","bleed"] else Color("#ded0ff"))
+			var target_id:String=dst;var kk:String=k
+			_after(elapsed+n*.15,func():
+				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
+				_pop(target_id,label,c,float(n%3)*13.))
+	_repaint()
+func _skill_name(id:String)->String:
+	return {"760023":"雷刃式 · 试演","100003":"御剑术","100001":"飞仙剑阵","100008":"剑气千秋","300077":"天魔血煞","6100003":"彗星乱舞","6102319":"强力打击","6100320":"幻影分身击","6101173":"魔眼催眠","6101364":"春风拂体","6100321":"圣光束缚","6101360":"绝命撕咬"}.get(id,id)
+func _process(dt:float):
+	if not graph_ready:return
+	var dirty:=false
+	if title_time>0:title_time-=dt;dirty=true
+	for i in range(tips.size()-1,-1,-1):
+		tips[i].age+=dt;dirty=true
+		if tips[i].age>.88:tips.remove_at(i)
+	if dirty and is_instance_valid(marks):marks.queue_redraw()
+func _draw():
+	if not graph_ready or not tex_flags.get("fallback",false):return
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#263d3d"))
+	for i in range(14):
+		var y:float=size.y*(.24+float(i*i)/235.)
+		draw_line(Vector2(0,y),Vector2(size.x,y),Color("#47605a"),1,true)
+	for i in range(-6,10):
+		draw_line(Vector2(size.x*.5,size.y*.16),Vector2(size.x*(i*.28),size.y),Color("#435a53"),1,true)
+func _oval(can:Node2D,p:Vector2,rx:float,ry:float,color:Color,stroke:=false)->void:
+	var dots:=PackedVector2Array()
+	for k in 41:
+		var a=TAU*k/40.;dots.append(p+Vector2(cos(a)*rx,sin(a)*ry))
+	if stroke:can.draw_polyline(dots,color,1.5,true)
+	else:can.draw_colored_polygon(dots.slice(0,-1),color)
+func _text(c:Node2D,p:Vector2,txt:String,sz:int,col:Color,center:bool=false):
+	var f:=ThemeDB.fallback_font
+	if center:p.x-=f.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x*.5
+	c.draw_string_outline(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,3,Color(.025,.07,.055,.76))
+	c.draw_string(f,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
+func paint(c:Node2D,front:bool):
+	var w:=size.x;var h:=size.y
+	if w<40 or h<40:return
+	if front:
+		c.draw_rect(Rect2(0,0,w,47),Color(.03,.12,.105,.86))
+		c.draw_line(Vector2(0,47),Vector2(w,47),Color(GOLD,.85),1.2)
+		_text(c,Vector2(19,30),"竹 境 试 炼",22,GOLD)
+		_text(c,Vector2(maxf(170,w-140),29),"第 %02d 回合"%int(source_state.get("round",1)),17,Color.WHITE)
+		c.draw_rect(Rect2(0,h-29,w,29),Color(.035,.12,.11,.81))
+		var footer:="战斗场景 6000  ·  原地面 / 天穹网格" if not tex_flags.get("fallback",false) else "训练格  ·  未载入原场景"
+		if missing_units>0:footer+="   ◇ 训练棋子 %d"%missing_units
+		_text(c,Vector2(12,h-9),footer,12,Color("#d5e7cb"))
+		if title_time>0 and not toast.is_empty():
+			var f=ThemeDB.fallback_font;var sw=f.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+			c.draw_rect(Rect2(w*.5-sw*.5-12,53,sw+24,25),Color(.06,.15,.14,.87));_text(c,Vector2(w*.5,72),toast,16,GOLD,true)
+	for u in source_state.get("units",[]):
+		var id:String=u.id;var p:=_foot(id);var hh:=_height(id);var is_turn:bool=id==source_state.get("actor","");var is_sel:bool=id==selected
+		var color:=JADE if u.side=="ally" else ROSE
+		if not front:
+			_oval(c,p+Vector2(0,2),hh*.30,hh*.086,Color(0,.08,.06,.38))
+			if is_turn or is_sel:_oval(c,p,hh*.35,hh*.11,(GOLD if is_turn else color),true)
+			continue
+		if not loaded.get(id,false):
+			var fp:=p-Vector2(0,hh*.38)
+			var diamond:=PackedVector2Array([fp+Vector2(0,-hh*.26),fp+Vector2(hh*.16,-hh*.04),fp+Vector2(hh*.1,hh*.22),fp+Vector2(-hh*.1,hh*.22),fp+Vector2(-hh*.16,-hh*.04)])
+			c.draw_colored_polygon(diamond,Color("#294944") if u.side=="ally" else Color("#583d3b"));diamond.append(diamond[0]);c.draw_polyline(diamond,color,2.,true)
+			_text(c,fp+Vector2(0,7),str(u.name).left(1),20,color,true)
+		var z:=clampf(w/900.,.70,1.1);var bw:=70.*z;var y:=maxf(53,p.y-hh-14)
+		var badge=Rect2(p.x-bw*.68,y-13,bw*1.36,18)
+		c.draw_rect(badge,Color(.04,.12,.11,.78))
+		_text(c,Vector2(p.x,y+1),str(u.name) if u.hp>0 else str(u.name)+" · 倒",maxi(11,roundi(13*z)),Color.WHITE if u.hp>0 else Color.LIGHT_GRAY,true)
+		c.draw_rect(Rect2(p.x-bw*.5,y+6,bw,4),Color("#263731"))
+		c.draw_rect(Rect2(p.x-bw*.5,y+6,bw*clampf(float(u.hp)/maxf(u.max_hp,1),0,1),4),color)
+		if is_turn:
+			_text(c,Vector2(p.x,y-17),"行动中",11,GOLD,true)
+	if front:
+		for pop in tips:
+			var p:=_chest(pop.id)+Vector2(pop.offset,-8.-pop.age*45.)
+			var col:Color=pop.color;col.a=clampf((.88-float(pop.age))/.30,0,1)
+			_text(c,p,str(pop.text),22,col,true)
+func _exit_tree()->void:
+	# The main scene removes the stage before queue_free; do not wait for another frame.
+	if is_instance_valid(sk_fx) and is_instance_valid(sk_fx.audio):
+		sk_fx.audio.music("")
+		sk_fx.clear_fx()
+
+func diagnostics()->Dictionary:
+	return {"original_stage":not tex_flags.get("fallback",true) if tex_flags.has("fallback") else not bg_meshes.is_empty(),"geometry":bg_meshes,"avatars":loaded,"fx_ready":tex_flags.get("fx",false),"bgm":_music_ok,"fx_shown":sk_fx.issued_fx if sk_fx!=null else 0,"sounds":sk_fx.issued_sounds if sk_fx!=null else 0}

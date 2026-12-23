@@ -1,0 +1,459 @@
+extends Control
+## Exploration / physical map viewport. No scene asset is kept in this repository.
+signal encounter_requested
+signal map_changed(id:String)
+signal notice(text:String)
+
+const Source=preload("res://world/source_reader.gd")
+const LABELS={"bamboo":"竹林","southgate":"南门 · southgate","hou-pk01":"演武场 · hou-pk01","5topure05-01":"洞窟 · 5topure05-01"}
+const FIXTURE="fixture"
+const DIRS=[Vector2i(1,0),Vector2i(0,1),Vector2i(-1,0),Vector2i(0,-1),Vector2i(1,1),Vector2i(-1,-1),Vector2i(-1,1),Vector2i(1,-1)]
+var _s=Source.new()
+var _m:Dictionary={}
+var _root:=""
+var _extra:=""
+var _available:=PackedStringArray()
+var _cell:=Vector2i.ZERO
+var _feet:=Vector2.ZERO
+var _entry:=Vector2i.ZERO
+var _spawn:=Vector2i.ZERO
+var _route:Array[Vector2i]=[]
+var _on_arrival:=false
+var _camera:=Vector2.ZERO
+var _zoom:=1.1
+var _walk:=false
+var _face:=1
+var _avatar_index:=0
+var _actor:Node2D
+var _actor_keys=["player_0001","player_0003"]
+var _plane:=Node2D.new()
+var _demo_marker:Polygon2D
+var _mini:=false
+var _show_grid:=false
+var _ready_count:=0
+var _ref_count:=0
+var _current_id:=""
+var _notice:=""
+var _avatar_enabled:=true
+var _label:Label
+var _caption:Label
+var _direction_wait:=0.0
+var _reachable:=0
+var _epoch:=0.0
+var _route_end:=Vector2i(-1,-1)
+var _occupied:=false
+var _ready_play:=false
+
+func _ready() -> void:
+	clip_contents=true
+	focus_mode=Control.FOCUS_CLICK
+	mouse_filter=Control.MOUSE_FILTER_STOP
+	_plane.name="WorldDepth"
+	_plane.y_sort_enabled=true
+	add_child(_plane)
+	_label=Label.new()
+	_label.name="MapSourceLabel"
+	_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_label.add_theme_font_size_override("font_size",15)
+	_label.add_theme_constant_override("outline_size",4)
+	_label.add_theme_color_override("font_outline_color",Color("16232be8"))
+	_label.position=Vector2(16,12)
+	add_child(_label)
+	_caption=Label.new()
+	_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_caption.add_theme_font_size_override("font_size",13)
+	_caption.add_theme_constant_override("outline_size",3)
+	_caption.add_theme_color_override("font_outline_color",Color("13242a"))
+	add_child(_caption)
+	resized.connect(_update_view)
+	_ready_play=true
+	if not _m.is_empty(): _rebuild_nodes()
+
+func set_avatar_enabled(enabled:bool)->void:
+	_avatar_enabled=enabled
+	if _ready_play and not _m.is_empty():_rebuild_nodes()
+
+func set_supplement_root(path:String)->void:
+	_extra=path
+	if not _m.is_empty():setup(_root,_current_id)
+
+func setup(root_path:String="",map_id:String="bamboo")->bool:
+	_root=root_path
+	_s.open(_root,_extra)
+	_available=_s.ids()
+	if not _available.has(map_id) and not _available.is_empty() and map_id!=FIXTURE:map_id=_available[0]
+	if _available.is_empty():map_id=FIXTURE
+	return switch_map(map_id)
+
+func list_maps()->Array[Dictionary]:
+	var out:Array[Dictionary]=[]
+	for id in _available:
+		out.append({"id":id,"name":LABELS.get(id,id),"availability":"DMAP 在所选根 / 进入后核对图块"})
+	if out.is_empty():out.append({"id":FIXTURE,"name":"练习庭 · 原创占位","availability":"没有读到外部地图；不是原作地图"})
+	return out
+
+func switch_map(id:String)->bool:
+	if id!=FIXTURE and not _available.has(id):return false
+	_s.clear_textures()
+	var result:Dictionary= _synthetic() if id==FIXTURE else _s.read_map(id)
+	if result.has("error"):
+		notice.emit(result.error)
+		return false
+	_m=result
+	_current_id=id
+	_ref_count=0
+	_ready_count=0
+	for lay in _m.layers:
+		_ref_count+=int(lay.total)
+		_ready_count+=int(lay.present)
+	var midpoint:=Vector2i(int(_m.cols)/2,int(_m.rows)/2)
+	_spawn=_nearest(midpoint)
+	if _spawn.x<0:
+		notice.emit("该地图没有已识别的可达格")
+		return false
+	_keep_component(_spawn)
+	var dest:=_spawn+Vector2i(-1,-5)
+	_entry=_nearest(dest)
+	if _entry==_spawn or _entry.x<0:
+		_entry=_nearest(_spawn+Vector2i(3,2))
+	_cell=_spawn
+	_feet=_xy(_cell)
+	_route.clear()
+	_route_end=Vector2i(-1,-1)
+	_on_arrival=false
+	_occupied=false
+	_zoom=1.1
+	_epoch=0
+	_notice="原创练习场 · 未读取原作地图" if id==FIXTURE else "外部原图块 %d/%d · 静态摆件 %d/%d" % [_ready_count,_ref_count,_m.objects_found,_m.object_refs]
+	if _ready_count<_ref_count:_notice+=" · 缺图处保留暗底"
+	if _m.get("supplement_count",0)>0:_notice+=" · 补充目录 %d 件"%_m.supplement_count
+	if _ready_play:_rebuild_nodes()
+	_update_view()
+	map_changed.emit(id)
+	notice.emit(_notice)
+	return true
+
+func _synthetic()->Dictionary:
+	var w:=22
+	var h:=20
+	var mask:=PackedByteArray()
+	mask.resize(w*h)
+	for y in range(2,h-2):
+		for x in range(2,w-2):
+			mask[y*w+x]=int(not (x in [6,7] and y>7 and y<15) and not (y==6 and x>10 and x<16))
+	return {"id":FIXTURE,"cols":w,"rows":h,"grid":mask,"walkable":mask.count(1),"picture":Vector2(1152,640),"origin":Vector2(556,-6),"step":Vector2(27,14),"layers":[],"props":[],"object_refs":0,"objects_found":0,"minimap":"","external":false}
+
+func _valid(g:Vector2i)->bool:
+	return g.x>=0 and g.y>=0 and g.x<int(_m.cols) and g.y<int(_m.rows) and _m.grid[g.y*int(_m.cols)+g.x]!=0
+
+func _nearest(c:Vector2i)->Vector2i:
+	if _valid(c):return c
+	var best:=Vector2i(-1,-1)
+	var delta:=2147483647
+	for y in range(_m.rows):
+		for x in range(_m.cols):
+			if _m.grid[y*int(_m.cols)+x]!=0:
+				var d:=(x-c.x)*(x-c.x)+(y-c.y)*(y-c.y)
+				if d<delta:
+					delta=d
+					best=Vector2i(x,y)
+	return best
+
+func _keep_component(seed:Vector2i)->void:
+	var mask:=PackedByteArray()
+	mask.resize(int(_m.cols)*int(_m.rows))
+	var q:Array[Vector2i]=[seed]
+	mask[seed.y*int(_m.cols)+seed.x]=1
+	var i:=0
+	while i<q.size():
+		var c:=q[i]
+		i+=1
+		for di in 4:
+			var n:Vector2i=c+DIRS[di]
+			if _valid(n) and mask[n.y*int(_m.cols)+n.x]==0:
+				mask[n.y*int(_m.cols)+n.x]=1
+				q.append(n)
+	_m.grid=mask
+	_reachable=q.size()
+
+func _xy(g:Vector2i)->Vector2:
+	return Vector2(_m.origin)+Vector2((g.x-g.y)*float(_m.step.x),(g.x+g.y)*float(_m.step.y))
+
+func _inverse(p:Vector2)->Vector2i:
+	var u:Vector2=(p-Vector2(_m.origin))/Vector2(_m.step)
+	return Vector2i(roundi((u.x+u.y)*0.5),roundi((u.y-u.x)*0.5))
+
+func _can_step(a:Vector2i,b:Vector2i)->bool:
+	if not _valid(b):return false
+	var d:=b-a
+	if d.x!=0 and d.y!=0:return _valid(a+Vector2i(d.x,0)) and _valid(a+Vector2i(0,d.y))
+	return true
+
+func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
+	if _m.is_empty() or not _valid(goal):return false
+	var start:=_cell
+	if not _route.is_empty():
+		# On new command, continue to nearest legal lattice node; do not tunnel.
+		if _feet.distance_to(_xy(_route[0]))<_feet.distance_to(_xy(_cell)):start=_route[0]
+	var seen:Dictionary={start:start}
+	var queue:Array[Vector2i]=[start]
+	var pos:=0
+	while pos<queue.size() and not seen.has(goal):
+		var c:=queue[pos]
+		pos+=1
+		for d in DIRS:
+			var n:Vector2i=c+d
+			if not seen.has(n) and _can_step(c,n):
+				queue.append(n)
+				seen[n]=c
+	if not seen.has(goal):return false
+	_route.clear()
+	var at:=goal
+	while at!=start:
+		_route.push_front(at)
+		at=seen[at]
+	if _feet.distance_to(_xy(start))>0.01:_route.push_front(start)
+	_route_end=goal
+	_on_arrival=battle
+	if _route.is_empty():_arrived()
+	return true
+
+func approach_encounter()->bool:
+	return move_to_cell(_entry,true)
+
+func _arrived()->void:
+	_route_end=Vector2i(-1,-1)
+	if _on_arrival:
+		_on_arrival=false
+		if not _occupied:
+			_occupied=true
+			encounter_requested.emit()
+
+func resume_world()->void:
+	_occupied=false
+	_on_arrival=false
+	_route.clear()
+	_route_end=Vector2i(-1,-1)
+	_feet=_xy(_cell)
+	_update_view()
+
+func _rebuild_nodes()->void:
+	for n in _plane.get_children():
+		_plane.remove_child(n)
+		n.queue_free()
+	_actor=null
+	_demo_marker=null
+	# Original scenery follows character depth. Pivot interpretation, like
+	# projection, is an approximation until compared with the original client.
+	for data in _m.props:
+		var tex:Texture2D=_s.texture(data.path)
+		if not tex:continue
+		var spr:=Sprite2D.new()
+		spr.texture=tex
+		spr.centered=false
+		spr.position=_xy(data.at)
+		spr.offset=-Vector2(data.pivot)
+		_plane.add_child(spr)
+	if _avatar_enabled and not _root.is_empty() and ResourceLoader.exists("res://units/unit_avatar.gd"):
+		var sc:Script=load("res://units/unit_avatar.gd")
+		if sc and sc.can_instantiate():
+			_actor=sc.new()
+			_plane.add_child(_actor)
+			if _actor.configure(_root,_actor_keys[_avatar_index],"idle"):
+				_actor.set_height_px(88)
+			else:
+				_plane.remove_child(_actor)
+				_actor.queue_free()
+				_actor=null
+	if not _actor:
+		_demo_marker=Polygon2D.new()
+		_demo_marker.polygon=PackedVector2Array([Vector2(-8,-10),Vector2(0,-23),Vector2(8,-10),Vector2(0,-4)])
+		_demo_marker.color=Color("fff0a8")
+		_plane.add_child(_demo_marker)
+	_walk=false
+	_update_view()
+
+func leader_next()->void:
+	_avatar_index=1-_avatar_index
+	if _actor:
+		_actor.configure(_root,_actor_keys[_avatar_index],"walk" if _walk else "idle")
+		_actor.set_height_px(88)
+
+func _camera_scale()->float:
+	return maxf(0.05,_zoom*maxf(0.74,minf(size.x/1050.0,size.y/610.0)))
+
+func _update_view()->void:
+	if _m.is_empty() or not _ready_play:return
+	var z:=_camera_scale()
+	var ext:=size/(2*z)
+	var pic:=Vector2(_m.picture)
+	_camera=Vector2(clampf(_feet.x,ext.x,pic.x-ext.x) if ext.x*2<pic.x else pic.x*0.5,clampf(_feet.y,ext.y,pic.y-ext.y) if ext.y*2<pic.y else pic.y*0.5)
+	_plane.scale=Vector2.ONE*z
+	_plane.position=size*0.5-_camera*z
+	if _actor:_actor.position=_feet
+	if _demo_marker:_demo_marker.position=_feet
+	_label.text=("练习庭" if _current_id==FIXTURE else str(LABELS.get(_current_id,_current_id)))+"   /   "+_notice
+	_caption.position=Vector2(16,maxf(0,size.y-27))
+	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
+	queue_redraw()
+
+func _process(delta:float)->void:
+	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
+	_epoch+=delta
+	if not _occupied:
+		_direction_wait-=delta
+		var focus:=get_viewport().gui_get_focus_owner()
+		if _direction_wait<=0 and (_route.is_empty() or _on_arrival) and not (focus is LineEdit or focus is TextEdit):
+			var d:=Vector2(int(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+			if d!=Vector2.ZERO:
+				_direction_wait=0.08
+				var choices:=DIRS.duplicate()
+				choices.sort_custom(func(a,b):return (_xy(_cell+a)-_xy(_cell)).normalized().dot(d.normalized())>(_xy(_cell+b)-_xy(_cell)).normalized().dot(d.normalized()))
+				for v in choices:
+					if (_xy(_cell+v)-_xy(_cell)).normalized().dot(d.normalized())<0.52:break
+					if _can_step(_cell,_cell+v):
+						move_to_cell(_cell+v)
+						break
+		var dist:=minf(delta,0.18)*190
+		while not _route.is_empty() and dist>0:
+			var dst:=_xy(_route[0])
+			var diff:=dst-_feet
+			if absf(diff.x)>0.1:_face=1 if diff.x>0 else -1
+			var length:=diff.length()
+			if length<=dist:
+				_feet=dst
+				_cell=_route.pop_front()
+				dist-=length
+			else:
+				_feet+=diff*(dist/length)
+				dist=0
+		if _route.is_empty():_arrived()
+	var walking:=not _route.is_empty() and not _occupied
+	if _actor:
+		if walking!=_walk:_actor.set_action("walk" if walking else "idle")
+		_actor.set_facing(_face)
+	_walk=walking
+	_update_view()
+
+func _gui_input(ev:InputEvent)->void:
+	if _m.is_empty() or _occupied:return
+	if ev is InputEventMouseButton and ev.pressed:
+		var p:Vector2=ev.position
+		if ev.button_index==MOUSE_BUTTON_WHEEL_UP:_zoom=clampf(_zoom*1.15,0.55,2.8)
+		elif ev.button_index==MOUSE_BUTTON_WHEEL_DOWN:_zoom=clampf(_zoom/1.15,0.55,2.8)
+		elif ev.button_index==MOUSE_BUTTON_LEFT:
+			grab_focus()
+			var wp:Vector2=_camera+(p-size*0.5)/_camera_scale()
+			if _mini and _mini_rect().has_point(p):wp=(p-_mini_rect().position)/_mini_rect().size*Vector2(_m.picture)
+			if wp.distance_to(_xy(_entry))<26:approach_encounter()
+			else:
+				var g:=_inverse(wp)
+				if not move_to_cell(g):notice.emit("此处不可通行")
+		else:return
+		accept_event()
+		_update_view()
+
+func _unhandled_key_input(ev:InputEvent)->void:
+	if not is_visible_in_tree() or _m.is_empty() or _occupied or not ev is InputEventKey or not ev.pressed or ev.echo:return
+	match ev.keycode:
+		KEY_E:approach_encounter()
+		KEY_G:_show_grid=not _show_grid
+		KEY_M:_mini=not _mini
+		KEY_TAB:leader_next()
+		_:return
+	get_viewport().set_input_as_handled()
+	_update_view()
+
+func _mini_rect()->Rect2:
+	var aspect:float=_m.picture.x/_m.picture.y
+	var ww:=minf(200,size.x*0.30)
+	return Rect2(size.x-ww-15,42,ww,minf(144,ww/aspect))
+
+func _draw()->void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("17242a"))
+	if _m.is_empty():return
+	var z:=_camera_scale()
+	draw_set_transform(size*0.5-_camera*z,0,Vector2.ONE*z)
+	var box:=Rect2(_camera-size/(2*z),size/z)
+	if _current_id==FIXTURE:_draw_fixture()
+	for l in _m.layers:
+		var off:=Vector2(l.offset)
+		var start:=Vector2i((box.position-off).floor()/128.0)-Vector2i.ONE
+		var end:=Vector2i((box.end-off).ceil()/128.0)+Vector2i.ONE
+		for y in range(maxi(0,start.y),mini(end.y+1,l.rows)):
+			for x in range(maxi(0,start.x),mini(end.x+1,l.cols)):
+				var tile:int=l.ids[y*int(l.cols)+x]
+				if tile==65535:continue
+				var tex:Texture2D=_s.texture(l.files.get(tile,""))
+				if tex:draw_texture_rect(tex,Rect2(off+Vector2(x,y)*128,Vector2(128,128)),false)
+	if _show_grid:
+		# Cull in screen space instead of iterating the entire country.
+		var c:=_inverse(_camera)
+		var radius:=int(ceil(size.x/(z*float(_m.step.x)*4)+size.y/(z*float(_m.step.y)*4)))+3
+		for y in range(maxi(0,c.y-radius),mini(_m.rows,c.y+radius+1)):
+			for x in range(maxi(0,c.x-radius),mini(_m.cols,c.x+radius+1)):
+				var cell:=Vector2i(x,y)
+				if _valid(cell):_diamond(_xy(cell),Vector2(_m.step),Color(0.55,0.90,0.82,0.15))
+	var ep:=_xy(_entry)
+	var k:=1.0+0.10*sin(_epoch*2.4)
+	draw_set_transform(size*0.5-_camera*z,0,Vector2.ONE*z)
+	_diamond(ep,Vector2(23,12)*k,Color("4dc5ab"))
+	_diamond(ep,Vector2(17,8)*k,Color("18483e"))
+	draw_string(ThemeDB.fallback_font,ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
+	if _route_end.x>=0:
+		_diamond(_xy(_route_end),Vector2(8,4),Color("ffecb6"))
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	# Compact mini is navigation artwork only, never used as the world texture.
+	if _mini:
+		var r:=_mini_rect()
+		draw_rect(r.grow(3),Color("d3bf85"))
+		draw_rect(r,Color("203337"))
+		var mini:Texture2D=_s.texture(_m.minimap)
+		if mini:draw_texture_rect(mini,r,false)
+		else:draw_string(ThemeDB.fallback_font,r.position+Vector2(6,17),"坐标导航",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+		draw_circle(r.position+_feet/Vector2(_m.picture)*r.size,4,Color("fbeaa6"))
+		draw_circle(r.position+ep/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
+
+func _diamond(p:Vector2,r:Vector2,col:Color)->void:
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-r.y),p+Vector2(r.x,0),p+Vector2(0,r.y),p+Vector2(-r.x,0)]),col)
+
+func _draw_fixture()->void:
+	draw_rect(Rect2(Vector2.ZERO,_m.picture),Color("183139"))
+	for y in int(_m.rows):
+		for x in int(_m.cols):
+			var p:=_xy(Vector2i(x,y))
+			var valid:=_valid(Vector2i(x,y))
+			if valid:
+				_diamond(p,Vector2(_m.step)*0.98,[Color("375954"),Color("3a605a"),Color("355651")][(x*3+y*7)%3])
+			elif x>1 and x<_m.cols-2 and y>1 and y<_m.rows-2:
+				_diamond(p,Vector2(_m.step),Color("233d43"))
+	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
+
+func state()->Dictionary:
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+
+
+func save_state()->Dictionary:
+	# Deliberately contains no local filesystem paths or unsaved travel target.
+	return {"map":_current_id,"cell":[_cell.x,_cell.y],"leader":_avatar_index,"zoom":_zoom}
+
+func restore_state(data:Dictionary)->bool:
+	var id:String=str(data.get("map",""))
+	if id!=_current_id:
+		if id==FIXTURE and not _available.is_empty():return false
+		if not switch_map(id):return false
+	var coords=data.get("cell",null)
+	if not coords is Array or coords.size()!=2:return false
+	if not (coords[0] is int or coords[0] is float) or not (coords[1] is int or coords[1] is float):return false
+	if absf(coords[0])>100000 or absf(coords[1])>100000:return false
+	var restored:=Vector2i(int(coords[0]),int(coords[1]))
+	if not _valid(restored):return false
+	var saved_leader=data.get("leader",0)
+	if not (saved_leader is int or saved_leader is float):return false
+	if not (float(saved_leader)==0.0 or float(saved_leader)==1.0):return false
+	if int(saved_leader)!=_avatar_index:leader_next()
+	_zoom=clampf(float(data.get("zoom",1.1)),0.55,2.8)
+	_cell=restored
+	_feet=_xy(_cell)
+	resume_world()
+	return true

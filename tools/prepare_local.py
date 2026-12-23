@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""One-shot *offline* preflight and FX preparation. Never installs dependencies."""
+from __future__ import annotations
+import argparse, collections, hashlib, importlib.util, json, os, stat, subprocess, sys, tempfile
+from pathlib import Path, PurePosixPath
+sys.dont_write_bytecode = True
+import import_assets
+
+HERE=Path(__file__).resolve().parent
+PROJECT=HERE.parent
+
+def say(msg,err=False):
+    stream=sys.stderr if err else sys.stdout
+    try: print(msg,file=stream,flush=True)
+    except UnicodeEncodeError: print(str(msg).encode(stream.encoding or 'utf-8','backslashreplace').decode(stream.encoding or 'utf-8'),file=stream,flush=True)
+
+def default_data_dir():
+    if os.name=='nt':
+        return Path(os.environ.get('APPDATA',str(Path.home()/'AppData/Roaming')))/'KXOfflineRPG'
+    if sys.platform=='darwin':
+        return Path.home()/'Library/Application Support/KXOfflineRPG'
+    return Path(os.environ.get('XDG_DATA_HOME',str(Path.home()/'.local/share')))/'KXOfflineRPG'
+
+def ab(p):return Path(p).expanduser().resolve()
+def overlaps(a,b):return a==b or a in b.parents or b in a.parents
+def no_source_writes(outputs,inputs):
+    for o in outputs:
+        if overlaps(PROJECT,o) or any(overlaps(i,o) for i in inputs):
+            raise ValueError('缓存、报告、项目、原素材目录必须分开：'+str(o))
+def js(path):return json.loads(path.read_text(encoding='utf-8-sig'))
+def emit(data):say(json.dumps(data,ensure_ascii=True,separators=(',',':')))
+def filehash(path):
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for buf in iter(lambda:f.read(1024*1024),b''):h.update(buf)
+    return h.hexdigest()
+def linkish(p):
+    s=p.stat(follow_symlinks=False)
+    return stat.S_ISLNK(s.st_mode) or bool(getattr(s,'st_file_attributes',0)&0x400)
+def source_branch_safe(parent,part):
+    # The raw inputs are data: refuse junctions/symlinks on the branch passed
+    # to the baker; it must not follow a user's link into unrelated folders.
+    cur=parent
+    for component in part.parts:
+        cur=cur/component
+        if cur.exists() and linkish(cur):raise ValueError('输入分支含链接，停止：'+str(cur))
+def supplement_locations(p):
+    if p is None:return None,None
+    if not p.is_dir():raise ValueError('补充目录不存在：'+str(p))
+    # Only normal, well-known layouts, never a broad drive scan.
+    holders=[p,p/'开心OL_DEMO资源包',p/'part2'/'开心OL_DEMO资源包',p/'part5'/'开心OL_DEMO资源包']
+    maps=[p]+[h/'02_地图_bamboo' for h in holders]
+    effects=[h/'c3'/'effect' for h in holders]+[h/'04_技能特效'/'c3'/'effect' for h in holders]
+    if p.name.lower()=='effect':effects.insert(0,p)
+    m=next((d for d in maps if (d/'tiles/bg/dds').is_dir() or (d/'data/map/puzzle').is_dir()),None)
+    x=next((d for d in effects if d.is_dir()),None)
+    for item in (m,x):
+        if item is not None:source_branch_safe(p,item.relative_to(p))
+    if not m and not x:raise ValueError('没有在此补充目录识别到第二份原资源或 02_地图_bamboo / 04_技能特效；可省略补充目录。')
+    return m,x
+
+def select_folder():
+    try:
+        from tkinter import Tk, filedialog
+        ui=Tk();ui.withdraw()
+        try:result=filedialog.askdirectory(title='选择已展开的开心OL资源根（含 map、c3、ani、data、ini）',mustexist=True)
+        finally:ui.destroy()
+        return result or ''
+    except Exception as e:raise ValueError('不能打开文件夹选择框；请在命令行传入带引号的资源目录。'+str(e))
+
+def fingerprint(catalog,extra,skills):
+    h=hashlib.sha256(b'kx.prepare/2\0'); h.update(str(catalog['root_id']).encode())
+    for src in [HERE/'fx_prepare.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
+        h.update(filehash(src).encode())
+    for k,v in sorted(catalog['entries'].items()):
+        lower=k.casefold()
+        if lower.startswith(('c3/effect/','music/','sound/')) or lower=='ini/sdb_tsv/magictype.tsv':
+            if v.get('parse') in ('read_error','source_changed'):raise ValueError('源文件读取不稳定：'+k)
+            h.update(json.dumps([k,v.get('sha256'),v.get('bytes')],ensure_ascii=True).encode())
+    if extra:
+        h.update(str(extra).encode('utf-8'))
+        for parent,ds,fs in os.walk(extra,followlinks=False):
+            base=Path(parent)
+            for n in ds+fs:
+                if linkish(base/n):raise ValueError('特效补充源含链接，停止：'+str(base/n))
+            for n in sorted(fs):
+                f=base/n
+                if f.suffix.casefold() in {'.c3','.dds'}:
+                    h.update(f.relative_to(extra).as_posix().encode('utf-8'));h.update(filehash(f).encode())
+            ds.sort()
+    h.update(json.dumps(sorted(skills or [])).encode())
+    return h.hexdigest()
+
+def valid_manifest(cache,full_hashes=None):
+    m=js(cache/'effects.json')
+    if m.get('version')!=1 or not m.get('routes') or not isinstance(m.get('groups'),dict):raise ValueError('effects.json 结构无效')
+    atlases={}
+    for group in m['groups'].values():
+        name=group.get('src')
+        if name is None:continue
+        p=PurePosixPath(name)
+        if len(p.parts)!=2 or p.parts[0]!='atlases' or p.suffix.lower()!='.webp' or any(s in name for s in ('\\','..',':')):raise ValueError('不合法的图集路径')
+        a=cache/p
+        if linkish(a) or not a.is_file() or a.stat().st_size<=12:raise ValueError('图集缺失：'+name)
+        with a.open('rb') as f:
+            b=f.read(12)
+        if not (b.startswith(b'RIFF') and b[8:12]==b'WEBP'):raise ValueError('图集头损坏：'+name)
+        digest=filehash(a)
+        if full_hashes is not None and digest!=full_hashes.get(name):raise ValueError('图集校验不符：'+name)
+        atlases[name]=digest
+    return m,atlases
+
+def bake(root,extra,cache,signature,skills,portable):
+    cache.mkdir(parents=True,exist_ok=True)
+    marker=cache/'prepare_receipt.json'
+    if skills and (cache/'effects.json').is_file():
+        try:old=js(marker)
+        except (ValueError,OSError):old={}
+        if not old.get('selection') and old.get('signature')!=signature:
+            raise ValueError('该目录已有全量或未标识的缓存；单招测试请另建空目录，未替换原 effects.json。')
+    if marker.is_file():
+        try:
+            old=js(marker)
+            if old['signature']==signature and old['manifest_sha256']==filehash(cache/'effects.json'):
+                m,a=valid_manifest(cache,old['atlases'])
+                if a:return 'reused_verified',m
+        except (TypeError,KeyError,ValueError,OSError):pass
+    # NumPy/Pillow are for generating new atlases, not for playing an existing cache.
+    missing=[pkg for mod,pkg in [('numpy','numpy'),('PIL','Pillow')] if importlib.util.find_spec(mod) is None]
+    if missing:raise ImportError('缺少 '+', '.join(missing)+'；可自行运行 py -3 -m pip install numpy Pillow。工具不会安装，也不会联网。')
+    lk=cache/'.prepare.lock'
+    try:f=lk.open('x')
+    except FileExistsError:raise ValueError('此缓存正在准备或上次异常退出；确认没有同名任务后才手动移除 '+str(lk))
+    try:
+        with f:f.write(str(os.getpid()))
+        with tempfile.TemporaryDirectory(prefix='.kx-stage-',dir=cache) as d:
+            stage=Path(d)
+            cmd=[sys.executable,'-B',str(HERE/'fx_prepare.py'),'--root',str(root),'--cache',str(stage)]
+            if extra:cmd.extend(['--extra-fx',str(extra)])
+            if skills:cmd.extend(['--skills',*skills])
+            if portable or os.name=='nt':cmd.append('--portable')
+            # No shell; source files are never executed.
+            result=subprocess.run(cmd,check=False)
+            if result.returncode:raise ValueError('特效预处理退出码 '+str(result.returncode)+'；原缓存未替换')
+            m,a=valid_manifest(stage)
+            if not a:raise ValueError('没有生成可播放图集；原缓存未替换。可先用 --check-only 盘点。')
+            out=cache/'atlases'
+            if out.is_symlink():raise ValueError('图集输出不可为链接')
+            out.mkdir(exist_ok=True)
+            unique={}
+            for g in m['groups'].values():
+                old=g.get('src')
+                if old is None:continue
+                digest=a[old];target='atlases/'+digest+'.webp'
+                dest=cache/target
+                # Never overwrite unrelated content; address by checksum, then atomically publish manifest last.
+                if not dest.exists() or filehash(dest)!=digest:os.replace(stage/old,dest)
+                unique[target]=digest;g['src']=target
+            import_assets.dump(cache/'effects.json',m)
+            import_assets.dump(marker,{'signature':signature,'selection':sorted(skills or []),'atlases':unique,'manifest_sha256':filehash(cache/'effects.json')})
+            return 'prepared',m
+    finally:
+        try:lk.unlink()
+        except FileNotFoundError:pass
+
+def main(argv=None):
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('source',nargs='?',help='已展开的原资源根')
+    ap.add_argument('extra',nargs='?',help='第二份资源或旧竹林/特效样本的共同目录')
+    ap.add_argument('--root',help='原资源根（与位置参数二选一）')
+    ap.add_argument('--supplement',help='可选第二份资源目录')
+    ap.add_argument('--pick',action='store_true',help='图形选择原资源文件夹')
+    ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
+    ap.add_argument('--check-only',action='store_true',help='只生成盘点报告，不更改游戏设置/特效缓存')
+    ap.add_argument('--data-dir',help='独立测试数据目录；正式使用勿设')
+    ap.add_argument('--fx-cache','--cache',dest='fx_cache',help='自定义本地独立特效缓存；默认 KX_FX_CACHE 或 user://kx_fx')
+    ap.add_argument('--skills',nargs='+',help='只生成列出的技能ID（必须选独立 --fx-cache）')
+    ap.add_argument('--portable',action='store_true',help='使用纯 NumPy 光栅器；Windows 默认')
+    ap.add_argument('--force-index',action='store_true',help='忽略索引缓存，重新读取')
+    a=ap.parse_args(argv)
+    try:
+        if a.root and a.source or a.extra and a.supplement:raise ValueError('请勿同时给出位置参数和同义命名参数')
+        name=a.root or a.source or (select_folder() if a.pick else '')
+        if not name:raise ValueError('未选资源目录。用法：Prepare-Local.cmd "D:\\KXClient" ["D:\\补充目录"]')
+        if a.skills and (not a.fx_cache or not all(s.isdecimal() for s in a.skills)):raise ValueError('--skills 需数字ID和单独的 --fx-cache，避免覆盖默认全量。')
+        root=ab(name)
+        books=[ab(x) for x in (a.codex or [])]
+        for b in books:
+            if not b.is_dir() and (not b.is_file() or b.suffix.casefold() not in ('.zip','.xlsx')):
+                raise ValueError('宝典输入不存在或不是 xlsx / CSV合集zip / 目录，现有宝典未变：'+str(b))
+        if not root.is_dir():raise ValueError('资源目录不存在：'+str(root))
+        extra=ab(a.supplement or a.extra) if a.supplement or a.extra else None
+        sm,ef=supplement_locations(extra)
+        data=ab(a.data_dir) if a.data_dir else ab(default_data_dir())
+        cache=ab(a.fx_cache or os.environ.get('KX_FX_CACHE') or data/'kx_fx')
+        out=data/'kx_catalog'
+        no_source_writes([cache,data,out],[root]+([extra] if extra else [])+books)
+        if books and not (HERE/'import_codex.py').is_file():raise ValueError('未找到 tools/import_codex.py；请使用含宝典导入工具的版本，现有宝典未变。')
+        if overlaps(out,cache) or data==cache:raise ValueError('特效缓存目录须独立，不能覆盖索引或数据根目录')
+        say('正在只读盘点，首次需读取素材。报告写到：'+str(out))
+        r=import_assets.scan(root,out,a.force_index)
+        high={'schema':1,'ok':r['ok'],'status':r['status'],'counts':r['counts'],'version':r['version'],
+              'root':str(root),'catalog':str(out),'supplement_map':str(sm or ''),'supplement_fx':str(ef or ''),'fx_cache':str(cache)}
+        if not r['ok'] or a.check_only:
+            high['mode']='check_only';emit(high);return 0 if r['ok'] else 2
+        if not (root/'ini/sdb_tsv/MagicType.tsv').is_file():
+            raise ValueError('没有已展开的 ini/sdb_tsv/MagicType.tsv；无法生成特效路由。索引已保存；可直接启动游戏，不会尝试读取受保护替代物。')
+        for part in ['ini/sdb_tsv/MagicType.tsv','c3/effect','sound','music']:
+            source_branch_safe(root,Path(part))
+        catalog=js(out/'catalog.json')
+        if any(d.get('code')=='link_not_followed' and str(d.get('path','')).casefold().startswith(('c3/effect/','music/','sound/')) for d in catalog.get('diagnostics',[])):
+            raise ValueError('特效/音效源含链接；请准备无重解析点、无符号链接的已展开数据目录')
+        sig=fingerprint(catalog,ef,a.skills)
+        if books:
+            # Importer validates the input first and atomically replaces catalog.json only on success.
+            bcmd=[sys.executable,'-B',str(HERE/'import_codex.py'),'--output',str(data/'kx_codex'),'--local-root',str(root)]
+            for item in books:bcmd.extend(['--source',str(item)])
+            cr=subprocess.run(bcmd,check=False)
+            if cr.returncode:raise ValueError('宝典导入失败（'+str(cr.returncode)+'）；原宝典不被替换。')
+            high['codex_cache']=str(data/'kx_codex')
+        mode,m=bake(root,ef,cache,sig,a.skills,a.portable)
+        # Publish settings only after a successful preparation. Never touch the save slot.
+        cfg=data/'connection.json'
+        prior=js(cfg) if cfg.is_file() else {}
+        if not isinstance(prior,dict):raise ValueError('原 connection.json 无法安全更新，请先检查')
+        prior['root']=str(root);prior['supplement']=str(sm or '');import_assets.dump(cfg,prior)
+        high.update(mode=mode,coverage=m['coverage'],missing_audio=len(m.get('missingAudio',[])),group_status=dict(collections.Counter(g.get('status','unknown') for g in m['groups'].values())))
+        import_assets.dump(data/'prepare.local.json',high)
+        emit(high);return 0
+    except ImportError as e:say(str(e),True);emit({'ok':False,'status':'dependency_missing'});return 3
+    except (OSError,ValueError,KeyError) as e:say(str(e),True);emit({'ok':False,'status':'preparation_failed'});return 2
+
+if __name__=='__main__':sys.exit(main())

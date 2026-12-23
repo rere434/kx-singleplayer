@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="" load_steps=2 format=3]
+[ext_resource type="Script" path="res://rules/game_rules.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+fusion_rate = 0.75
+fusion_formula = "difference"
+fusion_rounding = "floor"
+fusion_curve_scale = 100
+fusion_consume = true
+defense_weight = 0.38
+crit_chance = 0.1
+crit_multiplier = 1.5
+damage_variation = 0.04
+guard_factor = 0.5
+basic_mana = 60
+guard_mana = 160
+mana_pool_scale = 4.0
+comet_power = 1.15
+formation_turns = 3
+formation_bonus = 0.02
+sword_power = 1.05
+hp_wave_ratio = 0.02
+hp_wave_min = 100
+hp_wave_max = 1000
+sleep_chance = 0.25
+bind_chance = 0.25
+heal_rate = 0.15
+weak_bonus = 0.1
+weak_turns = 3
+clone_chance = 0.15
+clone_power = 0.98
+strike_power = 1.05
+sleep_power = 0.5
+cc_turns = 3
+bite_power = 1.2
+bleed_ratio = 0.15
+bleed_turns = 2
+reward_gold = 72
+reward_xp = 45
+pet_xp = 40
+level_xp = 100
+pet_level_xp = 80
+pet_growth_atk = 3
+pet_growth_hp = 18
+reward_item = "110010"
+reward_feed = true
+hero_initial_level = 13
+max_rounds = 60

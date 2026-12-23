@@ -1,0 +1,58 @@
+"""Bake external, plainly readable C3 assets referenced by MagicType.tsv to a LOCAL cache (never project assets)."""
+import argparse, csv, json, re, shutil, subprocess, tempfile, sys, os
+from collections import defaultdict
+from pathlib import Path
+from fx_baker import c3, bake
+
+def main():
+ p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--root',type=Path,required=True);p.add_argument('--cache',type=Path,required=True)
+ p.add_argument('--extra-fx',type=Path,help='optional second user-owned directory of plain effect groups')
+ p.add_argument('--skills',nargs='+',help='only bake these IDs; default: every group present that is requested by the table')
+ p.add_argument('--portable',action='store_true',help='use NumPy rasterizer, no C++ compiler')
+ a=p.parse_args();root=a.root.resolve();cache=a.cache.resolve(); project=Path(__file__).resolve().parents[1]
+ sources=[root/'c3/effect']+([a.extra_fx.resolve()] if a.extra_fx else [])
+ if cache==project or cache.is_relative_to(project) or cache==root or cache.is_relative_to(root) or (a.extra_fx and cache.is_relative_to(sources[-1])):p.error('cache must be outside project AND source roots')
+ for s in sources:
+  if not s.is_dir():p.error('missing asset directory '+str(s))
+ cache.mkdir(parents=True,exist_ok=True)
+ fields={'strIntoneEffect':('intone','caster'),'strIntoneScreenEffect':('intone','screen'),'strAtkEffect':('attack','caster'),'strAtkScreenEffect':('attack','screen'),'strGroundEffect':('hit','ground'),'strGScreenEffect':('hit','screen'),'strDirEffect':('hit','target'),'strHitEffect':('hit','target'),'strHitScreenEffect':('hit','screen'),'strBackEffect':('back','caster'),'strBackScreenEffect':('back','screen')}
+ groups={};dirs=defaultdict(list)
+ for si,s in enumerate(sources):
+  for d in {f.parent for f in s.rglob('*') if f.is_file() and f.suffix.casefold()=='.c3'}:dirs[d.name.casefold()].append((si,d))
+ audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
+ routes={};idset=set(a.skills or []);needed=set()
+ with (root/'ini/sdb_tsv/MagicType.tsv').open(encoding='utf-8-sig') as f:
+  for r in csv.DictReader(f,delimiter='\t'):
+   sid=r['idType'];lv=r['uLevel']
+   if not sid.isdecimal() or not lv.isdecimal():continue
+   g=[dict(phase=phase,anchor=at,name=r[k].casefold(),field=k) for k,(phase,at) in fields.items() if r[k] not in ('','0','NULL')]
+   sounds={ph:r[k].replace('\\','/').lower() for k,ph in (('strIntoneSound','intone'),('strAtkSound','attack'),('strHitSound','hit'),('strBackSound','back')) if r[k] not in ('','0','NULL')}
+   actions={k:r[k] for k in ['bHasIntone','uIntoneAction','uIntoneDelay','bHasAtk','uAtkAction','uAtkDelay','bHasFly','uFlyIndex','bHasHit','uHitAction','uHitCount','uHitInterval','bHasBack','uBackAction','uTimeDelayBeforeStart','uNextDelay']}
+   routes[sid+':'+lv]=dict(groups=g,sounds=sounds,actions=actions)
+   if not idset or sid in idset:needed.update(x['name'] for x in g)
+ if idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
+ # Use only a compiler-created library from a fresh private temporary directory.
+ with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
+  tmp=Path(tmp)
+  if os.name=='posix' and not a.portable and shutil.which('c++'):
+   out=tmp/'raster.so';subprocess.run(['c++','-O3','-shared','-fPIC',str(Path(bake.__file__).with_name('raster.cpp')),'-o',str(out)],check=True);bake.accel(out)
+  bake.A=cache/'atlases';bake.A.mkdir(exist_ok=True);bake.I=tmp/'mesh';bake.I.mkdir();bake.Q=tmp
+  for n in sorted(needed):
+   if not re.fullmatch(r'[\w+.-]{1,120}',n):continue
+   opt=sorted(dirs.get(n,[]))
+   if not opt:groups[n]={'status':'source_group_missing'};continue
+   si,d=opt[0]
+   if len([q for q in opt if q[0]==si])>1:groups[n]={'status':'source_directory_ambiguous'};continue
+   try:
+    c3.ROOT=bake.SRC=sources[si];c3.OUT=bake.I;bake.readtex.cache_clear()
+    m=c3.run(n,d)
+    _,g=bake.bake(n);g.update(status='ready' if 'src' in g else 'no_renderable_material',source=('root/c3/effect/' if si==0 else 'extra-fx/')+d.relative_to(sources[si]).as_posix(),sourceErrors=m['errors'])
+    if g['sourceErrors'] and 'src' in g:g['status']='partial'
+    groups[n]=g
+   except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
+   print(n,groups[n]['status'],flush=True)
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,coverage=dict(tableRows=len(routes),requestedGroups=len(needed),ready=sum(g.get('src') is not None for g in groups.values())),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
+ print(json.dumps(result['coverage']))
+if __name__=='__main__':main()

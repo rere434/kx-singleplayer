@@ -1,0 +1,175 @@
+extends RefCounted
+## No nodes, animation timers or filesystem dependencies. One command resolves one action.
+## Unit templates are demonstration encounter values, not a claim about server-side stats.
+
+var book
+var rng:=RandomNumberGenerator.new()
+var units:Dictionary={}
+var order:Array=[]
+var actor:String=""
+var result:String=""
+var round_no:int=0
+var battle_id:String=""
+var pos:int=0
+var last_message:String=""
+var _v:Dictionary
+func setup(rules):book=rules;return self
+func start(profile:Dictionary,seed_value:int=1)->Dictionary:
+	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
+	battle_id=str(int(Time.get_unix_time_from_system()*1e6))+"-"+str(Time.get_ticks_usec())+"-"+str(get_instance_id())
+	var roster:Array=book.encounter.units
+	for i in roster.size():
+		var t=roster[i];var id:String=t.id;var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd)
+		if id in ["pet1","pet2"] and profile.get("pets",{}).has(id):
+			var attrs:Dictionary=profile.pets[id].attrs
+			h=int(attrs.hp);a=int(attrs.atk);d=int(attrs.def);s=int(attrs.spd)
+		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
+		if id=="hero1" and book.catalog.items.has(str(profile.get("equipped",""))):
+			var item=book.catalog.items[profile.equipped]
+			h+=int(item.unAttrValueAdd_0)+roundi(h*int(item.unAttrPercentAdd_0)*.01)
+			mp+=int(item.unAttrValueAdd_1)+roundi(mp*int(item.unAttrPercentAdd_1)*.01)
+		var u={"id":id,"name":t.name,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":t.skills.duplicate(),"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
+		units[id]=u;order.append(id)
+	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
+	round_no=1;pos=0;actor=order[0]
+	return snapshot()
+func snapshot()->Dictionary:
+	return {"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+func _skill(id:String)->Dictionary:
+	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
+	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
+	if not book.catalog.skills.has(id):return {}
+	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
+func actions()->Array:
+	var a=[]
+	if result!="" or not units.has(actor):return a
+	for id in ["attack"]+units[actor].skills+["defend"]:
+		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);a.append(row)
+	return a
+func targets(id:String)->Array:
+	if result!="" or not units.has(actor):return []
+	var sk:=_skill(id)
+	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
+	if sk.target_kind=="self":return [actor]
+	var friendly:bool=sk.target_kind in ["ally","allies"]
+	var arr=[]
+	for uid in units:
+		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
+	return arr
+func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
+	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
+func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1):
+	var used:=0
+	for j in n:
+		var sum_at_j:=roundi(float(total)*(j+1)/n)
+		var chunk:=sum_at_j-used;used=sum_at_j
+		var actual:=mini(v.hp,chunk)
+		v.hp-=actual
+		_ev(e,"damage",u.id,v.id,id,actual)
+		if v.hp==0:
+			_ev(e,"defeat",u.id,v.id,id);break
+func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
+	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
+	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
+	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
+	if u.formation>0:core*=1.+_v.formation_bonus
+	if v.weak>0:core*=1.+_v.weak_bonus
+	if v.formation>0:core*=1.+_v.formation_bonus
+	if v.guard:core*=_v.guard_factor
+	return maxi(1,roundi(core))
+func _check_end():
+	var alive_a:=false;var alive_e:=false
+	for u in units.values():
+		if u.hp<=0:continue
+		if u.side=="ally":alive_a=true
+		else:alive_e=true
+	if not alive_a:result="lose"
+	elif not alive_e:result="win"
+	if result!="":actor=""
+func _advance(e:Array):
+	while result=="":
+		pos+=1
+		if pos>=order.size():pos=0;round_no+=1
+		if round_no>_v.max_rounds:result="lose";actor="";break
+		actor=order[pos];var u:Dictionary=units[actor]
+		if u.hp<=0:continue
+		u.guard=false
+		if u.bleed>0:
+			u.bleed-=1
+			var loss:=mini(u.hp,int(u.bleed_power));u.hp-=loss
+			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
+			if u.hp<=0:_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360");_check_end();continue
+		if u.sleep>0 or u.bind>0:
+			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
+		break
+func _age(u):
+	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
+func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
+func act(id:String,target:String)->Dictionary:
+	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
+	var legal:=targets(id)
+	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
+	var u:Dictionary=units[actor];var sk:=_skill(id)
+	if u.mp<sk.cost:return _err("法力不足。")
+	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
+	var cost:int=sk.cost
+	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	match id:
+		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
+		"100001":
+			for uid in legal:
+				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
+		"300077":v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)
+		"6101364":
+			legal.erase(target)
+			legal.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
+			var patients=[target]
+			if not legal.is_empty():patients.append(legal[0])
+			for uid in patients:
+				var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,roundi(patient.max_hp*_v.heal_rate))
+				patient.hp+=got;_ev(e,"heal",u.id,uid,id,got)
+		"6100321":
+			if rng.randf()<_v.bind_chance:v.bind=_v.cc_turns;_ev(e,"bind",u.id,v.id,id,v.bind)
+			else:_ev(e,"resist",u.id,v.id,id,0)
+		"100008":
+			for uid in legal:
+				var enemy=units[uid];var sum_d:=clampi(roundi(enemy.max_hp*_v.hp_wave_ratio),_v.hp_wave_min,_v.hp_wave_max)
+				if enemy.guard:sum_d=roundi(sum_d*_v.guard_factor)
+				_apply(e,u,enemy,id,sum_d,int(sk.hits))
+		_:
+			var ratio:=1.0
+			match id:
+				"100003":ratio=_v.sword_power
+				"6100003":ratio=_v.comet_power
+				"6102319":ratio=_v.strike_power
+				"6100320":ratio=_v.clone_power
+				"6101173":ratio=_v.sleep_power
+				"6101360":ratio=_v.bite_power
+			var dmg:=_damage(u,v,ratio)
+			var old_hp:int=v.hp
+			_apply(e,u,v,id,dmg,int(sk.get("hits",1)))
+			if id=="attack":u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
+			if id=="6100320" and rng.randf()<_v.clone_chance:
+				for _i in 2:
+					if v.hp>0:_apply(e,u,v,id,_damage(u,v,ratio))
+			if id=="6101173" and v.hp>0 and rng.randf()<_v.sleep_chance:v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
+			if id=="6101360" and v.hp>0:v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
+	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
+	if id=="100001":u.weak=maxi(0,u.weak-1)
+	else:_age(u)
+	last_message=who+" · "+str(sk.name)+" → "+v.name
+	_check_end()
+	if result=="":_advance(e)
+	if result!="":_ev(e,"end","","","",0)
+	return {"ok":true,"message":last_message,"events":e,"result":result}
+func auto_step()->Dictionary:
+	if not result.is_empty() or not units.has(actor):return _err("当前不可行动。")
+	var u:Dictionary=units[actor]
+	var priority:Array=book.encounter.player_auto.get(actor,book.encounter.enemy_auto.get(actor,["attack"]))
+	for id in priority:
+		var sk:=_skill(id);var pool=targets(id)
+		if pool.is_empty() or sk.cost>u.mp:continue
+		pool.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
+		if id=="6101364" and float(units[pool[0]].hp)/units[pool[0]].max_hp>.80:continue
+		return act(id,pool[0])
+	return _err("无可执行自动指令。")

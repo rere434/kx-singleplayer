@@ -1,0 +1,132 @@
+{
+  "platform": "Linux cloud; no Windows device, no hearing/video assertion",
+  "godot": "4.6.stable.official.89cea1439",
+  "scope": "subset provided for remote development, not full game installation",
+  "tests": {
+    "passed": 26,
+    "checks": [
+      "missing root",
+      "empty root",
+      "wrong root",
+      "valid Chinese and spaces",
+      "dimensions, not gameplay",
+      "GB18030 and exact relative dependencies",
+      "opaque binary and input script not read",
+      "invalid image diagnosed",
+      "source symlink not followed",
+      "no absolute resource paths",
+      "no source writes",
+      "positive warm cache",
+      "one changed file reparsed",
+      "deleted row removed",
+      "new version invalidates warm data",
+      "changed root rechecks bytes",
+      "missing old root never silently cached",
+      "force reread",
+      "output inside source rejected",
+      "Godot46 real root + case lookup",
+      "Godot missing_root",
+      "Godot empty_root",
+      "Godot wrong_root",
+      "colliding paths explicit and not auto-bound",
+      "Godot collision ambiguous",
+      "Godot actual source file exists"
+    ]
+  },
+  "runtime_sample": {
+    "collision_keys": [],
+    "counts": {
+      "audio": 56,
+      "image": 7987,
+      "map": 2751,
+      "model": 1182,
+      "opaque": 3130,
+      "table": 459
+    },
+    "diagnostics": 0,
+    "files": 15565,
+    "ok": true,
+    "resolved": true,
+    "stale_resolved": false,
+    "status": "ok",
+    "unsafe_resolved": false,
+    "version": "5670"
+  },
+  "cold_audit": {
+    "ok": true,
+    "status": "ok",
+    "version": "5670",
+    "counts": {
+      "files": 15565,
+      "bytes": 242112138,
+      "categories": {
+        "table": 459,
+        "model": 1182,
+        "image": 7987,
+        "opaque": 3130,
+        "map": 2751,
+        "audio": 56
+      },
+      "parsing": {
+        "ini_structure": 307,
+        "invalid": 16,
+        "opaque": 7063,
+        "dimensions_header": 7983,
+        "recognized_header": 60,
+        "text_only": 123,
+        "over_text_parse_limit": 1,
+        "tabular_structure": 12
+      },
+      "dependencies": {
+        "missing": 203792,
+        "available": 7826
+      },
+      "preview_verified": 0,
+      "gameplay_verified": 0
+    },
+    "cache": {
+      "scanned": 15565,
+      "deleted": 0
+    },
+    "elapsed_sec": 18.276
+  },
+  "warm_audit": {
+    "ok": true,
+    "status": "ok",
+    "version": "5670",
+    "counts": {
+      "files": 15565,
+      "bytes": 242112138,
+      "categories": {
+        "table": 459,
+        "model": 1182,
+        "image": 7987,
+        "opaque": 3130,
+        "map": 2751,
+        "audio": 56
+      },
+      "parsing": {
+        "ini_structure": 307,
+        "invalid": 16,
+        "opaque": 7063,
+        "dimensions_header": 7983,
+        "recognized_header": 60,
+        "text_only": 123,
+        "over_text_parse_limit": 1,
+        "tabular_structure": 12
+      },
+      "dependencies": {
+        "missing": 203792,
+        "available": 7826
+      },
+      "preview_verified": 0,
+      "gameplay_verified": 0
+    },
+    "cache": {
+      "previous_hit": 1,
+      "reused": 15565,
+      "deleted": 0
+    },
+    "elapsed_sec": 1.085
+  }
+}

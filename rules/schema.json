@@ -1,0 +1,323 @@
+{
+  "fusion_rate": {
+    "default": 0.75,
+    "min": 0,
+    "max": 1,
+    "label": "仅在副宠该项更高时的吸收比例",
+    "source": "用户确认默认75%，非官方原值"
+  },
+  "fusion_formula": {
+    "default": "difference",
+    "min": 0,
+    "max": 0,
+    "label": "正差×比例；或剩余差额递减的折减曲线",
+    "source": "单机推断：用户未指定公式",
+    "choices": [
+      "difference",
+      "diminishing"
+    ]
+  },
+  "fusion_rounding": {
+    "default": "floor",
+    "min": 0,
+    "max": 0,
+    "label": "整数舍入",
+    "source": "单机补充",
+    "choices": [
+      "floor",
+      "nearest",
+      "ceil"
+    ]
+  },
+  "fusion_curve_scale": {
+    "default": 100,
+    "min": 1,
+    "max": 100000,
+    "label": "折减曲线尺度",
+    "source": "单机补充"
+  },
+  "fusion_consume": {
+    "default": true,
+    "min": 0,
+    "max": 1,
+    "label": "确认后消耗副宠",
+    "source": "单机补充"
+  },
+  "defense_weight": {
+    "default": 0.38,
+    "min": 0.0,
+    "max": 1.5,
+    "label": "底伤扣除防御系数",
+    "source": "单机补充"
+  },
+  "crit_chance": {
+    "default": 0.1,
+    "min": 0,
+    "max": 1,
+    "label": "暴击概率",
+    "source": "单机补充"
+  },
+  "crit_multiplier": {
+    "default": 1.5,
+    "min": 1,
+    "max": 5,
+    "label": "暴击伤害倍率",
+    "source": "单机补充"
+  },
+  "damage_variation": {
+    "default": 0.04,
+    "min": 0,
+    "max": 0.5,
+    "label": "随机浮动幅度",
+    "source": "单机补充"
+  },
+  "guard_factor": {
+    "default": 0.5,
+    "min": 0,
+    "max": 1,
+    "label": "防御姿态受伤倍率",
+    "source": "单机补充"
+  },
+  "basic_mana": {
+    "default": 60,
+    "min": 0,
+    "max": 1000,
+    "label": "普攻回蓝",
+    "source": "单机补充"
+  },
+  "guard_mana": {
+    "default": 160,
+    "min": 0,
+    "max": 2000,
+    "label": "防御回蓝",
+    "source": "单机补充"
+  },
+  "mana_pool_scale": {
+    "default": 4.0,
+    "min": 0.25,
+    "max": 20,
+    "label": "基础最大法力池倍率，不修改原技能消耗",
+    "source": "单机补充"
+  },
+  "comet_power": {
+    "default": 1.15,
+    "min": 0.1,
+    "max": 5,
+    "label": "彗星乱舞无原表明确倍率，演示默认115%",
+    "source": "单机补充"
+  },
+  "formation_turns": {
+    "default": 3,
+    "min": 1,
+    "max": 12,
+    "label": "飞仙剑阵本地持续行动数",
+    "source": "单机补充"
+  },
+  "formation_bonus": {
+    "default": 0.02,
+    "min": 0,
+    "max": 1,
+    "label": "飞仙剑阵1级增伤/受伤",
+    "source": "来源 MagicExplain[100001] Lv1"
+  },
+  "sword_power": {
+    "default": 1.05,
+    "min": 0.1,
+    "max": 5,
+    "label": "御剑术总倍率，三段均分",
+    "source": "来源 MagicExplain[100003] Lv1；分段是单机决定"
+  },
+  "hp_wave_ratio": {
+    "default": 0.02,
+    "min": 0.001,
+    "max": 1,
+    "label": "剑气千秋按总生命比例",
+    "source": "来源 MagicExplain[100008] Lv1"
+  },
+  "hp_wave_min": {
+    "default": 100,
+    "min": 0,
+    "max": 100000,
+    "label": "剑气千秋单目标下限",
+    "source": "来源 MagicExplain[100008] Lv1"
+  },
+  "hp_wave_max": {
+    "default": 1000,
+    "min": 1,
+    "max": 100000,
+    "label": "剑气千秋单目标上限",
+    "source": "来源 MagicExplain[100008] Lv1"
+  },
+  "sleep_chance": {
+    "default": 0.25,
+    "min": 0,
+    "max": 1,
+    "label": "催眠概率",
+    "source": "来源 MagicExplain[6101173] Lv1"
+  },
+  "bind_chance": {
+    "default": 0.25,
+    "min": 0,
+    "max": 1,
+    "label": "束缚概率",
+    "source": "来源 MagicExplain[6100321] Lv1"
+  },
+  "heal_rate": {
+    "default": 0.15,
+    "min": 0,
+    "max": 1,
+    "label": "春风拂体恢复比例",
+    "source": "来源 MagicExplain[6101364] Lv1；以上限作基数是单机决定"
+  },
+  "weak_bonus": {
+    "default": 0.1,
+    "min": 0,
+    "max": 3,
+    "label": "血煞易伤比例",
+    "source": "来源 MagicExplain[300077] Lv1"
+  },
+  "weak_turns": {
+    "default": 3,
+    "min": 1,
+    "max": 12,
+    "label": "血煞持续",
+    "source": "来源 MagicExplain[300077] Lv1"
+  },
+  "clone_chance": {
+    "default": 0.15,
+    "min": 0,
+    "max": 1,
+    "label": "分身追加概率",
+    "source": "来源 MagicExplain[6100320] Lv1"
+  },
+  "clone_power": {
+    "default": 0.98,
+    "min": 0,
+    "max": 5,
+    "label": "分身伤害倍率",
+    "source": "来源 MagicExplain[6100320] Lv1"
+  },
+  "strike_power": {
+    "default": 1.05,
+    "min": 0.1,
+    "max": 5,
+    "label": "强力打击倍率",
+    "source": "来源 MagicExplain[6102319] Lv1"
+  },
+  "sleep_power": {
+    "default": 0.5,
+    "min": 0,
+    "max": 5,
+    "label": "催眠倍率",
+    "source": "来源 MagicExplain[6101173] Lv1"
+  },
+  "cc_turns": {
+    "default": 3,
+    "min": 1,
+    "max": 12,
+    "label": "催眠/束缚跳过行动轮数",
+    "source": "来源 MagicExplain[6101173/6100321]，行动扣减时点单机决定"
+  },
+  "bite_power": {
+    "default": 1.2,
+    "min": 0.1,
+    "max": 5,
+    "label": "绝命撕咬倍率",
+    "source": "来源 MagicExplain[6101360] Lv1"
+  },
+  "bleed_ratio": {
+    "default": 0.15,
+    "min": 0,
+    "max": 1,
+    "label": "每次流血比例",
+    "source": "来源 MagicExplain[6101360] Lv1"
+  },
+  "bleed_turns": {
+    "default": 2,
+    "min": 1,
+    "max": 12,
+    "label": "流血轮数",
+    "source": "来源 MagicExplain[6101360] Lv1"
+  },
+  "reward_gold": {
+    "default": 72,
+    "min": 0,
+    "max": 99999,
+    "label": "每次胜利金币",
+    "source": "单机补充"
+  },
+  "reward_xp": {
+    "default": 45,
+    "min": 0,
+    "max": 99999,
+    "label": "每次胜利角色经验",
+    "source": "单机补充"
+  },
+  "pet_xp": {
+    "default": 40,
+    "min": 0,
+    "max": 99999,
+    "label": "每次胜利出阵幻兽经验",
+    "source": "单机补充"
+  },
+  "level_xp": {
+    "default": 100,
+    "min": 1,
+    "max": 10000,
+    "label": "角色升一级经验",
+    "source": "单机补充"
+  },
+  "pet_level_xp": {
+    "default": 80,
+    "min": 1,
+    "max": 10000,
+    "label": "幻兽升一级经验",
+    "source": "单机补充"
+  },
+  "pet_growth_atk": {
+    "default": 3,
+    "min": 0,
+    "max": 300,
+    "label": "升一级加攻击",
+    "source": "单机补充"
+  },
+  "pet_growth_hp": {
+    "default": 18,
+    "min": 0,
+    "max": 3000,
+    "label": "升一级加生命",
+    "source": "单机补充"
+  },
+  "reward_item": {
+    "default": "110010",
+    "min": 0,
+    "max": 0,
+    "label": "确定掉落；来源物品ID，发放为单机决定",
+    "source": "单机补充",
+    "choices": [
+      "110010",
+      "111010"
+    ]
+  },
+  "reward_feed": {
+    "default": true,
+    "min": 0,
+    "max": 1,
+    "label": "胜利时若无副宠补发一只",
+    "source": "单机补充"
+  },
+  "hero_initial_level": {
+    "default": 13,
+    "min": 1,
+    "max": 100,
+    "label": "初始角色等级",
+    "source": "单机补充"
+  },
+  "max_rounds": {
+    "default": 60,
+    "min": 1,
+    "max": 300,
+    "label": "回合上限判负",
+    "source": "单机补充"
+  }
+}
