@@ -58,3 +58,5 @@ godot --headless --path . --script res://tests/fx/smoke.gd -- "D:\KXClient" "D:\
 Linux Godot 4.6.stable.official.89cea1439：760023 / 600006 合计启动 4 个图层，首次帧与峰值帧确实有像素变化；原音频进入音频总线，混音缓冲有非零样本；Ogg 背景音乐开始播放。无头使用 Dummy 声卡，不是 Windows 扬声器听感验证。带窗口并在命令末附保存 PNG 路径，可抓实际引擎帧。
 
 普通战斗的[剑气千秋双目标连击](../docs/skill-100008-impact.md)已按受伤事件接回两只敌人，并区分缺素材与缺整组。
+
+三项既有队伍技能的原表动作、多人锚点和实际缺件见 [原队伍技能演出](../docs/source-party-casts.md)。

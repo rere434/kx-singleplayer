@@ -33,6 +33,8 @@ func run(path:String,generation:int,rule_values:Dictionary,prepare_rules:bool,co
 	if not _step("饰品和防具",.46):return _stop(generation,path)
 	var accessories:Dictionary=next.load_accessories(root)
 	if cancelled():return _stop(generation,path)
+	r["equipment_quality"]=next.load_quality(root)
+	if cancelled():return _stop(generation,path)
 	next.armor.load_local(root)
 	r["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
 	if not _step("原生幻兽与技能",.62):return _stop(generation,path)

@@ -251,6 +251,8 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if growth.book.quality_source!=null and growth.book.quality_source.gem.get("id")==id:return "白碧石"
+	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)
 	if growth.book.armor.rows.has(id):return str(growth.book.armor.rows[id].name)
 	if iron.entries.has(id):return str(iron.entries[id].name)
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
@@ -267,6 +269,7 @@ func _eligible(id:String)->String:
 		if not _armor_owner():return "防具属于第一主角，请切回本人。"
 		if not iron_save.is_valid():return "当前不可改动防具。"
 		return growth.book.armor.can_wear(profile,id)
+	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
@@ -374,6 +377,8 @@ func refresh()->void:
 		detail.text="%s　×%d　%s\n%s · 需Lv.%d · %s\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,Gear.SLOTS[Gear.slot_for(selected)],int(t.usRequiredLevel),Gear.statline(t),Gear.compare(profile,growth.book.catalog.items,selected)]
 		var projected:=Gear.preview_delta(profile,growth.book,selected)
 		if projected!="":detail.text+=" · "+projected
+	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
+		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]

@@ -1,6 +1,39 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "wild_drill": {
+      "base": "wild_drill.json",
+      "file": "wild_drill.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放手动走点练功"
+        },
+        "allow_local_point": {
+          "type": "bool",
+          "label": "无可用原路标时允许本机切磋点"
+        },
+        "local_walk_steps": {
+          "type": "int",
+          "min": 1,
+          "max": 16,
+          "label": "本机切磋点目标步数"
+        },
+        "candidate_limit": {
+          "type": "int",
+          "min": 2,
+          "max": 96,
+          "label": "本次逐外观验证上限"
+        }
+      }
+    },
+    "equipment_quality": {
+      "base": "quality_policy.json", "file": "equipment_quality.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"开放本机品质改良","source":"单机开关；不撤销已有装备。"},
+        "stone_silver": {"type":"int","min":1,"max":1000000,"label":"白碧石本机采购单价","source":"离线采购结算使用实战所得银两，非原灵石兑换价。"}
+      }
+    },
     "iron_weapon": {
       "base": "iron_weapon_policy.json",
       "file": "iron_weapon.local.json",
@@ -1299,6 +1332,38 @@
           "max": 2000,
           "label": "首通人物经验（每个角色仅一次）",
           "source": "单机开发参数；原样本不含这个关卡的服务端规则。不会重置已经落盘的首通记录。"
+        }
+      }
+    },
+    "pet_art_ranks": {
+      "base": "pet_art_ranks.json",
+      "file": "pet_art_ranks.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放取得个体的神技进修",
+          "source": "本机替代飞升条件；不赋予飞升或更改原技能参数"
+        },
+        "second_fee": {
+          "type": "int",
+          "min": 0,
+          "max": 50000,
+          "label": "第二阶学费（银两）",
+          "source": "本机进修门槛；并非原服飞升的费用或胜场"
+        },
+        "extra_fee": {
+          "type": "int",
+          "min": 0,
+          "max": 50000,
+          "label": "每进一阶的新增银价",
+          "source": "本机进修门槛；并非原服飞升的费用或胜场"
+        },
+        "wins_per_step": {
+          "type": "int",
+          "min": 0,
+          "max": 1000,
+          "label": "每进一阶所需本宠新增参战胜场",
+          "source": "本机进修门槛；并非原服飞升的费用或胜场"
         }
       }
     }

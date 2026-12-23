@@ -583,7 +583,11 @@ func capture_page(tab_index:int=0,individual:String="")->void:
 		page.select_tab(tab_index)
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
 	if screen!=expected_screen or source!=expected_root or not scan_result.get("ok",false) or training or block_save:return {"ok":false,"message":"当前模式或资源目录已改变；没有写档。"}
-	return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+	var drill=expected_screen=="battle" and field_previous.get("drill",false)
+	if drill and (source!=field_previous.source or SLOT!=field_previous.slot or _wild_slot_sha()!=field_previous.slot_sha):return {"ok":false,"message":"练功期间存档在别处变动，没有覆盖。"}
+	var paid=Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
+	if drill and paid.ok:field_previous.slot_sha=_wild_slot_sha()
+	return paid
 func taming_page()->void:
 	if screen!="capture" or training or block_save or not scan_result.get("ok",false) or not _points_valid_for_battle():return
 	var path="res://app/taming_contract_page.gd";if not ResourceLoader.exists(path):tell("当前版本没有驯兽委托。");return
@@ -724,20 +728,47 @@ func open_custom_field()->void:
 	var prior=world_view.get_node_or_null("CustomFieldGate")
 	if prior!=null and not prior.is_queued_for_deletion():return
 	var panel_=preload("res://app/custom_field_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view)
+func open_wild_drill()->void:
+	if training or block_save or screen!="world" or not is_instance_valid(world_view) or world_view.state().get("tour",true) or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var prior=world_view.get_node_or_null("WildDrillGate")
+	if prior!=null:return
+	var panel_=preload("res://app/wild_drill_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view)
+func start_wild_drill(plan)->bool:
+	return _start_configured_field(plan,true)
 func start_custom_field(plan)->bool:
+	return _start_configured_field(plan,false)
+func _start_configured_field(plan,drill:bool)->bool:
 	if plan==null or sim==null or training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("tour",true):return false
 	if not hunt_session.is_empty() or not sparring_backup.is_empty() or not field_previous.is_empty() or not _points_valid_for_battle():return false
 	var here=world_view.save_state()
 	if here.get("map","")=="" or not journey.can_enter(str(here.map)) or journey.summary().battle_bound:return false
-	var gate=world_view.get_node_or_null("CustomFieldGate")
+	var gate=world_view.get_node_or_null("WildDrillGate" if drill else "CustomFieldGate")
 	if gate==null or gate.plan!=plan or not gate.is_visible_in_tree():return false
+	if drill and not gate.can_start():return false
+	if drill and (gate.slot_sha!=_wild_slot_sha() or not _wild_slot_current()):
+		plan.stop("角色档已变动或不可写，请重新打开本图练功。");return false
 	var old_book=sim.book
 	var result=plan.make_battle(book,profile,sim,int(Time.get_unix_time_from_system())%2147483000,source,supplement,str(here.map))
 	if not result.ok:tell(str(result.message));return false
 	capture_world();battle_map_id=str(here.map)
-	field_previous={"book":old_book,"avatars":avatar_ids,"custom":true};avatar_ids=result.avatars;field_label=result.label
-	shell("battle");battle_layout();header_tag.text="玩家自编遭遇  /  "+battle_map_id;tell(field_label+" · 普通战奖励，不是原服配置。")
+	field_previous={"book":old_book,"avatars":avatar_ids,"custom":true,"drill":drill}
+	if drill:
+		field_previous.slot_sha=gate.slot_sha;field_previous.source=source;field_previous.slot=SLOT
+	avatar_ids=result.avatars;field_label=result.label
+	shell("battle");battle_layout();header_tag.text=("本机练功" if drill else "玩家自编遭遇")+"  /  "+battle_map_id;tell(field_label+" · 普通战奖励，不是原服配置。")
 	return true
+# Ignore walk coordinates: the initial formal save predates the default empty journey being attached in memory.
+func _wild_slot_sha()->String:
+	return "" if Disk.slot_path_problem(SLOT)!="" or not FileAccess.file_exists(SLOT) else FileAccess.get_sha256(SLOT)
+func _wild_slot_current()->bool:
+	if not FileAccess.file_exists(SLOT) or Disk.slot_path_problem(SLOT)!="":return false
+	var f=Disk.read_json(SLOT)
+	if not f.ok:return false
+	var raw=Disk.unpack_slot(f.value)
+	if not raw.get("ok",false):return false
+	var expected=profile.duplicate()
+	if not raw.profile.has("journey") and expected.has("journey") and journey.summary().status=="idle":expected.erase("journey")
+	return preload("res://quests/bamboo_trial/trial.gd").same_data(raw.profile,expected)
 func enter_battle(as_quest:bool=false)->void:
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
 	if not training and screen=="world" and is_instance_valid(world_view) and world_view.has_method("has_local_encounter") and not world_view.has_local_encounter():
@@ -966,6 +997,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 饰品",quality_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
@@ -997,6 +1029,12 @@ func hero_points_page()->void:
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
+func quality_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("quality");header_tag.text="装备品质改良"
+	var pg=preload("res://app/quality_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("quality",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.quality_source)
+
 func equipment_forge_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("forge");header_tag.text="OFFLINE  /  等级锻造大师";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/equipment_forge_page.gd").new();box.add_child(pg)

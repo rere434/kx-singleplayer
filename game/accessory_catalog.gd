@@ -57,7 +57,11 @@ static func read_external(root:String)->Dictionary:
 	# Fingerprint of ordinary, known table fields only. This is a version identity guard, not an anti-cheat system.
 	if "\n".join(names).sha256_text()!=SIG:return fail("17件的基础字段与已核版不符，不开放这批外部装备或价格。")
 	return {"ok":true,"count":records.size(),"items":records,"message":"饰品核实17件，同类替换。"}
-static func slot_for(id:String)->String:return str(TYPESLOT.get(id.left(3),"")) if id in IDS else ""
+static func slot_for(id:String)->String:
+	if id in IDS:return str(TYPESLOT.get(id.left(3),""))
+	# A non-base ID is only wearable/stats-bearing if its actual table row is in the loaded catalog.
+	if id.length()==6 and id.right(1) in ["1","2","3","4"] and id.left(5)+"0" in IDS:return str(TYPESLOT.get(id.left(3),""))
+	return ""
 static func owned(p:Dictionary,id:String)->bool:
 	if not p.get("inventory") is Dictionary:return false
 	var n=p.inventory.get(id,0)

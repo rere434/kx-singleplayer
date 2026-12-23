@@ -9,7 +9,9 @@ const OVERRIDE="user://pet_art_lessons.local.json"
 const KEY="offline_pet_art_lesson"
 const DEFINITIONS={"6101374":["200110","火云老道","101","化骨伤筋",500,"4"],"6101342":["211300","孙悟空","443","力斩千钧",900,"1"]}
 const HINT="官网为飞升一阶神技。本机教学只授这只宠一级招式，不赋予飞升、星级或其它收益。"
+var ranks=preload("res://game/pet_art_ranks.gd").new()
 var monster_types={}
+var rank_species_row=""
 var path="";var rows={};var by_type={};var cfg={};var error=""
 func bad(msg:String)->Dictionary:return {"ok":false,"message":msg}
 func _policy()->Dictionary:
@@ -23,6 +25,7 @@ func _policy()->Dictionary:
 		c.merge(patch,true)
 	return c if c.size()==4 and c.get("schema")=="kx.pet-art-lesson/1" and c.get("allow_local_lesson") is bool and Role._exact_int(c.get("required_wins"),0,99999) and Role._exact_int(c.get("silver_fee"),0,1000000) else {}
 func load_local(root_path:String)->Dictionary:
+	ranks.grades={};ranks.policy={};rank_species_row=""
 	path=root_path;rows={};by_type={};monster_types={};cfg=_policy();error=""
 	if cfg.is_empty():error="教学配置不合法，未开放购买。"
 	if not root_path.is_absolute_path():return bad("未载入本机客户端。")
@@ -50,7 +53,9 @@ func load_local(root_path:String)->Dictionary:
 			var end=pet_bytes.find(10,off);if end<0:end=pet_bytes.size()
 			var prefix=(str(ident)+"\t").to_ascii_buffer()
 			if pet_bytes.slice(off,mini(end,off+prefix.size()))==prefix:
-				var a=db._decode(pet_bytes.slice(off,end),utf).split("\t",true);if a.size()>1:nm=a[1];count+=1
+				var raw=pet_bytes.slice(off,end);var a=db._decode(raw,utf).split("\t",true);if a.size()>1:nm=a[1];count+=1
+				if str(ident)==ranks.TYPE:
+					var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw);rank_species_row=ctx.finish().hex_encode()
 			off=end+1
 		if count==1:species_names[ident]=nm
 	var desc=helper.sections(helper.blob("ini/MagicExplain.ini"),DEFINITIONS)
@@ -75,14 +80,39 @@ func load_local(root_path:String)->Dictionary:
 		if id=="6101374" and (canonical!="消耗500点法力,使敌方2个目标受到伤害增加10%,持续2回合" or statuses.get("610137401")!=["2","化骨伤筋","受到伤害增加10%，持续2回合。"]):continue
 		if id=="6101342" and canonical!="消耗900点法力,近身单体攻击造成140%的伤害,并且有20%几率使其眩晕2回合。(对怪眩晕40%几率)":continue
 		rows[id]={"id":id,"level":1,"name":v[3],"description":str(source.Explain1)+" "+HINT,"target_kind":"enemy","targets":2 if id=="6101374" else 1,"hits":1,"cost":int(v[4]),"species_id":sid,"appearance":"monster_"+str(v[2])};by_type[sid]=id
+	ranks.index(rows.get(ranks.ID,{}),desc.get(ranks.ID,{}),lines,st_lines)
 	return {"ok":not rows.is_empty(),"count":rows.size(),"message":error if error!="" else "本机已核对 "+str(rows.size())+" 种一级飞升神技。"}
-func pet_row(p:Dictionary)->Dictionary:
+func _base_row(p:Dictionary)->Dictionary:
 	var stamp=p.get(KEY);var sid=p.get("type_id")
 	if not sid is String or not by_type.has(sid) or not stamp is Dictionary:return {}
 	var id=by_type[sid]
 	if stamp.size()!=4 or stamp.get("schema")!="kx.pet-art/local1" or stamp.get("type_id")!=sid or stamp.get("skill_id")!=id or not Role._exact_int(stamp.get("level"),1,1):return {}
 	if p.has("avatar") and p.avatar!=rows[id].appearance:return {}
 	return rows[id]
+func pet_row(p:Dictionary)->Dictionary:
+	return ranks.trained(_base_row(p),p)
+func next_rank(p:Dictionary,key:String,ledger)->Dictionary:
+	if not p.get("pets") is Dictionary or not p.get("created_role") is Dictionary:return bad("缺失正式角色与个体名册。")
+	var pet=p.pets.get(key,{})
+	if not pet is Dictionary or cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机教学已关闭或名册有误。")
+	if ledger==null or ledger.root_path!=path or not ledger.inspect(pet).get("ok",false):return bad("出生资料与当前本机来源不一致。")
+	var q=ranks.offer(p,key,_base_row(pet))
+	if q.ok:q.source_fingerprint=rank_species_row
+	return q
+func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
+	if not writer.is_valid() or not q.get("key") is String:return bad("保存不可用。")
+	# Re-read the actual source and policy only when paying, never on UI redraw or per battle turn.
+	var fresh=get_script().new();fresh.load_local(path)
+	var now=fresh.next_rank(p,q.key,ledger)
+	if not now.ok:return now
+	if now!=q:return bad("本宠、战绩、学费或原资料变化，请重新预览。")
+	var candidate=p.duplicate(true)
+	candidate.gold=int(now.wallet)-int(now.fee)
+	candidate.pets[now.key][ranks.KEY]={"v":ranks.V,"uid":now.uid,"skill":now.skill,"rank":now.rank}
+	var saved=writer.call(candidate.duplicate(true))
+	if not saved is Dictionary or saved.get("ok")!=true:return bad("保存失败，未扣银或升阶。")
+	p.clear();p.merge(candidate,true)
+	return {"ok":true,"persisted":true,"message":"这只火云老道的化骨伤筋已修至%d阶。"%now.rank}
 func offer(p:Dictionary,key:String)->Dictionary:
 	if cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机未开启飞升神技教学。")
 	if not p.get("pets") is Dictionary or not p.pets.get(key) is Dictionary:return bad("未选到已入册幻兽。")
@@ -104,14 +134,17 @@ func learn(p:Dictionary,quote:Dictionary,writer:Callable)->Dictionary:
 	var result=writer.call(candidate.duplicate(true));if not result is Dictionary or result.get("ok")!=true:return bad("未能保存，没扣钱也没学技。")
 	p.clear();p.merge(candidate,true);return {"ok":true,"persisted":true,"message":"已学会本机体验版一级"+str(rows[now.skill].name)+"；该宠出征后在法术菜单使用。"}
 static func incoming(v:Dictionary,n:int)->int:
-	return roundi(float(n)*1.10) if int(v.get("hg_turns",0))>0 else n
-static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array):
+	return roundi(float(n)*(1.+.01*int(v.get("hg_pct",10)))) if int(v.get("hg_turns",0))>0 else n
+static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array,skill:Dictionary):
 	if id=="6101374":
 		var picks=[v.id];for uid in legal:
-			if uid!=v.id:picks.append(uid);break
+			if uid!=v.id and picks.size()<int(skill.get("targets",2)):picks.append(uid)
 		for uid in picks:
 			var victim:Dictionary=sim.units[uid];victim.hg_turns=2
-			sim._ev(e,"debuff",u.id,uid,id,2);e[-1].stat="incoming_damage";e[-1].percent=10
+			var pct=int(skill.get("percent",10))
+			if pct!=10:victim.hg_pct=pct
+			else:victim.erase("hg_pct")
+			sim._ev(e,"debuff",u.id,uid,id,2);e[-1].stat="incoming_damage";e[-1].percent=pct
 		return
 	# Use a normal-hit baseline once. Armor, guard and seeded damage rolls are local battle rules.
 	sim._apply(e,u,v,id,maxi(1,roundi(1.40*sim._damage(u,v,1.0))))

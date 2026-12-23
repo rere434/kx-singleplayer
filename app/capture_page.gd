@@ -236,14 +236,20 @@ func _deputy():
 		on_result(rule.register(user_profile,picked_pet,persist_profile));refresh()
 func _preview_art():
 	if pet_arts==null or not attached or tab_idx!=2 or art_confirm.visible:return
-	art_quote=pet_arts.offer(user_profile,picked_pet)
+	art_quote=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if _can_show_rank() else pet_arts.offer(user_profile,picked_pet)
 	if not art_quote.ok:status.text=art_quote.message;art_quote={};return
-	art_confirm.dialog_text="%s · %s\n%s\n本次 %d 银两，现有 %d 银两。" % [user_profile.pets[picked_pet].name,pet_arts.rows[art_quote.skill].name,art_quote.message,art_quote.fee,art_quote.wallet]
+	art_confirm.title="本宠神技进修" if art_quote.has("rank") else "单机神技研习"
+	art_confirm.ok_button_text="确认进修" if art_quote.has("rank") else "确认研习"
+	art_confirm.dialog_text="%s · %s\n%s" % [user_profile.pets[picked_pet].name,pet_arts.rows[art_quote.skill].name,art_quote.message]
+	if not art_quote.has("rank"):art_confirm.dialog_text+="\n本次 %d 银两，现有 %d 银两。" % [art_quote.fee,art_quote.wallet]
 	art_confirm.popup_centered(Vector2i(500,180))
 func _commit_art():
 	var q=art_quote.duplicate(true);art_quote={}
 	if not attached or tab_idx!=2 or q.get("key")!=picked_pet or not is_visible_in_tree():return
-	on_result(pet_arts.learn(user_profile,q,persist_profile));refresh()
+	on_result(pet_arts.commit_rank(user_profile,q,persist_profile,birth_ledger) if q.has("rank") else pet_arts.learn(user_profile,q,persist_profile));refresh()
+func _can_show_rank()->bool:
+	var pet=user_profile.get("pets",{}).get(picked_pet)
+	return pet is Dictionary and pet.has(pet_arts.KEY) and pet.get("type_id")=="200110" and not pet_arts.ranks.uid(pet).is_empty()
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
 	if id=="":return
@@ -466,8 +472,10 @@ func render_details():
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
 	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
 	if art_button.visible:
-		var off=pet_arts.offer(user_profile,picked_pet)
-		art_button.disabled=not off.ok;art_button.text="研习本宠神技" if off.ok else "本宠神技 · "+str(off.message)
+		var advance=_can_show_rank()
+		var off=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if advance else pet_arts.offer(user_profile,picked_pet)
+		art_button.disabled=not off.ok;art_button.text=("进修化骨伤筋" if advance else "研习本宠神技") if off.ok else (("化骨伤筋 · 已满阶" if str(off.message).contains("九阶") else "化骨伤筋 · 暂不可进修") if advance else "本宠神技 · "+str(off.message))
+		if advance:pet_stats.text+="\n"+str(off.message).get_slice("\n",0)
 		art_button.tooltip_text=off.message
 	btn_recall.disabled=p.is_empty() or not p.get("deployed",false)
 	btn_recall.text="仍要召回" if confirm_recall==picked_pet and confirm_recall!="" else "召回到储备"

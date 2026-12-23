@@ -2,6 +2,7 @@ extends Control
 ## Arena 6000: supplied floor + skydome, original C3 coordinates, UV, triangles and bind pose.
 ## Lens and projected unit formation are local presentation choices. No exported art in project.
 signal target_picked(id: String)
+const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
@@ -119,7 +120,9 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fx-cache="):fx_cache=a.trim_prefix("--fx-cache=")
 	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
-	NativePetPresentation.install(sk_fx,root_path,{JianqiMotion.ID:true,"6101360":true,"100003":true})
+	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
+	source_skills.merge(PartyCast.OUTCOME)
+	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
@@ -355,12 +358,22 @@ func play_events(events:Array)->void:
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
 				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
+			if PartyCast.OUTCOME.has(s):
+				# These offline assignments only know rank I; don't downgrade newer data.
+				missing_rank=missing_rank or NativePetPresentation.rank(e)!=1
+				var known_actions:Dictionary=sk_fx.describe(s,fx_rank).get("actions",{})
+				if not known_actions.is_empty():
+					missing_rank=missing_rank or int(known_actions.get("bHasHit",0))!=1 or int(known_actions.get("uHitCount",0))!=1
 			if missing_rank:fx_rank=-1 # Never use even a mislabelled I/II cache in place of this grade.
 			flags[a].last_order=int(flags[a].get("last_order",0))+1
-			if s!=JianqiMotion.ID and not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
+			if s!=JianqiMotion.ID and not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s) or PartyCast.OUTCOME.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
 				var r:Dictionary=sk_fx.describe(s,fx_rank)
 				var p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot) if s==MultiHit.ID else {}
+				if PartyCast.OUTCOME.has(s):
+					# Only enable the exact local row: an absent own motion never falls back to generic cast or melee.
+					p=PartyCast.contacts(events,event_i,r.get("actions",{}),_chest,_foot)
+					more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
 				if SourceCues.NAMES.has(s) and not missing_rank:
 					p=MultiHit.plan(events,event_i,r.get("actions",{}),_chest,_foot,s)
 					more_motions=_secondary_motion(a,JianqiMotion.timeline(r.get("actions",{})),int(flags[a].last_order))
@@ -390,9 +403,9 @@ func play_events(events:Array)->void:
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
 			if not basic_notes.is_empty():toast+=" · "+" / ".join(basic_notes)
 			if (Penglai.KINDS.has(s) or e.has("source_route")) and int(e.get("rank",1))>1:toast+=" %d阶"%int(e.rank)
-			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s):
+			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s) or PartyCast.OUTCOME.has(s):
 				var note="本阶缓存缺失或不匹配；未播低阶演出" if missing_rank else sk_fx.material_notice(s,fx_rank)
-				if s==JianqiMotion.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s):
+				if s==JianqiMotion.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s) or SourceCues.NAMES.has(s) or PartyCast.OUTCOME.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
 					for absent in more_motions:details.append("缺动作%d"%absent)

@@ -98,7 +98,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 		if id in ["pet1","pet2"] and not active.is_empty():
 			var art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
-				_pet_rows[art.id]=art
+				_pet_rows[ref_id]={art.id:art}
 				if not art.id in u.skills:u.skills.append(art.id)
 		if u.side=="enemy" and visual.begins_with("monster_") and book.pet_arts.monster_types.has(source_type):u.original_monster_target=true
 		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
@@ -115,7 +115,8 @@ func snapshot()->Dictionary:
 func _skill(id:String)->Dictionary:
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
-	if _pet_rows.has(id):return _pet_rows[id].duplicate(true)
+	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
+	if personal.has(id):return personal[id].duplicate(true)
 	if _school_rows.has(id):return _school_rows[id].duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
@@ -235,13 +236,13 @@ func act(id:String,target:String)->Dictionary:
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
-	if PetArt.DEFINITIONS.has(id):e[-1].rank=1
+	if PetArt.DEFINITIONS.has(id):e[-1].rank=int(sk.get("level",1))
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 		if e[-1].rank>=3:
 			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
 	match id:
-		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal)
+		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
 			# Local formation adjacency, not the original client’s tile footprint.
