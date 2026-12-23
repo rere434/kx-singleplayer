@@ -1,0 +1,72 @@
+{
+  "schema": "kx.reviewed-ghost-facts/1",
+  "client": "5670",
+  "authority": "unique exact six-range reviewed candidates, not official PID foreign-key",
+  "rows": {
+    "301200": {
+      "pid": 10,
+      "look": "454",
+      "row_sha256": "48efeeec47f9a84d453cc0a1f469e97f4580e42c47b118da6c986df233cad2e3"
+    },
+    "300400": {
+      "pid": 16,
+      "look": "464",
+      "row_sha256": "88de77761bde2e41a12570cbb8f876af8b8764aefdfe62d7686fff20b09e58f9"
+    },
+    "300510": {
+      "pid": 22,
+      "look": "437",
+      "row_sha256": "22ee7c82c8f05c41d138e66a7e106ba08ab4b9b0b63b58698109d9ac2245ce29"
+    },
+    "311500": {
+      "pid": 25,
+      "look": "452",
+      "row_sha256": "0ded19381220b4b9b031871d64be3898681006c99a278a3e3e1222e1204c148d"
+    },
+    "300900": {
+      "pid": 43,
+      "look": "138",
+      "row_sha256": "1b974ab3b06f4f9595adf6b1685e7f74c105d78d7d01a92e3c49533ae4b781f0"
+    },
+    "300200": {
+      "pid": 45,
+      "look": "446",
+      "row_sha256": "b20d19fdfc3372a9f673a8ed02f30fd0b2895cd27a0abc4ef8ebdc0d061e7fdd"
+    },
+    "311600": {
+      "pid": 54,
+      "look": "106",
+      "row_sha256": "127bbf75098f780a6db48de9b1b853b13389987e185bed7089c32ff7fe60e007"
+    },
+    "311800": {
+      "pid": 79,
+      "look": "246",
+      "row_sha256": "6269f4566e2eddbc31902663ed0e9740294bbd35a6475d50ce8af68697884af5"
+    },
+    "311900": {
+      "pid": 84,
+      "look": "471",
+      "row_sha256": "03e83c4fd152cbee82b9bfbcb77070e79de8ca200b2b57c00658e82056a12591"
+    },
+    "312100": {
+      "pid": 87,
+      "look": "265",
+      "row_sha256": "9b8c44b4892c4637af8e8b0b7b854f33d468f4ca1eaf70766e5c70b2ab690d8f"
+    },
+    "312200": {
+      "pid": 96,
+      "look": "538",
+      "row_sha256": "f1d99396cc900498eaf313126fd83546b7e80a6eaff6e58bddbd4e43cd9a3f6e"
+    },
+    "312300": {
+      "pid": 101,
+      "look": "271",
+      "row_sha256": "d0f27dc70085e888b3b8cd0909969c0246135c67bd9c12d4c2a95f012fa28c5d"
+    },
+    "312400": {
+      "pid": 111,
+      "look": "282",
+      "row_sha256": "cf2b9b50edc21e5d007ad9a9ca0bdfac7d3d584d5acdf1ecb2151ecd285576f4"
+    }
+  }
+}

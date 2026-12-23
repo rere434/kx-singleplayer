@@ -58,7 +58,7 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 		var role_issue=facts.role_issue(p,id)
 		if role_issue!="":return no(role_issue,"role")
 		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽，先完成特修。","durability")
-		var weapon=facts.weapon_items.has(id)
+		var weapon=facts.weapon_id(id)
 		if weapon and not facts.weapon_source.equipped(p,id):return no("武器必须是本人当前已核实主手；副手尚未接入。","weapon")
 		if (weapon and op in ["open","open2"]) or (not weapon and op in ["open_weapon","open_weapon2"]):return no("原武器开孔须血脂石，非武器才使用开天宝锥/辟地宝钻。","route")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
@@ -125,7 +125,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("原确认已失效。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
 	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace","open_weapon","open_weapon2"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true):return no("资料、角色或原确认已变化；未支付。","stale")
-	if q.op in ["open_weapon","open_weapon2","inlay","replace"] and facts.weapon_items.has(q.id) and not facts.weapon_source.equipped(p,q.id,true):return no("武器或本人主手原资料已改变，不消耗。","source")
+	if q.op in ["open_weapon","open_weapon2","inlay","replace"] and facts.weapon_id(q.id) and not facts.weapon_source.equipped(p,q.id,true):return no("武器或本人主手原资料已改变，不消耗。","source")
 	var fresh=preview(p,q.op,q.id,q.gem,q.hole)
 	if not fresh.ok or fresh!=q:return no("条件已变化；请重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var supply=State.socket_supply(a).duplicate(true)

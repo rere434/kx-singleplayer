@@ -68,7 +68,7 @@ func setup(p:Dictionary,source:String,facts)->void:
 	quote_text=art.txt(self,"",15,Color("#ffdb9a"));quote_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;quote_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	detail=art.txt(self,"",15);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	status=art.txt(self,"",14,Color("#bde7d4"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	status.text="在右侧选自己的饰品或普通防具。图标缺原件时以文字显示。"
+	status.text="在右侧选自己的饰品、防具或已佩戴主手。图标缺原件时以文字显示。"
 	refresh()
 func turn(by:int):
 	page=clampi(page+by,0,maxi(0,ceili(ids.size()/40.)-1));refresh()
@@ -103,7 +103,7 @@ func refresh():
 	if target!="":
 		detail.text="%s：%s　→　%s：%s\n%s"%[f.label(chosen),f.statline(chosen),f.label(target),f.statline(target),ready.message]
 	elif chosen!="":detail.text=f.label(chosen)+"：本机没有此物的下一档品质。"
-	else:detail.text="同等级升一品，不会升装备等级。普通饰品、衣服、鞋带可到对应货架购买；白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
+	else:detail.text="同等级升一品，不会升装备等级。普通饰品、防具和白品武器可到对应货架购买；主手需已佩戴且有原品质/身份/动作依据。白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
 func request(op:String):
 	if token!=0:return
 	var q=system.quote(profile,op,chosen)

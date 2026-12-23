@@ -6,7 +6,7 @@ SCHEMA = "kx-local-catalog/1.2"
 ROOT_DIRS = {"ani","map","c3","ini","data","music","sound","ec"}
 # These small, directly consumed FX recipe tables must stay current even if a tool
 # deliberately preserved file size and mtime. Other large assets retain incremental IO.
-FX_RECIPE_TABLES = frozenset(("ini/sdb_tsv/magictype.tsv","ini/action3deffect.ini","ini/sdb_tsv/skillstatus.tsv"))
+FX_RECIPE_TABLES = frozenset(("ini/sdb_tsv/magictype.tsv","ini/action3deffect.ini","ini/sdb_tsv/skillstatus.tsv","ini/flyeffect.ini"))
 EXT = {**dict.fromkeys([".png",".jpg",".jpeg",".webp",".tga",".dds"],"image"),
        **dict.fromkeys([".wav",".ogg"],"audio"), **dict.fromkeys([".ini",".ani",".tsv",".csv",".json"],"table"),
        **dict.fromkeys([".dmap",".bmap",".pul",".scene",".rgn"],"map"),".c3":"model"}

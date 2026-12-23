@@ -11,6 +11,7 @@ var items: Dictionary = {} # the five retained rows of each approved family
 var edges: Dictionary = {}
 var gem: Dictionary = {}
 var armor_grade=preload("res://game/armor_grade_source.gd").new()
+var weapon_grade=preload("res://game/weapon_grade_source.gd").new()
 var error := ""
 
 static func uint_text(s:String,limit:int)->bool:
@@ -26,10 +27,10 @@ func current(deep:bool=false)->bool:
 	return true
 
 func fail(why:String)->bool:
-	gem.clear();items.clear();edges.clear();snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();error=why;return false
+	gem.clear();items.clear();edges.clear();snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
 
-func load_local(path:String,base:Dictionary,include_armor:=true)->bool:
-	source=path; gem={}; items={}; edges={}; snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new()
+func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=true)->bool:
+	source=path; gem={}; items={}; edges={}; snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
 	if path.is_empty() or not path.is_absolute_path():return fail("缺少已展开的原始资料。")
 	var db=Db.new();db.root_path=path
 	for ix in FILES.size():
@@ -117,15 +118,19 @@ func load_local(path:String,base:Dictionary,include_armor:=true)->bool:
 			for rank in 4:edges[str(int(id)+rank)]=str(int(id)+rank+1)
 	if edges.is_empty() or not current(true):return fail("没有同名、同部位、同需求且五行逐级可验证的饰品；未改动装备。")
 	if include_armor:armor_grade.load_local(path)
+	if include_weapon:weapon_grade.load_local(path)
 	return true
 
 func armor_id(id:String)->bool:return armor_grade.items.has(id)
-func supports(id:String)->bool:return items.has(id) or armor_id(id)
-func target(id:String)->String:return str(edges.get(id,armor_grade.edges.get(id,"")))
-func entry(id:String)->Dictionary:return items.get(id,armor_grade.items.get(id,{}))
-func entry_current(id:String,deep:=false)->bool:return current(deep) and (items.has(id) or (armor_id(id) and armor_grade.current(deep)))
+func weapon_id(id:String)->bool:return weapon_grade.rows.has(id)
+func supports(id:String)->bool:return items.has(id) or armor_id(id) or weapon_id(id)
+func target(id:String)->String:return str(edges.get(id,armor_grade.edges.get(id,weapon_grade.edges.get(id,""))))
+func entry(id:String)->Dictionary:return items.get(id,armor_grade.items.get(id,weapon_grade.rows.get(id,{})))
+func entry_current(id:String,deep:=false)->bool:return current(deep) and (items.has(id) or (armor_id(id) and armor_grade.current(deep)) or (weapon_id(id) and weapon_grade.current(deep)))
 func statline(id:String)->String:
 	if items.has(id):return Gear.statline(items[id])
+	if weapon_id(id):
+		var w=weapon_grade.rows[id];return "攻击 +%d%% / +%d"%[w.pct,w.flat]
 	if armor_id(id):
 		var row=armor_grade.items[id]
 		return "%s +%d%% / +%d"%["防御" if row.stat=="def" else "敏捷",row.pct,row.fixed]

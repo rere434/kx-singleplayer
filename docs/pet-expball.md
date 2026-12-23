@@ -2,9 +2,9 @@
 
 ## 原证据与边界
 
-- [官网专门说明](https://kx.99.com/guide/feature/expball.shtml)：经验值球来源有灵石商店、日常活动、荣誉兑换。原使用界面从背包右键打开，在幻兽签右侧选择本人宠，拖至左侧窗口然后使用；原人物本职与双修共10次、元婴另10次、幻兽5次、婴儿5次。此处仅实现本人宠；不假装已实现另外三个签的经验归属。
+- [官网专门说明](https://kx.99.com/guide/feature/expball.shtml)：经验值球来源有灵石商店、日常活动、荣誉兑换。原使用界面从背包右键打开，在幻兽签右侧选择本人宠，拖至左侧窗口然后使用；原人物本职与双修共10次、元婴另10次、幻兽5次、婴儿5次。M38这个入口只实现本人宠；M39人物/当前保育/元婴另见 [身体经验球](body-expball.md)，婴儿未实现。
 - [官网魔晶指南](https://kx.99.com/guide/data/petfeed.shtml)另确认每只宠每天魔晶最多2，魔晶和经验球合计最多5。因此复用已经保存的 `pet_feed_daily`：相同个体UID、同一本地日历日期、`crystals` 为魔晶次数，`total` 为两类合计；普通球次数取 `total - crystals`。不是两个互相独立的5次。原M37档已有魔晶用量在同一天立即计入，旧存档不重算出生、不另加次数。
-- 真实原图（已亲看）[未选](https://img8.99.com/kx/images/guide/feature/jingyanqiu/jyq_06.jpg)和[选后](https://img8.99.com/kx/images/guide/feature/jingyanqiu/jyq_07.jpg): 桃棕色经验球操作窗右边伴随本人幻兽列表，左个体显示、右球图、下等级预览和本日剩余，确认/取消。这里延续选定本人宠从现有出征入口开启，一处双格选择魔晶/球，不再为未实现对象制造死签；暖色自制控件参考原窗口，不是原DDS整窗。原 `Control.Ani` 对应 `AttributeM_UsePetBallBG`、`AttributeM_ExpBallPic`、`Eud_Detail_EexpballBtn`等引用样本缺件。
+- 真实原图（已亲看）[未选](https://img8.99.com/kx/images/guide/feature/jingyanqiu/jyq_06.jpg)和[选后](https://img8.99.com/kx/images/guide/feature/jingyanqiu/jyq_07.jpg): 桃棕色经验球操作窗右边伴随本人幻兽列表，左个体显示、右球图、下等级预览和本日剩余，确认/取消。这里延续选定本人宠从现有出征入口开启，一处双格选择魔晶/球，不在宠物窗制造无效身体或婴儿签；暖色自制控件参考原窗口，不是原DDS整窗。原 `Control.Ani` 对应 `AttributeM_UsePetBallBG`、`AttributeM_ExpBallPic`、`Eud_Detail_EexpballBtn`等引用样本缺件。
 - 真实5670 `ItemType.tsv`：**8003030 普通经验值球**，原 `ucUseRule=4, uIDAction=8000941, uEmoneyPrice=29, uAmountLimit=1`，金价0，门派、性别、等级、状态要求列0；原名称、类别、说明均精核。 `EudemonAchieveType.dat` 内8003030确有幻兽吃下普通经验值球的成就条件。未恢复成就积分或免费属性点。
 - 原 `BattlePrizeInfo.ini` 中8003030有18条袋记录，例如 `Bag_2001315` 同时包含8003030和8003033各5；本机尚无该活动/礼包真实前置发放核验，不虚构源掉落，不把礼包桥接作现已可开。原球图 `ItemMinIcon.Ani` [Item8003030] Frame0 → `data/ItemMinIcon/8003030.dds`，样本该DDS缺；若完整原根补齐则使用这张真实DDS，不借其他绿球图替代。缺球源不会关闭已核魔晶，反之亦然。
 - 8003031是Lv50特制经验球，明确另有不计通常日限行为；2012536是元婴任务球；201178x、2012094、2003910是礼品/活动容器；原魔晶2014345也不是普通经验值球。全部不隐式替代、不执行原Action、不开放原商城/充值或荣誉自动兑换。

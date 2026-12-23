@@ -30,11 +30,12 @@ var belt_source=Armor.new()
 var robe_source=Robe.new()
 var weapon_source=Weapon.new()
 var weapon_items={}
+var weapon_graded_items={}
 var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -43,7 +44,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
+	root=path;snapshots=[];items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -53,7 +54,7 @@ func load_local(path:String)->bool:
 	if FileAccess.get_file_as_string(snapshots[0].path).strip_edges()!="5670":return fail("仅核5670开孔与宝石。")
 	var base=Gear.read_external(root)
 	if not base.ok:return fail("原普通饰品类别或原属性不符。")
-	var grades=quality.load_local(root,base.items)
+	var grades=quality.load_local(root,base.items,true,false)
 	var raw_belts={};var raw_boots={};var raw_robes={};var raw_weapons={}
 	if weapon_source.load_local(root):raw_weapons=weapon_source.rows
 	if belt_source.load_local(root):
@@ -135,6 +136,8 @@ func load_local(path:String)->bool:
 				proof.name=r.name+"〔品质%d〕"%int(r.quality_rank);armor_graded_items[id]=proof
 	if not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10):
 		for id in raw_weapons:weapon_items[id]=equipment(id,raw_weapons[id],false,true)
+		for id in weapon_source.grade_rows:
+			var w=weapon_source.grade_rows[id];var proof=equipment(id,w,false,true);proof.name=w.name+"〔品质%d〕"%int(w.quality_rank);weapon_graded_items[id]=proof
 	else:
 		for id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:materials.erase(id)
 	if items.is_empty() or not current(true):return fail("没有已核零孔的可穿装备。")
@@ -149,13 +152,13 @@ func equipment(id:String,row:Dictionary,belt:=false,weapon:=false,armor_slot: St
 		if spec.kind=="reduction" and (belt or weapon or armor_slot!="" or Gear.slot_for(id) not in ["charm","ear"]):continue
 		live[gem]=spec.duplicate(true)
 	return {"id":id,"name":row.get("name","") if (belt or weapon or armor_slot!="") else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon,"armor_slot":"belt" if belt else armor_slot}
-func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,armor_graded_items.get(id,{}))))))
+func row(id:String)->Dictionary:return items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,weapon_graded_items.get(id,armor_graded_items.get(id,{})))))))
 func item_current(id:String,deep:=false)->bool:
 	if armor_graded_items.has(id):
 		return quality.armor_grade.current(deep) and (robe_source.row_current(id,deep) if robe_source.rows.has(id) else belt_source.row_current(id,deep))
 	if belt_items.has(id) or boots_items.has(id):return belt_source.current(deep)
 	if robe_items.has(id):return robe_source.current(deep)
-	if weapon_items.has(id):return weapon_source.current(deep)
+	if weapon_id(id):return weapon_source.item_current(id,deep)
 	return items.has(id) and (id in Gear.IDS or quality.current(deep))
 func material_current(id:String,deep:=false)->bool:
 	if not materials.has(id):return false
@@ -167,7 +170,7 @@ func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(
 func piece_ok(id:String,piece:Dictionary)->bool:
 	if not has(id):return false
 	if not piece.has("socket"):return true
-	var weapon=weapon_items.has(id)
+	var weapon=weapon_id(id)
 	if weapon!=(piece.socket.get("method","")=="weapon_blood"):return false
 	if weapon:
 		if not material_current(State.BLOOD):return false
@@ -175,6 +178,7 @@ func piece_ok(id:String,piece:Dictionary)->bool:
 	for gem in State.socket_gems(piece):
 		if not compatible(id,gem):return false
 	return true
+func weapon_id(id:String)->bool:return weapon_items.has(id) or weapon_graded_items.has(id)
 func has(id:String)->bool:return item_current(id)
 func role_issue(p:Dictionary,id:String)->String:
 	return robe_source.role_issue(p,id) if robe_source.rows.has(id) else ""

@@ -76,6 +76,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 		var b=button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b
 	if not model.support.error.is_empty():label(l,model.support.error,12)
 	if not model.recovery.error.is_empty():label(l,model.recovery.error,12)
+	if not model.offense.error.is_empty():label(l,model.offense.error,12)
 	var rr=panel(row,"#393039");rr.get_parent().size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title=label(rr,"",25,Color("#ffe1a0"));desc=label(rr,"",18);source_line=label(rr,"",14,Color("#c2bda9"))
 	status=label(rr,"先选择法术，再确认学习。",15,Color("#c1e4ec"))

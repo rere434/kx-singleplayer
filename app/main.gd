@@ -426,8 +426,11 @@ func show_rules()->void:
 	pop.dialog_text="单机补充规则可在规则JSON或Godot .tres调整。同种单副宠的初始属性若较高，默认吸收正差的75%；有历史算例，舍入、多副宠及其他属性不视为已证。\n存档备份位于本机用户数据目录。\n"+OS.get_user_data_dir();pop.title="规则与存档";pop.get_cancel_button().hide();pop.popup_centered(Vector2i(600,280))
 func report()->void:
 	shell("report");var left=vbox(margin(panel(body),12),12);left.add_child(label("只读来源报告",30,GOLD));left.add_child(label("发现文件 ≠ 成功解析 ≠ 依赖齐全 ≠ 画面验收 ≠ 接入玩法。",19,JADE))
-	var text_box=TextEdit.new();text_box.editable=false;text_box.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);text_box.text=JSON.stringify(small,"  ");left.add_child(text_box)
+	var tabs=TabContainer.new();tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL;left.add_child(tabs)
+	var Summary=preload("res://runtime/source_admission.gd");var admitted=Summary.build(scan_result,book)
+	var readable=TextEdit.new();readable.name="玩法来源摘要";readable.editable=false;readable.text=Summary.human(admitted);readable.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;tabs.add_child(readable)
+	var text_box=TextEdit.new();text_box.name="目录原始报告";text_box.editable=false;text_box.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);small["source_admission"]=admitted;text_box.text=JSON.stringify(small,"  ");tabs.add_child(text_box)
 	left.add_child(btn("返回",home))
 func enter_world(exact_resume:bool=false)->void:
 	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
@@ -787,12 +790,12 @@ func _points_valid_for_battle()->bool:
 		var school_weapon=preload("res://game/school_weapon.gd")
 		if school_weapon.eligible(profile):
 			var svc=school_weapon.new()
-			if saved_hand!="":svc.load_catalog(source,profile)
+			if saved_hand!="":svc.load_catalog(source,profile,book.socket_source.weapon_source.grade_source)
 			var state=svc.equipped_state(profile)
 			if not state.ok:tell(str(state.message)+" 未开战、未改档。");return false
 			if state.code=="equipped":book.iron_weapon_facts=svc.facts_for(svc.hand(profile)).duplicate(true)
 		else:
-			if saved_hand is String and hand.hand(profile) not in ["","invalid"]:hand.load_source(source,hand.candidate_look(profile),saved_hand)
+			if saved_hand is String and hand.hand(profile) not in ["","invalid"]:hand.load_source(source,hand.candidate_look(profile),saved_hand,{},book.socket_source.weapon_source.grade_source)
 			var state=hand.equipped_state(profile)
 			if not state.ok:tell(str(state.message)+" 未开战、未改档。");return false
 			if state.code=="equipped":book.iron_weapon_facts=hand.record.duplicate(true)
@@ -1029,7 +1032,8 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		tell("本场胜利已结算，不会重复发放。");return
 	# Verified local-map drill uses ordinary settlement, unlike freely authored encounters.
 	var ordinary_field=not field_previous.is_empty() and (not field_previous.get("custom",false) or field_previous.get("drill",false)) and not journey.summary().battle_bound
-	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap,ordinary_field)
+	if ordinary_field and not field_previous.has("rest_finished_at"):field_previous.rest_finished_at=preload("res://game/local_rest.gd").now()
+	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap,ordinary_field,int(field_previous.get("rest_finished_at",-1)))
 	if not loot.get("ok",false):
 		if ordinary_field and preload("res://game/breeder_policy.gd").active(profile):
 			if retry==null:retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
@@ -1155,6 +1159,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
+	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("经验值球 · 本机补给",page.open_body_expball))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))

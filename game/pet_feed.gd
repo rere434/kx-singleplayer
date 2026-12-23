@@ -46,9 +46,9 @@ static func rules(override_path:String=LOCAL)->Dictionary:
 	return d
 func bad(s:String)->bool:why=s;row={};ball_row={};pending={};return false
 func item(id:String)->Dictionary:return row if id==ITEM else ball_row if id==BALL else {}
-func setup(root:String,v:Dictionary,ledger=null,day_source:Callable=Callable())->bool:
+func setup(root:String,v:Dictionary,ledger=null,day_source:Callable=Callable(),inspect_body_ball:bool=false)->bool:
 	base=root;values=v;births=ledger;clock=day_source;cfg=rules();row={};ball_row={};item_errors={};why="";path="";sha="";pending={}
-	if cfg.is_empty() or not cfg.enabled:return bad("本机幻兽喂食已关闭，或配置非法。")
+	if cfg.is_empty() or (not cfg.enabled and not inspect_body_ball):return bad("本机幻兽喂食已关闭，或配置非法。")
 	var db=DB.new();db.root_path=base;path=db._safe_file(["ini","sdb_tsv","ItemType.tsv"])
 	var file=FileAccess.open(path,FileAccess.READ) if path!="" else null
 	if not file or file.get_length()<1 or file.get_length()>64*1024*1024:return bad("未读到本机原物品明文表。")
@@ -91,6 +91,9 @@ func setup(root:String,v:Dictionary,ledger=null,day_source:Callable=Callable())-
 		if item_errors.has(id):
 			if id==ITEM:row={}
 			else:ball_row={}
+	if inspect_body_ball:
+		if ball_row.is_empty():return bad("原普通经验值球8003030不可核验："+str(item_errors.get(BALL,"")))
+		return true
 	if row.is_empty() and (ball_row.is_empty() or not cfg.ball_enabled):return bad("两个可核原喂食品项均不可用：魔晶 "+str(item_errors.get(ITEM,"已关闭"))+"；经验值球 "+str(item_errors.get(BALL,"已关闭")))
 	return true
 func icon(id:String=ITEM)->Dictionary:
@@ -148,6 +151,7 @@ func xp_per(id:String=ITEM)->int:
 func price(id:String=ITEM)->int:return int(cfg.get("ball_silver",0)) if id==BALL else int(cfg.get("silver",0))
 func check(p:Dictionary,key:String,op:String,id:String=ITEM)->Dictionary:
 	if why!="" or cfg.is_empty():return no(why if why!="" else "喂食品未核。")
+	if not cfg.get("enabled",false):return no("本机幻兽喂食已关闭。")
 	if id not in [ITEM,BALL] or item(id).is_empty():return no(str(item_errors.get(id,"原喂食品未核。")))
 	var is_ball=id==BALL
 	if is_ball and not cfg.ball_enabled:return no("本机经验值球喂食已关闭。")

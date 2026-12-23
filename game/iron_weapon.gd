@@ -24,6 +24,8 @@ var policy={}
 var item_id=ID
 var entries:Dictionary={}
 var members:Dictionary={}
+var grade_members:Dictionary={}
+var grade_proof=null
 static func candidate_look(p:Dictionary)->int:
 	var role=Role.get_role(p)
 	if role.get("school_id",0)!=1:return 0
@@ -32,7 +34,7 @@ static func eligible(p:Dictionary)->bool:return candidate_look(p)!=0
 static func number(v,low,high)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=low and v<=high
 static func issued(p:Dictionary,id:String)->bool:
 	var v=p.get(RECEIPTS,{})
-	return id==ID or (Sword.sword(id) and v is Dictionary and number(v.get(id),1,1))
+	return id==ID or (Sword.item_id(id) and v is Dictionary and number(v.get(id),1,1))
 static func hand(p:Dictionary)->String:
 	if School.eligible(p):return School.hand(p)
 	var id=p.get(KEY,"")
@@ -40,7 +42,7 @@ static func hand(p:Dictionary)->String:
 static func available_item(p:Dictionary,id:String=ID)->bool:
 	if School.eligible(p):return School.available(p,id)
 	return p.get("inventory") is Dictionary and number(p.inventory.get(id,0),1,999999) and issued(p,id)
-static func recognized(p:Dictionary,id:String)->bool:return School.issued(p,id) if School.eligible(p) else (Sword.sword(id) and issued(p,id))
+static func recognized(p:Dictionary,id:String)->bool:return School.issued(p,id) if School.eligible(p) else (Sword.item_id(id) and issued(p,id))
 static func fact_id(f:Dictionary)->String:return str(f.get("item_id",ID))
 
 static func mode(p:Dictionary,facts:Dictionary)->String:
@@ -86,7 +88,7 @@ static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
 	if active in ["","demo"] or not Mark.usable(p,active,facts):return a
 	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)
 func fault(s:String)->bool:record={};files.clear();quoted={};owner_profile={};why=s;return false
-func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
+func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={},proof=null)->bool:
 	root=base;why="";record={};files=[];quoted={};owner_profile={};policy={};policy_fingerprint="";item_id=item
 	if base=="":return fault("未选择原资料。")
 	var cfg=Policy.load_settings()
@@ -95,7 +97,7 @@ func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
 	var db=DB.new();db.root_path=base;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if look not in [1,3]:return fault("仅核对已建蜀山角色的原体形。")
 	if item!=ID:
-		var reviewed=Sword.review(base,look,item,Sword.catalog(base) if cat.is_empty() else cat)
+		var reviewed=Sword.review(base,look,item,Sword.catalog(base) if cat.is_empty() else cat,proof)
 		if not reviewed.ok:return fault(reviewed.message)
 		record=reviewed.record;record.local_rules=policy.duplicate(true);files=reviewed.files
 		return current(true) or fault("原剑资料在读取时发生改变。")
@@ -164,8 +166,8 @@ func current(deep:=false)->bool:
 func blocked(s:String)->Dictionary:return {"ok":false,"message":s}
 func _gate(ok:bool,code:String,message:String)->Dictionary:
 	return {"ok":ok,"code":code,"message":message}
-func load_catalog(base:String,look:int)->bool:
-	entries={};members={};root=base
+func load_catalog(base:String,look:int,proof=null,p:Dictionary={})->bool:
+	entries={};members={};grade_members={};grade_proof=proof;root=base
 	var cat=Sword.catalog(base)
 	var ids:Array=cat.get("ids",[ID])
 	for id in ids:
@@ -174,8 +176,31 @@ func load_catalog(base:String,look:int)->bool:
 		var info:Dictionary=cat.get("rows",{}).get(id,{"name":"铁剑","item_id":ID,"price":31,"level":1,"required_skill":1,"pct":2,"flat":6}).duplicate(true)
 		info["ready"]=ok;info["reason"]=svc.why
 		entries[id]=info;members[id]=svc
-	select_item(ID)
+	if grade_proof==null or grade_proof.root!=base or not grade_proof.current():
+		grade_proof=load("res://game/weapon_grade_source.gd").new()
+		if cat.get("ok",false):grade_proof.load_local(base,cat.rows)
+	if grade_proof.current():
+		for id in grade_proof.rows:
+			if not Sword.item_id(id) or Sword.sword(id):continue
+			# Lazy proof: absent explicit target mesh is not equivalent to its white predecessor.
+			if issued(p,id):
+				var g=grade_member(id,look,cat)
+				if g!=null and g.current(false):
+					var info=g.record.duplicate(true);info.ready=true;info.reason="";entries[id]=info;members[id]=g
+	select_item(hand(p) if members.has(hand(p)) else ID)
 	return not record.is_empty()
+func grade_member(id:String,look:int=0,cat:Dictionary={}):
+	if Sword.sword(id) or not Sword.item_id(id) or grade_proof==null or not grade_proof.current() or not grade_proof.rows.has(id):return null
+	if grade_members.has(id):return grade_members[id]
+	var k=look if look!=0 else int(record.get("look",0));if k not in [1,3]:return null
+	var svc=get_script().new();var ok=svc.load_source(root,k,id,cat,grade_proof)
+	if not ok:return null
+	grade_members[id]=svc
+	return svc
+func proven_member(id:String,deep:=false)->bool:
+	var svc=members.get(id)
+	if svc==null:svc=grade_member(id)
+	return svc!=null and svc.current(deep)
 func select_item(id:String)->bool:
 	quoted={};owner_profile={}
 	if not members.has(id):return false
@@ -183,7 +208,10 @@ func select_item(id:String)->bool:
 	item_id=id;root=s.root;record=s.record;files=s.files;why=s.why;policy=s.policy;policy_fingerprint=s.policy_fingerprint
 	return true
 func facts_for(id:String)->Dictionary:
-	if not members.is_empty():return members[id].record if members.has(id) and members[id].current(false) else {}
+	if not members.is_empty():
+		var s=members.get(id)
+		if s==null:s=grade_member(id)
+		return s.record if s!=null and s.current(false) else {}
 	return record if id==item_id and current(false) else {}
 func equipped_state(p:Dictionary,deep:bool=true)->Dictionary:
 	if not p.has(KEY) or (p[KEY] is String and p[KEY]==""):return _gate(true,"empty","未佩戴剑。")
@@ -192,8 +220,10 @@ func equipped_state(p:Dictionary,deep:bool=true)->Dictionary:
 	if not eligible(p):return _gate(false,"role","存档记有剑，但不是当前可校验的蜀山人物。")
 	if not available_item(p,id):return _gate(false,"inventory","存档记有剑，但背包没有有效的这件物品。")
 	if not members.is_empty():
-		if not members.has(id):return _gate(false,"source","保存的剑不在本机可核货架。")
-		return members[id].equipped_state(p,deep)
+		var s=members.get(id)
+		if s==null:s=grade_member(id)
+		if s==null:return _gate(false,"source","保存的剑缺原品质/外形证据。")
+		return s.equipped_state(p,deep)
 	if record.is_empty() or item_id!=id:return _gate(false,"source","存档记有剑，但原资料或规则不可用："+why)
 	if record.look!=candidate_look(p):return _gate(false,"look","核对的是其他体形，不可入战。")
 	if not current(deep):return _gate(false,"stale","存档记有剑，但原资料或规则已变化，请重新读取。")
@@ -206,6 +236,7 @@ func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
 	if not record.is_empty() and record.look!=candidate_look(p):return blocked("核对的是其他体形。")
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)
 	if op=="buy":
+		if int(record.get("quality_rank",0))>0:return blocked("原品质武器只能改良或保品等级取得，普通货架不售。")
 		if int(p.inventory.get(item_id,0))>0:return blocked("当前已持有；每种剑限购一把。")
 		if item_id!=ID:
 			if not p.get(RECEIPTS,{}) is Dictionary:return blocked("右手购买记录异常。")
@@ -231,7 +262,7 @@ func training_offer(p:Dictionary)->Dictionary:
 	var next_id=""
 	for id in entries:
 		var e=entries[id]
-		if e.required_skill==rank+1 and e.get("ready",false) and not facts_for(id).is_empty() and number(p.get("level",0),e.level,9999):next_id=id;break
+		if int(e.get("quality_rank",0))==0 and e.required_skill==rank+1 and e.get("ready",false) and not facts_for(id).is_empty() and number(p.get("level",0),e.level,9999):next_id=id;break
 	if next_id=="":return blocked("下一阶剑尚缺原映射/部件或人物等级未足，练剑暂不收费。")
 	var wins=p.get("wins",0);var prev=0 if not p.has(Train.KEY) else int(p[Train.KEY].wins_used)
 	var needed=int(tuning.new_ordinary_wins_per_rank);var cost=int(tuning.silver_per_current_rank)*rank

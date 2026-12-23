@@ -7,6 +7,7 @@ const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const PenglaiOffense=preload("res://game/school_penglai_offense.gd")
 const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
@@ -115,7 +116,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
 			var armor_fx=book.armor.socket_effects(profile,book.socket_source);h+=int(armor_fx.life);mp+=int(armor_fx.mana);s+=int(armor_fx.speed);gem_fx.power+=int(armor_fx.power)
 			var hand=Iron.hand(profile);var mark=preload("res://game/addition_state.gd")
-			if book.socket_source.weapon_items.has(hand) and Iron.mode(profile,book.iron_weapon_facts)==hand and mark.usable(profile,hand,book.iron_weapon_facts):
+			if book.socket_source.weapon_id(hand) and Iron.mode(profile,book.iron_weapon_facts)==hand and mark.usable(profile,hand,book.iron_weapon_facts):
 				var wf=mark.gem_effects(mark.record(profile,hand),{"socket_gems":book.socket_source.row(hand).gems})
 				mp+=int(wf.mana);s+=int(wf.speed);gem_fx.power+=int(wf.power);gem_fx.weapon_damage=int(wf.damage)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
@@ -164,7 +165,7 @@ func snapshot()->Dictionary:
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
-		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else ""
+		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
 		if key!="":info[Assist.REWARD_KEY]={"schema":"kx.school-reward/1","battle_id":battle_id,"skill":key,"formation_used":key=="100708","rounding":_school_rows[key].rounding}
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
@@ -199,6 +200,7 @@ func targets(id:String)->Array:
 	var friendly:bool=sk.target_kind in ["ally","allies"]
 	var arr=[]
 	for uid in units:
+		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
@@ -434,7 +436,8 @@ func act(id:String,target:String)->Dictionary:
 		"300027","300028":SchoolControl.cast(self,e,u,id,target,legal,sk)
 		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
 		"200032","200024","200012":Recovery.cast(self,e,u,v,id,sk)
-		"100007","600007":Assist.cast(self,e,u,id,target,legal,sk)
+		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
+		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
@@ -547,6 +550,8 @@ func auto_step()->Dictionary:
 			if foe.hp>foe.max_hp*.5:priority.push_front("400020")
 	elif actor=="hero1" and "501001" in _school_rows:
 		priority=["501001","501003","attack"] if targets("501001").size()>1 else ["501003","501001","attack"]
+		if "500052" in _school_rows and targets("500052").size()>3 and _skill("500052").targets>2:priority.push_front("500052")
+	if actor=="hero1" and "200640" in _school_rows:priority=["200640"]+priority
 	if actor=="hero1" and "200007" in _school_rows and targets("200007").any(func(x):return Support.state(units[x],"200007").is_empty()):
 		priority=["200007"]+priority
 	if actor=="hero1" and "200020" in _school_rows and targets("200020").any(func(x):return units[x].hp<.65*units[x].max_hp):

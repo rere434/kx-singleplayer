@@ -1,6 +1,18 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "body_expball": {
+      "base": "body_expball.json", "file": "body_expball.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"开启普通经验球人物/保育/元婴入口","source":"同原8003030背包物；价格共享pet_feed.ball_silver。"},
+        "hero_xp": {"type":"int","min":1,"max":1000000,"label":"人物每颗本机XP","source":"本机折算，原每球经验未证。"},
+        "breeder_xp": {"type":"int","min":1,"max":1000000,"label":"当前保育员每颗本机XP","source":"本机折算；原明确进入双修即可喂球。"},
+        "yuan_xp": {"type":"int","min":1,"max":1000000,"label":"元婴每颗本机XP","source":"本机折算，原每球经验未证。"},
+        "human_limit": {"type":"int","min":1,"max":10,"label":"本职与双修共享日限","source":"官网合计10，本机只可更严格。"},
+        "breeder_limit": {"type":"int","min":1,"max":10,"label":"保育员在共享人体额度中的子限","source":"可更严格，不能另增10次。"},
+        "yuan_limit": {"type":"int","min":1,"max":10,"label":"元婴独立日限","source":"官网10次，本机只可更严格。"}
+      }
+    },
     "pet_feed": {
       "base": "pet_feed.json", "file": "pet_feed.local.json",
       "fields": {
@@ -2190,7 +2202,7 @@
           "type": "int",
           "min": 2,
           "max": 3,
-          "label": "未满10星的本机起始命中数",
+          "label": "驭兽与百影未满10星本机命中数（暗影原明确2）",
           "source": "原10星及以后目标数原文明确，未满10星数量为本机选择"
         },
         "reward_rounding": {
@@ -2226,7 +2238,8 @@
           "min": 0,
           "max": 1000000,
           "label": "百影之刃本机传习银"
-        }
+        },
+        "fees.500052":{"type":"int","min":0,"max":1000000,"label":"暗影噬魂本机传习银"}
       }
     },
     "school_injury": {
@@ -2249,6 +2262,17 @@
         "include_self":{"type":"bool","label":"混乱可选自己","source":"本机选择，原具体自击规则未证"},
         "fees.300027":{"type":"int","min":0,"max":1000000,"label":"凶兽封灵本机传习银"},
         "fees.300028":{"type":"int","min":0,"max":1000000,"label":"凶兽啸天本机传习银"}
+      }
+    },
+    "penglai_offense": {
+      "base":"penglai_offense_policy.json","file":"penglai_offense.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放星焰焚魔与灵兽心诀"},
+        "target_mode":{"type":"enum","choices":["text_two","table_one"],"label":"星焰命中数","source":"官网/原文字两地面敌、原MagicType目标1字段冲突"},
+        "ghost_bonus_mode":{"type":"enum","choices":["relative","points"],"label":"附加5%以相对伤害或普攻百分点","source":"原文附加算法未证，本机选择"},
+        "reward_rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"灵兽心诀普通经验取整","source":"本机取整选择，固定原2%"},
+        "fees.200640":{"type":"int","min":0,"max":1000000,"label":"星焰焚魔本机传习银"},
+        "fees.200082":{"type":"int","min":0,"max":1000000,"label":"灵兽心诀本机传习银"}
       }
     }
   }

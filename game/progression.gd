@@ -61,7 +61,7 @@ static func actual_pet_ids(p:Dictionary,res:Dictionary)->Array:
 		if pet.get("deployed",false)!=true or pet.get("type_id")!=u.get("source_type") or pet.get("avatar")!=u.get("source_appearance"):continue
 		out.append(id)
 	return out
-func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dictionary:
+func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,completed_at:int=-1)->Dictionary:
 	if res.get("result")!="win" or str(res.get("battle_id","")).is_empty(): return {"ok":false,"message":"仅可领取已胜利的战斗奖励。"}
 	var receipt=str(res.battle_id)
 	if receipt.begins_with("local-bamboo-trial/"):return {"ok":false,"message":"竹境试炼战票不能兑换普通战利品。"}
@@ -93,11 +93,13 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 	var training_award=Breeder.divert(p,int(award.xp),int(v.level_xp),ordinary_breeder)
 	if not training_award.ok:return training_award
 	if xp_route.bound and training_award.diverted:return {"ok":false,"message":"本场元婴与保育员经验归属冲突，未发奖励。"}
+	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(xp_route.hero),training_award.diverted,xp_route.bound,completed_at)
+	xp_route.hero+=rest_bonus
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
 	else:
-		p.xp+=int(award.xp)
+		p.xp+=int(xp_route.hero)
 		while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
 	var journal_awards={}
 	for key in p.pets:
@@ -129,7 +131,8 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 	var hero_xp=0 if training_award.diverted else int(xp_route.hero)
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
 	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[award.gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
-	if int(award.bonus_xp)>0:msg+=" · 天机经验池额外 +%d"%int(award.bonus_xp)
+	if rest_bonus>0:msg+=" · 精神焕发人物额外 +%d"%rest_bonus
+	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
 	if int(award.bonus_gold)>0:msg+=" · 探云手额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
 	if ordinary_breeder:msg+=Wear.settled(p,book,res)
@@ -137,7 +140,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false)->Dict
 		var notes=[]
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
 		msg+=" · "+"；".join(notes)
-	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
+	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	return reward
 func equip(p:Dictionary,item_id:String)->Dictionary:

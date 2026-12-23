@@ -12,16 +12,19 @@ const BASE_FILES=["version.dat","ini/shop.dat","ini/sdb_tsv/ItemType.tsv","ini/E
 var root=""
 var samples:Array=[]
 var rows:Dictionary={}
+var grade_rows:Dictionary={}
 var error=""
 var look:=0
 var school:=0
 static func weapon(id)->bool:
 	return id is String and Link.six(id) and CLASSES.has(id.left(3)) and id.ends_with("0")
+static func weapon_id(id)->bool:
+	return id is String and Link.six(id) and CLASSES.has(id.left(3)) and id.right(1) in ["0","1","2","3","4"]
 static func shape(p:Dictionary)->int:
 	var r=Role.get_role(p)
 	return (1 if r.avatar=="player_0001" else 3) if not r.is_empty() and int(r.school_id) in [2,3,4,5,6] else 0
 func reset(s:String)->bool:
-	error=s;rows={};samples=[];return false
+	error=s;rows={};grade_rows={};samples=[];return false
 func current(deep:=false,extra:Array=[])->bool:
 	if samples.size()!=BASE_FILES.size():return false
 	var db=Src.source_db(root)
@@ -31,8 +34,8 @@ func current(deep:=false,extra:Array=[])->bool:
 		var f=FileAccess.open(p,FileAccess.READ)
 		if f==null or f.get_length()!=stamp[2] or (deep and FileAccess.get_sha256(p)!=stamp[3]):return false
 	return true
-func load_local(base:String,p:Dictionary)->bool:
-	root=base;rows={};samples=[];error="";look=shape(p);school=int(Role.get_role(p).get("school_id",0))
+func load_local(base:String,p:Dictionary,proof=null)->bool:
+	root=base;rows={};grade_rows={};samples=[];error="";look=shape(p);school=int(Role.get_role(p).get("school_id",0))
 	if look==0 or not base.is_absolute_path():return reset("仅已创建的其他五门派可用。")
 	var db=Src.source_db(base);var t={}
 	for i in BASE_FILES.size():
@@ -101,6 +104,18 @@ func load_local(base:String,p:Dictionary)->bool:
 		if visual.code=="ambiguous":continue
 		rows[id]={"item_id":id,"name":a[h.szName],"price":int(a[h.uPrice]),"level":int(a[h.usRequiredLevel]),"required_skill":int(a[h.uReqWeaponSkillLev]),"pct":int(a[h.unAttrPercentAdd_2]),"flat":int(a[h.unAttrValueAdd_2]),"class":cls,"class_name":meta[1],"school":school,"look":look,"visual":str(visual.get("mode","")),"visual_reason":visual.message,"files":visual.get("files",[]),"verified":true,"uAmountLimit":a[h.uAmountLimit],"ucGem1":a[h.ucGem1],"ucGem2":a[h.ucGem2]}
 	if rows.is_empty() or not current(true):return reset("没有可核同门派白品武器，或本机表已变化。")
+	if proof==null or proof.root!=root or not proof.current():
+		proof=load("res://game/weapon_grade_source.gd").new();proof.load_local(root,rows)
+	if proof.current():
+		var links=Link.index(t["ini/weaponadjustbylook.ini"])
+		for id in proof.rows:
+			var g=proof.rows[id];var plain=str(int(id)-int(g.quality_rank))
+			if g.quality_rank==0 or not rows.has(plain):continue
+			var a=rows[plain];var origin=proof.rows[plain]
+			if a.school!=g.school or a.class!=g.class or a.name!=g.name or a.level!=g.level or a.required_skill!=g.required_skill or a.pct!=origin.pct or a.flat!=origin.flat or a.price!=origin.price or a.uAmountLimit!=origin.uAmountLimit:continue
+			var v=visual_proof(db,id,links)
+			if v.code=="ambiguous":continue
+			grade_rows[id]={"item_id":id,"name":g.name,"price":g.price,"level":g.level,"required_skill":g.required_skill,"pct":g.pct,"flat":g.flat,"class":g.class,"class_name":g.class_name,"school":school,"look":look,"visual":str(v.get("mode","")),"visual_reason":v.message,"files":proof.files+v.get("files",[]),"verified":true,"uAmountLimit":g.uAmountLimit,"ucGem1":"0","ucGem2":"0","quality_rank":g.quality_rank}
 	return true
 
 func visual_proof(db,id:String,links:Dictionary)->Dictionary:

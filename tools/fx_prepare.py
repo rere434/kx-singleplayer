@@ -49,6 +49,45 @@ def status_dependencies(root, idset):
  except UnicodeError:return {}
  return rows
 
+def flight_dependencies(root,indices):
+ """Resolve only the original plain flight recipe's direct group names.
+ We intentionally do not interpret its movement/timing columns."""
+ if not indices:return {}
+ path=root
+ for comp in ('ini','flyeffect.ini'):
+  if not path.is_dir():return {}
+  options=[q for q in path.iterdir() if q.name.casefold()==comp]
+  if len(options)>1:raise ValueError('ambiguous flyeffect.ini path')
+  if not options:return {}
+  path=options[0]
+  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked flyeffect.ini path')
+ if not path.is_file() or path.stat().st_size>2097152:return {}
+ sections={};seen=set();current=None
+ try:
+  for line in path.read_text(encoding='utf-8-sig').splitlines():
+   q=line.strip()
+   if not q or q.startswith((';','#')):continue
+   if q.startswith('[') and q.endswith(']'):
+    key=q[1:-1];current=None
+    if key not in indices:continue
+    if key in seen:sections.pop(key,None);continue
+    seen.add(key);sections[key]=[];current=key
+   elif current is not None:sections[current].append(q)
+ except UnicodeError:return {}
+ result={}
+ for key,rows in sections.items():
+  if not rows or not re.fullmatch(r'Amount=[1-9][0-9]{0,2}',rows[0]):continue
+  if int(rows[0][7:])!=len(rows)-1 or len(rows)>129:continue
+  names=[]
+  for raw in rows[1:]:
+   row=raw.split()
+   if len(row)!=9 or not re.fullmatch(r'[A-Za-z0-9_-]{1,96}',row[0]) or row[6]!='Abdication' or any(not re.fullmatch(r'-?[0-9]{1,8}',row[j]) for j in (1,2,3,4,5,7,8)):
+    names=[];break
+   name=row[0].casefold()
+   if name not in names:names.append(name)
+  if names:result[key]=names
+ return result
+
 def coverage_counts(routes,needed,groups):
  # 'ready' is the pre-existing count of atlas-bearing groups, not fully verified original skills.
  counts=Counter(g.get('status','unknown') for g in groups.values())
@@ -103,6 +142,10 @@ def main():
  # Status and periodic event groups need not appear in MagicType.tsv.
  status=status_dependencies(root,idset)
  for refs in status.values():needed.update(refs)
+ selected_routes=(r for key,r in routes.items() if not idset or key.partition(':')[0] in idset)
+ indices={r['actions']['uFlyIndex'] for r in selected_routes if r['actions']['bHasFly']=='1' and r['actions']['uFlyIndex'].isdecimal() and int(r['actions']['uFlyIndex'])>0}
+ flight=flight_dependencies(root,indices)
+ for refs in flight.values():needed.update(refs)
 
  # Use only a compiler-created library from a fresh private temporary directory.
  with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
@@ -124,7 +167,7 @@ def main():
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)
- result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
  q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
  print(json.dumps(result['coverage']))
 if __name__=='__main__':main()

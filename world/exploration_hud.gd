@@ -43,6 +43,8 @@ var raw_collection_button:Button
 var home_button:Button
 var balloon_button:Button
 var balloon_host
+var rest_button:Button
+var rest_host
 var talk_button:Button
 var breeder_marker:HBoxContainer
 var breeder_label:Label
@@ -177,6 +179,9 @@ func setup(app,world)->void:
 		balloon_host=preload("res://world/local_balloon_host.gd").new();add_child(balloon_host);balloon_host.setup(self,w,host)
 		balloon_button=_subbutton(drawer,"打气球小游戏","独立原规则小游戏，本机每日正式1局。",func():toggle_map();balloon_host.toggle(),8,271 if is_instance_valid(custom_fields_button) else 239,184,28)
 		balloon_button.name="OpenLocalBalloon"
+		rest_host=preload("res://world/local_rest_host.gd").new();add_child(rest_host);rest_host.setup(self,w,host)
+		rest_button=_subbutton(drawer,"休息 · 精神焕发","本机自愿休息，完成后普通本人经验双倍。",func():toggle_map();rest_host.toggle(),8,304 if is_instance_valid(custom_fields_button) else 272,184,28)
+		rest_button.name="OpenLocalRest";rest_host.attach_trigger(rest_button)
 
 
 	logs=_label(13,TEXT);logs.name="LocalMessages";logs.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM;logs.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;logs.max_lines_visible=28;add_child(logs)
@@ -218,7 +223,7 @@ func _layout()->void:
 	_bounds(shelf,maxf(6,size.x-ww-12),size.y-66,ww,62)
 	for i in bottom.size():
 		var p=bottom[i];_bounds(p[0],i*_bottom_width,0,_bottom_width-2,59);_bounds(p[1],5,4,_bottom_width-12,30);_bounds(p[2],0,36,_bottom_width-2,19)
-	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0)+(33 if is_instance_valid(object_button) else 0)+(33 if is_instance_valid(herb_button) else 0)+(33 if is_instance_valid(raw_collection_button) else 0)+(33 if is_instance_valid(home_button) else 0)+(33 if is_instance_valid(balloon_button) else 0))
+	_bounds(native_track,size.x-196,87,186,54);_bounds(track,size.x-196,150,186,112);_bounds(drawer,radar.position.x+130,10,200,75+(33 if is_instance_valid(custom_fields_button) else 0)+(33 if is_instance_valid(drill_button) else 0)+(33 if is_instance_valid(object_button) else 0)+(33 if is_instance_valid(herb_button) else 0)+(33 if is_instance_valid(raw_collection_button) else 0)+(33 if is_instance_valid(home_button) else 0)+(33 if is_instance_valid(balloon_button) else 0)+(33 if is_instance_valid(rest_button) else 0))
 	if is_instance_valid(atlas):atlas.place_in(size)
 	_bounds(talk_button,size.x-130,size.y-109,115,31)
 	if is_instance_valid(breeder_marker):
@@ -305,7 +310,7 @@ func toggle_map()->void:
 	w._update_view();queue_redraw()
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
-	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened):return
+	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
 	if e.keycode==KEY_M:

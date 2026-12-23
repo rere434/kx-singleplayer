@@ -33,7 +33,7 @@ func load_local(path:String)->bool:
 	if FileAccess.get_file_as_string(files[0].path).strip_edges()!="5670":return fail("仅核5670。")
 	var base=Gear.read_external(path)
 	if not base.ok:return fail("原普通饰品目录无效。")
-	var grades=quality.load_local(path,base.items,false)
+	var grades=quality.load_local(path,base.items,false,false)
 	var raw=FileAccess.get_file_as_bytes(files[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("物表编码不完整。")
 	var lines=decoded.split("\n",false);if lines.is_empty():return fail("缺物表。")
@@ -112,22 +112,32 @@ func transfer_issue(p:Dictionary,src:String,dest:String)->String:
 	if State.record(p,src).is_empty():return ""
 	if not current(true) or not has(src) or not has(dest) or ((src not in Gear.IDS or dest not in Gear.IDS) and not quality.current(true)):return "追加状态原谱未核，不能迁移此标记个体。"
 	return ""
-static func check_transfer(p:Dictionary,src:String,dest:String,path:String)->String:
+## Source snapshots are scoped to the current transaction window. Each transfer_issue still
+## checks the full deep source stamp before allowing a quote or confirmation.
+static func source_for(path:String,kind:String,cache):
+	if cache is Dictionary:
+		if cache.get("root","")!=path:cache.clear();cache.root=path
+		if cache.has(kind):return cache[kind]
+	var service=load(kind).new()
+	if not service.load_local(path):return null
+	if cache is Dictionary:cache[kind]=service
+	return service
+static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache=null)->String:
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
 	if int(piece.rank)>0 or int(piece.points)>0:
-		var source=load("res://game/addition_source.gd").new()
-		if not source.load_local(path):return "追加原资料暂不能核验；不消耗该件。"
+		var source=source_for(path,"res://game/addition_source.gd",cache)
+		if source==null:return "追加原资料暂不能核验；不消耗该件。"
 		issue=source.transfer_issue(p,src,dest)
 		if issue!="":return issue
 	if piece.has("socket"):
-		var socket=load("res://game/socket_source.gd").new()
-		if not socket.load_local(path):return "镶嵌资料暂不能核验；不消耗该件。"
+		var socket=source_for(path,"res://game/socket_source.gd",cache)
+		if socket==null:return "镶嵌资料暂不能核验；不消耗该件。"
 		issue=socket.transfer_issue(src,dest,piece)
 		if issue!="":return issue
 	if piece.has("wear"):
-		var wear=load("res://game/durability_source.gd").new()
-		if not wear.load_local(path):return "原耐久谱缺失，不消耗该标记装备。"
+		var wear=source_for(path,"res://game/durability_source.gd",cache)
+		if wear==null:return "原耐久谱缺失，不消耗该标记装备。"
 		return wear.transfer_issue(src,dest,int(piece.wear))
 	return ""

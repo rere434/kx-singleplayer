@@ -163,7 +163,7 @@ func refresh():
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.row(chosen).get("name","放入装备"))
 	icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
-	var holes=int(socket.get("holes",0));var is_weapon=f.weapon_items.has(chosen)
+	var holes=int(socket.get("holes",0));var is_weapon=f.weapon_id(chosen)
 	blood_frame.visible=is_weapon;blood_box.visible=is_weapon
 	for control in [drill_button,drill2_button,open_button,open2_button]:control.visible=not is_weapon
 	if selected_hole>maxi(1,holes):selected_hole=1

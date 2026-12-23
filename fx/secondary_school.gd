@@ -1,11 +1,13 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天"}
-const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂"}
+const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂"}
+const PET_CONTRIBUTION=["100007","500052"]
 
 static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
 	if not STAR_SKILLS.has(str(c.get("skill",""))) or c.get("actor")!="hero1" or c.get("main_pet_id")!="pet1":return false
 	var key=str(c.get("main_pet_key",""));var uid=str(c.get("main_pet_uid",""));var look=str(c.get("main_pet_appearance",""));var stars=int(c.get("main_pet_stars",-1));var target_count=int(c.get("target_count",-1))
+	if str(c.get("skill"))=="500052" and c.get("assist_actor")!="pet1":return false
 	if key.is_empty() or look.is_empty() or stars<0 or target_count<1 or target_count>7 or appearances.get("pet1")!=look:return false
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
@@ -51,8 +53,9 @@ static func periodic_tick_ref(source:String,id:String)->Dictionary:
 	return _status_ref(source,PERIODIC[id],false)
 
 static func control_status_ref(source:String,id:String)->Dictionary:
-	if not CONTROL.has(id):return {}
-	return _status_ref(source,CONTROL[id],true)
+	if CONTROL.has(id):return _status_ref(source,CONTROL[id],true)
+	if PERIODIC.has(id):return _status_ref(source,PERIODIC[id],true)
+	return {}
 
 static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
 	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
@@ -74,6 +77,41 @@ static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
 		result={"name":spec[1] if lasting else spec[2],"field":"strStatusEffect" if lasting else "strEventEffect","anchor":"target"}
 	return result if seen==1 else {}
 
+# Exact direct group links only. The original nine-column flight records
+# are not yet interpreted as movement/time; no custom trajectory is implied.
+static func direct_flight_refs(source:String)->Dictionary:
+	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
+	var path=db._safe_file(["ini","flyeffect.ini"])
+	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
+	if not f or f.get_length()>2097152:return {}
+	var sections={};var seen={};var current=""
+	var key_rx=RegEx.new();key_rx.compile("^[1-9][0-9]{0,2}$")
+	while f.get_position()<f.get_length():
+		var line=f.get_line().trim_prefix("\uFEFF").strip_edges()
+		if line.length()>32768:return {}
+		if line.is_empty() or line.begins_with(";") or line.begins_with("#"):continue
+		if line.begins_with("[") and line.ends_with("]"):
+			current="";var key=line.substr(1,line.length()-2)
+			if not key_rx.search(key):continue
+			if seen.has(key):sections.erase(key);continue
+			seen[key]=true;sections[key]=[];current=key
+		elif not current.is_empty():sections[current].append(line)
+	var out={};var names_=RegEx.new();names_.compile("^[A-Za-z0-9_-]{1,96}$")
+	var number=RegEx.new();number.compile("^-?[0-9]{1,8}$")
+	var count_rx=RegEx.new();count_rx.compile("^Amount=[1-9][0-9]{0,2}$")
+	var words=RegEx.new();words.compile("\\S+")
+	for key in sections:
+		var row:Array=sections[key]
+		if row.is_empty() or not count_rx.search(str(row[0])) or int(str(row[0]).trim_prefix("Amount="))!=row.size()-1 or row.size()>129:continue
+		var names:Array=[];var valid=true
+		for line in row.slice(1):
+			var tokens=words.search_all(str(line)).map(func(m):return m.get_string())
+			if tokens.size()!=9 or not names_.search(tokens[0]) or tokens[6]!="Abdication" or not [1,2,3,4,5,7,8].all(func(j):return number.search(tokens[j])!=null):valid=false;break
+			var name_=str(tokens[0]).to_lower()
+			if not name_ in names:names.append(name_)
+		if valid and not names.is_empty():out[key]=names
+	return out
+
 static func control_result(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
 	return CONTROL_KINDS.has(id) and e.get("kind")==CONTROL_KINDS[id] and int(e.get("amount",0))>0
@@ -85,6 +123,20 @@ static func control_states(u:Dictionary)->Dictionary:
 		var st=states.get(id,{})
 		if st is Dictionary and int(st.get("turns",0))>0:out[id]=int(st.turns)
 	return out
+
+# The same verified native persistent layer lifecycle can serve both
+# independently recorded periodical support/injury and control.
+static func lasting_states(u:Dictionary)->Dictionary:
+	var out=control_states(u)
+	var values=u.get("school_support_status",{})
+	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
+	for id in PERIODIC:
+		var r=values.get(id,{})
+		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0:out[id]=int(r.turns)
+	return out
+
+static func lasting_result(e:Dictionary)->bool:
+	return control_result(e) or injury_status(e) or (str(e.get("skill",""))=="200024" and support_result("200024",e))
 
 # A real forced action is accompanied by the simulator's actual attack
 # result, not another cast. The explicit marker may not borrow a second
@@ -114,11 +166,11 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
-	var result_actor=who;var limit=100
+	var result_actor=who;var limit=2 if id=="200640" else 100
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,7)
-		if id=="100007":result_actor="pet1"
+		if id in PET_CONTRIBUTION:result_actor="pet1"
 	# 400020's verified original row is self-target charge only, not release.
 	if id=="400020" and (cast.get("phase","")!="charge" or cast.get("target","")!=who):return {}
 	var beats:=clampi(int(actions.get("uHitCount",0)),0,32) if int(actions.get("bHasHit",0)) else 0

@@ -8,6 +8,7 @@ var medicine_rows:Dictionary={}
 var care_rows:Dictionary={}
 var feed_row:Dictionary={}
 var ball_row:Dictionary={}
+var body_ball_popup:Window
 var raw_facts:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -65,11 +66,11 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	profile=p;growth=system;source=root_path;leader=clampi(world_lead,0,1)
 	if School.eligible(profile):
 		iron=School.new();growth.book.iron_weapon_facts={}
-		if not source.is_empty():iron.load_catalog(source,profile)
+		if not source.is_empty():iron.load_catalog(source,profile,growth.book.socket_source.weapon_source.grade_source)
 		if iron.equipped_state(profile).ok:growth.book.iron_weapon_facts=iron.facts_for(School.hand(profile)).duplicate(true)
 	elif Iron.eligible(profile):
 		growth.book.iron_weapon_facts={}
-		if not source.is_empty():iron.load_catalog(source,Iron.candidate_look(profile))
+		if not source.is_empty():iron.load_catalog(source,Iron.candidate_look(profile),growth.book.socket_source.weapon_source.grade_source,profile)
 		if iron.equipped_state(profile).ok:growth.book.iron_weapon_facts=iron.facts_for(Iron.hand(profile)).duplicate(true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var content:=_read("ani/Control.Ani")
@@ -268,7 +269,22 @@ func _tap(i:int)->void:
 		selected=str(owned[idx]);receipt_item="";refresh()
 func _right_click(e:InputEvent,i:int)->void:
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
-		_tap(i);apply_wear();cells[i].accept_event()
+		_tap(i)
+		if selected==preload("res://game/pet_feed.gd").BALL:
+			open_body_expball()
+		else:apply_wear()
+		cells[i].accept_event()
+func open_body_expball()->void:
+	if not iron_save.is_valid() or is_instance_valid(body_ball_popup) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var popup=preload("res://app/body_expball_window.gd").new();body_ball_popup=popup;add_child(popup)
+	popup.updated.connect(func(msg,kind):
+		ball_row=popup.model.source_model.ball_row.duplicate(true)
+		if kind=="buy" and int(profile.inventory.get(preload("res://game/pet_feed.gd").BALL,0))>0:show_purchase(preload("res://game/pet_feed.gd").BALL)
+		else:
+			receipt_item="";refresh()
+		state_note.text=msg
+	)
+	popup.open(profile,source,growth.book.values,iron_save)
 func _show_worn()->void:_show_slot("charm")
 func _show_slot(slot:String)->void:
 	var idx:=owned.find(Gear.worn(profile,slot))
@@ -300,7 +316,9 @@ func _name(id:String)->String:
 	if growth.book.armor.rows.has(id):
 		var row=growth.book.armor.rows[id]
 		return str(row.name)+("〔品质%d〕"%int(row.quality_rank) if int(row.get("quality_rank",0))>0 else "")+Addition.display(profile,id)
-	if iron.entries.has(id):return str(iron.entries[id].name)+Addition.display(profile,id)
+	if iron.entries.has(id):
+		var r=iron.entries[id]
+		return str(r.name)+("〔品质%d〕"%int(r.quality_rank) if int(r.get("quality_rank",0))>0 else "")+Addition.display(profile,id)
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
@@ -358,6 +376,11 @@ func unwear()->void:
 	state_note.text=str(r.message);refresh()
 func refresh()->void:
 	owned=_inventory()
+	# A successfully consumed last stack can remove the selected bag ID. Normalize
+	# before painting quantities/details or accepting another click.
+	if selected not in owned:
+		selected="" if owned.is_empty() else str(owned[clampi(page*PER_PAGE,0,owned.size()-1)])
+		receipt_item=""
 	var pages:=maxi(1,ceili(owned.size()/float(PER_PAGE)));page=clampi(page,0,pages-1)
 	var is_recent:=receipt_item!="" and selected==receipt_item and selected in owned
 	page_info.text=(" %d / %d "%[page+1,pages]) if is_recent else (" %d / %d 页 · %d 种物品 "%[page+1,pages,owned.size()])
@@ -420,7 +443,7 @@ func refresh()->void:
 		var r=iron.facts_for(selected)
 		clear_wear.disabled=not main_hero or Iron.hand(profile)!=selected or r.is_empty() or not iron_save.is_valid()
 		if r.is_empty():detail.text="%s ×%d · 原武器资料尚未核实。已存记录及背包保留。"%[_name(selected),int(profile.inventory.get(selected,0))]
-		else:detail.text="%s ×%d · 主角右手%s。原攻击 +%d%%、固定 +%d；单机：%s，%s。"%[r.name,int(profile.inventory.get(selected,0)),"已佩戴" if Iron.hand(profile)==selected else "未佩戴",r.pct,r.flat,"先固定后百分比" if r.local_rules.apply_order=="flat_then_percent" else "先百分比后固定",{"nearest":"最近整数","floor":"向下取整","ceil":"向上取整"}[r.local_rules.rounding]]
+		else:detail.text="%s ×%d · 主角右手%s。原攻击 +%d%%、固定 +%d；单机：%s，%s。"%[_name(selected),int(profile.inventory.get(selected,0)),"已佩戴" if Iron.hand(profile)==selected else "未佩戴",r.pct,r.flat,"先固定后百分比" if r.local_rules.apply_order=="flat_then_percent" else "先百分比后固定",{"nearest":"最近整数","floor":"向下取整","ceil":"向上取整"}[r.local_rules.rounding]]
 		if School.eligible(profile) and not r.is_empty():
 			detail.text+="\n"+("仅实战属性："+str(r.visual_reason) if r.visual=="" else "原模型/本类动作已验证。")
 		if not r.is_empty() and growth.book.wear_source.has(selected):
@@ -468,7 +491,7 @@ func refresh()->void:
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
 	elif ball_row.get("id","")==selected and selected!="":
-		detail.text="%s ×%d · 原物品\n捕兽与出征 → 选定本宠 → 喂食魔晶/经验值球；每宠共5次/日。不可佩戴。"%[ball_row.name,int(profile.inventory[selected])]
+		detail.text="%s ×%d · 原物品\n右键：人物/当前保育/元婴；幻兽在喂食页。各自日限；不可佩戴。"%[ball_row.name,int(profile.inventory[selected])]
 	elif feed_row.get("id","")==selected and selected!="":
 		detail.text="%s ×%d · 原能量1800\n捕兽与出征 → 选定本宠 → 喂食魔晶。主人Lv.20起；不可佩戴。"%[feed_row.name,int(profile.inventory[selected])]
 	elif care_rows.has(selected):

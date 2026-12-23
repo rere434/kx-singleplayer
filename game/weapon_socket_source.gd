@@ -11,12 +11,14 @@ const State=preload("res://game/addition_state.gd")
 var root=""
 var files=[]
 var rows={}
+var grade_source=preload("res://game/weapon_grade_source.gd").new()
+var grade_rows={}
 var service
 var key=[]
 var error=""
-func fail(msg:String)->bool:files=[];rows={};service=null;key=[];error=msg;return false
-func load_local(path:String)->bool:
-	root=path;files=[];rows={};service=null;key=[];error=""
+func fail(msg:String)->bool:files=[];rows={};grade_rows={};service=null;key=[];error=msg;return false
+func load_local(path:String,include_grades:=true,proof=null)->bool:
+	root=path;files=[];rows={};grade_rows={};grade_source=preload("res://game/weapon_grade_source.gd").new();service=null;key=[];error=""
 	if not path.is_absolute_path():return fail("未选本机原武器目录。")
 	var cat=Sword.catalog(path)
 	if not cat.get("ok",false):return fail(str(cat.get("message","缺原武器商。")))
@@ -52,7 +54,20 @@ func load_local(path:String)->bool:
 		if r.strTypeDesc!=cls[2] or r.ucRequiredProfession!=str(cls[0]) or r.szName=="" or r.ucGem1!="0" or r.ucGem2!="0" or State.wear_cap(r)<1:continue
 		if not Sword.uint(r.usRequiredLevel,1,999) or not Sword.uint(r.uReqWeaponSkillLev,1,7) or not Sword.uint(r.uPrice,1,1000000) or not Sword.uint(r.unAttrPercentAdd_2,0,100) or not Sword.uint(r.unAttrValueAdd_2,0,9999):continue
 		rows[id]={"id":id,"name":r.szName,"school":int(cls[0]),"class":class_,"class_name":cls[1],"level":int(r.usRequiredLevel),"required_skill":int(r.uReqWeaponSkillLev),"price":int(r.uPrice),"uAmountLimit":r.uAmountLimit,"pct":int(r.unAttrPercentAdd_2),"fixed":int(r.unAttrValueAdd_2),"weapon":true}
-	return (not rows.is_empty() and current(true)) or fail("没有可核原零孔普通武器。")
+	if rows.is_empty() or not current(true):return fail("没有可核原零孔普通武器。")
+	if include_grades:
+		if proof!=null and proof.root==root and proof.current():grade_source=proof
+		else:grade_source.load_local(root,rows)
+		for id in grade_source.rows:
+			var g=grade_source.rows[id];var base=str(int(id)-int(g.quality_rank))
+			if g.quality_rank>0 and rows.has(base) and grade_source.rows.has(base):
+				var a=rows[base];var seed=grade_source.rows[base]
+				if a.school==seed.school and a.class==seed.class and a.name==seed.name and a.pct==seed.pct and a.fixed==seed.fixed and a.level==seed.level and a.required_skill==seed.required_skill and a.price==seed.price and a.uAmountLimit==seed.uAmountLimit:grade_rows[id]=g.duplicate(true)
+	return true
+func row(id:String)->Dictionary:return rows.get(id,grade_rows.get(id,{}))
+func weapon_id(id:String)->bool:return rows.has(id) or grade_rows.has(id)
+func item_current(id:String,deep:=false)->bool:
+	return current(deep) and (rows.has(id) or (grade_rows.has(id) and grade_source.current(deep)))
 func current(deep:=false)->bool:
 	if files.size()!=5:return false
 	var db=Sword.source_db(root)
@@ -69,30 +84,36 @@ func actual_service(p:Dictionary):
 	var svc
 	if School.eligible(p):
 		svc=School.new()
-		if not svc.load_catalog(root,p):return null
+		if not svc.load_catalog(root,p,grade_source):return null
 	elif Iron.eligible(p):
 		svc=Iron.new()
-		if not svc.load_catalog(root,Iron.candidate_look(p)):return null
+		if not svc.load_catalog(root,Iron.candidate_look(p),grade_source,p):return null
 	else:return null
 	service=svc;key=identity;return svc
 func equipped(p:Dictionary,id:String,deep:=false)->bool:
 	var r=Role.get_role(p)
-	if not rows.has(id) or r.is_empty() or int(r.school_id)!=rows[id].school or Iron.hand(p)!=id or not current(deep):return false
+	if not item_current(id,deep) or r.is_empty() or int(r.school_id)!=row(id).school or Iron.hand(p)!=id:return false
 	var svc=actual_service(p)
 	if svc==null or not svc.equipped_state(p,deep).ok:return false
 	var fact=svc.facts_for(id)
-	return not fact.is_empty() and Iron.mode(p,fact)==id and State.wear_cap(fact)==State.wear_cap(rows[id])
-func upgrade_issue(p:Dictionary,src:String,dest:String)->String:
-	if not equipped(p,src,true) or not rows.has(dest):return "仅本人当前实际已核主手武器可升级。"
-	var a=rows[src];var b=rows[dest]
-	if a.class!=b.class or a.school!=b.school or int(b.required_skill)!=int(a.required_skill)+1:return "原兵种或熟练阶不一致。"
+	return not fact.is_empty() and Iron.mode(p,fact)==id and State.wear_cap(fact)==State.wear_cap(row(id))
+func upgrade_issue(p:Dictionary,src:String,dest:String)->String:return transition_issue(p,src,dest,false)
+func quality_issue(p:Dictionary,src:String,dest:String)->String:return transition_issue(p,src,dest,true)
+func transition_issue(p:Dictionary,src:String,dest:String,mend:bool)->String:
+	if not equipped(p,src,true) or not item_current(dest,true):return "仅本人当前实际已核主手武器可升级。"
+	var a=row(src);var b=row(dest)
+	if a.class!=b.class or a.school!=b.school:return "原兵种不一致。"
+	if mend:
+		if grade_source.edges.get(src)!=dest or int(b.required_skill)!=int(a.required_skill) or b.level!=a.level:return "原同级、同熟练品质边不一致。"
+	else:
+		if int(b.required_skill)!=int(a.required_skill)+1 or int(b.get("quality_rank",0))!=int(a.get("quality_rank",0)) or int(b.level)<=int(a.level):return "原熟练阶或同品等级不一致。"
 	var svc=actual_service(p);var to=svc.facts_for(dest)
-	if to.is_empty():return "目标武器尚缺已核原身份/动作或不允许仅属性，不消费旧件。"
+	if to.is_empty() or State.wear_cap(to)!=State.wear_cap(b) or int(to.pct)!=int(b.pct) or int(to.flat)!=int(b.fixed):return "目标武器尚缺已核原身份/动作或不允许仅属性，不消费旧件。"
 	if not Role._exact_int(p.get("level"),b.level,9999):return "尚未达到目标武器人物等级。"
 	if School.eligible(p):
 		if School.skill(p,b.class,svc.policy)<int(b.required_skill) or not svc.facts.current(true,to.get("files",[])):return "目标熟练或原数据未核。"
 	else:
-		if preload("res://game/sword_training.gd").rank(p,to.local_rules)<int(b.required_skill) or not svc.members.has(dest) or not svc.members[dest].current(true):return "目标剑术熟练或原外形未核。"
+		if preload("res://game/sword_training.gd").rank(p,to.local_rules)<int(b.required_skill) or not svc.proven_member(dest,true):return "目标剑术熟练或原外形未核。"
 	var receipts=p.get(School.RECEIPTS if School.eligible(p) else Iron.RECEIPTS,{})
 	if not receipts is Dictionary or receipts.has(dest) or not State.number(p.inventory.get(dest,0),0,0):return "目标已经有独立实物或旧凭据；不合并两个武器身份。"
 	if not State.number(p.inventory.get(src),1,1):return "武器须唯一已购实物。"

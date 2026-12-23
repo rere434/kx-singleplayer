@@ -1,0 +1,10 @@
+{
+  "schema": "kx.body-expball/1",
+  "enabled": true,
+  "hero_xp": 80,
+  "breeder_xp": 80,
+  "yuan_xp": 80,
+  "human_limit": 10,
+  "breeder_limit": 10,
+  "yuan_limit": 10
+}

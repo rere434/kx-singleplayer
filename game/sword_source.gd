@@ -7,6 +7,8 @@ const TABLES=["ini/shop.dat","ini/sdb_tsv/ItemType.tsv"]
 const ALLOWED_CHANGED=["uID","szName","strDesc","usRequiredLevel","uPrice","uAmountLimit","unAttrPercentAdd_2","unAttrValueAdd_2","uReqWeaponSkillLev"]
 static func sword(id:Variant)->bool:
 	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420060 and int(id)%10==0
+static func item_id(id:Variant)->bool:
+	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420064 and int(id)%10<=4
 static func uint(v:String,lo:int,hi:int)->bool:
 	return v.is_valid_int() and str(int(v))==v and int(v)>=lo and int(v)<=hi
 static func failure(message:String)->Dictionary:return {"ok":false,"message":message}
@@ -75,10 +77,23 @@ static func catalog(base:String)->Dictionary:
 		rows[id]={"item_id":id,"name":fields[idx.szName],"price":int(fields[idx.uPrice]),"level":int(fields[idx.usRequiredLevel]),"required_skill":int(fields[idx.uReqWeaponSkillLev]),"pct":int(fields[idx.unAttrPercentAdd_2]),"flat":int(fields[idx.unAttrValueAdd_2]),"reason":why,"uAmountLimit":fields[idx.uAmountLimit],"ucGem1":fields[idx.ucGem1],"ucGem2":fields[idx.ucGem2]}
 	if rows.size()!=swords.size():return failure("原剑类货架条目不齐全。")
 	return {"ok":true,"rows":rows,"ids":swords,"all_goods":ids,"files":files,"message":""}
-static func review(base:String,look:int,item:String,cat:Dictionary)->Dictionary:
-	if not sword(item) or item=="420000" or not look in [1,3] or not cat.get("ok",false) or not cat.rows.has(item):return failure("未找到可核的进阶剑。")
-	var rec:Dictionary=cat.rows[item].duplicate(true)
-	if rec.reason!="":return failure(rec.reason)
+static func review(base:String,look:int,item:String,cat:Dictionary,proof=null)->Dictionary:
+	if not item_id(item) or item=="420000" or not look in [1,3] or not cat.get("ok",false):return failure("未找到可核的进阶剑。")
+	var rec={}
+	var extra=[]
+	if sword(item):
+		if not cat.rows.has(item):return failure("原剑货位未核。")
+		rec=cat.rows[item].duplicate(true)
+		if rec.reason!="":return failure(rec.reason)
+	else:
+		var plain=str(int(item)-int(item)%10)
+		if not cat.rows.has(plain) or cat.rows[plain].reason!="":return failure("原本族普通剑未核。")
+		if proof==null or proof.root!=base or not proof.current():
+			proof=load("res://game/weapon_grade_source.gd").new();proof.load_local(base,cat.rows)
+		if not proof.current() or not proof.rows.has(item) or not proof.rows.has(plain):return failure("原剑品质资料未核。")
+		var origin=proof.rows[plain];var old=cat.rows[plain];rec=proof.rows[item].duplicate(true)
+		if origin.name!=old.name or origin.price!=old.price or origin.pct!=old.pct or origin.flat!=old.flat or origin.level!=old.level or origin.required_skill!=old.required_skill or origin.uAmountLimit!=old.uAmountLimit:return failure("普通剑身份与品质原表不一致。")
+		extra=proof.files;rec.reason=""
 	var files:Array=cat.files.duplicate(true);var db=source_db(base)
 	for rel in ["ini/weaponadjustbylook.ini","ini/RoleCreateSel.dat","ini/RoleDIYLook.dat","ini/WeaponSkillName.ini","ini/WeaponSkillLevelExp.dat"]:
 		var s=stamp(db,rel,2097152)
@@ -97,6 +112,7 @@ static func review(base:String,look:int,item:String,cat:Dictionary)->Dictionary:
 		if t.size()==4 and t[0]=="0" and t[1]==str(rec.required_skill) and uint(t[2],1,2147483647):cnt+=1
 	if cnt!=1:return failure("无法核对原所需熟练等级存在。")
 	var visual:String=link.id
+	files.append_array(extra)
 	if not visual.begins_with("420"):return failure("明确外观不属于已核剑造型类别。")
 	# A supplied explicit override is necessary; no path guessing, no reuse of the old sword.
 	# Verify all base meshes, textures and the action tracks the running avatar uses.

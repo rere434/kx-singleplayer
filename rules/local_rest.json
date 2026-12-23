@@ -1,0 +1,9 @@
+{
+  "schema": "kx.local-rest/1",
+  "enabled": true,
+  "rest_seconds": 30,
+  "buff_seconds": 300,
+  "cooldown_seconds": 7200,
+  "bonus_pct": 100,
+  "apply_yuan_hero_share": false
+}

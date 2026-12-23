@@ -79,6 +79,14 @@ def main():
         ok(sig(c8)!=sig(c7) and c8["entries"]["ini/sdb_tsv/SkillStatus.tsv"]["sha256"]==digest(status),"same-size same-mtime status recipe change invalidates")
         status.unlink()
         ok(prep.recipe_catalog(catalogue())["ini/sdb_tsv/skillstatus.tsv"] is None,"optional status recipe deletion detected")
+        flight=put(root/"ini/flyeffect.ini",b"[2]\nAmount=1\nfixture_fly_a 0 50 0 0 1002 Abdication 0 50\n")
+        cf=catalogue()
+        ok(prep.recipe_catalog(cf)["ini/flyeffect.ini"][1]==digest(flight),"actual flight recipe presence and hash")
+        same_metadata_edit(flight,b"[2]\nAmount=1\nfixture_fly_b 0 50 0 0 1002 Abdication 0 50\n")
+        cf2=catalogue()
+        ok(sig(cf2)!=sig(cf) and cf2["entries"]["ini/flyeffect.ini"]["sha256"]==digest(flight),"same-size same-mtime flight source change invalidates")
+        flight.unlink()
+        ok(prep.recipe_catalog(catalogue())["ini/flyeffect.ini"] is None,"optional flight recipe deletion detected")
         # Real bake/publish function with a stub child that emits a tiny test-only header.
         child_calls=[];mutate=[False]
         def fake_child(cmd,**kwargs):

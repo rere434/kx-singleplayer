@@ -41,7 +41,7 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		var id=b.armor.worn(p,slot)
 		if id!="" and Gear.owned(p,id):worn.append(id)
 	var hand=Iron.hand(p)
-	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_items.has(hand):worn.append(hand)
+	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_id(hand):worn.append(hand)
 	if worn.is_empty():return ""
 	if not source.current(true):return " · 耐久原谱暂缺，本次不扣耐久。"
 	var a=State.inspect(p).duplicate(true)
@@ -80,7 +80,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or not a.pieces.has(id):return no("需背包实际持有的已磨损标记饰品、防具或武器。","item")
 		var role_issue=facts.role_issue(p,id)
 		if role_issue!="":return no(role_issue,"role")
-		if facts.weapon_items.has(id) and (not Iron.available_item(p,id) or int(Role.get_role(p).school_id)!=int(facts.weapon_source.rows[id].school)):return no("未核本人已持武器。","weapon")
+		if facts.weapon_id(id) and (not Iron.available_item(p,id) or int(Role.get_role(p).school_id)!=int(facts.weapon_source.row(id).school)):return no("未核本人已持武器。","weapon")
 		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.row(id).max)
 		if lost<=0 or lost>cap:return no("该标记件未磨损或耐久状态异常。","durability")
 		if op=="normal" and lost>=cap:return no("耐久为零，普通修理无效；需要品质10的金矿进行特修。","broken")

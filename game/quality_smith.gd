@@ -6,10 +6,15 @@ const Addition=preload("res://game/addition_state.gd")
 const AddSource=preload("res://game/addition_source.gd")
 const Armor=preload("res://game/local_armor.gd")
 const Loadout=preload("res://game/local_loadout.gd")
+const Weapon=preload("res://game/weapon_socket_source.gd")
+const Iron=preload("res://game/iron_weapon.gd")
+const School=preload("res://game/school_weapon.gd")
 const BASE="res://rules/quality_policy.json"
 const LOCAL="user://equipment_quality.local.json"
 var facts
 var armor=Loadout.new()
+var weapon=Weapon.new()
+var transfer_cache={}
 var policy:Dictionary={}
 var serial:=0
 var pending:Dictionary={}
@@ -29,8 +34,9 @@ static func read_policy()->Dictionary:
 	if not config.get("enabled") is bool or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
 	return config
 func setup(f):
-	facts=f;policy=read_policy();cancel();armor=Loadout.new()
+	facts=f;policy=read_policy();cancel();armor=Loadout.new();weapon=Weapon.new();transfer_cache={}
 	if facts!=null and facts.armor_grade.current():armor.load_local(facts.source,facts.armor_grade)
+	if facts!=null and facts.weapon_grade.current():weapon.load_local(facts.source,true,facts.weapon_grade)
 	return self
 func cancel()->void:pending={};bound={}
 func preview(p:Dictionary,op:String,id:String="")->Dictionary:
@@ -44,9 +50,12 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		return {"ok":true,"op":op,"id":Facts.STONE,"gem_count":int(gems),"gold":int(p.gold),"fee":int(policy.stone_silver),"message":"用%d单机银两购买白碧石一枚；不是原灵石商店价格。"%int(policy.stone_silver)}
 	if op!="mend" or facts.target(id)=="":return no("route","请选择有下一品的背包装备。")
 	if gems<1:return no("gem","改良需要一枚白碧石。")
-	var dest=facts.target(id);var is_armor=facts.armor_id(id)
+	var dest=facts.target(id);var is_armor=facts.armor_id(id);var is_weapon=facts.weapon_id(id)
 	if not facts.entry_current(id) or not facts.entry_current(dest):return no("source","当前原品质谱不可核。")
-	var issue=AddSource.check_transfer(p,id,dest,facts.source)
+	if is_weapon:
+		var gate=weapon.quality_issue(p,id,dest)
+		if gate!="":return no("weapon",gate)
+	var issue=AddSource.check_transfer(p,id,dest,facts.source,transfer_cache)
 	if issue!="":return no("addition",issue)
 	var amount=p.inventory.get(id,0);var after=p.inventory.get(dest,0)
 	if not Role._exact_int(amount,1,999999) or not Role._exact_int(after,0,999998):return no("stock","源装备未持有或目标库存异常。")
@@ -56,9 +65,12 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		var rec=p[k]
 		if (rec is Dictionary or rec is Array) and rec.is_empty():continue
 		return no("locked","有未核实的绑定/锁定物品，不能消耗。")
-	var slot=Gear.slot_for(id) if not is_armor else str(facts.entry(id).slot)
+	var slot="right_hand" if is_weapon else (Gear.slot_for(id) if not is_armor else str(facts.entry(id).slot))
 	var worn=""
-	if is_armor:
+	if is_weapon:
+		worn=Iron.hand(p)
+		if worn!=id:return no("weapon","只改良实际已佩戴主手武器，不能借货架或副手。")
+	elif is_armor:
 		if not armor.rows.has(id) or not armor.rows.has(dest):return no("source","当前防具原谱缺失。")
 		var catalog=armor.catalog(id);var gate=catalog.role_issue(p,id)
 		if gate=="":gate=catalog.role_issue(p,dest)
@@ -73,7 +85,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
 		if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.items.has(worn)))):return no("slot","佩戴记录或库存不一致。")
 	if worn==dest and not Addition.record(p,id).is_empty():return no("slot","目标ID已有普通副本正在佩戴；先卸下，不能把新标记件暗换至原佩戴位置。")
-	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
+	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"weapon":is_weapon,"marker":Addition.record(p,id).duplicate(true),"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
 	if not r.ok:return r
@@ -97,7 +109,11 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 			else:c.inventory[item]=old-1
 		c.inventory[result]=fresh.dest_qty+1
 		if fresh.worn==fresh.id:
-			if fresh.armor:
+			if fresh.weapon:
+				var key=School.RECEIPTS if School.eligible(c) else Iron.RECEIPTS
+				var receipts=c.get(key,{}).duplicate(true);receipts.erase(fresh.id);receipts[result]=1;c[key]=receipts;c[Iron.KEY]=result
+				if not weapon.equipped(c,result,true):return no("weapon","改良目标的本人主手原身份、熟练或外形未核，未保存。")
+			elif fresh.armor:
 				var slots=c.get(Armor.KEY,{}).duplicate();slots[fresh.slot]=result;c[Armor.KEY]=slots
 				if armor.worn(c,fresh.slot)!=result:return no("slot","目标防具无法核验佩戴，未保存。")
 			elif not Gear.change(c,fresh.slot,result):return no("slot","目标不能佩戴，未保存。")

@@ -3,10 +3,11 @@ extends "res://game/trio_branch_lessons.gd"
 ## ordinary victory passives. Never borrow a reserve/unverified pet.
 const Star=preload("res://game/local_star_assessment.gd")
 const Role=preload("res://game/role_creation.gd")
-const PASSIVE=["100708","600001"]
-const ACTIVE=["100007","600007"]
-const COURSES={1:["100708","100007"],6:["600001","600007"]}
+const PASSIVE=["100708","600001","200082"]
+const ACTIVE=["100007","600007","500052"]
+const COURSES={1:["100708","100007"],6:["600001","600007"],5:["500052"]}
 const FACT={
+	"500052":{"name":"暗影噬魂","level":34,"mp":18,"page":1,"pos":5,"pre":"500011","t":"enemy","targets":2,"percent":30,"uTarget":"4","hits":"3","interval":"1800","tokens":["协助攻击2个敌人","攻击力只有原来的30%","10星可以攻击3个单位","80星7个"],"description":"本人支付18MP，仅当前实际在场主将协助攻击；每个目标承受该主将普通攻击30%，二起至七个依真实星级，三原拍不重复伤害。"},
 	"100708":{"name":"天机心法","level":25,"mp":0,"page":1,"pos":6,"pre":"100001","t":"passive","targets":0,"percent":2,"uTarget":"10","using":"2","hits":"1","interval":"0","tokens":["被动技能","使用任意剑阵","战斗结束时额外获得2%的经验"],"description":"被动：本场实际施放剑阵后，普通胜利人物经验池额外增加2%。元婴/保育员依既有规则分配，只结算一次。"},
 	"100007":{"name":"驭兽术","level":34,"mp":18,"page":1,"pos":5,"pre":"100708","t":"enemy","targets":2,"percent":30,"uTarget":"4","hits":"2","interval":"500","tokens":["召唤幻兽或婴儿一起进攻","攻击力只有原来的30%","10星可以攻击3个单位","80星7个"],"description":"主角支付18MP，当前确切在场主将协助攻击；各目标按主将普通攻击30%计算。目标数依据当前主将实际保存星级。"},
 	"600001":{"name":"探云手","level":25,"mp":0,"page":1,"pos":2,"pre":"600005","t":"passive","targets":0,"percent":5,"uTarget":"1","using":"2","hits":"1","interval":"0","tokens":["被动技能","战斗结束时将额外获得5%的金币"],"description":"被动：实际普通胜利银两增加5%，不赋予新物品、不改变任务或演武奖励。"},
@@ -49,7 +50,7 @@ func load_assistance(m)->Array:
 		# Passive source text describes victory, not the raw cast stub.
 		if id in PASSIVE:
 			r.erase("route_proof");r["passive"]=true;r["rounding"]=p.reward_rounding
-		else:r["base_targets"]=int(p.base_targets)
+		else:r["base_targets"]=2 if id=="500052" else int(p.base_targets)
 		proved.append(r);ready_ids.append(id)
 	error="；".join(errors);return proved
 
@@ -83,14 +84,14 @@ static func variant(sim,row:Dictionary)->Dictionary:
 	return r
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary):
 	var pet=main_pet(sim);if pet.is_empty():return
-	var who=pet if id=="100007" else u
+	var who=pet if id in ["100007","500052"] else u
 	var picks=[target]
 	for uid in legal:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 	# Annotate the real emitted cast so source display knows the precise
 	# contributing body/contacts rather than any other concurrent damage.
 	e[-1].main_pet_id=pet.id;e[-1].main_pet_key=pet.source_pet_id;e[-1].main_pet_uid=str(pet.get("assist_uid",""));e[-1].main_pet_appearance=str(pet.source_appearance);e[-1].main_pet_stars=int(pet.assist_stars);e[-1].target_count=picks.size()
-	if id=="100007":e[-1].assist_actor=pet.id
+	if id in ["100007","500052"]:e[-1].assist_actor=pet.id
 	for uid in picks:
 		var v=sim.units[uid]
 		sim._apply(e,who,v,id,maxi(1,roundi(sim._damage(who,v,1.)*.01*int(sk.percent))))
@@ -99,17 +100,18 @@ static func add_percent(amount:int,pct:int,mode:String)->int:
 	return floori(delta) if mode=="floor" else ceili(delta) if mode=="ceil" else roundi(delta)
 static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->Dictionary:
 	var xp=int(book.values.reward_xp);var gold=int(book.values.reward_gold)
-	var out={"ok":true,"xp":xp,"gold":gold,"bonus_xp":0,"bonus_gold":0}
+	var out={"ok":true,"xp":xp,"gold":gold,"bonus_xp":0,"bonus_gold":0,"bonus_skill":""}
 	if not ordinary or not res.has(REWARD_KEY):return out
 	var proof=res[REWARD_KEY]
 	var r=Role.get_role(p)
 	if not proof is Dictionary or proof.size()!=5 or proof.get("schema")!="kx.school-reward/1" or proof.get("battle_id")!=res.get("battle_id") or not proof.get("formation_used") is bool or proof.get("rounding") not in ["nearest","floor","ceil"] or proof.get("skill") not in PASSIVE or r.is_empty():return {"ok":false,"message":"门派战后被动战票不符；没有发奖。"}
 	var skill=str(proof.skill);var sid=int(r.school_id)
-	var m=book.combat_school_advanced.get(sid)
-	if m==null or not skill in m.granted(p) or (skill=="100708" and (sid!=1 or not proof.formation_used)) or (skill=="600001" and (sid!=6 or proof.formation_used)):return {"ok":false,"message":"门派战后被动来源或实际剑阵使用记录不符；没有发奖。"}
+	var m=book.school_training if sid==2 else book.combat_school_advanced.get(sid)
+	if m==null or not skill in m.granted(p) or (skill=="100708" and (sid!=1 or not proof.formation_used)) or (skill=="600001" and (sid!=6 or proof.formation_used)) or (skill=="200082" and (sid!=2 or proof.formation_used)):return {"ok":false,"message":"门派战后被动来源或实际剑阵使用记录不符；没有发奖。"}
 	var row=m.current_row(p,skill)
 	if row.get("rounding")!=proof.rounding:return {"ok":false,"message":"门派奖励规则在战斗途中变化；没有重复发奖。"}
-	if skill=="100708":
+	out.bonus_skill=skill
+	if skill in ["100708","200082"]:
 		out.bonus_xp=add_percent(xp,int(row.percent),proof.rounding);out.xp+=out.bonus_xp
 	else:
 		out.bonus_gold=add_percent(gold,int(row.percent),proof.rounding);out.gold+=out.bonus_gold
