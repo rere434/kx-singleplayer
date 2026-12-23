@@ -21,7 +21,10 @@ func run():
 	var base=OS.get_environment("KX_ALTAR_TEST")
 	if base=="" or not ProjectSettings.globalize_path("user://").begins_with(base+"/") or FileAccess.file_exists("user://slot-01.json"):quit(3);return
 	if args.size()!=1 or not args[0].begins_with("--source="):quit(2);return
-	root.size=Vector2i(1280,760);ui=load("res://app/main.tscn").instantiate();root.add_child(ui);ui.source=args[0].trim_prefix("--source=")
+	root.size=Vector2i(1280,760);ui=load("res://app/main.tscn").instantiate();root.add_child(ui);ui.choose_directory(args[0].trim_prefix("--source="))
+	var until=Time.get_ticks_msec()+60000
+	while ui.scan_result.is_empty() and Time.get_ticks_msec()<until:await process_frame
+	if not ui.scan_result.get("ok",false):ui.free();quit(4);return
 	ui.pet_page();await process_frame
 	var altar=ui.body.get_child(0);var p:Dictionary=ui.profile;var before=p.duplicate(true)
 	mark("real animated selected pet 101",is_instance_valid(altar.stage_art) and altar.stage_art.unit_id=="monster_101" and altar.stage_art.action=="idle" and altar.stage_art.playing)

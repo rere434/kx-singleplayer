@@ -37,10 +37,14 @@ func _under(base:String, rel:String) -> String:
 			var d := DirAccess.open(cur)
 			if not d: return ""
 			var names := {}
-			for n in d.get_directories(): 
-				if not d.is_link(n): names[n.to_lower()] = n
+			var ambiguous := {}
+			for n in d.get_directories():
+				if names.has(n.to_lower()) or d.is_link(n):ambiguous[n.to_lower()]=true
+				else:names[n.to_lower()]=n
 			for n in d.get_files():
-				if not d.is_link(n): names[n.to_lower()] = n
+				if names.has(n.to_lower()) or d.is_link(n):ambiguous[n.to_lower()]=true
+				else:names[n.to_lower()]=n
+			for key in ambiguous:names.erase(key)
 			_dirs[cur] = names
 		if not _dirs[cur].has(part): return ""
 		cur=cur.path_join(_dirs[cur][part])
@@ -66,14 +70,39 @@ func locate(path:String) -> String:
 	_paths[rel] = resolved
 	return resolved
 
-func ids() -> PackedStringArray:
-	var out:=PackedStringArray()
-	var p:=_under(root,"map/map")
-	if not p.is_empty():
-		for n in DirAccess.get_files_at(p):
-			if n.get_extension().to_lower()=="dmap":out.append(n.get_basename().to_lower())
-	out.sort()
-	return out
+func valid_stem(s:String)->bool:
+	if s.length()<1 or s.length()>128 or s!=s.to_lower() or s.contains(".") or not _safe(s) or s.contains("/") or s.contains("\\"):return false
+	for i in s.length():
+		var c=s.unicode_at(i)
+		if c<32 or c==127:return false
+	return s.is_valid_filename()
+func ids(include_supplement:bool=false) -> PackedStringArray:
+	var out:=PackedStringArray();var seen:={}
+	for origin in [root,extra] if include_supplement else [root]:
+		var p:=_under(origin,"map/map")
+		if p.is_empty():continue
+		var folder:=DirAccess.open(p)
+		if not folder:continue
+		for n in folder.get_files():
+			var id=n.get_basename().to_lower()
+			if n.get_extension().to_lower()!="dmap" or folder.is_link(n) or seen.has(id) or not valid_stem(id):continue
+			if _under(origin,"map/map/"+id+".dmap").is_empty():continue
+			seen[id]=true;out.append(id)
+	out.sort();return out
+
+func spawn_cell(g:Dictionary)->Vector2i:
+	var w:int=g.cols;var h:int=g.rows;var grid:PackedByteArray=g.grid
+	var center=Vector2i(w/2,h/2);var best:=Vector2i(-1,-1);var dist:=9223372036854775807
+	# Choose a central cell with a real adjacent walkable cell, not an isolated decorative pixel.
+	for y in h:
+		for x in w:
+			var off=y*w+x;if grid[off]==0:continue
+			var d=(x-center.x)*(x-center.x)+(y-center.y)*(y-center.y)
+			if d>=dist:continue
+			if (x>0 and grid[off-1]!=0) or (x+1<w and grid[off+1]!=0) or (y>0 and grid[off-w]!=0) or (y+1<h and grid[off+w]!=0):
+				best=Vector2i(x,y);dist=d
+				if dist==0:return best
+	return best
 
 func _str_at(a:PackedByteArray, at:int, length:int) -> String:
 	if at<0 or at+length>a.size():return ""
@@ -91,12 +120,17 @@ func _bytes(rel:String, cap:int) -> PackedByteArray:
 func _ani(rel:String) -> Dictionary:
 	if _anis.has(rel):return _anis[rel]
 	var rows:={}
+	var ambiguous:={}
 	var key:=""
 	var data:=_bytes(rel,32*1024*1024)
 	for raw in data.get_string_from_ascii().split("\n",false):
 		var l:=raw.strip_edges().to_lower()
 		if l.begins_with("[") and l.ends_with("]"):key=l.substr(1,l.length()-2)
-		elif l.begins_with("frame0=") and not key.is_empty():rows[key]=l.substr(7).strip_edges().replace("\\","/")
+		elif l.begins_with("frame0=") and not key.is_empty():
+			var file=l.substr(7).strip_edges().replace("\\","/")
+			if rows.has(key) and rows[key]!=file:ambiguous[key]=true
+			else:rows[key]=file
+	for k in ambiguous:rows.erase(k)
 	_anis[rel]=rows
 	return rows
 
@@ -157,6 +191,7 @@ func read_map(id:String) -> Dictionary:
 	var tails:=b.slice(tail_at)
 	var section_total:int=tails.decode_u32(4) if tails.size()>=8 and tails.decode_u32(0)==0 else -1
 	var layers:Array=[]
+	var missing_layers:Array=[]
 	# Extra background PUL references in the length-bounded object tail.
 	var needle:=PackedByteArray([46,112,117,108,0])
 	var start:=0
@@ -173,6 +208,7 @@ func read_map(id:String) -> Dictionary:
 		if not sub.is_empty():
 			sub.offset=(picture-Vector2(sub.cols*128,sub.rows*128))*0.5
 			layers.append(sub)
+		else:missing_layers.append(rr)
 	layers.append(base)
 	var props:Array=[]
 	var obj_total:=0
@@ -199,32 +235,52 @@ func read_map(id:String) -> Dictionary:
 		if not path.is_empty():
 			obj_present+=1
 			props.append({"path":path,"at":Vector2i(ax,ay),"pivot":off})
-	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,
+	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,"missing_layers":missing_layers,
 		"props":props,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
 
+func _dim(w:int,h:int)->bool:return w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216
+func _be(b:PackedByteArray,i:int)->int:return (int(b[i])<<8)+int(b[i+1])
+func _jpg_size(b:PackedByteArray)->bool:
+	if b.size()<12 or b[0]!=255 or b[1]!=216:return false
+	var i:=2
+	while i+4<=b.size() and i<1048576:
+		if b[i]!=255:return false
+		while i<b.size() and b[i]==255:i+=1
+		if i>=b.size():return false
+		var marker:=b[i];i+=1
+		if marker in [216,217,218,0]:return false
+		if marker==1 or (marker>=208 and marker<=215):continue
+		if i+2>b.size():return false
+		var n:=_be(b,i);if n<2 or i+n>b.size():return false
+		if marker in [192,193,194,195,197,198,199,201,202,203,205,206,207]:
+			return n>=8 and _dim(_be(b,i+5),_be(b,i+3))
+		i+=n
+	return false
+func decode_image(file:String)->Image:
+	if file.is_empty():return null
+	var data:=FileAccess.open(file,FileAccess.READ)
+	if not data or data.get_length()>32*1024*1024 or data.get_length()<18:return null
+	var b:=data.get_buffer(data.get_length());var im:=Image.new();var err:=ERR_FILE_UNRECOGNIZED
+	match file.get_extension().to_lower():
+		"dds":
+			if b.size()>=128 and b.decode_u32(0)==0x20534444 and b.decode_u32(4)==124 and _dim(b.decode_u32(12),b.decode_u32(16)):err=im.load_dds_from_buffer(b)
+		"tga":
+			if b[2] in [1,2,3,9,10,11] and _dim(b.decode_u16(12),b.decode_u16(14)):err=im.load_tga_from_buffer(b)
+		"jpg","jpeg":
+			if _jpg_size(b):err=im.load_jpg_from_buffer(b)
+		"png":
+			if b.size()>32 and b.slice(0,8)==PackedByteArray([137,80,78,71,13,10,26,10]) and b.slice(12,16).get_string_from_ascii()=="IHDR" and _dim(_be(b,16)*65536+_be(b,18),_be(b,20)*65536+_be(b,22)):err=im.load_png_from_buffer(b)
+	if err!=OK or im.is_empty():return null
+	if im.is_compressed() and im.decompress()!=OK:return null
+	return im
 func texture(file:String) -> Texture2D:
 	if file.is_empty():return null
 	_clock+=1
 	if _textures.has(file):
 		_used[file]=_clock
 		return _textures[file]
-	var data:=FileAccess.open(file,FileAccess.READ)
-	if not data or data.get_length()>32*1024*1024:return null
-	var b:=data.get_buffer(data.get_length())
-	var im:=Image.new()
-	var err:=ERR_FILE_UNRECOGNIZED
-	match file.get_extension().to_lower():
-		"dds":
-			if b.size()>=128 and b.decode_u32(0)==0x20534444 and b.decode_u32(12)*b.decode_u32(16)<=16777216:
-				err=im.load_dds_from_buffer(b)
-		"tga":
-			if b.size()>=18 and b.decode_u16(12)>0 and b.decode_u16(14)>0 and b.decode_u16(12)*b.decode_u16(14)<=16777216:err=im.load_tga_from_buffer(b)
-		"jpg","jpeg":err=im.load_jpg_from_buffer(b)
-		"png":err=im.load_png_from_buffer(b)
-	var tex:Texture2D=null
-	if err==OK:
-		if im.is_compressed():im.decompress()
-		tex=ImageTexture.create_from_image(im)
+	var im:=decode_image(file)
+	var tex:Texture2D=ImageTexture.create_from_image(im) if im!=null else null
 	# Cache even unsupported files so a bad tile cannot retry every frame.
 	if _textures.size()>=420:
 		var lowest:=_clock

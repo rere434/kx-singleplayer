@@ -131,6 +131,8 @@ func candidate(growth,k:int,leader:int,name_:String)->Dictionary:
 	if int(policy.level)-int(p.level)>int(field.cfg.guide.deploy_level_lead_max) or int(policy.loyalty)<int(field.cfg.guide.loyalty_min):return _fail("本机原生宠起始等级或忠诚不符合出征条件，请先调整建角规则。")
 	var role={"version":VERSION,"name":name_,"avatar":AVATARS[leader],"leader":leader,"school_id":k,"school_name":s.name,"starter_type":s.type_id}
 	p.created_role=role
+	if growth.book!=null and growth.book.hero_training!=null and growth.book.hero_training.has_method("at_birth"):growth.book.hero_training.at_birth(p)
 	p.pets.pet1.field_slot="pet2";p.pets.pet2.deployed=false;p.pets.pet2.erase("field_slot")
 	p.pets.starter={"type_id":s.type_id,"name":s.pet_name,"avatar":"monster_"+s.look,"origin":"local_native_starter","level":int(policy.level),"xp":0,"loyalty":int(policy.loyalty),"total_stars":int(policy.stars),"deployed":true,"field_slot":"pet1","attrs":{"hp":int(policy.hp),"atk":int(policy.atk),"def":int(policy.def),"spd":int(policy.spd)}}
+	growth.new_account_births(p,root_path)
 	return {"ok":true,"profile":p,"world":{"map":"bamboo","leader":leader,"fresh_spawn":true}}

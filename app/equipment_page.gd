@@ -59,6 +59,11 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 			var medicine=Medicine.new()
 			if medicine.load_source(source):medicine_rows=medicine.items.duplicate(true)
 			break
+	for k in owned:
+		if preload("res://game/grocery_catalog.gd").POTIONS.has(k) and not source.is_empty():
+			var med=preload("res://game/grocery_medicine.gd").new()
+			if med.load_source(source):medicine_rows.merge(med.items,true)
+			break
 	selected=str(owned[0]) if not owned.is_empty() else ""
 	_build();refresh();_set_model()
 
@@ -256,5 +261,5 @@ func refresh()->void:
 		if projected!="":detail.text+=" · "+projected
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
-		detail.text="%s　×%d · 战斗丹药\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
+		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]

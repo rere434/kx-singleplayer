@@ -194,6 +194,8 @@ func _refresh()->void:
 	var type_id:String=str(pet.get("type_id",""))
 	if not pet_faces.has(type_id):pet_faces[type_id]=_mapped_texture(str(portrait_table.get(type_id,"")))
 	status_names={"hero":hn,"deployed":active.size(),"pet":pet.get("name",""),"face_id":type_id,"xp":p.get("xp",0),"cap":cap}
+	if not bottom.is_empty():
+		bottom[0][0].disabled=not w.has_local_encounter();bottom[0][0].tooltip_text="普通单机斗法" if w.has_local_encounter() else "此图没有配置单机遇敌点。"
 	talk_button.visible=not w._poi_npc.is_empty();talk_button.disabled=not w.can_talk_source_quest()
 	var msg:=str(host.log_text) if not str(host.log_text).is_empty() else log_text
 	if not msg.is_empty() and msg!=last_logged:
@@ -219,6 +221,8 @@ func _input(e:InputEvent)->void:
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
 	if e.keycode==KEY_M:
 		toggle_map();get_viewport().set_input_as_handled()
+	elif e.keycode==KEY_F1 and not w.has_local_encounter():
+		get_viewport().set_input_as_handled()
 	elif action_keys.has(e.keycode):
 		var fn:Callable=action_keys[e.keycode];get_viewport().set_input_as_handled();fn.call()
 func _radar_input(e:InputEvent)->void:
@@ -277,7 +281,8 @@ func _draw()->void:
 			var py:float=bounds.position.y+a*bounds.size.y/5
 			draw_line(Vector2(bounds.position.x,py),Vector2(bounds.end.x,py),Color("#57736670"))
 		_text(bounds.position+Vector2(16,63),"坐标示意",11,MINT)
-	var list=[[w._feet,Color("#fff1a3"),4],[w._xy(w._entry),Color("#5be1a9"),3]]
+	var list=[[w._feet,Color("#fff1a3"),4]]
+	if w.has_local_encounter():list.append([w._xy(w._entry),Color("#5be1a9"),3])
 	if w._poi_cell.x>=0:list.append([w._xy(w._poi_cell),Color("#8edbff"),3])
 	if w._quest.x>=0:list.append([w._xy(w._quest),Color("#ffc765"),4])
 	for a in list:

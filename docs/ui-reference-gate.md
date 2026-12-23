@@ -26,3 +26,5 @@ M9：创建人物以[官方完整创建步骤](https://kx.99.com/guide/intro/cre
 M10：蜀山和罗刹的门派页分别核对[官方蜀山技能](https://kx.99.com/guide/mengpai/sushan.shtml)、[官方罗刹技能](https://kx.99.com/guide/mengpai/luocha.shtml)和本机原树皮肤及物理槽位。人物装备通往技能页有[2008历史资料](https://games.sina.com.cn/o/z/kx/2008-12-23/1755310459.shtml)，该文没有展示这两页完整技能树，未核槽位采用清楚的离线列表，不是像素复刻。新手详单配原任务窗口与官网引路页，人物归档和继续按钮是单机导航，无原端登录功能或复刻登录器的主张。原生宠当前星级、内丹与学习技能严格分栏：[原详细资料窗口](https://img8.99.com/kx/images/guide/modify/pet_panel/pet_operation05.jpg)确见左侧模型、多阶段外形缩略图、右侧当前资质；[原技能学习界面](https://img6.99.com/kx/images/guide/task/2013/hsjnts/04.jpg)是左技能列表和右侧说明，不是普通星级特性页本身。两张官网图都已实际打开，仅保存引用处，不同步原图。
 
 M11：查[原界面说明](https://kx.99.com/guide/)与已实看的2010版HUD结构，用当前本机 `ini/skin/default/GUI.ini`、`ani/Control.Ani::Main_SkillTreeBtn` 和实际的 `data/interface/Main/Flash/SkillTreeBtnNormal.dds` 核对主界面的技能树按钮。新档探索可一键到本门页；不另造老师NPC，费用为单机配置。底栏重排及确认步骤并不宣称与2010版像素相同。三派具体槽位、图标与缺项见[三门修习](three-schools.md)、[演出核验](three-school-fx.md)。
+
+M12：普通杂货按上表的老贾真截图五列四行，货物和能使用的药从本地 `Shop0` 与物品表核对；[可买项目和缺图](grocery-shop.md)。人物配点仍以官网人物配点原窗和本地方案表为准，六派给出27条门派—方案关系，不是27套完全不同的配方。[本机原图游览](local-map-tour.md)沿用已实看的官网寻路层次，单机新增地图索引不是原版曾有的选图窗。[六个本机存档](local-save-slots.md)为离线辅助功能，不造原作登录器或冒称原服角色列表。

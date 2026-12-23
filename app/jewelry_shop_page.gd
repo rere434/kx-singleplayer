@@ -105,10 +105,12 @@ func add_grid(frame:Control,shelf:bool):
 		else:
 			pos(b,32+(i%8)*35,43+floori(i/8.)*35,33,33);bag_buttons.append(b);b.pressed.connect(select_bag.bind(i))
 			var q=txt(b,"",10,Color.WHITE);q.add_theme_constant_override("outline_size",3);q.add_theme_color_override("font_outline_color",Color("#382e28"));q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;pos(q,1,12,29,20);badges.append(q)
+func vendor_text()->Dictionary:return {"policy": "user://jewelry_shop.local.json", "title": "饰品试营业", "note": "原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。", "help": "本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。原店的修理功能本机未接。", "status": "选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。", "caption": "依普通商店实图重排；并非饰品NPC原拍。", "shop_tip": "查看本机饰品店说明"}
 func setup(p:Dictionary,root_dir:String)->Dictionary:
+	var labels=vendor_text()
 	profile=p;source=root_dir;resolver.root_path=source;size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var policy_override={}
-	var c="user://jewelry_shop.local.json"
+	var c=labels.policy
 	var r:Dictionary
 	if FileAccess.file_exists(c):
 		var f=FileAccess.open(c,FileAccess.READ)
@@ -118,16 +120,16 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	else:r=system.load_local(source)
 	art_text=_file(["ani","Control.Ani"],4194304,true);item_text=_file(["ani","ItemMinIcon.Ani"],8388608,true)
 	var heading=HBoxContainer.new();add_child(heading);heading.add_theme_constant_override("separation",14)
-	txt(heading,"饰品试营业",23).size_flags_horizontal=SIZE_EXPAND_FILL
+	txt(heading,labels.title,23).size_flags_horizontal=SIZE_EXPAND_FILL
 	back=action(heading,"返回人物背包",close)
-	var note=txt(self,"原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。",14,Color("#a4dfcd"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var note=txt(self,labels.note,14,Color("#a4dfcd"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();scroll.add_child(center);center.size_flags_horizontal=SIZE_EXPAND_FILL;center.size_flags_vertical=SIZE_EXPAND_FILL
 	var column=VBoxContainer.new();center.add_child(column);column.add_theme_constant_override("separation",4)
 	var row=HBoxContainer.new();column.add_child(row);row.add_theme_constant_override("separation",22)
 	var left=Control.new();row.add_child(left);left.custom_minimum_size=Vector2(261,324);picture(left,"Shop_BG",Vector2(261,322),"商店  /  本机重排");add_grid(left,true)
-	var help=action(left,"?",func():status.text="本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。原店的修理功能本机未接。")
-	pos(help,14,11,29,26);help.tooltip_text="查看本机饰品店说明"
+	var help=action(left,"?",func():status.text=labels.help)
+	pos(help,14,11,29,26);help.tooltip_text=labels.shop_tip
 	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text="返回人物背包"
 	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
 	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
@@ -140,9 +142,9 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	buy=action(actions,"购买 ×1",preview);confirm=action(actions,"确认购买",pay);cancel=action(actions,"取消",drop_quote)
 	equip=action(actions,"佩戴",wear);var sell=action(actions,"出售 · 未开放",func():pass);sell.disabled=true;sell.tooltip_text="未核实原回收价，不用购买价格冒充售价。"
 	status=txt(self,"",14,Color("#ade9d9"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	summary=txt(self,"原店窗与背包底板重排 · 尚无饰品NPC完整实截图。原表基价不是官服成交价。",12,Color("#b1c2be"));summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	summary=txt(self,str(labels.caption)+" 基价不是官服成交价。",12,Color("#b1c2be"));summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if system.loaded:chosen=system.ids[0]
-	status.text="选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。" if r.ok else r.message
+	status.text=labels.status if r.ok else r.message
 	refresh()
 	if system.loaded:
 		var art_ids=[];var missing_ids=[]
@@ -150,7 +152,7 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 			if icon(id)==null:missing_ids.append(id)
 			else:art_ids.append(id)
 		diagnostics["stock_icons"]={"loaded_ids":art_ids,"missing_ids":missing_ids}
-		summary.text="依普通商店实图重排；并非饰品NPC原拍。原图标 %d/%d，缺图格显示品名字首。"%[art_ids.size(),system.ids.size()]
+		summary.text="%s 原图标 %d/%d，缺图格显示品名字首。"%[labels.caption,art_ids.size(),system.ids.size()]
 	return r
 func msg(r:Dictionary):
 	status.text=str(r.get("message",""));refresh()

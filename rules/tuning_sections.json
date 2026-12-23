@@ -381,6 +381,136 @@
           "source": "本机适配；原样本给任务、交付数量及经验，敌方强度、每胜掉落和离线入场政策可调。"
         }
       }
+    },
+    "grocery": {
+      "base": "grocery_shop_policy.json",
+      "file": "grocery_shop.local.json",
+      "fields": {
+        "local_price_percent": {
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "label": "普通杂货药的离线售价占原表标价的百分数（向上取整）",
+          "source": "单机经济平衡；不是原服价格或商店税率。"
+        }
+      }
+    },
+    "hero_growth": {
+      "base": "hero_training_policy.json",
+      "file": "hero_training.local.json",
+      "fields": {
+        "growth_variant": {
+          "type": "int",
+          "min": 0,
+          "max": 1,
+          "label": "原成长表分组（本机使用哪组）",
+          "source": "本机配点选择；已有培养档绑定开局方案和源曲线，换表可能暂停培养，恢复原参数可继续。"
+        },
+        "growth_divisor": {
+          "type": "int",
+          "min": 1,
+          "max": 100000,
+          "label": "原表成长系数的单机换算除数",
+          "source": "本机配点选择；已有培养档绑定开局方案和源曲线，换表可能暂停培养，恢复原参数可继续。"
+        },
+        "fixed_points_per_level": {
+          "type": "int",
+          "min": 0,
+          "max": 25,
+          "label": "每次升级额外固定分配的点数",
+          "source": "本机配点选择；已有培养档绑定开局方案和源曲线，换表可能暂停培养，恢复原参数可继续。"
+        },
+        "free_resets_per_day": {
+          "type": "int",
+          "min": 0,
+          "max": 1,
+          "label": "每日可用的免费洗点次数",
+          "source": "本机配点选择；已有培养档绑定开局方案和源曲线，换表可能暂停培养，恢复原参数可继续。"
+        }
+      }
+    },
+    "pet_birth": {
+      "base": "pet_birth_policy.json",
+      "file": "pet_birth.local.json",
+      "fields": {
+        "rate_weight_percent.hp": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "生命吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "rate_weight_percent.mp": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "法力吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "rate_weight_percent.atk": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "攻击吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "rate_weight_percent.def": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "防御吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "rate_weight_percent.agi": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "敏捷吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "rate_weight_percent.luck": {
+          "type": "int",
+          "min": 0,
+          "max": 100,
+          "label": "幸运吸收率权重（百分比）",
+          "source": "正差75%由玩家确认、历史生命示例支持；分属性权重为单机可调策略。"
+        },
+        "combat_per_point.hp": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "生命每新增1点折成战斗点数",
+          "source": "单机换算；幸运不映射暴击。"
+        },
+        "combat_per_point.mp": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "法力每新增1点折成战斗点数",
+          "source": "单机换算；幸运不映射暴击。"
+        },
+        "combat_per_point.atk": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "攻击每新增1点折成战斗点数",
+          "source": "单机换算；幸运不映射暴击。"
+        },
+        "combat_per_point.def": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "防御每新增1点折成战斗点数",
+          "source": "单机换算；幸运不映射暴击。"
+        },
+        "combat_per_point.agi": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "敏捷每新增1点折成战斗点数",
+          "source": "单机换算；幸运不映射暴击。"
+        }
+      }
     }
   }
 }

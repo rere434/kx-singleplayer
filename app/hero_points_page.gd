@@ -4,6 +4,7 @@ signal back_requested
 signal applied
 const Reader=preload("res://world/source_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
+const Birth=preload("res://game/role_creation.gd")
 const NAMES=["生命","法力","攻击","防御","敏捷"]
 const MARK=["生","灵","攻","御","敏"]
 const DESCR=["提高生命上限","提高法力上限","增强攻击","增强防御","影响出手顺序"]
@@ -60,10 +61,14 @@ var reset:Button
 var advance:Button
 var undo:Button
 var art_note:Label
+var preset_box:VBoxContainer
+var preset_grid:GridContainer
+var preset_label:Label
+var plan_key:=""
 var pending_row:HBoxContainer
 func setup(m,p:Dictionary,save_fn:Callable,source_root:String="")->void:
 	model=m;profile=p;persist=save_fn;resource_root=source_root
-	rd.open(resource_root);native.clear();school_id=1;mode_draft="auto";_clear();notice=""
+	rd.open(resource_root);native.clear();school_id=int(Birth.get_role(profile).get("school_id",1));plan_key="";mode_draft="auto";_clear();notice=""
 	if built:_load_art();_refresh(true)
 func _ready()->void:
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL;size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -125,6 +130,8 @@ func _build()->void:
 	earned=_lab(body,"",13,MUTED,true)
 	school_row=_h(body);_lab(school_row,"配点模板",15);school=OptionButton.new();_fill(school);school_row.add_child(school);school.item_selected.connect(_school_changed)
 	mode_row=_h(body);_lab(mode_row,"升级配点",15);modes=OptionButton.new();modes.add_item("自动 · 按模板分配",0);modes.add_item("手动 · 保留自由点",1);_fill(modes);mode_row.add_child(modes);modes.item_selected.connect(_mode_changed)
+	preset_box=_v(body,3);preset_label=_lab(preset_box,"",13,GOLD,true)
+	preset_grid=GridContainer.new();preset_grid.columns=3;preset_box.add_child(preset_grid)
 	var hdr=_h(body);_lab(hdr,"基础属性",14,GOLD).custom_minimum_size.x=87;_lab(hdr,"固定",14,MUTED).custom_minimum_size.x=40;_lab(hdr,"已分自由",14,MUTED).custom_minimum_size.x=72;_lab(hdr,"本次增减",14,GOLD)
 	for i in NAMES.size():
 		var p=_panel(body,"#372a25" if i%2==0 else "#402e25","#65513e")
@@ -148,7 +155,8 @@ func _fit()->void:
 	right_card.size_flags_horizontal=Control.SIZE_SHRINK_END if info_card.visible else Control.SIZE_EXPAND_FILL
 func _load_art()->void:
 	if not is_instance_valid(portrait):return
-	var m=not resource_root.is_empty() and portrait.configure(resource_root,"player_0001","idle");portrait.visible=m;missing.visible=not m
+	var role=Birth.get_role(profile);identity.text=str(role.get("name","第一主角"))+" · 属性成长"
+	var m=not resource_root.is_empty() and portrait.configure(resource_root,str(role.get("avatar","player_0001")),"idle");portrait.visible=m;missing.visible=not m
 	if m:portrait.set_height_px(150)
 	paper.texture=_tex("equip_bg")
 	for lbl in [sheet_title,identity,rank,plan,missing]+sheet_values+sheet_pips:
@@ -176,7 +184,7 @@ func _current()->Dictionary:
 	if model==null or not model.has_method("status"):return {"ok":false,"message":"配点规则未就绪。"}
 	return model.status(profile,school_id)
 func _school_changed(i:int)->void:
-	if busy or bool(live.get("enabled",false)):return
+	if busy or bool(live.get("enabled",false)) or bool(live.get("school_locked",false)):return
 	school_id=school.get_item_id(i);_clear();notice="";_refresh()
 func _mode_changed(i:int)->void:
 	if busy:return
@@ -191,6 +199,7 @@ func _reset_clicked()->void:
 func _refresh(sync_mode:bool=false)->void:
 	if not built:return
 	live=_current();var valid=bool(live.get("ok",false));var active=bool(live.get("enabled",false))
+	if bool(live.get("school_locked",false)):school_id=int(live.get("school",school_id))
 	if sync_mode and active:school_id=int(live.get("school",1));mode_draft=str(live.get("mode","auto"))
 	modes.select(1 if mode_draft=="manual" else 0)
 	var view:Dictionary=quoted.get("view",live);var locked=not quoted.is_empty();var free=int(live.get("reserve",0));var edits=_sum_delta()
@@ -200,14 +209,16 @@ func _refresh(sync_mode:bool=false)->void:
 		var id=int(item.get("id",-1));school.add_item(str(item.get("name","未命名")),id)
 		if id==school_id:which=school.item_count-1;sc=item
 	if school.item_count:school.select(which)
-	school.disabled=not valid or active or locked;modes.disabled=not valid or locked
+	school.disabled=not valid or active or locked or live.get("school_locked",false);modes.disabled=not valid or locked
 	rank.text="配点成长增益（非总面板） · %d 级，基线 %d 级"%[int(live.get("level",0)),int(live.get("anchor",13))];plan.text=str(sc.get("name","配点"))+" · "+str(sc.get("scheme_name","门派模板"))
 	var weights:Array=sc.get("weights",[]);var vals=[]
 	for w in weights:vals.append(str(w))
 	description.text="生／法／攻／防／敏 推荐比： "+(" : ".join(vals) if not vals.is_empty() else "未提供")
 	reserve_label.text="尚余 %d 点"%int(view.get("reserve",free)) if locked else ("尚余 %d 点"%maxi(0,free-edits) if active else "尚未启用")
 	earned.text="从基线升级累计 %d 自由点 · 固定点不能重置"%int(live.get("earned",0)) if active else "只作用于第一主角；选模板不入派、不学新技能。"
+	if live.get("legacy_template",false):earned.text+=" · 早期存档的自选模板，保留原投入。"
 	var manual=valid and active and not locked and live.get("mode","")=="manual" and mode_draft=="manual"
+	_presets(valid and active and live.get("mode","")=="manual" and mode_draft=="manual",manual and free>0,free)
 	for i in NAMES.size():
 		fixed_labels[i].text=str(_num(view,"fixed",i));free_labels[i].text=str(_num(live,"alloc",i))
 		sheet_values[i].text="%+d"%_num(view,"bonus",i)
@@ -225,6 +236,21 @@ func _refresh(sync_mode:bool=false)->void:
 	if not valid:result_note.text=str(live.get("message","存档资料异常；未改动。"))
 	elif locked:result_note.text=str(quoted.get("message",""))+"   "+("只退回已分自由点；不会重置固定点，也不扣费。" if op=="reset" else "")
 	else:result_note.text=notice
+func _presets(shown:bool,can_pick:bool,free:int)->void:
+	preset_box.visible=shown
+	if not shown:return
+	var recipes:Array=model.plans_for(school_id);var tag=JSON.stringify(recipes)
+	if tag!=plan_key:
+		plan_key=tag
+		for prev in preset_grid.get_children():preset_grid.remove_child(prev);prev.queue_free()
+		for r in recipes:
+			var b=_btn(preset_grid,("推荐·" if r.recommended else "")+str(r.name),_pick_plan.bind(int(r.id)))
+			b.name="Plan"+str(r.id);b.tooltip_text="生命／法力／攻击／防御／敏捷 · 比例 "+" : ".join(r.weights.map(func(x):return str(int(x))))
+	for b in preset_grid.get_children():b.disabled=not can_pick
+	preset_label.text=("本门方案 · 点一项预览如何分配剩下的 %d 点"%free) if not recipes.is_empty() else "本机资料缺少完整的本门方案；可手动逐项分配。"
+func _pick_plan(id:int)->void:
+	if busy or not quoted.is_empty() or mode_draft!="manual":return
+	_clear();_quote("preset",{"scheme":id})
 func _quote(action:String,data:Dictionary)->void:
 	if model==null or not model.has_method("preview"):return
 	var q:Dictionary=model.preview(profile.duplicate(true),action,data.duplicate(true))

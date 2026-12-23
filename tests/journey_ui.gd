@@ -106,11 +106,20 @@ func run()->void:
 				var old_id=ui.sim.battle_id
 				ck(click("返回地图") and ui.screen=="world" and ui.journey.summary().status=="battle" and ui.profile.gold==gold0,"leaving cannot pay")
 				if not ck(click("开始委托试炼") and ui.sim.battle_id!=old_id,"new battle after returning"):finish();return
+			var failed_lock=ProjectSettings.globalize_path(SLOT)+".writing"
+			var preaward=ui.profile.duplicate(true);var on_disk_before=FileAccess.get_file_as_bytes(SLOT)
+			if i==1 and not ck(DirAccess.make_dir_absolute(failed_lock)==OK,"inject write contention only within isolated test save"):finish();return
 			if not ck(click("自动 / 手动") and ui.automated,"start auto UI "+id):finish();return
 			var deadline2=Time.get_ticks_msec()+22000
 			while ui.sim.result=="" and Time.get_ticks_msec()<deadline2:
 				# Ordinary timer timeout signal, same connected handler as realtime. Never set outcome or mutate unit data.
 				ui.auto_t.timeout.emit();n+=1;await process_frame
+			if i==1:
+				ck(ui.sim.result=="win" and ui.profile==preaward and FileAccess.get_file_as_bytes(SLOT)==on_disk_before,"failed ordinary save never credits silver, pets, or victory in memory or on disk")
+				ck(ui.journey.summary().status=="battle" and ui.journey.summary().battle_bound,"failed write preserved actual quest battle token")
+				ck(click("重试保存战利品") and ui.profile==preaward and ui.log_text.contains("还没存下"),"repeated failed write neither grants nor conceals problem")
+				if not ck(DirAccess.remove_absolute(failed_lock)==OK and click("重试保存战利品"),"unblocked isolated save and retried same battle through button"):finish();return
+				ck(ui.profile.wins==preaward.wins+1 and ui.profile.gold==preaward.gold+int(ui.book.values.reward_gold) and disk().profile.journey.won,"single successful retry saved normal reward and quest proof together")
 			if not ck(ui.sim.result=="win" and ui.journey.summary().status=="ready" and n>0,"auto battle actually won "+id):finish();return
 			var after_battle=ui.profile.duplicate(true);ui.refresh_battle()
 			ck(ui.profile==after_battle and disk().profile.journey.won,"refresh cannot pay battle twice")

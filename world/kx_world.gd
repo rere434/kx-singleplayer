@@ -59,6 +59,7 @@ var _travel_key:=""
 var _travel_domain:=""
 var _travel_gate:Callable
 var _ready_play:=false
+var _tour:=false
 
 func _ready() -> void:
 	clip_contents=true
@@ -120,7 +121,7 @@ func _ready() -> void:
 
 func set_fullscreen_hud(on:bool)->void:
 	_full_hud=on
-	_label.visible=not on;_caption.visible=not on;_poi_button.visible=not on
+	_label.visible=not on;_caption.visible=not on;_poi_button.visible=not on and not _tour
 	_update_view()
 
 func set_avatar_enabled(enabled:bool)->void:
@@ -132,6 +133,7 @@ func set_supplement_root(path:String)->void:
 	if not _m.is_empty():setup(_root,_current_id)
 
 func setup(root_path:String="",map_id:String="bamboo")->bool:
+	_tour=false
 	_root=root_path
 	_s.open(_root,_extra)
 	_available=_s.ids()
@@ -162,10 +164,25 @@ func list_maps()->Array[Dictionary]:
 
 func set_travel_gate(may_enter:Callable)->void:_travel_gate=may_enter
 func switch_map(id:String)->bool:return _install_map(id,Vector2i(-1,-1),"")
-func _install_map(id:String,landing:Vector2i,domain:String)->bool:
+func has_local_encounter()->bool:return not _tour and (_current_id==FIXTURE or LABELS.has(_current_id))
+# Isolated visitor: no host/profile, no original quests or map gates, no synthetic encounter at all.
+func install_tour(check)->bool:
+	if check==null or check.phase!="ready" or check.raw.get("id","")!=check.id or check.start.x<0 or not check.unchanged():return false
+	_tour=true;_s=check.reader;_root=_s.root;_extra=_s.extra;_available=PackedStringArray([check.id])
+	return _install_map(check.id,check.start,"",check.raw)
+func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={})->bool:
 	if id!=FIXTURE and not _available.has(id):return false
 	_s.clear_textures()
-	var result:Dictionary= _synthetic() if id==FIXTURE else _s.read_map(id)
+	var result:Dictionary=prepared
+	if result.is_empty():
+		if id==FIXTURE:result=_synthetic()
+		elif not LABELS.has(id):
+			var audit=preload("res://world/map_terrain_check.gd").new();audit.begin(_s,id)
+			while audit.phase=="checking":audit.step(1024,100000)
+			if audit.phase!="ready":notice.emit(audit.why);return false
+			result=audit.raw
+			if landing==Vector2i(-1,-1):landing=audit.start
+		else:result=_s.read_map(id)
 	if result.has("error"):
 		notice.emit(result.error)
 		return false
@@ -203,6 +220,7 @@ func _install_map(id:String,landing:Vector2i,domain:String)->bool:
 	_entry=_nearest(dest)
 	if _entry==_spawn or _entry.x<0:
 		_entry=_nearest(_spawn+Vector2i(3,2))
+	if not has_local_encounter():_entry=Vector2i(-1,-1)
 	_cell=_spawn
 	_feet=_xy(_cell)
 	_route.clear()
@@ -308,6 +326,7 @@ func _can_step(a:Vector2i,b:Vector2i)->bool:
 	return true
 
 func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
+	if battle and not has_local_encounter():return false
 	if _m.is_empty() or not _valid(goal):return false
 	var start:=_cell
 	if not _route.is_empty():
@@ -337,6 +356,7 @@ func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
 	return true
 
 func approach_encounter()->bool:
+	if not has_local_encounter():notice.emit("该原图没有配置单机试炼点。");return false
 	return move_to_cell(_entry,true)
 
 func _arrived()->void:
@@ -413,6 +433,7 @@ func _update_view()->void:
 	_label.text=("练习庭" if _current_id==FIXTURE else str(LABELS.get(_current_id,_current_id)))+"   /   "+_notice
 	_caption.position=Vector2(16,maxf(0,size.y-27))
 	_caption.text="点击地面寻路   ·   WASD 移动   ·   E 遇敌   ·   M 小地图   ·   G 可走格   ·   滚轮缩放"
+	if not has_local_encounter():_caption.text=_caption.text.replace("E 遇敌   ·   ","")
 	if _show_grid:_caption.text+="   ·   当前格 (%d,%d)"%[_cell.x,_cell.y]
 	_poi_button.position=Vector2(maxf(8,size.x-_poi_button.size.x-12),maxf(0,size.y-_poi_button.size.y-6))
 	_poi_talk.visible=not _full_hud and not _poi_npc.is_empty()
@@ -479,7 +500,7 @@ func _gui_input(ev:InputEvent)->void:
 			grab_focus()
 			var wp:Vector2=_camera+(p-size*0.5)/_camera_scale()
 			if _mini and _mini_rect().has_point(p):wp=(p-_mini_rect().position)/_mini_rect().size*Vector2(_m.picture)
-			if wp.distance_to(_xy(_entry))<26:approach_encounter()
+			if has_local_encounter() and wp.distance_to(_xy(_entry))<26:approach_encounter()
 			else:
 				var g:=_inverse(wp)
 				if not move_to_cell(g):notice.emit("此处不可通行")
@@ -524,6 +545,7 @@ func navigate_source_quest(logical_id:String,npc_id:String,cell:Vector2i)->bool:
 	return false
 
 func open_poi_view()->void:
+	if _tour:return
 	if _m.is_empty() or _occupied:return
 	_travel_key=""
 	_ensure_poi_dialog()
@@ -563,6 +585,7 @@ func prepare_source_gate(logical:String,key:String)->bool:
 	notice.emit("已核对双向切图脚格，走到指定格后按 R 确认，本机才会转场。")
 	return true
 func use_source_gate()->bool:
+	if _tour:return false
 	if _travel_key=="" or _occupied or not _route.is_empty():return false
 	var q=gate_info(_travel_domain,_travel_key)
 	if not q.ok or q.source_cell!=_cell or _poi_domain!=_travel_domain or _poi_cell!=_cell:return false
@@ -580,6 +603,7 @@ func can_talk_source_quest()->bool:
 	return _poi_cell==_cell or _can_step(_cell,_poi_cell)
 
 func request_source_quest()->bool:
+	if _tour:return false
 	if not can_talk_source_quest():
 		notice.emit("请先在原图路标中选择有原任务记录的 NPC，并走到该 NPC 身边。")
 		return false
@@ -623,9 +647,10 @@ func _draw()->void:
 	var ep:=_xy(_entry)
 	var k:=1.0+0.10*sin(_epoch*2.4)
 	draw_set_transform(size*0.5-_camera*z,0,Vector2.ONE*z)
-	_diamond(ep,Vector2(23,12)*k,Color("4dc5ab"))
-	_diamond(ep,Vector2(17,8)*k,Color("18483e"))
-	draw_string(ThemeDB.fallback_font,ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
+	if has_local_encounter():
+		_diamond(ep,Vector2(23,12)*k,Color("4dc5ab"))
+		_diamond(ep,Vector2(17,8)*k,Color("18483e"))
+		draw_string(ThemeDB.fallback_font,ep+Vector2(-26,-15),"[ E ]",HORIZONTAL_ALIGNMENT_CENTER,52,16,Color("fff0ad"))
 	if _quest.x>=0:
 		# Distinct outer ring stays visible even when a quest shares the encounter tile.
 		_outline_diamond(_xy(_quest),Vector2(27,15),Color("eebf64"),1.7/z)
@@ -650,7 +675,7 @@ func draw_overview_on(canvas:Control,r:Rect2)->void:
 	else:canvas.draw_string(canvas.get_theme_default_font(),r.position+Vector2(6,17),"坐标导航 · 无原图",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 	var spot=r.position+_feet/Vector2(_m.picture)*r.size
 	canvas.draw_circle(spot,5,Color("443019"));canvas.draw_circle(spot,3,Color("fbeaa6"))
-	canvas.draw_circle(r.position+_xy(_entry)/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
+	if has_local_encounter():canvas.draw_circle(r.position+_xy(_entry)/Vector2(_m.picture)*r.size,3,Color("67e5c3"))
 	if _poi_cell.x>=0:
 		var pt:Vector2=r.position+_xy(_poi_cell)/Vector2(_m.picture)*r.size
 		canvas.draw_circle(pt.clamp(r.position+Vector2(4,4),r.end-Vector2(4,4)),4,Color("83cfff"))
@@ -678,7 +703,7 @@ func _draw_fixture()->void:
 	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":[_entry.x,_entry.y],"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

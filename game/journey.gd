@@ -147,6 +147,15 @@ func abandon_battle()->Dictionary:
 	var had:=not _token.is_empty()
 	_token=""
 	return _ret(had,"abandoned" if had else "no_battle","退出未获胜斗法，不发奖；可重试")
+## Stage a bound, optional quest win in a copy of the player record. Keep the live
+## quest token until the same durable write as the ordinary battle award succeeds.
+func stage_bound_win(candidate:Dictionary,map_id:String,snapshot:Dictionary)->bool:
+	if _status()!="battle" or snapshot.get("result")!="win" or _token.is_empty():return false
+	if map_id!=_row().map or snapshot.get("battle_id")!=_token:return false
+	var state=candidate.get("journey",{})
+	if not _valid_state(state) or state!=_p.journey or _token in state.victories:return false
+	state.victories.append(_token);state.won=true
+	return true
 func on_battle_result(map_id:String,snapshot:Dictionary)->Dictionary:
 	if _status()!="battle":return _ret(false,"no_quest_battle","没有待结算的委托战斗")
 	if map_id!=_row().map:return _ret(false,"other_map","不在目标地图")

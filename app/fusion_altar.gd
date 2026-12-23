@@ -21,6 +21,7 @@ var visual:Dictionary={}
 var faces:Dictionary={}
 var appearance:Dictionary={}
 var has_source_frame:=false
+var sources_open:=false
 var stage_art
 var confirmation
 var chooser
@@ -127,8 +128,29 @@ func rebuild():
 	txt(side,"本次幻化效果",16,GOLD)
 	var r:Dictionary=host.growth.fusion_preview(host.profile,focus,chosen)
 	if r.get("ok",false):
-		txt(side,"生命 +%s　攻击 +%s　防御 +%s　敏捷 +%s"%[r.gains.get("hp",0),r.gains.get("atk",0),r.gains.get("def",0),r.gains.get("spd",0)],15,BLUE)
-	else:txt(side,str(r.get("message","从下方选择副幻兽。")),14,ROSE)
+		if r.get("basis")=="individual6":
+			txt(side,"个体初始　　出生 / 当前 / 副宠最高 → 本次结果",14,BLUE)
+			var grd=GridContainer.new();grd.columns=2;side.add_child(grd)
+			for k in host.growth.initials.Keys:
+				var lab=Label.new();lab.add_theme_font_size_override("font_size",13);lab.text="%s　%d / %d / %d → %d"%[host.growth.initials.Titles[k],int(r.born[k]),int(r.before[k]),int(r.best[k]),int(r.after[k])];grd.add_child(lab)
+			act(side,"收起来源" if sources_open else "查看初值来源与折算",func():sources_open=not sources_open;rebuild())
+			if sources_open:
+				txt(side,r.authority+"。个体由本机在该范围独立抽取；不是把物种上限、成长率或战斗面板当成出生值。",13)
+				var differences=[]
+				for k in r.conflicts:differences.append("%s：客户端%s，宝典%s"%[host.growth.initials.Titles[k],str(r.conflicts[k].client),str(r.conflicts[k].codex)])
+				if not differences.is_empty():txt(side,"范围冲突："+ "；".join(differences),12)
+				txt(side,"历史资料只证同种生命例238/258→253；其它率与战斗折算是单机参数。敏捷不等于战斗速度，幸运不等于暴击。",12)
+		else:txt(side,"旧式面板演练（无出生记录）　生命 +%s　攻击 +%s　防御 +%s　战斗速度 +%s"%[r.gains.get("hp",0),r.gains.get("atk",0),r.gains.get("def",0),r.gains.get("spd",0)],15,BLUE)
+	else:
+		txt(side,str(r.get("message","从下方选择副幻兽。")),14,ROSE)
+		if host.profile.get("pet_individual_schema","")!="" and not pet.is_empty():
+			var chk=host.growth.initials.inspect(pet)
+			if chk.ok:
+				var vs=[]
+				for k in host.growth.initials.Keys:vs.append(host.growth.initials.Titles[k]+str(chk["values"][k]))
+				txt(side,"当前个体初始："+"　".join(vs),13,BLUE)
+			else:txt(side,"该宠无可核验的个体六维，不从战斗面板反推。",12)
+		else:txt(side,"这份旧档没有个体出生记录，仅保留旧面板演练。",12)
 	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(host.profile.get("fusion_grass",0))],13)
 	var btn=act(side,"幻化",func():armed=true;note="";rebuild(),true);btn.disabled=not r.get("ok",false)
 	if armed and r.get("ok",false):
@@ -150,8 +172,16 @@ func rebuild():
 	txt(inv,"吸收比例 %d%%　／　按正差计算为单机公式"%roundi(100. * float(host.book.values.fusion_rate)),13,BLUE)
 func perform():
 	if not armed:return
-	armed=false;var result=host.growth.fuse(host.profile,focus,chosen)
-	if result.get("ok",false):host.save()
+	armed=false
+	var candidate=host.profile.duplicate(true)
+	var result=host.growth.fuse(candidate,focus,chosen)
+	if result.get("ok",false):
+		if host.training:
+			host.profile.clear();host.profile.merge(candidate,true)
+		else:
+			var saved=host._commit_mode_candidate(candidate,"pets",str(host.source))
+			if not saved.get("ok",false):note="未能保存，副宠、幻化草和属性全部保持原样。";rebuild();return
+			host.profile.clear();host.profile.merge(candidate,true)
 	host.tell(str(result.message));host.pet_page()
 func show_bag():
 	host.equipment_page()

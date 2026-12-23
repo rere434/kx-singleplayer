@@ -1,12 +1,14 @@
 extends RefCounted
-## No static player identities or server claims. A school is an explicit, optional training template.
+## Named births follow their verified school; legacy examples keep optional training templates.
 const Codec=preload("res://runtime/content_db.gd")
+const Birth=preload("res://game/role_creation.gd")
 const CFG="res://rules/hero_training_policy.json"
 const FIELDS=["hp","mp","atk","def","spd"]
 const KEY="hero_training"
 var rules:Dictionary={}
 var schools:Array=[]
 var group:Dictionary={}
+var manual_plans:Dictionary={} # Not in the v1 save fingerprint: adding a UI preset cannot invalidate existing investments.
 var total:Dictionary={}
 var signature:=""
 var error:=""
@@ -46,9 +48,9 @@ func _text(db,filename:String,max_len:int)->String:
 	if f==null or f.get_length()>max_len:return ""
 	var b=f.get_buffer(f.get_length());if b.find(0)>=0:return ""
 	return db._decode(b,db._utf8_probe(b))
-func _bad_config(msg:String)->Dictionary:error=msg;group={};schools=[];total={};signature="";return fail(msg)
+func _bad_config(msg:String)->Dictionary:error=msg;manual_plans={};group={};schools=[];total={};signature="";return fail(msg)
 func prepare(path:String,start_level:=13)->Dictionary:
-	source=path;group={};schools=[];total={};signature="";error="";base_level=start_level
+	source=path;manual_plans={};group={};schools=[];total={};signature="";error="";base_level=start_level
 	var c=JSON.parse_string(FileAccess.get_file_as_string(CFG))
 	if not c is Dictionary:return _bad_config("单机配点参数表无法读取。")
 	var override_path="user://hero_training.local.json"
@@ -97,10 +99,36 @@ func prepare(path:String,start_level:=13)->Dictionary:
 		for k in 5:weights.append(int(digits.substr(k*2,2)))
 		if _sum(weights)<1 or preset.get("Name","").is_empty():continue
 		group[id]={"rates":coeff[id],"id":id,"name":name,"scheme_name":str(preset.Name).strip_edges(),"weights":weights}
+		manual_plans[id]=_plans(sc,sets)
 		schools.append({"id":id,"name":name,"scheme_name":group[id].scheme_name,"weights":weights.duplicate()})
 	if group.is_empty():return _bad_config("未核实任何门派的完整配点模式。")
 	signature=JSON.stringify([rules,total,group]).sha256_text()
 	return {"ok":true,"count":group.size(),"levels":total.size()}
+func _plans(sc:Dictionary,sets:Dictionary)->Array:
+	var picks=[str(sc.get("SuggestConfig",""))];var options=str(sc.get("ConfigTypes","")).split(",",true)
+	if options.size()>8:return []
+	picks.append_array(Array(options));var out=[];var seen={}
+	for pick in picks:
+		var key=str(pick).strip_edges()
+		if not key.is_valid_int() or str(int(key))!=key or int(key)<101 or int(key)>125 or seen.has(key):return []
+		seen[key]=true
+		var row:Dictionary=sets.get("ConfigIndex"+key,{})
+		var raw=str(row.get("ManualConfig",""));var label=str(row.get("Name","")).strip_edges()
+		if not raw.is_valid_int() or raw.begins_with("-") or raw.begins_with("+") or raw.length()>10 or label.is_empty() or label.length()>12:return []
+		var digits=raw.lpad(10,"0");var w=[]
+		for k in 5:w.append(int(digits.substr(k*2,2)))
+		var sumw=_sum(w)
+		# Single-stat rows encode 10 units, mixed rows 70:30. These are weights, not literal percentages.
+		if not (sumw==100 or (sumw==10 and w.count(0)==4)):return []
+		out.append({"id":int(key),"name":label,"weights":w,"recommended":out.is_empty()})
+	return out
+func plans_for(school:int)->Array:return manual_plans.get(school,[]).duplicate(true)
+func at_birth(p:Dictionary)->void:
+	# Only called for a newly constructed save. Never silently migrates a pre-existing one.
+	if p.has(KEY) or signature.is_empty():return
+	var role=Birth.get_role(p)
+	if role.is_empty() or not group.has(int(role.school_id)) or not _uint(p.get("level")) or p.level<1 or p.level>int(rules.highest_verified_level):return
+	p[KEY]=_blank(int(p.level),int(role.school_id),"auto")
 func _day()->String:return str(Time.get_date_string_from_system(false))
 func _split(n:int,weights:Array)->Array:
 	var out=[0,0,0,0,0];var drift=[0,0,0,0,0];var sumw=_sum(weights)
@@ -121,6 +149,10 @@ func _read(p:Dictionary,optional_school:int=1)->Dictionary:
 	var level=mini(int(actual_level),int(rules.highest_verified_level))
 	var raw=p.get(KEY)
 	if not p.has(KEY):
+		if p.has("created_role"):
+			var role=Birth.get_role(p)
+			if role.is_empty():return fail("人物身份不完整，不启用错派成长。")
+			optional_school=int(role.school_id)
 		if not group.has(optional_school):return fail("所选配点模板不存在。")
 		return {"ok":true,"s":_blank(mini(int(level),maxi(1,base_level)),optional_school,"auto"),"enabled":false}
 	if not raw is Dictionary or raw.get("v")!=1 or raw.get("src")!=signature or not _uint(raw.get("school"),6) or not group.has(int(raw.school)) or raw.get("mode") not in ["auto","manual"] or not _uint(raw.get("anchor"),level) or raw.anchor<1 or not _uint(raw.get("settled"),level) or raw.settled<raw.anchor or not _uint(raw.get("reserve"),20000) or not _vec(raw.get("alloc"),20000) or not raw.get("reset_day") is String or not _uint(raw.get("reset_count"),1):return fail("配点档或本机规则与保存时不一致；不改现有投入。")
@@ -144,13 +176,16 @@ func _view(s:Dictionary,enabled:bool,actual_level:int)->Dictionary:
 	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor],"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
 func status(p:Dictionary,optional_school:int=1)->Dictionary:
 	var r=_read(p,optional_school);if not r.ok:return r
-	var s=r.s;_project(s,int(p.level));return _view(s,r.enabled,int(p.level))
+	var s=r.s;_project(s,int(p.level));var v=_view(s,r.enabled,int(p.level))
+	var role=Birth.get_role(p);v.school_locked=not role.is_empty()
+	v.legacy_template=v.school_locked and int(role.school_id)!=int(s.school)
+	return v
 func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
-	var option=details.get("school",1);if not _uint(option,6):return fail("无效门派模板。")
+	var role=Birth.get_role(p);var option=details.get("school",role.get("school_id",1));if not _uint(option,6):return fail("无效门派模板。")
 	var r=_read(p,int(option));if not r.ok:return r
 	var s:Dictionary=r.s;var level=int(p.level);var mode=details.get("mode","manual")
 	if op=="enable":
-		if r.enabled or not group.has(int(option)) or mode not in ["auto","manual"]:return fail("当前不可重新启用配点。")
+		if (not role.is_empty() and int(option)!=int(role.school_id)) or r.enabled or not group.has(int(option)) or mode not in ["auto","manual"]:return fail("当前不可重新启用配点。")
 		s.mode=mode;_project(s,level)
 	else:
 		if not r.enabled:return fail("先为第一主角选择配点模板。")
@@ -165,13 +200,22 @@ func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
 			"assign":
 				var a=details.get("points");if s.mode!="manual" or not _vec(a) or _sum(a)==0 or _sum(a)>s.reserve:return fail("未确认的点数超出可用范围。")
 				s.reserve-=_sum(a);for j in 5:s.alloc[j]+=int(a[j])
+			"preset":
+				var pid=details.get("scheme")
+				if s.mode!="manual" or s.reserve<=0 or not _uint(pid,125):return fail("需要手动模式和未分配的自由点。")
+				var selected:Dictionary={}
+				for v in manual_plans.get(int(s.school),[]):
+					if int(pid)==int(v.id):selected=v;break
+				if selected.is_empty():return fail("此方案不在本门派的人物原表中。")
+				var a=_split(s.reserve,selected.weights);s.reserve=0
+				for j in 5:s.alloc[j]+=int(a[j])
 			"reset":
 				if int(rules.free_resets_per_day)<1 or (s.reset_day==_day() and int(s.reset_count)>=int(rules.free_resets_per_day)):return fail("今天免费的重配已经使用；单机不提供付费重配。")
 				if _sum(s.alloc)==0:return fail("没有已投入的自由点。")
 				s.reserve+=_sum(s.alloc);s.alloc=[0,0,0,0,0];s.mode="manual";s.reset_day=_day();s.reset_count=1
 			_:return fail("未知配点操作。")
 	var candidate=p.duplicate(true);candidate[KEY]=s
-	return {"ok":true,"message":"确认后更新第一主角配点。","next_profile":candidate,"view":_view(s,true,level)}
+	return {"ok":true,"message":("本次只分配剩余自由点，已投入和固定点不变。" if op=="preset" else "确认后更新第一主角配点。"),"next_profile":candidate,"view":_view(s,true,level)}
 func bonus(p:Dictionary)->Array:
 	if not p.has(KEY):return [0,0,0,0,0]
 	var r=status(p)

@@ -2,6 +2,15 @@ extends RefCounted
 ## Save-compatible state. All decisions stay local, previews never mutate.
 const Gear=preload("res://game/accessory_catalog.gd")
 var book
+var initials=preload("res://game/pet_birth_stats.gd").new()
+var birth_codex="user://kx_codex/catalog.json"
+func load_birth_source(source:String,codex_path:String="user://kx_codex/catalog.json")->Dictionary:
+	birth_codex=codex_path;return initials.open(source,codex_path)
+func new_account_births(p:Dictionary,source:String)->void:
+	# Caller is RoleCreation.candidate only; never called by save loading.
+	if initials.root_path!=source:load_birth_source(source,birth_codex)
+	p.pet_individual_schema=initials.SCHEMA
+	for seat in p.pets:initials.assign_new(p.pets[seat],str(seat))
 var fusion_policy = preload("res://game/fusion_policy.gd").new()
 func setup(rules): book=rules; return self
 func _pet(name_:String,type_id:String,lv:int,hp:int,atk:int,def:int,spd:int,deployed:bool)->Dictionary:
@@ -36,7 +45,9 @@ func claim_reward(p:Dictionary,res:Dictionary)->Dictionary:
 			pet.xp-=v.pet_level_xp;pet.level+=1;pet.attrs.atk+=v.pet_growth_atk;pet.attrs.hp+=v.pet_growth_hp
 	var item:String=v.reward_item
 	p.inventory[item]=int(p.inventory.get(item,0))+1
-	if v.reward_feed and not p.pets.has("feed1"):p.pets.feed1=_feed(str(p.get("fusion_mode","guide")))
+	if v.reward_feed and not p.pets.has("feed1"):
+		p.pets.feed1=_feed(str(p.get("fusion_mode","guide")))
+		if p.get("pet_individual_schema")==initials.SCHEMA:initials.assign_new(p.pets.feed1,"feed1")
 	if fusion_policy.error.is_empty() and p.get("fusion_mode", "guide")=="guide" and int(fusion_policy.cfg.local.reward_grass_per_win)>0:
 		p.fusion_grass=int(p.get("fusion_grass",0))+int(fusion_policy.cfg.local.reward_grass_per_win)
 	return {"ok":true,"gold":v.reward_gold,"xp":v.reward_xp,"item_id":item,"message":"银两 +%d · 角色经验 +%d · 出阵幻兽经验 +%d · %s ×1"%[v.reward_gold,v.reward_xp,v.pet_xp,book.catalog.items[item].szName]}
@@ -57,6 +68,24 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 	var names:Array=[]
 	if not main.get("attrs") is Dictionary:
 		r.ok=false;r.code="attrs";r.message="缺少主宠面板，未消耗。";return r
+	var pets:Array=[];var has_individual=p.has("pet_individual_schema") or main.has("birth6")
+	for id in r.aux_ids:
+		var sub:Dictionary=p.pets[id];pets.append(sub);has_individual=has_individual or sub.has("birth6")
+	if has_individual:
+		r.basis="individual6"
+		if p.get("pet_individual_schema")!=initials.SCHEMA:r.ok=false;r.code="initials";r.message="新旧个体记录不能混用。";return r
+		for k in ["hp","atk","def","spd"]:
+			if not fusion_policy._valid_uint(main.attrs.get(k)):r.ok=false;r.code="attrs";r.message="当前战斗属性异常，未写档。";return r
+		if not fusion_policy._valid_uint(main.get("birth_mana_gain",0)):r.ok=false;r.code="attrs";r.message="法力折算记录异常，未写档。";return r
+		var preview:Dictionary=initials.preview(main,pets,book.values)
+		if not preview.ok:r.ok=false;r.code="initials";r.message=preview.message;return r
+		r.merge(preview,true);r.rate=book.values.fusion_rate;r.formula=book.values.fusion_formula
+		r.will_consume=true if r.mode=="guide" else bool(book.values.fusion_consume)
+		if r.total==0 and int(r.practice_gain)==0:r.ok=false;r.code="no_gain";r.message="无正差且无历练收益，不消耗。";return r
+		r.message="可幻化：按同种个体当前六维初始比较。"
+		if r.total==0:r.message+="仅增加历练。"
+		return r
+	r.basis="legacy_panel"
 	var before:Dictionary=main.attrs.duplicate(true);var after:Dictionary=before.duplicate(true);var gains={};var total:=0
 	for id in r.aux_ids:
 		var sub:Dictionary=p.pets[id]
@@ -91,7 +120,8 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 	var r:=fusion_preview(p,main_id,selection,day)
 	if not r.ok:return r
 	var pet:Dictionary=p.pets[main_id]
-	pet.attrs=r.after.duplicate(true)
+	if r.get("basis")=="individual6":initials.apply_confirmed(pet,r)
+	else:pet.attrs=r.after.duplicate(true)
 	if r.mode=="guide":
 		pet.fusion_practice=int(pet.get("fusion_practice",0))+int(r.practice_gain)
 		pet.fusion_daily={"day":r.day,"used":int(r.daily_used)+1}

@@ -63,6 +63,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
 		var mp:=maxi(1,roundi(t.mp*_v.mana_pool_scale))
+		if not active.is_empty() and RoleCreation._exact_int(active.get("birth_mana_gain",0),0,10000000):mp+=int(active.get("birth_mana_gain",0))
 		if id=="hero1":
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.

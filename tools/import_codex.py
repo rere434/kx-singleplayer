@@ -160,6 +160,13 @@ def build(srcs,out=None,root=None,bridge=None):
     if ent[k] is None:ent[k]=x
     elif x!=ent[k]:conf.append(dict(pid=pid,field=k,kept=ent[k],other=x,priority='codex > explicit local bridge',row=ln))
    ent['model_id']=(lr.get('model_id') or '').strip() or None
+   # A model ID and a name are not a species bridge. An author must explicitly
+   # attest to the type, client version, source and six initial-bound units.
+   typ=(lr.get('species_type_id') or '').strip()
+   if typ:
+    need(typ.isascii() and typ.isdecimal() and len(typ)<=12 and str(int(typ))==typ,'invalid bridge species_type_id')
+    need(lr.get('client_version')=='5670' and lr.get('bound_semantics')=='individual_initial_integer_points','bridge species link requires a supported version and equivalent initial stat units')
+    ent['sources']['species_bound_bridge']={'type_id':typ,'client_version':lr['client_version'],'bound_semantics':lr['bound_semantics'],'source_ref':lr['source_ref'],'row':ln,'codex_fields':[k for k,q in ent['initial'].items() if q['min'] is not None and q['max'] is not None],'codex_bounds':{k:[edge for edge,val in q.items() if val is not None] for k,q in ent['initial'].items()}}
    for sk,pair in ent['initial'].items():
     for end,vv in pair.items():
      x=number(lr.get('initial_'+sk+'_'+end))

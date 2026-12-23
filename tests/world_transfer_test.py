@@ -11,8 +11,10 @@ def main():
             buf=bytearray(276+5*(5*6+4)+8);struct.pack_into('<I',buf,0,1005);path=b'map/puzzle/fixture.pul';buf[8:8+len(path)]=path;struct.pack_into('<II',buf,268,5,5);
             if name=='gamma':struct.pack_into('<H',buf,276+2*(5*6+4)+1*6,1)
             (r/f'map/map/{name}.dmap').write_bytes(buf)
-        buf=bytearray(280);buf[:6]=b'PUZZLE';ref=b'ani/fixture.ani';buf[8:8+len(ref)]=ref;struct.pack_into('<II4H',buf,264,2,2,*[65535]*4);(r/'map/puzzle/fixture.pul').write_bytes(buf)
-        (r/'ani/fixture.ani').write_text('');(r/'ini/GameMap.dat').write_text('[810]\nFile=map/map/alpha.dmap\n[820]\nFile=map/map/beta.dmap\n[830]\nFile=map/map/gamma.dmap\n[840]\nFile=map/map/absent.dmap\n')
+        buf=bytearray(280);buf[:6]=b'PUZZLE';ref=b'ani/fixture.ani';buf[8:8+len(ref)]=ref;struct.pack_into('<II4H',buf,264,2,2,0,65535,0,65535);(r/'map/puzzle/fixture.pul').write_bytes(buf)
+        from local_map_browser import png
+        (r/'data/fixture.png').write_bytes(png((75,115,94,255)))
+        (r/'ani/fixture.ani').write_text('[Puzzle0]\nFrame0=data/fixture.png\n');(r/'ini/GameMap.dat').write_text('[810]\nFile=map/map/alpha.dmap\n[820]\nFile=map/map/beta.dmap\n[830]\nFile=map/map/gamma.dmap\n[840]\nFile=map/map/absent.dmap\n')
         (r/'ini/MapRelationInfo.ini').write_text('[810-0]\nCellx=1\nCelly=1\nRouteAmount=1\nMapID0=820\nRouteIndex0=0\n[820-0]\nCellx=3\nCelly=3\nRouteAmount=1\nMapID0=810\nRouteIndex0=0\n')
         (r/'ini/Chgmap.ini').write_text('810 1 1 0 0 0\n820 3 3 0 0 0\n')
         with (r/'ini/MapRelationInfo.ini').open('a') as f:

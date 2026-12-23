@@ -21,3 +21,9 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 - `py -3 tools/tune_rules.py preview --section native_guard --set share_percent=40 --set scope=basic_only`：只对普通攻击分担40%。这不是原版百分比；来源只足以证罗汉熊会保护主人。是否计入宠自身防御动作可另设 `pet_guard=owner_then_pet`。改的是护主分担，不是原生宠初始属性、幻化吸收或其他宠物的生命加成。
 
 洞窟「荧光结晶」的开关独立于鲶鱼鳞：例如 `py -3 tools/tune_rules.py preview --section crystal_hunt --set crystals_per_victory=2 --set enemy_stats.hp=425`。只改每次符合任务的胜利给几颗和单机敌人生命，不改原表交付总数五颗。
+
+杂货 `grocery.local_price_percent`（工具组 `grocery`、键 `local_price_percent`）仅改变本机购买价；不会修改原道具效力、玩家已有银两或库存。
+
+人物配点独立于宠物幻化：`py -3 tools/tune_rules.py preview --section hero_growth --set fixed_points_per_level=2`。已培养角色会核对原成长表和规则指纹；不要半途替换后期待自动重算，建议用另一个未开局档试不同方案。提示不匹配时恢复旧资料、规则可继续，不覆盖原投入。
+
+六维正差的全局比例用 `battle.fusion_rate`；分属性权重、每一点如何折算进实际战斗则用 `pet_birth`。例如 `py -3 tools/tune_rules.py preview --section pet_birth --set rate_weight_percent.luck=0 --set combat_per_point.mp=2`。幸运没有暴击率映射；原因与逐项来源见[初始六维](individual-fusion.md)。

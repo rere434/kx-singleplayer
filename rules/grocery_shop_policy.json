@@ -1,0 +1,7 @@
+{
+  "schema": "kx.offline-grocery-prices/1",
+  "local_price_percent": 1,
+  "local_prices": {},
+  "source": "单机设计：普通杂货店按本地明文价格折算；不是原服售价，逐件覆盖优先。",
+  "notes": "药效、身份、数量和物价取本机资料；本表不改药效。"
+}

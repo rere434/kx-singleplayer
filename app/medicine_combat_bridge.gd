@@ -2,7 +2,11 @@ extends Node
 ## Owns only the local consumable overlay, never whole-game save orchestration.
 const Med=preload("res://game/battle_medicine.gd")
 const Disk=preload("res://app/persistence.gd")
+const Grocery=preload("res://game/grocery_medicine.gd")
 var logic=Med.new()
+var grocery=Grocery.new()
+var grocery_ready=false
+func provider(id:String):return grocery if Grocery.Catalog.POTIONS.has(id) else logic
 var host
 var hud
 var attached_root=""
@@ -42,26 +46,35 @@ func sync()->void:
 func open()->void:
 	if not authorized():return
 	if not has_source:has_source=logic.load_source(attached_root)
-	key=logic.turn_key(host.sim);summary.text="普通斗法首胜礼：每种药只送一次；这是单机规则，不是原版来源。"
-	if not has_source or not logic.available(attached_root,true):summary.text=logic.why if logic.why!="" else "资源目录或物品表已更改，请重新进入。"
+	if not grocery_ready and host.profile.get("inventory",{}) is Dictionary:
+		for id in Grocery.Catalog.POTIONS:
+			if host.profile.inventory.get(id,0)>0:grocery_ready=grocery.load_source(attached_root);break
+	key=logic.turn_key(host.sim)
+	summary.text="普通斗法首胜可领四种丹药各一次；杂货药需另行购买。两者都是本机取得方式。"
+	if not has_source and not grocery_ready:summary.text="没有可核对的战斗药原表。"
 	rows.clear()
-	for id in logic.items:
-		var a=logic.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
+	for service in [logic,grocery]:
+		if not service.available(attached_root,true):continue
+		for id in service.items:
+			if service==grocery and int(host.profile.inventory.get(id,0))<1:continue
+			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
 	if rows.item_count:rows.select(0)
 	render();window.popup_centered_clamped(Vector2i(514,390),.92)
 func _selected()->String:return str(rows.get_item_metadata(rows.selected)) if rows.selected>=0 and rows.selected<rows.item_count else ""
 func render()->void:
-	var ready=authorized() and has_source and logic.available(attached_root,true)
+	var service=provider(_selected())
+	var ready=authorized() and service.available(attached_root,true)
 	var p:Dictionary=host.profile if is_instance_valid(host) else {}
 	if not logic._valid(p):
 		items_view.text="背包或药囊记录无效。";detail.text="未改动库存或当前回合。";kit_btn.disabled=true;use_btn.disabled=true;return
 	var holdings=[]
-	for id in logic.items:holdings.append("%s×%d"%[logic.items[id].name,int(p.get("inventory",{}).get(id,0))])
+	for i in rows.item_count:
+		var id=str(rows.get_item_metadata(i));holdings.append("%s×%d"%[provider(id).items[id].name,int(p.get("inventory",{}).get(id,0))])
 	items_view.text="实际背包："+("、".join(holdings) if not holdings.is_empty() else "没有可验证的战斗药")
-	kit_btn.disabled=not ready or not logic.eligible(p)
-	var checked=logic.preview(p,host.sim,_selected(),str(host.sim.actor),key,attached_root,ready and _active()) if ready else logic.err("缺少原资料或不属于普通战斗。")
+	kit_btn.disabled=not authorized() or not logic.available(attached_root,true) or not logic.eligible(p)
+	var checked=service.preview(p,host.sim,_selected(),str(host.sim.actor),key,attached_root,ready and _active()) if ready else logic.err("缺少原资料或不属于普通战斗。")
 	use_btn.disabled=not checked.ok or not _active()
-	if not ready:detail.text=logic.why if logic.why!="" else "原资料不可验证，不能使用。"
+	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
 	elif checked.ok:detail.text="本机目标：%s（当前行动人物）\n%s：%d → %d，本次实际 +%d；原药量 %d，最多回到上限。"%[host.sim.units[host.sim.actor].name,str(checked.stat).to_upper(),checked.from,checked.to,checked.gain,checked.nominal]
 	else:detail.text=str(checked.message)
@@ -75,6 +88,6 @@ func claim()->void:
 	summary.text=r.message;render();sync()
 func use()->void:
 	if not authorized():return
-	var r=logic.use(host.profile,host.sim,_selected(),str(host.sim.actor),key,host.source,_active(),_persist)
+	var r=provider(_selected()).use(host.profile,host.sim,_selected(),str(host.sim.actor),key,host.source,_active(),_persist)
 	if not r.ok:summary.text=str(r.message);render();return
 	window.hide();host.handle_turn(r)

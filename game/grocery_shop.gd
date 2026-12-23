@@ -1,0 +1,40 @@
+extends "res://game/jewelry_shop.gd"
+const Catalog=preload("res://game/grocery_catalog.gd")
+var catalog=Catalog.new()
+var owner_profile:Dictionary={}
+func configure(overrides:Dictionary={})->Dictionary:
+	var base=JSON.parse_string(FileAccess.get_file_as_string("res://rules/grocery_shop_policy.json"))
+	if not base is Dictionary or base.get("schema","")!="kx.offline-grocery-prices/1":return _bad("杂货默认规则缺失或格式错误，不按猜测价格出售。")
+	var p={"local_price_percent":base.get("local_price_percent"),"local_prices":base.get("local_prices")}
+	for k in overrides:
+		if not p.has(k):return _bad("未知杂货定价字段："+str(k))
+		p[k]=overrides[k]
+	if not _uint(p.local_price_percent,200) or p.local_price_percent<1 or not p.local_prices is Dictionary:return _bad("本机价比例应为1至200的整数百分比。")
+	for id in p.local_prices:
+		if not Catalog.POTIONS.has(id) or not _uint(p.local_prices[id],1000000) or p.local_prices[id]<1:return _bad("自定义价格或允许药品ID无效。")
+	policy=p.duplicate(true);cancel();return ret(true,"ready","")
+func load_local(root_dir:String,overrides:Dictionary={})->Dictionary:
+	loaded=false;error="";ids=[];items={};cancel()
+	if not configure(overrides).ok:return _bad(error)
+	if not catalog.read(root_dir):return _bad(catalog.why)
+	ids=Catalog.STOCK.duplicate();items=catalog.rows.duplicate(true);store_name="杂货商";loaded=true
+	return ret(true,"ready","已读原杂货商16项。")
+func _can_buy(p:Dictionary,id:String)->Dictionary:
+	if not catalog.current(catalog.root):return ret(false,"source","商店或物品原表缺失/更改；重开后再核。")
+	var r=super._can_buy(p,id)
+	if r.ok and p.inventory.get(id,0)>=items[id].stack:return ret(false,"stack","本机只保留每种一叠，已经装满。")
+	return r
+func quote(p:Dictionary,id:String)->Dictionary:
+	owner_profile={};var r=super.quote(p,id)
+	if r.ok:owner_profile=p
+	return r
+func cancel():super.cancel();owner_profile={}
+func commit(p:Dictionary,token:int,persist:Callable)->Dictionary:
+	if not is_same(p,owner_profile) or not catalog.current(catalog.root,true):
+		cancel();return ret(false,"stale","资料或角色已经改变；没有扣款。")
+	owner_profile={};return super.commit(p,token,persist)
+func wear(_p:Dictionary,_id:String,_cb:Callable)->Dictionary:return ret(false,"medicine_only","杂货药只能在普通战斗中自用，不能穿戴。")
+func display_stats(id:String)->String:
+	var r:Dictionary=items.get(id,{})
+	if r.is_empty():return ""
+	return ("本机表：%s +%d · 每叠 %d" % ["生命" if r.stat=="hp" else "法力",r.amount,r.stack]) if r.reason=="" else r.reason

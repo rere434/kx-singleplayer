@@ -15,6 +15,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(result["overlay"],{"crystals_per_victory":2,"enemy_stats":{"hp":425}})
         for field in ("crystals_per_victory=6","enemy_stats.hp=0","fish_stats.hp=360"):
             with self.assertRaises(ValueError):mod.main(["preview","--section","crystal_hunt","--set",field])
+    def test_pet_birth(self):
+        r=mod.main(["preview","--section","pet_birth","--set","rate_weight_percent.luck=0","--set","combat_per_point.mp=2"])
+        self.assertEqual(r['file'],'pet_birth.local.json')
+        self.assertEqual(r['overlay'],{'rate_weight_percent':{'luck':0},'combat_per_point':{'mp':2}})
+        for bad in ('rate_weight_percent.agi=105','combat_per_point.hp=-1','combat_per_point.luck=1','fusion_rate=75'):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","pet_birth","--set",bad])
+    def test_grocery_price(self):
+        self.assertEqual(mod.main(["preview","--section","grocery","--set","local_price_percent=2"])["overlay"],{"local_price_percent":2})
+        for val in ("0","201","0.1","true"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","grocery","--set","local_price_percent="+val])
+    def test_growth_profiles(self):
+        r=mod.main(["preview","--section","hero_growth","--set","fixed_points_per_level=2","--set","growth_divisor=1200"])
+        self.assertEqual(r["file"],"hero_training.local.json")
+        self.assertEqual(r["overlay"],{"fixed_points_per_level":2,"growth_divisor":1200})
+        for s in ("growth_variant=2","growth_divisor=0","fixed_points_per_level=-1","free_resets_per_day=true"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","hero_growth","--set",s])
     def test_partial_fees_expand(self):
         self.assertEqual(mod.main(["preview","--section","school","--set","fees.200022=5"])["overlay"],{"fees":{"200022":5,"200005":20}})
     def test_martial_shape(self):
