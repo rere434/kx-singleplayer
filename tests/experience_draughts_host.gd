@@ -77,7 +77,7 @@ func run():
 			if won:break
 		if not ck(won and ui.profile.gold==72*i and ui.profile.wins==i,"real ordinary victory "+str(i)):finish();return
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==73 and pg.model.verified_herbs.size()==182,"actual 73 recipes and 182 herbs"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==79 and pg.model.verified_herbs.size()==199,"actual 79 recipes and 199 herbs"):finish();return
 	var bill=0
 	for id in ["11601","11602","11603","11604","11601","11601","11601","11601","11602"]:
 		bill+=pg.model.fee(id)

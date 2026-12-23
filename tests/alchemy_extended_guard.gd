@@ -22,7 +22,7 @@ func run():
 	var book=B.new();book.setup();var p=G.new().setup(book).new_profile()
 	# Isolated guard copies, not normal player saves or victory evidence.
 	p.gold=1000;p.wins=6;p.claimed=["receipt1","receipt2","receipt3","receipt4","receipt5","receipt6"]
-	ck(model.recipes.size()==73 and model.verified_herbs.size()==182,"exact 73+182 from real source")
+	ck(model.recipes.size()==79 and model.verified_herbs.size()==199,"exact 79+199 from real source")
 	ck(model.current_grade(p)==8 and model.grade_gate(p,"10006").ok and model.fee("10006")==36 and model.needed_wins("10006")==6,"local default grade eight gate and fee")
 	var dup=p.duplicate(true);dup.claimed=["same","same","same","same","same","same"]
 	ck(model.earned(dup)==1 and model.current_grade(dup)==3 and not model.grade_gate(dup,"10006").ok,"duplicate receipts cannot unlock high tier")
@@ -50,16 +50,16 @@ func run():
 	for line in original.split("\n"):
 		if not line.begins_with("1100002\t"):partial.append(line)
 	put(item_path,"\n".join(partial))
-	ck(model.load_local(trial,"","").ok and model.med.items.size()==10 and model.recipes.size()==69 and model.recipes.has("10002") and not model.recipes.has("10006"),"missing optional higher drug prevents that dependency chain, old and other recipes survive")
+	ck(model.load_local(trial,"","").ok and model.med.items.size()==10 and model.recipes.size()==75 and model.recipes.has("10002") and not model.recipes.has("10006"),"missing optional higher drug prevents that dependency chain, old and other recipes survive")
 	partial=[]
 	for line in original.split("\n"):
 		if not line.begins_with("4135103\t"):partial.append(line)
 	put(item_path,"\n".join(partial))
-	ck(model.load_local(trial,"","").ok and model.recipes.size()==62 and not model.recipes.has("10003") and not model.recipes.has("10103") and model.recipes.has("10303") and not model.herb_gate(p,"4135103").ok,"missing shared real herb disables both advanced chains, not old four/loyalty")
+	ck(model.load_local(trial,"","").ok and model.recipes.size()==68 and not model.recipes.has("10003") and not model.recipes.has("10103") and model.recipes.has("10303") and not model.herb_gate(p,"4135103").ok,"missing shared real herb disables both advanced chains, not old four/loyalty")
 	put(item_path,original)
 	var section=decoded.find("[10006]");var tail=decoded.find("[10101]",section);var mutated=decoded.left(section)+decoded.substr(section,tail-section).replace("Newnum=1","Newnum=2")+decoded.substr(tail)
 	put(recipe_path,mutated)
-	ck(model.load_local(trial,"","").ok and model.recipes.size()==72 and not model.recipes.has("10006") and model.recipes.has("10105"),"bad advanced output quantity disables only that recipe")
+	ck(model.load_local(trial,"","").ok and model.recipes.size()==78 and not model.recipes.has("10006") and model.recipes.has("10105"),"bad advanced output quantity disables only that recipe")
 	put(recipe_path,decoded.replace("Item1=4130001","Item1=0"))
 	ck(not model.load_local(trial,"","").ok,"corrupted old rows fail closed")
 	put(recipe_path,decoded)

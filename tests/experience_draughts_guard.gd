@@ -29,7 +29,7 @@ func run():
 	book.load_accessories(source);book.load_quality(source);book.load_sockets(source);book.load_durability(source);book.armor.load_local(source)
 	growth=Growth.new().setup(book);growth.load_birth_source(source);book.vital_effects.load_source(source,growth.initials)
 	model=Dose.new();var recipe=Alchemy.new()
-	if not ck(model.load_source(source,growth.initials) and recipe.load_local(source,"","").ok and recipe.recipes.size()==73 and recipe.verified_herbs.size()==182 and model.items.size()==4,"exact 4 original products and 73 total recipes, 182 real herbs"):finish();return
+	if not ck(model.load_source(source,growth.initials) and recipe.load_local(source,"","").ok and recipe.recipes.size()==79 and recipe.verified_herbs.size()==199 and model.items.size()==4,"exact 4 original products and 79 total recipes, 199 real herbs"):finish();return
 	if "--atomic-only" in OS.get_cmdline_user_args():
 		atomic_check();return
 	for i in 4:
@@ -96,7 +96,7 @@ func run():
 	put(Dose.LOCAL,{"enabled":false})
 	fresh=Dose.new()
 	ck(not fresh.load_source(source,growth.initials) and fresh.load_source(source,growth.initials,true) and fresh.active_record(p,"hero",fresh.now()).pct==20 and not fresh.available_item("1100077"),"future disable preserves paid effect but locks new use")
-	ck(recipe.load_local(source,"","").ok and recipe.recipes.size()==69,"disable removes only four new recipes")
+	ck(recipe.load_local(source,"","").ok and recipe.recipes.size()==75,"disable removes only four new recipes")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Dose.LOCAL));model=Dose.new();model.load_source(source,growth.initials)
 	await relief_check()
 	source_variant(recipe)
@@ -151,7 +151,7 @@ func source_variant(recipe):
 	var raw=FileAccess.get_file_as_string(source.path_join("ini/sdb_tsv/ItemType.tsv"));var lines=[]
 	for ln in raw.split("\n"):lines.append(ln.replace("经验加成100%","经验加成101%") if ln.begins_with("1100077\t") else ln)
 	var dst=tmp.path_join("ini/sdb_tsv/ItemType.tsv");var f=FileAccess.open(dst,FileAccess.WRITE);f.store_string("\n".join(lines));f.close()
-	ck(recipe.load_local(tmp,"","").ok and recipe.recipes.size()==69 and not recipe.recipes.has("11604") and recipe.recipes.has("11805"),"wrong native fundamental row blocks exact four dependents only")
+	ck(recipe.load_local(tmp,"","").ok and recipe.recipes.size()==75 and not recipe.recipes.has("11604") and recipe.recipes.has("11805"),"wrong native fundamental row blocks exact four dependents only")
 	f=FileAccess.open(dst,FileAccess.WRITE);f.store_string(raw);f.close()
 	f=FileAccess.open(tmp.path_join("version.dat"),FileAccess.WRITE);f.store_string("5671");f.close()
 	ck(recipe.load_local(tmp,"","").ok and recipe.recipes.size()==60 and not recipe.recipes.has("11601"),"other client version not silently interpreted")

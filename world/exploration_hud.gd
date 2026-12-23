@@ -43,6 +43,7 @@ var raw_collection_button:Button
 var home_button:Button
 var balloon_button:Button
 var balloon_host
+var daily_guide
 var rest_button:Button
 var rest_host
 var talk_button:Button
@@ -126,6 +127,9 @@ func setup(app,world)->void:
 	rows.append(["资源台","返回本地资源台","","返",host.home])
 	rows.append(["系统设置","本机实际音乐、音效及画面选项","Main_SetupBtn","设",host.open_player_settings])
 	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():rows.append(["灵石商店","本机战斗所得灵石兑换，不联网、不充值","Shop_CleverRockBtn","灵",host.spirit_page]);rows.append(["在线练功","原祝福生效后，本机实际运行计时，满100点可领","Status_OnLinePraNormalIco","练",host._open_practice])
+	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
+		daily_guide=preload("res://world/daily_guide_host.gd").new();add_child(daily_guide);daily_guide.setup(self,w,host)
+		rows.append(["今日推荐","原综合信息：今日已接玩法、等级建议、旧活动时刻与日领状态","Info_TodayCommendBtn","荐",daily_guide.toggle])
 	for row in rows:
 		var b=_button(str(row[0]),row[4]);b.name="Action"+str(bottom.size());b.tooltip_text=row[1];b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size",12);b.add_theme_color_override("font_color",Color.TRANSPARENT);b.add_theme_color_override("font_hover_color",Color.TRANSPARENT);b.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)
@@ -314,7 +318,7 @@ func toggle_map()->void:
 	w._update_view();queue_redraw()
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
-	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened):return
+	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened) or (is_instance_valid(daily_guide) and daily_guide.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
 	if e.keycode==KEY_M:

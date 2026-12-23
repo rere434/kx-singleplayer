@@ -9,7 +9,8 @@ const SCHEMA="kx.pet-offices/1"
 const POLICY="res://rules/pet_offices.json"
 const LOCAL="user://pet_offices.local.json"
 const FILES=["EudemonOfficial.ini","EudemonOfficialGui.ini","EudemonOfficialTypeInfo.ini"]
-const VERIFIED={"3":{"name":"法泉军师","species":{"200110":"火云老道","311500":"法狮"},"hero":25,"pet":20,"side":"Civil"},"7":{"name":"益战军师","species":{"401800":"酋长","111300":"伏水麒麟"},"hero":70,"pet":65,"side":"Civil"}}
+const Civil=preload("res://game/pet_office_civil_effects.gd")
+const VERIFIED=Civil.DEFINITIONS
 var root_path=""
 var rows={}
 var positions=[]
@@ -31,7 +32,7 @@ static func cfg()->Dictionary:
 		for k in q:
 			if not p.has(k):return {}
 			p[k]=q[k]
-	if p.size()!=5 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
+	if p.size()!=7 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
 	return p
 func fail(msg:String)->bool:
 	issue=msg;admitted.clear();return false
@@ -77,17 +78,13 @@ func load_original(path:String,ledger)->bool:
 	for id in VERIFIED:
 		var f=VERIFIED[id]
 		if names.get(id)!=f.name or not rows.has(id):continue
-		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.hero and x.pet==f.pet and x.school==0)
+		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.get("gui_hero",f.hero) and x.pet==f.get("gui_pet",f.pet) and x.school==0)
 		if pos.size()!=1:continue
 		var valid_species={}
 		for sid in f.species:
 			if ledger==null or ledger.version!="5670" or ledger.rows.get(sid,{}).get("name")!=f.species[sid] or not rows[id].has(sid):continue
 			var ranks=rows[id][sid]
-			var anchors={0:5,10:15,20:25,30:40,40:60,50:90,60:120,70:150} if id=="3" else {5:1,10:2,15:3,20:4,25:5,30:6}
-			var good=true
-			for n in anchors:
-				if ranks.get(n,[]).is_empty() or int(ranks[n][0])!=int(anchors[n]):good=false
-			if good:valid_species[sid]=true
+			if Civil.admitted_rank_table(id,ranks):valid_species[sid]=true
 		if not valid_species.is_empty():admitted[id]=valid_species
 	return not admitted.is_empty()
 func fresh()->bool:
@@ -108,10 +105,10 @@ static func records(p:Dictionary)->Dictionary:
 	return state
 func candidate(p:Dictionary,id:String,key:String,projection:Dictionary={}) -> Dictionary:
 	var settings=cfg()
-	if settings.is_empty() or not settings.enabled or not admitted.has(id) or Role.get_role(p).is_empty() or records(p).is_empty() or not exact(p.get("level"),VERIFIED[id].hero,9999):return {}
+	if settings.is_empty() or not settings.enabled or not admitted.has(id) or Role.get_role(p).is_empty() or records(p).is_empty() or not exact(p.get("level"),maxi(1,VERIFIED[id].hero),9999):return {}
 	if not p.get("pets") is Dictionary or not p.pets.has(key):return {}
 	var pet=p.pets[key]
-	if not pet is Dictionary or not admitted[id].has(pet.get("type_id")) or not exact(pet.get("level"),VERIFIED[id].pet,9999):return {}
+	if not pet is Dictionary or not admitted[id].has(pet.get("type_id")) or not exact(pet.get("level"),maxi(1,VERIFIED[id].pet),9999):return {}
 	var uid=births.inspect(pet)
 	if not uid.get("ok",false):return {}
 	var proof=Journal.proof(pet)
@@ -129,34 +126,39 @@ func candidate(p:Dictionary,id:String,key:String,projection:Dictionary={}) -> Di
 	if rank<0:return {}
 	return {"key":key,"uid":uid.uid,"type":pet.type_id,"stars":rank,"name":str(pet.get("name",""))}
 func effect(id:String,r:Dictionary,settings:Dictionary)->Dictionary:
-	if r.is_empty():return {}
-	var stars=int(r.stars);var ranks=rows.get(id,{}).get(r.type,{})
-	var use_stars=mini(stars,70) if id=="3" else (mini(stars,30) if not settings.power_extended_source else stars)
-	var best=-1
-	for n in ranks:
-		if int(n)<=use_stars:best=maxi(best,int(n))
-	var delta=0 if best<0 else int(ranks[best][0])
-	var flat=0
-	if id=="3" and stars>70:
-		# The guide lists 50/65/100 per star after 70/80/90; the boundary accumulation
-		# is not recovered, so both explicit local interpretations are configurable.
-		flat=mini(stars-70,10)*50+clampi(stars-80,0,10)*65+maxi(0,stars-90)*100
-		if settings.mana_high_mode=="current_band":flat=(stars-70)*(100 if stars>90 else (65 if stars>80 else 50))
-	return {"rank":best,"stars":stars,"mana_bp":delta*10 if id=="3" else 0,"mana_flat":flat,"power":delta if id=="7" else 0}
-func bonuses(p:Dictionary,base_mp:int)->Dictionary:
-	var out={"mp":0,"power":0,"parts":[]}
+	return Civil.effect(id,r,rows.get(id,{}).get(r.get("type"),{}),settings)
+func bonuses(p:Dictionary,base_mp:int,base_hp:int=0,base_spd:int=0)->Dictionary:
+	var out={"mp":0,"hp":0,"atk":0,"def":0,"spd":0,"damage_out_bp":0,"damage_in_bp":0,"xp_bp":0,"power":0,"parts":[],"rounding":"nearest"}
 	var state=records(p);var settings=cfg()
 	if state.is_empty() or settings.is_empty() or not settings.enabled or state.roles.is_empty() or not fresh():return out
+	out.rounding=settings.mana_rounding
 	var j=Journal.project(p,births)
 	for id in state.roles:
 		var r=state.roles[id];var active=candidate(p,id,r.key,j)
 		if active.is_empty() or active.uid!=r.uid or active.type!=r.type:continue
 		var e=effect(id,active,settings)
 		if e.is_empty():continue
-		var ratio=float(base_mp)*float(e.mana_bp)/10000.0
-		var gain=int(e.mana_flat)+(floori(ratio) if settings.mana_rounding=="floor" else (ceili(ratio) if settings.mana_rounding=="ceil" else roundi(ratio)))
-		out.mp+=gain;out.power+=int(e.power);e.merge(active);e.role=id;e.actual_mp=gain;out.parts.append(e)
+		var gain=int(e.mana_flat)+Civil.rounded(float(base_mp)*float(e.mana_bp)/10000.0,settings.mana_rounding)
+		var life=int(e.hp_flat)+Civil.rounded(float(base_hp)*float(e.hp_bp)/10000.0,settings.mana_rounding)
+		var speed=int(e.spd_flat)+Civil.rounded(float(base_spd)*float(e.spd_bp)/10000.0,settings.mana_rounding)
+		out.mp+=gain;out.hp+=life;out.spd+=speed
+		for k in ["atk","def","power","damage_out_bp","damage_in_bp","xp_bp"]:out[k]+=int(e[k])
+		e.merge(active);e.role=id;e.actual_mp=gain;e.actual_hp=life;e.actual_spd=speed
+		if id=="1":e.xp_rounding=settings.xp_rounding
+		out.parts.append(e)
 	return out
+const XP_RECEIPT="local_civil_office_xp"
+func reward_receipt(bonus:Dictionary,battle_id:String)->Dictionary:
+	for part in bonus.get("parts",[]):
+		if part.role=="1" and part.xp_bp>0:return {"schema":"kx.civil-office-xp/1","battle_id":battle_id,"key":part.key,"uid":part.uid,"type":part.type,"stars":part.stars,"bp":part.xp_bp,"rounding":part.xp_rounding}
+	return {}
+func reward(p:Dictionary,res:Dictionary,ordinary:bool,base:int,diverted:bool)->Dictionary:
+	if not ordinary or not res.has(XP_RECEIPT):return {"ok":true,"bonus":0}
+	var body=res[XP_RECEIPT]
+	if not body is Dictionary or body.size()!=8 or body.get("schema")!="kx.civil-office-xp/1" or body.get("battle_id")!=res.get("battle_id"):return {"ok":false,"message":"官职原战票异常，未发奖励。"}
+	var now=reward_receipt(bonuses(p,0),str(res.battle_id))
+	if body!=now:return {"ok":false,"message":"易道任职个体、等级、规则或源表已变化，未发奖励。"}
+	return {"ok":true,"bonus":0 if diverted else Civil.rounded(float(base)*float(body.bp)/10000.,str(body.rounding))}
 func plan(p:Dictionary,id:String,key:String)->Dictionary:
 	var state=records(p)
 	if state.is_empty() or not VERIFIED.has(id) or not fresh() or Role.get_role(p).is_empty():return {}

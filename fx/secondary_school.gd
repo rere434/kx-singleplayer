@@ -1,17 +1,40 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星","300043":"嗜血大法","500006":"火雨流星"}
-const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
-const PET_CONTRIBUTION=["100007","500052","300072"]
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星","300043":"嗜血大法","500006":"火雨流星","400032":"飓风狂袭"}
+const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭","400032":"飓风狂袭"}
+const PET_CONTRIBUTION=["100007","500052","300072","400032"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison","300043":"area_poison","500006":"arrow_burn"}
 const DOT_NAMES={"400001":"内伤","300072":"群魔","300042":"血毒","300043":"嗜血","500006":"火雨"}
 const ADVANCED_DOT=["300043","500006"]
+const Formation=preload("res://game/local_battle_formation.gd")
+static func selected_row(snap:Dictionary,target:String)->Array:
+	var count_=snap.get("units",[]).filter(func(u):return u.get("side")=="enemy").size()
+	var ids=Formation.disaster_ids(count_)
+	var sizes=Formation.row_sizes(count_)
+	if sizes.is_empty():
+		for i in range(0,count_,2):sizes.append(mini(2,count_-i))
+	var at=0
+	for n in sizes:
+		var row=ids.slice(at,at+int(n));at+=int(n)
+		if target in row:return row
+	return []
 
 static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
 	if not STAR_SKILLS.has(str(c.get("skill",""))) or c.get("actor")!="hero1" or c.get("main_pet_id")!="pet1":return false
 	var key=str(c.get("main_pet_key",""));var uid=str(c.get("main_pet_uid",""));var look=str(c.get("main_pet_appearance",""));var stars=int(c.get("main_pet_stars",-1));var target_count=int(c.get("target_count",-1))
-	if str(c.get("skill")) in ["500052","300072"] and c.get("assist_actor")!="pet1":return false
+	if str(c.get("skill")) in ["500052","300072","400032"] and c.get("assist_actor")!="pet1":return false
 	if str(c.get("skill"))=="300072" and target_count>3:return false
+	if str(c.get("skill"))=="400032":
+		var picked=c.get("row_targets",[])
+		if not picked is Array or picked.size()!=target_count or target_count>(5 if stars>=60 else 4 if stars>=40 else 3 if stars>=20 else 2) or picked.is_empty() or picked[0]!=c.get("target") or c.get("source_body")!=appearances.get("hero1"):return false
+		var actual_row=selected_row(snap,str(c.target))
+		if not picked.all(func(dst):return dst in actual_row):return false
+		var unique={};var live={}
+		for u in snap.get("units",[]):
+			if u.get("side")=="enemy" and int(u.get("hp",0))>0 and appearances.get(u.get("id"))==u.get("source_appearance"):live[u.id]=true
+		for dst in picked:
+			if not live.has(dst) or unique.has(dst):return false
+			unique[dst]=true
 	if key.is_empty() or look.is_empty() or stars<0 or target_count<1 or target_count>7 or appearances.get("pet1")!=look:return false
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
@@ -36,7 +59,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or ATTR_SIGN.has(id) or id in ADVANCED_DOT
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640"]
 static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
 static func _attr_state_ok(id:String,r:Dictionary)->bool:
 	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
@@ -374,18 +397,24 @@ static func injury_status(e:Dictionary)->bool:return str(e.get("skill",""))=="40
 static func drain_result(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="600003" and e.get("phase")=="drain" and e.get("target")==e.get("actor") and int(e.get("amount",-1))>=0
 
-static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable,appearances:Dictionary={})->Dictionary:
+static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Callable,appearances:Dictionary={},snapshot:Dictionary={})->Dictionary:
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
 	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
 	if (id in NEW_CONTROL or CONDITIONAL.has(id)) and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
+	if id in ["400032","200640"] and (not cast.has("rank") or not cast.has("source_route")):return {}
+	if id=="200640":
+		var max_targets=2 if Native.rank(cast)<=3 else 3
+		if cast.has("target_count") and (int(cast.target_count)<1 or int(cast.target_count)>max_targets):return {}
+		if Native.rank(cast)>1 and not cast.has("target_count"):return {}
+		limit=int(cast.get("target_count",max_targets))
 	if id=="300043":limit=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
 	if id in ADVANCED_DOT and (not cast.has("rank") or not cast.has("source_route")):return {}
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
-		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)
+		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 5 if id=="400032" else 7)
 		if id in PET_CONTRIBUTION:result_actor="pet1"
 	# 400020's verified original row is self-target charge only, not release.
 	if id=="400020" and (cast.get("phase","")!="charge" or cast.get("target","")!=who):return {}
@@ -403,8 +432,16 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not (id in ADVANCED_DOT and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
+		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if id=="400032":
+			if dst not in cast.get("row_targets",[]):continue
+			if e.get("kind")=="damage":
+				if not e.has("rank") or e.get("source_id")!=result_actor or e.get("source_body")!=cast.get("main_pet_appearance") or e.get("source_pet_key")!=cast.get("main_pet_key") or e.get("source_pet_uid")!=cast.get("main_pet_uid"):continue
+				if not appearances.is_empty() and e.get("target_body")!=appearances.get(dst):continue
+		if id=="200640" and e.get("kind")=="damage":
+			if Native.rank(cast)>1 and (not e.has("rank") or (not appearances.is_empty() and (e.get("source_body")!=appearances.get(who) or e.get("target_body")!=appearances.get(dst)))):continue
+			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")=="enemy" and int(v.get("hp",0))>0 and not bool(v.get("airborne",false)) and not bool(v.get("flying",false))):continue
 		if id in ADVANCED_DOT and e.get("kind") in ["damage","debuff"] and not appearances.is_empty() and (e.get("target_body")!=appearances.get(dst) or e.get("source_body")!=appearances.get(who)):continue
 		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
 		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue
@@ -413,7 +450,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if drain<0:drain=i
 			continue
 		if e.get("kind")=="defeat":
-			if id not in ADVANCED_DOT or (got.has(dst) and e.get("phase","")!="tick"):dead[dst]=true
+			if (id not in ADVANCED_DOT and id not in ["400032","200640"]) or (got.has(dst) and e.get("phase","")!="tick"):dead[dst]=true
 		elif not got.has(dst) and got.size()<limit:
 			if SUPPORT_KINDS.has(id):
 				if not support_result(id,e):continue

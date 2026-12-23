@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "max_purchase_rank": 3,
+  "local_silver_multiplier": 1,
+  "failure_one_lost_bp": 5000,
+  "success_weights": [1, 1, 1, 1]
+}

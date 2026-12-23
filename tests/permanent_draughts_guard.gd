@@ -21,7 +21,7 @@ func run():
 		if arg.begins_with("--asset-root="):source=arg.trim_prefix("--asset-root=")
 	var a=A.new();var h=H.new();var model=P.new()
 	if not a.load_local(source,"","").ok or not h.prepare(source,13).ok or not model.load_source(source,h):printerr(a.reason," ",model.why);quit(1);return
-	ck(a.recipes.size()==73 and a.verified_herbs.size()==182 and model.items.size()==9 and F.PAUSED_PET.size()==9,"all73 source recipes,182 distinct herbs, nine active human and nine paused pet")
+	ck(a.recipes.size()==79 and a.verified_herbs.size()==199 and model.items.size()==9 and F.PAUSED_PET.size()==9,"all79 source recipes,199 distinct herbs, nine active human and nine paused pet")
 	for id in F.FACTS:
 		var x=F.FACTS[id]
 		var recipes=a.recipes.values().filter(func(r):return r.product==id)
@@ -57,7 +57,7 @@ func run():
 	ck(not Y.status(z).ok,"wrong-body record rejected")
 	put(P.LOCAL,'{"enabled":false}')
 	ck(not model.check(p,"hero","1100102").ok and h.status(p).draught_points==2 and D.view(Y.status(p).data).remaining==0 and Y.stats(Y.status(p).data,Y.policy()).atk>ybase.atk,"disable future use does not remove earned permanent points")
-	ck(a.load_local(source,"","").ok and a.recipes.size()==64,"disable only newly added family")
+	ck(a.load_local(source,"","").ok and a.recipes.size()==70,"disable only newly added family")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(P.LOCAL))
 	ck(a.load_local(source,"","").ok and a.current_grade(p)==9 and a.needed_wins("11805")==7 and a.fee("11805")==40,"true new cap grade9 through seven actual receipt-shaped guard fixture, fee40")
 	var less=p.duplicate(true);less.wins=6;less.claimed.pop_back()
@@ -87,7 +87,7 @@ func run():
 	var orig=FileAccess.get_file_as_string(source.path_join("ini/sdb_tsv/ItemType.tsv"));var changed=[]
 	for line in orig.split("\n"):changed.append(line.replace("增加1点属性点","增加2点属性点") if line.begins_with("1100102\t") else line)
 	put(tmp.path_join("ini/sdb_tsv/ItemType.tsv"),"\n".join(changed))
-	ck(a.load_local(tmp,"","").ok and a.recipes.size()==69 and not a.recipes.has("12104") and a.recipes.has("11805"),"native modified foundation blocks its exact four dependent rows only")
+	ck(a.load_local(tmp,"","").ok and a.recipes.size()==75 and not a.recipes.has("12104") and a.recipes.has("11805"),"native modified foundation blocks its exact four dependent rows only")
 	put(tmp.path_join("version.dat"),"5671")
 	ck(a.load_local(tmp,"","").ok and a.recipes.size()==60,"unreviewed client version cannot grant permanent points; previous recipes unaffected")
 	print("PERMANENT_DRAUGHTS_GUARD ",JSON.stringify({"checks":checks,"failures":failures}));quit(0 if failures.is_empty() else 1)

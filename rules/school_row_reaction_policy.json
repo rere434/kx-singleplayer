@@ -1,0 +1,8 @@
+{
+  "schema": "kx.school-row-reaction/1",
+  "enabled": true,
+  "fees": {"400032": 16, "500021": 18, "200640": 12},
+  "upgrade": {"400032": [20, 5], "500021": [20, 5], "200640": [16, 4]},
+  "under10_targets": 1,
+  "initiative_round_cap": 0
+}

@@ -11,7 +11,7 @@ const FACT={
 const SKEY="school_support_status"
 const CONFIG="res://rules/school_support_policy.json"
 const LOCAL="user://school_support.local.json"
-const PHYSICAL=["attack","900003","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052"]
+const PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052"]
 const CHECK={
 	"200020":{"strStatusName":"灵血心诀","strStatusDesc":"恢复单体的HP","dwTurnAmount":"0","strAddEffect":"magic_200020","eIsGoodStatus":"1"},
 	"200007":{"strStatusName":"天风护体","strStatusDesc":"范围受到的伤害降低","dwTurnAmount":"2","strStatusEffect":"buff_607","strNameEffect":"bufftip_607","eIsGoodStatus":"1"},

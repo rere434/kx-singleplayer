@@ -370,6 +370,7 @@ func _name(id:String)->String:
 	if ball_row.get("id","")==id and id!="":return str(ball_row.name)
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
+	if Addition.dragon_rank(id)>0:return str(Addition.dragon_rank(id))+"阶龙魂"
 	if id==Addition.REFINE_STONE:return "精炼石"
 	if binding_rows.has(id):return str(binding_rows[id].name)
 	if id=="8003003":return "强化斑斓石"
@@ -613,6 +614,7 @@ func refresh()->void:
 				var spec=growth.book.socket_source.gem_catalog.get(g,{})
 				desc.append(Addition.gem_name(g)+"："+preload("res://game/socket_smith.gd").effect_text(spec))
 			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
+	elif Addition.dragon_rank(selected)>0:detail.text=_name(selected)+"；独立龙魂槽原物，不可作为普通宝石或出售。12阶及以上当前仅保存真实原物。"
 	elif selected==Addition.REFINE_STONE:detail.text=_name(selected)+"；千锤百炼精炼原材料，不能佩戴。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"

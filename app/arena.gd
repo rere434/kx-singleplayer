@@ -13,6 +13,7 @@ const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
+const InitiativeCue=preload("res://fx/initiative_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -196,7 +197,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
-	source_skills.merge({"300043":true,"500006":true})
+	source_skills.merge({"300043":true,"500006":true,"400032":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
 	source_skills.merge(SecondarySchool.CONTROL)
@@ -517,8 +518,8 @@ func _action(id:String,act:String,restore:bool=true)->void:
 		var version:int=clips[id]
 		_after(.53 if act=="hit" else .80,func():
 			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"),[id])
-func _source_cast(uid:String,code:int)->bool:
-	if code<=0 or not loaded.get(uid,false) or not actors.has(uid) or flags[uid].has("ko"):return false
+func _source_cast(uid:String,code:int,allow_pending_ko:bool=false)->bool:
+	if code<=0 or not loaded.get(uid,false) or not actors.has(uid) or (flags[uid].has("ko") and not allow_pending_ko):return false
 	var av=actors[uid]
 	if not av.play_source_action(code):return false
 	clips[uid]+=1;var version:int=clips[uid];av.reset_action()
@@ -591,7 +592,7 @@ func play_events(events:Array)->void:
 	var elapsed:=.15
 	var cnts={}
 	var counter_results={}
-	var trap_triggers={};var trap_steps={};var trap_cast_delay={};var trap_cancelled={};var trap_burns={}
+	var trap_triggers={};var trap_steps={};var trap_cast_delay={};var trap_cancelled={};var trap_burns={};var initiative_wait={};var initiative_results={}
 	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={};var control_cues:Dictionary={}
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
@@ -684,6 +685,31 @@ func play_events(events:Array)->void:
 			# No legacy cast/target FX path for ground trap IDs, including
 			# resisted/expired or malformed rows that lack exact proven record.
 			continue
+		if k=="initiative_strike":
+			var receipt=InitiativeCue.receipt(source_state,actor_sources,events,event_i)
+			if receipt.is_empty() or trap_cancelled.has(dst) or not actors.has(a) or not actors.has(dst):continue
+			var who=a;var victim=dst;var at=maxf(.15,float(trap_cast_delay.get(victim,.15)))
+			var own=loaded.get(who,false) and InitiativeCue.own_bow(actors[who])
+			var shot_span=actors[who].source_duration(401) if own else .25
+			if _present_build and own:
+				_present_media=true;_present_motion_span=maxf(_present_motion_span,at+shot_span)
+			var hit_i=int(receipt.hit)
+			if hit_i>=0:initiative_results[hit_i]=true;effect_time[hit_i]=at+.15
+			if int(receipt.evade)>=0:effect_time[int(receipt.evade)]=at+.15
+			# Only postpone a genuinely surviving original ordinary attack;
+			# if the simulator cut it off, there is no later cast to schedule.
+			trap_cast_delay[victim]=at+maxf(.3,shot_span)+.12;initiative_wait[victim]=true
+			_after(at,func():
+				var motion=false
+				if own:
+					# Authoritative earlier approach had a live shooter. A later
+					# committed normal hit may already mark pending KO in the final
+					# snapshot; play this earlier real bow clip before that fall.
+					motion=_source_cast(who,401,true)
+					if motion:InitiativeCue.own_bow_sound(self,who)
+				var note="先发制人 · 本机自身弓普攻" if motion else "先发制人 · 缺本人原弓动作"
+				toast=note;title_time=1.15;_pop(who,note,JADE),[who,victim])
+			continue
 		if k=="cast" and s=="attack" and (trap_cast_delay.has(a) or trap_cancelled.has(a)):
 			if trap_cancelled.has(a) or not actors.has(a) or not actors.has(dst):continue
 			var at=float(trap_cast_delay[a]);var who=a
@@ -692,7 +718,7 @@ func play_events(events:Array)->void:
 				_present_media=true;_present_motion_span=maxf(_present_motion_span,at+actors[who].source_duration(401))
 			_after(at,func():
 				_action(who,"attack");source_cues.play_basic(self,who)
-				toast="普通攻击 · 实际近身路径后";title_time=1.15,[who,dst])
+				toast=("普通攻击 · 先发结算后" if initiative_wait.has(who) else "普通攻击 · 实际近身路径后");title_time=1.15,[who,dst])
 			elapsed=at+.15
 			continue
 		if k in ["ordinary_catch","ordinary_escape"]:
@@ -716,11 +742,11 @@ func play_events(events:Array)->void:
 		if k=="evade" and (s=="school_accuracy" or PartyCast.passive_evade(e)) and SecondarySchool.attribute_evade(e):
 			if actors.has(dst):
 				var same:String=dst;var note=SecondarySchool.attribute_evade_label(e)
-				_after(maxf(.15,elapsed),func():_pop(same,note,JADE),[same])
+				_after(maxf(.15,float(effect_time.get(event_i,elapsed))),func():_pop(same,note,JADE),[same])
 			continue
 		if s in PartyCast.CORE_EVADE:
 			if PartyCast.passive_evade(e) and actors.has(dst):
-				var same:String=dst;_after(maxf(.15,elapsed),func():_pop(same,"闪避",JADE),[same])
+				var same:String=dst;_after(maxf(.15,float(effect_time.get(event_i,elapsed))),func():_pop(same,"闪避",JADE),[same])
 			continue
 		if SecondarySchool.dot_tick(e):
 			if not actors.has(dst) or (s in SecondarySchool.ADVANCED_DOT and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
@@ -805,7 +831,7 @@ func play_events(events:Array)->void:
 				elapsed=delay+.55
 			continue
 		if k=="cast":
-			if s in ["200082","200041","300053","100709"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
+			if s in ["200082","200041","300053","100709","500021"] or CounterCues.PASSIVES.has(s) or s==CounterCues.ID:continue # real passive or unproved counter stub, never an active cast
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
 			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
@@ -832,6 +858,7 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
+			if s=="200640" and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
 			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
@@ -876,7 +903,7 @@ func play_events(events:Array)->void:
 					var code=int(p.get("motion",0))
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
-					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources)
+					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -937,6 +964,7 @@ func play_events(events:Array)->void:
 					if s in ["200024","200083"]:
 						var tick_ref=_exact_status_ref(s,fx_rank,true)
 						if tick_ref.is_empty() or not sk_fx.groups.get(tick_ref.get("name",""),{}).has("src"):details.append(("缺原甘露周期组" if s=="200083" else "缺原玉清周期组")+"；只显示实际回复")
+					if s=="400032":details.append("原三拍 · 各实际接触仅一次结算；原易伤表/术说明冲突，未模拟")
 					if s in SecondarySchool.ADVANCED_DOT:
 						if not _exact_status_ref(s,fx_rank).is_empty():details.append("原周期事件组空；仅实际损血")
 						if s=="500006":details.append("原三拍 · 单次初伤；本机持续附于实际受者")
@@ -964,8 +992,11 @@ func play_events(events:Array)->void:
 			if SecondarySchool.CONDITIONAL.has(s) and k=="damage" and not SecondarySchool.conditional_result(s,e):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount,"control_resist_buff":preload("res://game/sleep_draughts.gd").title(str(e.get("group","")))+" +%d点"%amount}[k]
-			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0):label=str(e.get("reason","抗眠"))
+			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0 or int(e.get("ice_draught_pct",0))>0):label=str(e.get("reason","抗眠"))
 			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
+			if s==InitiativeCue.ID and k=="damage":
+				if not initiative_results.has(event_i):continue
+				label="先发 −%d"%amount
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if SecondarySchool.dot_status(e):label=str(SecondarySchool.DOT_NAMES[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),("刷新 · " if bool(e.get("refreshed",false)) else "") if s in SecondarySchool.ADVANCED_DOT else ("余" if not bool(e.get("refreshed",true)) else ""),amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
@@ -1117,7 +1148,7 @@ func paint(c:Node2D,front:bool):
 		for group in resist.GROUPS:
 			if not u.has(resist.unit_key(group)):continue
 			var sr=resist.record(u,int(source_state.get("round",0)),group)
-			if not sr.is_empty():short.append({"sleep":"眠","stone":"石","confusion":"乱","poison":"毒"}[group]+"+%d"%int(sr.points))
+			if not sr.is_empty():short.append({"sleep":"眠","stone":"石","confusion":"乱","poison":"毒","ice":"冻"}[group]+"+%d"%int(sr.points))
 		if not short.is_empty():state_labels.append("抗"+"/".join(short))
 		if int(u.get("shura_sleep",0))>0 and not SecondarySchool.SLEEP_STATUS.has(str(u.get("shura_sleep_id","300526"))):state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")

@@ -96,6 +96,7 @@ func render()->void:
 	use_btn.disabled=not checked.ok or not _active()
 	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
+	elif checked.ok and service==resistance and checked.group==Resist.ICE:detail.text="给 %s：抗冰冻 +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮。人物消耗一次行动；只在原真实冰冻命中后抵抗，不清除已冻结或阻止阳炎伤害。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok and service==resistance and checked.group==Resist.POISON:detail.text="给 %s：抗毒 +%d点（本机抵抗新毒状态+%d%%），本轮余下及接下来%d整轮。消耗人物一次行动；不免初始伤害、不清旧毒，不适用于普通持续伤害。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok and service==resistance:detail.text="给 %s：%s +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中的控制，不带出战场。"%[checked.who.name,checked.label,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok:detail.text="本机目标：%s（当前行动人物）\n%s：%d → %d，本次实际 +%d；原药量 %d，最多回到上限。"%[host.sim.units[host.sim.actor].name,str(checked.stat).to_upper(),checked.from,checked.to,checked.gain,checked.nominal]

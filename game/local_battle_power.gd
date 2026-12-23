@@ -55,4 +55,4 @@ static func text(power:Dictionary)->String:
 	var rows=[]
 	for a in power.parts:rows.append("%s · 等级%d / 品质%d / 追加%d / 原表战力%d = %d"%[a.id,a.level,a.quality,a.addition,a.raw_power,a.points])
 	for a in power.pet_parts:rows.append("%s · 当前出征个体本机%d星 = %d"%[a.name,a.stars,a.points])
-	return "本机战斗力 %d（非原服公式）\n人物等级 %d + 实际佩戴 %d + 已核出征幻兽 %d + 原战斗力宝石 %d + 益战官职 %d\n开战锁定本次出征与实际佩戴，不随死亡/召回临时变；未核体、装备不计。\n%s"%[power.total,power.level,power.equipment,power.pets,power.gems,power.get("offices",0),"\n".join(rows)]
+	return "本机战斗力 %d（非原服公式）\n人物等级 %d + 实际佩戴 %d + 已核出征幻兽 %d + 原战斗力宝石 %d + 圣使战力 %d\n开战锁定本次出征与实际佩戴，不随死亡/召回临时变；未核体、装备不计。\n%s"%[power.total,power.level,power.equipment,power.pets,power.gems,power.get("offices",0),"\n".join(rows)]

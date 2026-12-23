@@ -899,6 +899,8 @@ func _points_valid_for_battle()->bool:
 		if not seal_issue.is_empty():tell(seal_issue);return false
 		var refine_issue=preload("res://game/equipment_refine_smith.gd").battle_issue(profile,book)
 		if not refine_issue.is_empty():tell(refine_issue);return false
+		var dragon_issue=preload("res://game/equipment_dragon_smith.gd").battle_issue(profile,book)
+		if not dragon_issue.is_empty():tell(dragon_issue);return false
 		var gear=preload("res://game/accessory_catalog.gd")
 		var equipped_ids=[]
 		for slot in gear.SLOTS:
@@ -1490,6 +1492,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备绑定 · 原符",binding_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 精炼",refine_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 传承",inherit_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备龙魂 · 镶嵌融合",dragon_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备修理 · 耐久",repair_page))
@@ -1614,6 +1617,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func dragon_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_dragon");var pg=preload("res://app/equipment_dragon_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_dragon",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func inherit_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_inherit");var pg=preload("res://app/equipment_inherit_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)

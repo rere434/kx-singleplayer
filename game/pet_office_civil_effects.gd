@@ -1,0 +1,91 @@
+extends RefCounted
+## Only source-backed civilian officers. No gift or server-side claim.
+## The actual species/GUI qualification and persisted UID checks are in pet_offices.gd.
+const PERCENT_ANCHORS={0:5,10:15,20:25,30:40,40:60,50:90,60:120,70:150}
+const DEFINITIONS={
+	"1":{"name":"易道军师","species":{"402100":"秘色狐","412000":"阿弟达斯"},"gui_hero":20,"gui_pet":10,"hero":20,"pet":20,"side":"Civil","anchors":{1:5,10:50,20:100,30:150,40:200,50:300,60:400,70:500}},
+	"2":{"name":"长命军师","species":{"100200":"霸王鳄","100700":"魔灯"},"hero":25,"pet":20,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"3":{"name":"法泉军师","species":{"200110":"火云老道","311500":"法狮"},"hero":25,"pet":20,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"4":{"name":"破甲军师","species":{"201100":"金刚","300400":"小僵尸","412400":"灵异龙"},"hero":70,"pet":60,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"5":{"name":"铁甲军师","species":{"201700":"金角","401600":"蒙玛","413500":"蒙玛公主"},"hero":70,"pet":60,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"6":{"name":"初战军师","species":{"211200":"小天使","300510":"小骷髅"},"hero":35,"pet":30,"side":"Civil","anchors":{2:1,6:2,10:3}},
+	"7":{"name":"益战军师","species":{"401800":"酋长","111300":"伏水麒麟"},"hero":70,"pet":65,"side":"Civil","anchors":{5:1,10:2,15:3,20:4,25:5,30:6}},
+	"8":{"name":"高战军师","species":{"101300":"小龙女","211300":"孙悟空"},"hero":100,"pet":95,"side":"Civil","anchors":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11}},
+	"9":{"name":"总军师","species":{"211700":"诸葛亮"},"hero":0,"pet":0,"side":"Civil","anchors":{1:100,10:300,20:600,30:1000,40:1400}},
+	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS}
+}
+const POWER_GUIDE={"6":{1:1,6:2,10:3},"7":{5:1,10:2,15:3,20:4,25:5,30:6},"8":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11,95:12,100:13}}
+static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
+	if not DEFINITIONS.has(id):return false
+	for n in DEFINITIONS[id].anchors:
+		if ranks.get(n,[]).is_empty() or int(ranks[n][0])!=int(DEFINITIONS[id].anchors[n]):return false
+	if id=="9":
+		# Independent named TypeInfo help lines identify all five raw columns.
+		for n in ranks:
+			if ranks[n].size()!=5:return false
+		if ranks[10]!=[300,20,0,0,0] or ranks[40]!=[1400,140,500,250,50]:return false
+	return true
+static func lower_rank(ranks:Dictionary,n:int)->int:
+	var best=-1
+	for k in ranks:
+		if int(k)<=n:best=maxi(best,int(k))
+	return best
+static func rounded(n:float,mode:String)->int:
+	return floori(n) if mode=="floor" else (ceili(n) if mode=="ceil" else roundi(n))
+static func high_bonus(n:int,brackets:Array,mode:String)->int:
+	if n<=70:return 0
+	var result=0;var current=0
+	for i in range(brackets.size()):
+		var lo=int(brackets[i][0]);var cap=int(brackets[i+1][0]) if i+1<brackets.size() else n
+		if n<=lo:continue
+		current=int(brackets[i][1])
+		result+=maxi(0,mini(n,cap)-lo)*current
+	return (n-70)*current if mode=="current_band" else result
+static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)->Dictionary:
+	if r.is_empty() or not DEFINITIONS.has(id) or ranks.is_empty():return {}
+	var stars=int(r.stars)
+	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0}
+	var use_stars=stars
+	if id in ["2","3","10"] or (id in ["1","4","5"] and not settings.percent_extended_source):use_stars=mini(stars,70)
+	var best=lower_rank(ranks,use_stars)
+	var vals=ranks.get(best,[])
+	out.rank=best
+	var first=0 if vals.is_empty() else int(vals[0])
+	match id:
+		"1":out.xp_bp=first*10
+		"2":
+			out.hp_bp=first*10;out.hp_flat=high_bonus(stars,[[70,50],[80,100],[90,200],[96,300]],settings.mana_high_mode)
+		"3":
+			out.mana_bp=first*10;out.mana_flat=high_bonus(stars,[[70,50],[80,65],[90,100]],settings.mana_high_mode)
+		"4":out.damage_out_bp=first*10
+		"5":out.damage_in_bp=mini(first*10,10000)
+		"6","7","8":
+			if settings.power_extended_source:out.power=first
+			else:
+				var guide=POWER_GUIDE[id];var k=lower_rank(guide,stars);out.rank=k;out.power=guide.get(k,0)
+		"9":
+			if vals.size()==5:out.hp_flat=vals[0];out.mana_flat=vals[1];out.atk=vals[2];out.def=vals[3];out.spd_flat=vals[4]
+		"10":
+			out.spd_bp=first*10;out.spd_flat=high_bonus(stars,[[70,10],[90,20]],settings.mana_high_mode)
+	return out
+static func describe(e:Dictionary)->String:
+	if e.is_empty():return "未核加成"
+	var s=[]
+	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"]]:
+		if e.get(a[0],0)>0:s.append("%s +%.1f%%"%[a[1],float(e[a[0]])/100.])
+	for a in [["hp_flat","生命"],["mana_flat","法力"],["spd_flat","敏捷"],["atk","攻击"],["def","防御"],["power","本机战斗力"]]:
+		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
+	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
+static func direct_damage(u:Dictionary,v:Dictionary,amount:int)->int:
+	if amount<=0 or u.get("side")==v.get("side"):return amount
+	var attacker=u.get("local_pet_office",{});var defender=v.get("local_pet_office",{})
+	var plus=int(attacker.get("damage_out_bp",0)) if owner(u) else 0
+	var minus=int(defender.get("damage_in_bp",0)) if owner(v) else 0
+	# No alteration for HP costs, periodic damage, ally damage, another real body or pet.
+	# Only one application's original single total, prior to hit splitting and native guardian diversion.
+	var n=amount
+	if plus>0:n=rounded(float(n)*(1.+float(plus)/10000.),str(attacker.get("rounding","nearest")))
+	if minus>0:n=maxi(0,rounded(float(n)*(1.-float(minus)/10000.),str(defender.get("rounding","nearest"))))
+	return maxi(0,n)
+static func owner(u:Dictionary)->bool:
+	return u.get("id")=="hero1" and u.get("side")=="ally" and u.get("source_type")!="yuan"

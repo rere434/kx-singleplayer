@@ -5,6 +5,7 @@ const KEY="singleplayer_item_additions_v1"
 const PACK="2010030"
 const STONE="8003020"
 const GRADE_SUPPLY="addition_grade_supply"
+const DRAGON_SUPPLY="dragon_stock"
 const REFINE_SUPPLY="refine_stones"
 const REFINE_STONE="8003070"
 const NORMAL_MAX=12
@@ -27,9 +28,9 @@ static func number(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func inspect(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return initial()
 	var a=p[KEY]
-	if not a is Dictionary or a.size() not in [5,6,7,8,9] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
+	if not a is Dictionary or a.size() not in [5,6,7,8,9,10] or not number(a.get("schema"),1,1) or not number(a.get("next"),1,1000000000) or not a.get("pieces") is Dictionary or not number(a.get("packs"),0,999999) or not number(a.get("stones"),0,999999) or not p.get("inventory") is Dictionary:return {}
 	for k in a:
-		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY,GRADE_SUPPLY,REFINE_SUPPLY]:return {}
+		if k not in ["schema","next","pieces","packs","stones",SUPPLY,REPAIR_SUPPLY,GRADE_SUPPLY,REFINE_SUPPLY,DRAGON_SUPPLY]:return {}
 	if a.has(GRADE_SUPPLY):
 		var grade=a[GRADE_SUPPLY]
 		if not grade is Dictionary or grade.size()!=2 or not grade.get("packs") is Dictionary or not grade.get("stones") is Dictionary:return {}
@@ -48,13 +49,14 @@ static func inspect(p:Dictionary)->Dictionary:
 				if k==DRILL or k==MANA_GEM or not (k in [DRILL2,BLOOD,BLOOD3,BLOOD10] or gem_id(k)) or not number(supply.stock[k],1,999999):return {}
 	if a.has(REPAIR_SUPPLY) and not number(a[REPAIR_SUPPLY],0,999999):return {}
 	if a.has(REFINE_SUPPLY) and not number(a[REFINE_SUPPLY],0,99):return {}
+	if not valid_dragon_material(p,a):return {}
 	var used={};var sealed_uids={}
 	for id in a.pieces:
 		var v=a.pieces[id]
-		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7,8,9] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus") and not v.has("binding") and not v.has("refine")) or not number(p.inventory.get(id),1,999999):return {}
+		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7,8,9,10] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus") and not v.has("binding") and not v.has("refine") and not v.has("dragon")) or not number(p.inventory.get(id),1,999999):return {}
 		if (int(v.rank)==NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
 		for k in v:
-			if k not in ["uid","rank","points","socket","wear","seal","nimbus","binding","refine"]:return {}
+			if k not in ["uid","rank","points","socket","wear","seal","nimbus","binding","refine","dragon"]:return {}
 		if v.has("wear") and not number(v.wear,0,100000):return {}
 		if v.has("socket"):
 			var hole=v.socket
@@ -66,6 +68,11 @@ static func inspect(p:Dictionary)->Dictionary:
 				if hole.size()!=(5 if weapon else 4) or not number(hole.get("spirit"),0 if weapon else 24000,0 if weapon else 24000) or not gem_slot(hole.get("gem2")):return {}
 			for k in hole:
 				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
+		if v.has("dragon"):
+			var d=v.dragon
+			if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or not number(d.get("rank"),1,11) or d.get("id")!=str(5000000+int(d.get("rank",0))) or not d.get("stats") is Array or d.stats.size()!=5 or not number(d.get("battle_power"),1,1000) or not d.get("row_sha") is String or d.row_sha.length()!=64:return {}
+			for value in d.stats:
+				if not number(value,1,1000000):return {}
 		if v.has("refine"):
 			var r=v.refine
 			if not r is Dictionary or r.size()!=6 or r.get("schema")!=1 or not number(r.get("rank"),1,120) or r.get("stat") not in ["atk","def","hp","mp","spd"] or not number(r.get("column"),1,5) or (r.stat=="atk")!=(int(r.column)==3) or not number(r.get("value"),1,1000000) or not r.get("row_sha") is String or r.row_sha.length()!=64:return {}
@@ -110,7 +117,7 @@ static func pet_uid_present(p:Dictionary,uid:String)->bool:
 static func record(p:Dictionary,id:String)->Dictionary:
 	return inspect(p).get("pieces",{}).get(id,{})
 static func protected_id(p:Dictionary,id:String)->bool:
-	if id in [STONE,REFINE_STONE] or pack_rank(id)>0:return true
+	if id in [STONE,REFINE_STONE] or pack_rank(id)>0 or dragon_rank(id)>0:return true
 	if not p.has(KEY):return false
 	var a=inspect(p)
 	return a.is_empty() or a.pieces.has(id) or id in [PACK,STONE,DRILL,DRILL2,GOLD_ORE,BLOOD,BLOOD3,BLOOD10] or gem_id(id)
@@ -179,6 +186,17 @@ static func socket_gems(piece:Dictionary)->Array:
 		var id=h.get(k,"")
 		if id!="":ids.append(id)
 	return ids
+static func dragon_rank(id:String)->int:
+	return int(id)-5000000 if id.length()==7 and id.is_valid_int() and str(int(id))==id and int(id)>=5000001 and int(id)<=5000018 else 0
+static func valid_dragon_material(p:Dictionary,a:Dictionary)->bool:
+	var stock=a.get(DRAGON_SUPPLY,{})
+	if not stock is Dictionary or not p.get("inventory",{}) is Dictionary:return false
+	for key in stock:
+		if not key is String or dragon_rank(key)==0 or not number(stock[key],1,9999):return false
+	for rank in range(1,19):
+		var id=str(5000000+rank)
+		if not number(p.get("inventory",{}).get(id,0),0,9999) or int(p.get("inventory",{}).get(id,0))!=int(stock.get(id,0)):return false
+	return true
 static func valid_refine_material(p:Dictionary,a:Dictionary)->bool:
 	if a.is_empty() or not p.get("inventory") is Dictionary:return false
 	var qty=int(a.get(REFINE_SUPPLY,0))
@@ -197,7 +215,7 @@ static func usable(p:Dictionary,id:String,row:Dictionary)->bool:
 	return not x.has("wear") or (wear_cap(row)>0 and int(x.wear)<wear_cap(row))
 static func pure_wear(p:Dictionary,id:String)->bool:
 	var x=record(p,id)
-	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket") and not x.has("seal") and not x.has("nimbus") and not x.has("binding") and not x.has("refine")
+	return x.has("wear") and int(x.get("rank",-1))==0 and int(x.get("points",-1))==0 and not x.has("socket") and not x.has("seal") and not x.has("nimbus") and not x.has("binding") and not x.has("refine") and not x.has("dragon")
 static func durability_text(p:Dictionary,id:String,row:Dictionary)->String:
 	var cap=wear_cap(row);if cap==0:return ""
 	var remaining=maxi(0,cap-wear_lost(p,id))
@@ -224,6 +242,7 @@ static func display(p:Dictionary,id:String)->String:
 		extra+="，一孔："+(gem_name(info.socket.gem) if info.socket.gem!="" else "空孔")
 		if int(info.socket.holes)==2:extra+="，二孔："+(gem_name(info.socket.gem2) if info.socket.gem2!="" else "空孔")
 	if info.has("refine"):extra+="，精炼%d星 +%d"%[info.refine.rank,info.refine.value]
+	if info.has("dragon"):extra+="，镶嵌%d阶龙魂"%info.dragon.rank
 	if info.has("binding"):
 		extra+="，装备绑定：已签订" if int(info.binding.release_at)==0 else "，绑定待解除："+Time.get_datetime_string_from_unix_time(int(info.binding.release_at),true)+" UTC"
 	if info.has("nimbus"):extra+="，累计灵气%d/18000"%int(info.nimbus.points)

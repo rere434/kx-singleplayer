@@ -6,7 +6,7 @@ func run():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(1);return
-	ck(model.recipes.size()==73 and model.verified_herbs.size()==182 and model.resist.items.size()==21,"complete real 73 prescriptions,182 original materials,21 actual battle resist medicines")
+	ck(model.recipes.size()==79 and model.verified_herbs.size()==199 and model.resist.items.size()==27,"complete real 79 prescriptions,199 original materials,27 actual battle resist medicines")
 	var points=[3,6,9,12,15,20]
 	for i in 6:
 		var id=str(1100065+i);var rid=str(11401+i);var q=model.recipes.get(rid,{})
@@ -47,7 +47,7 @@ func run():
 	var quote=model.quote(p,"11401","collect",true);var unchanged=p.duplicate(true)
 	put(R.POISON_LOCAL,'{"enabled":false}')
 	ck(quote.ok and not model.commit(p,quote.token,true,func(_x):return {"ok":true}).ok and unchanged==p,"disable after quote rejects stale spend")
-	ck(model.load_local(src,"","").ok and model.recipes.size()==67 and model.recipes.has("11305") and model.recipes.has("11205") and not model.recipes.has("11401"),"disable only six, never touches other groups")
+	ck(model.load_local(src,"","").ok and model.recipes.size()==73 and model.recipes.has("11305") and model.recipes.has("11205") and not model.recipes.has("11401"),"disable only six, never touches other groups")
 	put(R.POISON_LOCAL,'{"full_rounds":4,"resist_pct_per_point":7}')
 	ck(R.for_group(R.POISON).full_rounds==4 and R.for_group(R.POISON).resist_pct_per_point==7 and R.for_group(R.STONE).full_rounds==10,"independent poison rules")
 	put(R.POISON_LOCAL,'{"full_rounds":0}')
@@ -58,5 +58,5 @@ func run():
 	var raw=FileAccess.get_file_as_string(src.path_join("ini/sdb_tsv/ItemType.tsv"));var lines=[]
 	for line in raw.split("\n"):lines.append(line.replace("增加3点对毒素的抗性","增加4点对毒素的抗性") if line.begins_with("1100065\t") else line)
 	put(root_.path_join("ini/sdb_tsv/ItemType.tsv"),"\n".join(lines))
-	ck(model.load_local(root_,"","").ok and model.recipes.size()==67 and not model.recipes.has("11406") and model.recipes.has("11205"),"wrong foundational source item refuses entire dependency chain only")
+	ck(model.load_local(root_,"","").ok and model.recipes.size()==73 and not model.recipes.has("11406") and model.recipes.has("11205"),"wrong foundational source item refuses entire dependency chain only")
 	print("POISON_DRAUGHTS_GUARD ",JSON.stringify({"checks":checks,"failures":fail,"controlled":result}));quit(0 if fail.is_empty() else 1)

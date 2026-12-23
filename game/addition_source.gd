@@ -228,6 +228,9 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
+	if piece.has("dragon"):
+		var soul=source_for(path,"res://game/equipment_dragon_source.gd",cache)
+		if soul==null or not soul.current(true) or not soul.piece_ok(piece.dragon) or src.left(3)!=dest.left(3):return "原龙魂标记或目标同类未核，不迁移。"
 	if piece.has("refine"):
 		var refine=source_for(path,"res://game/equipment_refine_source.gd",cache)
 		if refine==null or not refine.current(true) or not refine.piece_ok(src,piece.refine) or not refine.piece_ok(dest,piece.refine):return "精炼原属性与目标原阶未核，不消耗标记件。"

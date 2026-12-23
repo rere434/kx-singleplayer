@@ -18,6 +18,7 @@ var role_buttons={}
 var pick_buttons={}
 var remove_buttons={}
 var diagnostics={}
+var faces=""
 func _exit_tree()->void:
 	if is_instance_valid(art):art.free()
 func skin_panel(color:String)->StyleBoxFlat:
@@ -30,7 +31,7 @@ func card(parent:Node)->VBoxContainer:
 	var p=PanelContainer.new();parent.add_child(p);p.add_theme_stylebox_override("panel",skin_panel("#e7b988"));var v=VBoxContainer.new();p.add_child(v);v.add_theme_constant_override("separation",3);return v
 func setup(p:Dictionary,model,source:String,save_:Callable)->void:
 	name="PetOffices";profile=p;service=model;persist_profile=save_
-	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true)
+	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);faces=art._file(["ani","EudemonFace.Ani"],4194304,true)
 	var top=HBoxContainer.new();add_child(top);note(top,"幻兽官职",23,"#ffe7bf").size_flags_horizontal=SIZE_EXPAND_FILL;button(top,"返回地图",func():back_requested.emit())
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.size_flags_horizontal=SIZE_EXPAND_FILL
 	var wrapper=CenterContainer.new();sc.add_child(wrapper);wrapper.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -45,7 +46,7 @@ func setup(p:Dictionary,model,source:String,save_:Callable)->void:
 	diagnostics={"native_skin":bg!=null,"catalogue_rows":0,"raw_positions":service.positions.size(),"quarantined":service.invalid_rows.size(),"supported":service.admitted.keys()}
 	for id in service.rows:
 		for sid in service.rows[id]:diagnostics.catalogue_rows+=service.rows[id][sid].size()
-	var expl=note(stage,"不同官职提供不同加成；任职须为确实持有幻兽。当前本机仅开放已核的法泉与益战。",13);expl.position=Vector2(24,38);expl.size=Vector2(397,52)
+	var expl=note(stage,"不同官职提供不同加成；任职须为确实持有幻兽。当前本机开放有核验来源的十种圣使；其余效果未接入。",13);expl.position=Vector2(24,38);expl.size=Vector2(397,52)
 	for x in [28,228]:
 		var heading=note(stage,"幻兽圣使" if x==28 else "幻兽灵将",16,"#8c4728");heading.position=Vector2(x,96)
 		var list=ScrollContainer.new();stage.add_child(list);list.position=Vector2(x-7,126);list.size=Vector2(198,423);list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -59,6 +60,12 @@ func setup(p:Dictionary,model,source:String,save_:Callable)->void:
 	candidates=VBoxContainer.new();cs.add_child(candidates);candidates.size_flags_horizontal=SIZE_EXPAND_FILL
 	confirm=button(vs,"确认任命／解除",apply_pending);cancel=button(vs,"取消",func():pending={};refresh_candidates())
 	refresh()
+func portrait(parent:Node,pet:Dictionary)->void:
+	var look=str(pet.get("avatar","")).trim_prefix("monster_")
+	if not look.is_valid_int():return
+	var tex=art._tex(art._frame0(faces,"Face"+look,"data/eudemonface/"),false)
+	if tex==null:return
+	var pic=TextureRect.new();parent.add_child(pic);pic.texture=tex;pic.custom_minimum_size=Vector2(38,38);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=MOUSE_FILTER_IGNORE
 func clear_list(node:Node)->void:
 	for v in node.get_children():node.remove_child(v);v.queue_free()
 func refresh()->void:
@@ -75,7 +82,8 @@ func refresh()->void:
 		var names_=[]
 		for sid in service.rows.get(id,{}):names_.append(str(service.births.rows.get(sid,{}).get("name",sid)) if service.births!=null else sid)
 		var msg="、".join(names_)
-		var txt=note(v,"人物%d／幻兽%d级%s"%[r.hero,r.pet," · 门派%d"%r.school if r.school>0 else ""],11)
+		var fact=Model.VERIFIED.get(id,r)
+		var txt=note(v,"人物%d／幻兽%d级%s"%[fact.hero,fact.pet," · 门派%d"%r.school if r.school>0 else ""],11)
 		txt.tooltip_text=msg
 		var playable=service.admitted.has(id) and not cur.is_empty() and cur.enabled
 		if not active.is_empty():
@@ -83,7 +91,7 @@ func refresh()->void:
 			if check.is_empty() or check.uid!=active.uid:note(v,"任职个体不在可核名册，当前无加成。",12,"#94453f")
 			else:
 				var e=service.effect(id,check,cur)
-				note(v,"%s · %d★\n%s"%[check.name,check.stars,("+%.1f%% 法力 +%d"%[e.mana_bp/100.0,e.mana_flat]) if id=="3" else "+%d 本机战斗力"%e.power],12,"#427033")
+				portrait(v,profile.pets[active.key]);note(v,"%s · %d★\n%s"%[check.name,check.stars,Model.Civil.describe(e)],12,"#427033")
 		else:note(v,"未任命" if playable else "原表已读 · 效果尚未接入",12,"#ab4b72")
 		var actions=HBoxContainer.new();v.add_child(actions)
 		var b=button(actions,"更改" if not active.is_empty() else "任命",choose_role.bind(id));b.disabled=not playable;role_buttons[id]=b
@@ -105,8 +113,9 @@ func refresh_candidates()->void:
 		var c=service.candidate(profile,selected,str(key))
 		if c.is_empty():continue
 		var v=card(candidates);var e=service.effect(selected,c,Model.cfg());count+=1
+		portrait(v,profile.pets[key])
 		note(v,"%s · Lv%d · %d★"%[c.name,profile.pets[key].level,c.stars],13)
-		note(v,("+%.1f%% 法力 +%d"%[e.mana_bp/100.0,e.mana_flat]) if selected=="3" else "+%d 本机战斗力"%e.power,12,"#427033")
+		note(v,Model.Civil.describe(e),12,"#427033")
 		pick_buttons[key]=button(v,"任职",choose_pet.bind(str(key)))
 	if count==0:note(candidates,"当前名册没有达到原表等级与物种条件的个体。")
 func apply_pending()->void:

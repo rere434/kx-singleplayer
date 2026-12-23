@@ -1,5 +1,5 @@
 extends "res://game/battle_medicine.gd"
-## Source 11101–11406. Four independent battle-only pet statuses, not the wall-clock
+## Source 11101–11506. Five independent battle-only pet statuses, not the wall-clock
 ## pre-battle draught ledger. Payment survives exit/restart, the buff does not.
 const Care=preload("res://game/pet_care.gd")
 const ROLE=preload("res://game/role_creation.gd")
@@ -10,11 +10,15 @@ const CONTROL_CONFIG="res://rules/control_resist_draughts.json"
 const CONTROL_LOCAL="user://control_resist_draughts.local.json"
 const POISON_CONFIG="res://rules/poison_draughts.json"
 const POISON_LOCAL="user://poison_draughts.local.json"
+const ICE_CONFIG="res://rules/ice_draughts.json"
+const ICE_LOCAL="user://ice_draughts.local.json"
+const ICE="ice"
 const POISON="poison"
 const STONE="stone"
 const CONFUSION="confusion"
 const SLEEP="sleep"
-const GROUPS=[SLEEP,STONE,CONFUSION,POISON]
+const GROUPS=[SLEEP,STONE,CONFUSION,POISON,ICE]
+const ICE_FACTS={"1100071":["绵水丸",3],"1100072":["活心丸",6],"1100073":["正阳丹",9],"1100074":["烈阳丹",12],"1100075":["玉泉眼",15],"1100076":["太阳粉",20]}
 const POISON_FACTS={"1100065":["金液丹",3],"1100066":["百消丹",6],"1100067":["新雪丹",9],"1100068":["祥云丹",12],"1100069":["如意丹",15],"1100070":["梅花点舌丹",20]}
 const STONE_FACTS={
 	"1100055":["南阳之丹",3],"1100056":["七返火丹",5],"1100057":["轮回金丹",7],"1100058":["玉华神丹",8],"1100059":["天命真丹",9]
@@ -30,16 +34,17 @@ const SLEEP_FACTS={
 	"1100063":["聚灵丹",8],
 	"1100064":["龙魂如意丹",9]
 }
-static func ids()->Array:return SLEEP_FACTS.keys()+STONE_FACTS.keys()+CONFUSION_FACTS.keys()+POISON_FACTS.keys()
+static func ids()->Array:return SLEEP_FACTS.keys()+STONE_FACTS.keys()+CONFUSION_FACTS.keys()+POISON_FACTS.keys()+ICE_FACTS.keys()
 static func family(id:String)->String:
 	if SLEEP_FACTS.has(id):return SLEEP
 	if STONE_FACTS.has(id):return STONE
 	if CONFUSION_FACTS.has(id):return CONFUSION
 	if POISON_FACTS.has(id):return POISON
+	if ICE_FACTS.has(id):return ICE
 	return ""
 static func fact(id:String)->Array:
-	return SLEEP_FACTS.get(id,STONE_FACTS.get(id,CONFUSION_FACTS.get(id,POISON_FACTS.get(id,[]))))
-static func title(group:String)->String:return {SLEEP:"抗眠",STONE:"抗石化",CONFUSION:"抗混乱",POISON:"抗毒"}.get(group,"抗性")
+	return SLEEP_FACTS.get(id,STONE_FACTS.get(id,CONFUSION_FACTS.get(id,POISON_FACTS.get(id,ICE_FACTS.get(id,[])))))
+static func title(group:String)->String:return {SLEEP:"抗眠",STONE:"抗石化",CONFUSION:"抗混乱",POISON:"抗毒",ICE:"抗冰冻"}.get(group,"抗性")
 static func unit_key(group:String)->String:return UNIT if group==SLEEP else group+"_draught"
 static func control_rules()->Dictionary:
 	var d=JSON.parse_string(FileAccess.get_file_as_string(CONTROL_CONFIG))
@@ -62,6 +67,7 @@ static func control_rules()->Dictionary:
 static func for_group(group:String,sleep_path:String=SLEEP_LOCAL)->Dictionary:
 	if group==SLEEP:return rules(sleep_path)
 	if group==POISON:return _single_rules(POISON_CONFIG,POISON_LOCAL,"kx.poison-draughts/1")
+	if group==ICE:return _single_rules(ICE_CONFIG,ICE_LOCAL,"kx.ice-draughts/1")
 	if group not in [STONE,CONFUSION]:return {}
 	var cfg=control_rules()
 	if cfg.is_empty():return {}
@@ -83,12 +89,18 @@ static func _single_rules(path_:String,override_path:String,schema:String)->Dict
 			d[k]=patch[k]
 	if not d.get("enabled") is bool or not ROLE._exact_int(d.get("full_rounds"),1,10) or not ROLE._exact_int(d.get("resist_pct_per_point"),1,10):return {}
 	return d
-static func tail(id:String)->String:return "战斗内使用可增加%d点对%s的抗性，持续10回合。"%[int(fact(id)[1]),{SLEEP:"睡眠",STONE:"石化",CONFUSION:"混乱",POISON:"毒素"}[family(id)]]
+static func tail(id:String)->String:return "战斗内使用可增加%d点对%s的抗性，持续10回合。"%[int(fact(id)[1]),{SLEEP:"睡眠",STONE:"石化",CONFUSION:"混乱",POISON:"毒素",ICE:"冰"}[family(id)]]
+# This medicines group is useless without the actual source-backed ground
+# trap mechanic. Keep recipes/consumption closed in any earlier build without it.
+static func ice_source_ok(base:String)->bool:
+	if not ResourceLoader.exists("res://game/school_traps.gd"):return false
+	var db=Codec.new();db.root_path=base;var v=db._safe_file(["version.dat"])
+	return v!="" and FileAccess.get_size(v)<=256 and FileAccess.get_file_as_string(v).strip_edges()=="5670"
 func load_source(base:String,override_path:String=SLEEP_LOCAL)->bool:
 	items={};unavailable={};source_sha="";asset_root=base;path="";why="";config=rules(override_path)
 	var all_ids=ids()
 	var flags={}
-	for g in GROUPS:flags[g]=enabled(g,override_path)
+	for g in GROUPS:flags[g]=enabled(g,override_path) and (g!=ICE or ice_source_ok(base))
 	if not flags.values().any(func(x):return x):return _fault("幻兽抗性丹各组关闭或配置不合法。")
 	var db=Codec.new();db.root_path=base;path=db._safe_file(["ini","sdb_tsv","ItemType.tsv"])
 	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
@@ -126,7 +138,7 @@ func available(root:String,ordinary:bool)->bool:
 		if enabled(g) and items.values().any(func(item):return item.group==g):return true
 	return false
 func available_item(id:String,root:String,ordinary:bool)->bool:
-	return items.has(id) and enabled(family(id)) and super.available(root,ordinary)
+	return items.has(id) and enabled(family(id)) and (family(id)!=ICE or ice_source_ok(root)) and super.available(root,ordinary)
 func _valid(p:Dictionary)->bool:
 	if not super._valid(p):return false
 	for id in ids():
@@ -156,6 +168,7 @@ static func record(u:Dictionary,round_:int,group:String=SLEEP)->Dictionary:
 	if not id is String or family(id)!=group or m.get("roster")!=u.get("source_pet_id") or not m.get("uid") is String or m.uid.is_empty() or m.uid.length()>160:return {}
 	if not ROLE._exact_int(m.get("points"),1,100) or int(m.points)!=int(fact(id)[1]) or not ROLE._exact_int(m.get("pct"),1,100) or not ROLE._exact_int(m.get("started"),1,10000) or not ROLE._exact_int(m.get("expires"),2,10011):return {}
 	if str(u.get("assist_uid",""))!="" and m.uid!=u.assist_uid:return {}
+	if group==ICE and u.get("ice_draught_owner_uid")!=m.uid:return {}
 	var pts=int(m.points);var pct=int(m.pct)
 	var valid_pct=(pct==100 and pts*10>=100) or (pct%pts==0 and pct<=pts*10)
 	if not valid_pct or int(m.expires)<=round_ or int(m.started)>round_ or int(m.expires)-int(m.started) not in range(2,12):return {}
@@ -164,7 +177,9 @@ static func bonus_pct(u:Dictionary,round_:int,group:String=SLEEP)->int:return in
 static func expire(u:Dictionary,round_:int)->void:
 	for group in GROUPS:
 		var key=unit_key(group)
-		if u.has(key) and record(u,round_,group).is_empty():u.erase(key)
+		if u.has(key) and record(u,round_,group).is_empty():
+			u.erase(key)
+			if group==ICE:u.erase("ice_draught_owner_uid")
 # ONLY call after the existing spell has succeeded at its native sleep chance.
 # Keep the original core-only draw and RNG order. One combined draw if nonzero.
 # Never alter damage, existing sleep/escape, other controls, or the spell chance.
@@ -202,6 +217,23 @@ static func resists_poison(sim,e:Array,attacker:Dictionary,target:Dictionary,spe
 	sim._ev(e,"resist",attacker.id,target.id,spell,0)
 	e[-1].reason="抗毒丹抵抗新毒状态";e[-1].poison_draught_pct=extra;e[-1].poison_resist_pct=extra
 	return true
+# M48 verified ice trap already tested its original step/contact and hit
+# chance. This hook is the ONLY post-hit resistance draw, replacing the
+# original school-only check. No ice-core rule is inferred; never touch a
+# real pre-existing freeze, fire damage, other controls or the original hit.
+static func resists_ice(sim,e:Array,attacker:Dictionary,target:Dictionary,spell:String,school_pct:int=0)->bool:
+	if spell!="501224" or attacker.get("side")==target.get("side") or int(target.get("hp",0))<=0:return false
+	var med=bonus_pct(target,sim.round_no,ICE);var school=clampi(school_pct,0,100);var total=clampi(med+school,0,100)
+	if total<=0:return false
+	var roll=sim.rng.randf()
+	if total<100 and roll>=total*.01:return false
+	sim._ev(e,"resist",attacker.id,target.id,spell,0)
+	e[-1].reason="金刚护体与其他抗性" if school>0 and total>school else ("金刚护体抵抗" if school>0 else "抗冰冻丹抵抗")
+	if med>0:
+		e[-1].ice_draught_pct=med;e[-1].ice_resist_pct=total
+	if school>0:
+		e[-1].school_resist_pct=school;e[-1].school_resist_skill="400033";e[-1].combined_resist_pct=total
+	return true
 func preview(p:Dictionary,sim,id:String,target:String,token:String,root:String,ordinary:bool)->Dictionary:
 	if not available_item(id,root,ordinary) or not _valid(p):return err("幻兽抗性丹原表、配置或实际背包未核。")
 	if sim==null or token=="" or token!=turn_key(sim) or token==_ledger(p).last_turn:return err("需当前人物的手动回合，不能重复结算。")
@@ -228,6 +260,7 @@ func use(p:Dictionary,sim,id:String,target:String,token:String,root:String,ordin
 	var stamp_=_ledger(p);stamp_.last_turn=token;next[KEY]=stamp_
 	if not _save(p,next,write):return err("保存失败，未用药或消耗行动。")
 	var u=sim.units[target]
+	if q.group==ICE:u.ice_draught_owner_uid=q.who.uid
 	u[unit_key(q.group)]={"item":id,"points":q.amount,"pct":q.pct,"started":sim.round_no,"expires":q.expires,"roster":q.who.roster,"uid":q.who.uid}
 	var events=[]
 	sim._ev(events,"sleep_resist_buff" if q.group==SLEEP else "control_resist_buff",q.actor,target,"medicine:"+id,q.amount)

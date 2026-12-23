@@ -84,13 +84,16 @@ static func is_ghost(u:Dictionary,sk:Dictionary)->bool:
 static func hit_ratio(u:Dictionary,sk:Dictionary)->float:
 	var power=float(sk.percent)*.01
 	if is_ghost(u,sk):
-		power=power+.05 if sk.ghost_bonus_mode=="points" else power*1.05
+		var extra=float(sk.get("ghost_pct",5))*.01
+		power=power+extra if sk.ghost_bonus_mode=="points" else power*(1.+extra)
 	return power
 static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionary):
 	var picks=[target]
 	for id in legal:
 		if id!=target and picks.size()<int(sk.targets):picks.append(id)
+	e[-1].merge({"rank":int(sk.get("rank",1)),"target_count":picks.size(),"source_body":str(u.source_appearance)},true)
 	for id in picks:
 		var v=sim.units[id];var first=e.size();sim._apply(e,u,v,FLAME,maxi(1,roundi(sim._damage(u,v,1.)*hit_ratio(v,sk))))
 		for j in range(first,e.size()):
-			if e[j].kind=="damage" and e[j].target==id:e[j].ghost_bonus=is_ghost(v,sk)
+			if e[j].kind=="damage" and e[j].target==id:
+				e[j].merge({"ghost_bonus":is_ghost(v,sk),"rank":int(sk.get("rank",1)),"source_body":str(u.source_appearance),"source_appearance":str(u.source_appearance),"target_body":str(v.source_appearance)},true)
