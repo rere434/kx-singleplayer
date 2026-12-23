@@ -12,7 +12,7 @@ func run():
 		elif arg=="--verify-all":deep=true
 		else:print(JSON.stringify({"ok":false,"error":"unknown argument: "+arg}));quit(2);return
 	var birth=Birth.new();var loaded=birth.open(root_path,codex);var i=Index.new();var options=Hatch.rules()
-	if not loaded.ok or not i.begin(root_path,birth,options.get("allowed_species",[]),false):print(JSON.stringify({"ok":false,"error":i.error if loaded.ok else loaded.message}));quit(1);return
+	if not loaded.ok or not i.begin(root_path,birth,Hatch.allowed_ids(options),false,Hatch.auto_policy(options)):print(JSON.stringify({"ok":false,"error":i.error if loaded.ok else loaded.message}));quit(1);return
 	var started=Time.get_ticks_msec()
 	while i.phase=="index":i.step();await process_frame
 	if deep:

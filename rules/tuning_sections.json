@@ -33,6 +33,22 @@
         }
       }
     },
+    "sword_training": {
+      "base": "sword_training_policy.json",
+      "file": "sword_training.local.json",
+      "fields": {
+        "silver_per_current_rank": {
+          "type": "int", "min": 1, "max": 999,
+          "label": "单机练剑每当前阶银费",
+          "source": "单机柜台约定，不是原作熟练经验速度或技能书价格。"
+        },
+        "new_ordinary_wins_per_rank": {
+          "type": "int", "min": 1, "max": 999,
+          "label": "单机升一阶需要未用普通胜场",
+          "source": "本机普通胜场凭据；不会扣除真实胜场计数，不以委托或演练替代。"
+        }
+      }
+    },
     "battle": {
       "base": "defaults.json",
       "schema": "schema.json",
@@ -877,7 +893,7 @@
       "fields": {
         "enabled": {
           "type": "bool",
-          "label": "开放单机海狮孵育"
+          "label": "开放单机蛋宠孵育"
         },
         "price_silver": {
           "type": "int",
@@ -942,9 +958,15 @@
           "max": 5000,
           "source": "单机设计；不是原版商店价格、孵化时长或基础战斗值"
         },
+        "admission": {
+          "type": "enum",
+          "choices": ["auto_verified", "allowlist"],
+          "label": "本机严格自动核实 / 限定名单",
+          "source": "本机购蛋许可策略，不是原服规则；两种均必须经过全部源资料与战斗能力验证"
+        },
         "allowed_species": {
           "type": "species_ids",
-          "label": "允许孵化的原物种ID字符串清单（最多128项，不会解锁缺失原件）",
+          "label": "allowlist 模式的原物种ID；旧单独名单自动锁定（最多128项，不会解锁缺失原件）",
           "source": "单机许可名单；物种、宠蛋、能力、原模型均须当前本机数据单独证实"
         }
       }

@@ -7,7 +7,6 @@ const Hatch=preload("res://game/egg_hatch.gd")
 const Journal=preload("res://game/pet_journal.gd")
 const Role=preload("res://game/role_creation.gd")
 const Names={"southgate":"南门","hou-pk01":"演武场"}
-const HATCH_PREF=["100110","401800","200110"]
 var root=""
 var births
 var field_catalog
@@ -52,11 +51,8 @@ func prepare(source:String,p:Dictionary,ledger,field,eggs)->void:
 		if not native.is_empty():
 			native_known=true;native_body=_body(reg,native.look);native_face=Role.png_face(source,native.look)!=null
 	if egg_index!=null and egg_index.root_path==source and not hatch_cfg.is_empty() and hatch_cfg.enabled:
-		for sid in HATCH_PREF:
-			if not sid in hatch_cfg.get("allowed_species",["100110"]):continue
-			var e=egg_index.ensure(sid)
-			if not e.is_empty() and e.state in ["ready","not_allowed"]:
-				hatch_option=e.duplicate(true);break
+		Hatch.apply_index_policy(egg_index,hatch_cfg)
+		hatch_option=egg_index.first_usable().duplicate(true)
 	var view=Journal.project(p,births)
 	for row in view.individuals:
 		if not row.verified or row.location not in ["cage","roster"] or row.acq.get("route") not in ["ordinary_local","bamboo_field_contract","contract","local_egg_hatch"]:continue
@@ -103,6 +99,6 @@ func incubation(p:Dictionary)->Dictionary:
 		var seconds=maxi(0,int(job.due)-int(Time.get_unix_time_from_system()))
 		return {"ok":true,"pending":true,"name":str(job.pet.name),"remaining":seconds,"message":"已有真实购蛋记录；是否可领取以孵化所源验证为准。"}
 	if hatch_cfg.is_empty() or not hatch_cfg.enabled:return {"ok":false,"message":"本机购蛋配置关闭或无效。"}
-	if hatch_option.is_empty():return {"ok":false,"message":"首宠推荐目录暂无核实可购的海狮、酋长或火云；可在原孵化所查看完整名单。"}
+	if hatch_option.is_empty():return {"ok":false,"message":"当前本机没有通过原物种、动作、技能及购蛋策略的候选；可在孵化所查看具体缺件。"}
 	var cost=int(hatch_cfg.price_silver)
 	return {"ok":true,"pending":false,"name":hatch_option.name,"price":cost,"seconds":int(hatch_cfg.seconds),"short":maxi(0,cost-int(p.gold))}

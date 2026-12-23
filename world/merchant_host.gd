@@ -100,7 +100,9 @@ func open_counter(visit:int)->void:
 	if k=="weapon":
 		var iron=load("res://game/iron_weapon.gd");if iron==null or not iron.can_instantiate():return
 		service=iron.new()
-		if not service.load_source(source,service.candidate_look(profile)):help.text=service.why;return
+		var look:int=service.candidate_look(profile)
+		service.load_catalog(source,look if look>0 else 1)
+		if service.entries.is_empty():help.text=service.why;return
 	picker.hide();picker.queue_free();picker=null
 	counter=_window(str(r.nickname)+" · "+str(r.label),Vector2i(840,610));var v=_content(counter)
 	_line(v,"%s · %s　｜　人物停在原格（%d, %d）；关窗返回探索。"%[r.nickname,r.role,at.x,at.y])

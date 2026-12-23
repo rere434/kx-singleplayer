@@ -93,6 +93,9 @@ class Rules(unittest.TestCase):
             with self.assertRaises(ValueError):mod.make(mod.groups()["egg_hatch"],[x])
     def test_egg_whitelist_and_stroll(self):
         g=mod.groups()
+        for mode in ["auto_verified","allowlist"]:
+            self.assertEqual(mod.make(g["egg_hatch"],["admission="+mode]),{"admission":mode})
+        with self.assertRaises(ValueError):mod.make(g["egg_hatch"],["admission=accept_any"] )
         for ids in [[],["200110","401800"]]:
             self.assertEqual(mod.make(g["egg_hatch"],["allowed_species="+json.dumps(ids)]),{"allowed_species":ids})
         for ids in [["01"],["１１１"],[0],["1","1"],["123456789"],[str(x) for x in range(129)]]:

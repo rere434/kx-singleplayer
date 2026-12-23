@@ -11,7 +11,7 @@
 - [官网保育员](https://kx.99.com/guide/pet/byy.shtml) 文中提到历史三小时与等级缩时；不是所有现代蛋一致的可证规则。官网宝典PID不用来猜客户端物种ID。
 
 ## 用户可调
-默认单机40银、180秒，一格孵化位，1级忠诚75。文件 rules/hatch_policy.json；可在 user://egg_hatch.local.json 覆盖 enabled、price_silver、seconds、first_level、loyalty、base 与 allowed_species。名单接受原物种ID组成的字符串数组，不绕过物种桥、身体和技能门槛，见[本机蛋目录](egg-catalog.md)。base必须完整对象 hp/mp/atk/def/agi，属单机战斗基值，不是客户端成长公式。出生六维使用既有经核物种范围、已有显式宝典桥优先的同一 ledger；购买时确定，领取时不重抽。生命、法力、攻击、防御、敏捷会加到该本机基值，幸运单列。启用开关仅管新购买，已存蛋不被删除。记录使用本机绝对Unix时钟，回拨使剩余时间延长，手工调钟属于单机环境可控行为（不声称防作弊）。重开/等待不写盘，两次明确提交分别购蛋、领取，保存失败保留先前状态，满名单保留已孵化蛋。源版本或物种行变动时保护原记录不替换。
+默认单机40银、180秒，一格孵化位，1级忠诚75。文件 rules/hatch_policy.json；可在 user://egg_hatch.local.json 覆盖 enabled、price_silver、seconds、first_level、loyalty、base、admission 与 allowed_species。默认 admission=auto_verified（当前原资料全部核实才可新购）；旧仅填 allowed_species 的文件继续按限定名单，或显式 admission=allowlist。名单接受原物种ID组成的字符串数组，不绕过物种桥、身体和技能门槛，见[本机蛋目录](egg-catalog.md)。base必须完整对象 hp/mp/atk/def/agi，属单机战斗基值，不是客户端成长公式。出生六维使用既有经核物种范围、已有显式宝典桥优先的同一 ledger；购买时确定，领取时不重抽。生命、法力、攻击、防御、敏捷会加到该本机基值，幸运单列。启用开关仅管新购买，已存蛋不被删除。记录使用本机绝对Unix时钟，回拨使剩余时间延长，手工调钟属于单机环境可控行为（不声称防作弊）。重开/等待不写盘，两次明确提交分别购蛋、领取，保存失败保留先前状态，满名单保留已孵化蛋。源版本或物种行变动时保护原记录不替换。
 
 ## 测试
 `sh tests/hatch.sh --asset-root=... --fx-cache=...` 独立家目录，用真实本机文件和测试时钟验证出生、状态、写失败、容量和原生序列化。追加 `--host` 只在空白私有测试目录用20秒等待覆盖，正式新角色实际打普通战赚银，原宠物页操作、关闭重开、领取、出征、再重开和普通战；不改生产默认或用户存档。

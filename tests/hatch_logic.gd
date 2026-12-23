@@ -61,9 +61,11 @@ func go():
 	var chief=Hatch.new();var p2=r.candidate(g,4,0,"石岭").profile;p2.gold=100
 	ck(chief.setup(src,p2,g.initials,persist,func():return clock) and chief.select_species("401800") and chief.evidence.item=="10401800","second actual ordinary pet candidate precise ID and seven motions")
 	var before2=p2.duplicate(true);ck(not chief.buy(40,180,"100110").ok and p2==before2,"stale selected-species quote rejected atomically")
-	chief.index.allow=["100110"];chief.select_species("401800");ck(not chief.quote().ok and p2==before2,"explicit local allow list gates new purchase")
+	var policy_file=FileAccess.open(Hatch.OVER,FileAccess.WRITE);policy_file.store_string(JSON.stringify({"allowed_species":["100110"]}));policy_file.close()
+	chief.rescan();chief.select_species("401800");ck(not chief.quote().ok and p2==before2 and not chief.index.auto_verified,"legacy explicit local allow list gates new purchase")
 	ck(not chief.select_species("100200") and not chief.quote().ok and p2==before2,"absent model never invents replacement or purchase")
-	chief.index.allow=["401800"];chief.select_species("401800");ck(chief.buy(40,180).ok,"actual second species job")
+	policy_file=FileAccess.open(Hatch.OVER,FileAccess.WRITE);policy_file.store_string(JSON.stringify({"allowed_species":["401800"]}));policy_file.close()
+	chief.rescan();chief.select_species("401800");ck(chief.buy(40,180).ok,"actual second species job")
 	clock+=180
 	var proper=chief.job().pet.duplicate(true);ck(chief.claim().ok and not chief.index.combat_pet(p2.pets.hatched_1).is_empty(),"second source binding accepted")
 	proper.birth6.acquired.erase("egg_binding")

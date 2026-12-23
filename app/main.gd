@@ -709,7 +709,7 @@ func _points_valid_for_battle()->bool:
 	if not training:
 		var hand=preload("res://game/iron_weapon.gd").new()
 		var saved_hand=profile.get(hand.KEY,"")
-		if saved_hand is String and saved_hand==hand.ID:hand.load_source(source,hand.candidate_look(profile))
+		if saved_hand is String and hand.hand(profile) not in ["","invalid"]:hand.load_source(source,hand.candidate_look(profile),saved_hand)
 		var state=hand.equipped_state(profile)
 		if not state.ok:
 			tell(str(state.message)+" 未开战、未改档。");return false

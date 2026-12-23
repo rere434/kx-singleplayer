@@ -27,8 +27,10 @@ var selection_reason=""
 static func no(s:String,code:String="invalid")->Dictionary:return {"ok":false,"message":s,"code":code}
 static func uint(v,hi:int,lo:int=0)->bool:return Role._exact_int(v,lo,hi)
 static func valid_cfg(d)->bool:
-	if not d is Dictionary or d.size() not in [7,8] or d.get("schema")!="kx.egg-hatch/1" or not d.get("enabled") is bool or not uint(d.get("price_silver"),1000000,1) or not uint(d.get("seconds"),86400*30,1) or not uint(d.get("first_level"),20,1) or not uint(d.get("loyalty"),100,20):return false
-	if d.size()==8 and not d.has("allowed_species"):return false
+	if not d is Dictionary or d.size()<7 or d.size()>9 or d.get("schema")!="kx.egg-hatch/1" or not d.get("enabled") is bool or not uint(d.get("price_silver"),1000000,1) or not uint(d.get("seconds"),86400*30,1) or not uint(d.get("first_level"),20,1) or not uint(d.get("loyalty"),100,20):return false
+	for k in d:
+		if k not in ["schema","enabled","price_silver","seconds","first_level","loyalty","base","allowed_species","admission"]:return false
+	if d.get("admission","allowlist") not in ["auto_verified","allowlist"]:return false
 	var supported=d.get("allowed_species",[SPEC]);if not supported is Array or supported.size()>128:return false
 	var seen=[]
 	for sid in supported:
@@ -39,29 +41,39 @@ static func valid_cfg(d)->bool:
 	for k in ["hp","mp","atk","def","agi"]:
 		if not uint(b.get(k),400 if k=="mp" else 5000,1):return false
 	return true
+static func overlay_cfg(base,patch)->Dictionary:
+	if not valid_cfg(base) or not patch is Dictionary:return {}
+	var d=base.duplicate(true)
+	for k in patch:
+		if k not in ["enabled","price_silver","seconds","first_level","loyalty","base","allowed_species","admission"]:return {}
+		d[k]=patch[k]
+	# Older explicit overrides must keep their restrictive meaning after upgrading.
+	if patch.has("allowed_species") and not patch.has("admission"):d.admission="allowlist"
+	return d if valid_cfg(d) else {}
 static func rules()->Dictionary:
-	var d=JSON.parse_string(FileAccess.get_file_as_string(POLICY))
-	if not valid_cfg(d):return {}
+	var d=JSON.parse_string(FileAccess.get_file_as_string(POLICY));var patch={}
 	if FileAccess.file_exists(OVER):
 		var f=FileAccess.open(OVER,FileAccess.READ)
 		if not f or f.get_length()>4096:return {}
-		var patch=JSON.parse_string(f.get_as_text())
-		if not patch is Dictionary:return {}
-		for k in patch:
-			if not d.has(k) or k=="schema":return {}
-			d[k]=patch[k]
-	return d if valid_cfg(d) else {}
+		patch=JSON.parse_string(f.get_as_text())
+	return overlay_cfg(d,patch)
+static func auto_policy(d:Dictionary)->bool:return not d.is_empty() and d.get("enabled",false) and d.get("admission","allowlist")=="auto_verified"
+static func allowed_ids(d:Dictionary)->Array:return d.get("allowed_species",[SPEC]).duplicate() if not d.is_empty() and d.get("enabled",false) else []
+static func apply_index_policy(i,d:Dictionary)->void:i.set_admission(allowed_ids(d),auto_policy(d))
 func setup(root:String,p:Dictionary,births,sink:Callable,local_clock:Callable=Callable(),shared_index=null)->bool:
-	profile=p;ledger=births;writer=sink;clock=local_clock;cfg=rules();evidence={};error="";selection_reason=""
+	profile=p;ledger=births;writer=sink;clock=local_clock;cfg=rules();evidence={};index=null;selected="";error="";selection_reason=""
 	if not writer.is_valid() or not valid_save(p) or Role.get_role(p).is_empty():error="只支持已正式建角、可原子保存的有效本地存档。";return false
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or p.get("pet_individual_schema")!=ledger.SCHEMA:error="缺少可信物种/六维来源；不购买伪造蛋。";return false
 	index=shared_index if shared_index!=null else Index.new()
-	var allowed=cfg.get("allowed_species",[SPEC]) if not cfg.is_empty() else []
+	var allowed=allowed_ids(cfg)
 	if index.root_path!=root or index.ledger!=ledger or index.phase in ["new","error"]:
-		if not index.begin(root,ledger,allowed):error=index.error;return false
-	else:index.allow=allowed.duplicate()
-	var j=job();selected=str(j.pet.type_id) if not j.is_empty() else SPEC
-	select_species(selected)
+		if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):error=index.error;return false
+	else:apply_index_policy(index,cfg)
+	var j=job();selected=str(j.pet.type_id) if not j.is_empty() else ""
+	if selected=="":
+		var first=index.first_usable();selected=str(first.get("type_id",""))
+	if selected!="":select_species(selected)
+	else:selection_reason="暂无通过当前源证据及购蛋策略的物种。"
 	return true
 func select_species(sid:String)->bool:
 	evidence={};selected=sid;selection_reason=""
@@ -77,10 +89,17 @@ func rescan()->bool:
 	# Adding missing files can be recognized without a new checkout; changed species
 	# source rows still have to match the ledger loaded by the normal resource scan.
 	if index==null or ledger==null:return false
-	var allowed=cfg.get("allowed_species",[SPEC]) if not cfg.is_empty() else []
+	cfg=rules()
+	var allowed=allowed_ids(cfg)
 	var root=index.root_path
-	if not index.begin(root,ledger,allowed):error=index.error;evidence={};return false
-	error="";return select_species(selected)
+	if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):error=index.error;evidence={};return false
+	error=""
+	var j=job()
+	if not j.is_empty():selected=str(j.pet.type_id)
+	elif selected=="":
+		var first=index.first_usable();selected=str(first.get("type_id",""))
+	if selected=="":evidence={};selection_reason="暂无通过当前源证据及购蛋策略的物种。";return false
+	return select_species(selected)
 func now()->int:
 	var t=clock.call() if clock.is_valid() else floori(Time.get_unix_time_from_system())
 	return int(t) if uint(t,MAX_TIME,1) else 0
@@ -110,10 +129,10 @@ func quote()->Dictionary:
 	var t=now();if t==0:return no("本机时钟异常；未消耗。","clock")
 	if not d.job.is_empty():return no("孵化槽已有一枚蛋。","busy")
 	if cfg.is_empty() or not cfg.enabled:return no("本机购蛋规则已禁用或无效。","config")
-	if not evidence.get("allowed",false):return no("该物种尚未加入本机允许名单。","allow")
+	if not evidence.get("allowed",false) or not index.permitted(selected) or index.detail(selected).get("state","")!="ready":return no("当前物种不符合本机购蛋策略或可用研习路径。","allow")
 	if int(d.serial)>=100000000 or t+int(cfg.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
 	if int(profile.gold)<int(cfg.price_silver):return no("银两不足。","gold")
-	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(cfg.seconds),"species":selected}
+	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(cfg.seconds),"species":selected,"binding":evidence.sha256}
 func job()->Dictionary:
 	return state().get("job",{}).duplicate(true)
 func remaining()->int:
@@ -137,10 +156,16 @@ func commit(p:Dictionary)->bool:
 	var r=writer.call(p.duplicate(true))
 	if not r is Dictionary or r.get("ok")!=true:return false
 	profile.clear();profile.merge(p,true);return true
-func buy(expected_price:int,expected_seconds:int,expected_species:String="")->Dictionary:
+func buy(expected_price:int,expected_seconds:int,expected_species:String="",expected_binding:String="")->Dictionary:
+	if rules()!=cfg:
+		rescan();return no("本机购蛋规则已改变，请重新核对。","config")
 	var q=quote()
 	if not q.ok:return q
-	if q.price!=expected_price or q.seconds!=expected_seconds or (not expected_species.is_empty() and q.species!=expected_species):return no("报价变化，请重新确认。")
+	if q.price!=expected_price or q.seconds!=expected_seconds or (not expected_species.is_empty() and q.species!=expected_species) or (not expected_binding.is_empty() and q.binding!=expected_binding):return no("报价变化，请重新确认。")
+	if not index.source_current(selected) or (evidence.skill_mode=="lesson" and index.lessons._policy()!=index.lessons.cfg):
+		rescan();return no("原蛋、物种、模型动作或研习资料已改变，请重新核对。","source")
+	# The checked source generation is the same one that produced this exact binding.
+	# Policy and source rechecks occur before any silver, serial or birth is committed.
 	var p=profile.duplicate(true);var d=state().duplicate(true)
 	var n=int(d.serial)+1;var id="hatched_"+str(n)
 	if p.pets.has(id):return no("个体编号已经存在。")
@@ -158,8 +183,12 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="")->Di
 	if not commit(p):return no("保存失败，未扣银或开始孵化。","disk")
 	return {"ok":true,"code":"bought","message":str(pet.name)+"蛋已开始孵化；离线时间也计入。"}
 func claim()->Dictionary:
+	var pending=job()
+	if not pending.is_empty() and index!=null and (rules()!=cfg or not index.source_current(str(pending.pet.type_id))):
+		selected=str(pending.pet.type_id);rescan()
 	var v=can_claim()
 	if not v.ok:return v
+	if not index.source_current(str(job().pet.type_id)):return no("当前原件在核验期间改变；成蛋保留。","source")
 	var p=profile.duplicate(true);var d=p[KEY];var j=d.job;var id=j.id
 	p.pets[id]=j.pet.duplicate(true);d.job={}
 	# Append a true acquisition only inside the same candidate write; never as a wild sighting.

@@ -5,6 +5,9 @@ const Role=preload("res://game/role_creation.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const ID="420000"
+const Sword=preload("res://game/sword_source.gd")
+const Train=preload("res://game/sword_training.gd")
+const RECEIPTS="singleplayer_sword_receipts_v1"
 const KEY="singleplayer_right_hand"
 const Policy=preload("res://game/iron_weapon_policy.gd")
 const LOCAL=Policy.LOCAL
@@ -16,21 +19,35 @@ var quoted={}
 var policy_fingerprint=""
 var owner_profile:Dictionary={}
 var policy={}
+var item_id=ID
+var entries:Dictionary={}
+var members:Dictionary={}
 static func candidate_look(p:Dictionary)->int:
 	var role=Role.get_role(p)
 	if role.get("school_id",0)!=1:return 0
 	return 1 if role.avatar=="player_0001" else (3 if role.avatar=="player_0003" else 0)
 static func eligible(p:Dictionary)->bool:return candidate_look(p)!=0
 static func number(v,low,high)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=low and v<=high
-static func hand(p:Dictionary)->String:return str(p.get(KEY,"")) if p.get(KEY,"") in ["",ID] else "invalid"
-static func available_item(p:Dictionary)->bool:return p.get("inventory") is Dictionary and number(p.inventory.get(ID,0),1,999999)
+static func issued(p:Dictionary,id:String)->bool:
+	var v=p.get(RECEIPTS,{})
+	return id==ID or (Sword.sword(id) and v is Dictionary and number(v.get(id),1,1))
+static func hand(p:Dictionary)->String:
+	var id=p.get(KEY,"")
+	return id if id is String and (id=="" or issued(p,id)) else "invalid"
+static func available_item(p:Dictionary,id:String=ID)->bool:
+	return p.get("inventory") is Dictionary and number(p.inventory.get(id,0),1,999999) and issued(p,id)
+static func recognized(p:Dictionary,id:String)->bool:return Sword.sword(id) and issued(p,id)
+static func fact_id(f:Dictionary)->String:return str(f.get("item_id",ID))
+
 static func mode(p:Dictionary,facts:Dictionary)->String:
 	if not eligible(p):return "demo"
-	return ID if hand(p)==ID and available_item(p) and facts.get("verified",false) and candidate_look(p)==facts.get("look",0) and number(p.get("level",0),int(facts.get("level",1)),9999) and facts.get("local_rules",{}).get("initial_sword_skill",0)>=facts.get("required_skill",1) else ""
+	var id=fact_id(facts)
+	return id if hand(p)==id and available_item(p,id) and facts.get("verified",false) and candidate_look(p)==facts.get("look",0) and number(p.get("level",0),int(facts.get("level",1)),9999) and Train.rank(p,facts.get("local_rules",{}))>=facts.get("required_skill",1) else ""
 static func visual_mode(p:Dictionary,facts:Dictionary)->String:
 	var result=mode(p,facts)
-	if result!=ID or candidate_look(p)==1:return result
-	return "iron/3/"+str(facts.get("visual_id",""))
+	if result in ["","demo"]:return result
+	if result==ID:return result if candidate_look(p)==1 else "iron/3/"+str(facts.get("visual_id",""))
+	return "sword/%d/%s/%s"%[candidate_look(p),result,str(facts.get("visual_id",""))]
 # A real named role (and its companion) must not inherit the old display-team sword.
 # Never changes the saved right hand or equipment rules; a missing proven mesh
 # is not an empty saved slot. The transaction/battle gate still checks that state.
@@ -44,24 +61,30 @@ func checked_appearance(base:String,p:Dictionary)->Dictionary:
 	var facts={};var state=_gate(true,"empty","")
 	if p.has(KEY) and p.get(KEY)!="":
 		# Only a known successfully worn item can generate model facts.
-		if p.get(KEY)==ID and eligible(p):load_source(base,candidate_look(p))
+		if hand(p) not in ["","invalid"] and eligible(p):load_source(base,candidate_look(p),hand(p))
 		state=equipped_state(p)
 		if state.ok and state.code=="equipped":facts=record.duplicate(true)
 	var modes={}
 	for id in Role.AVATARS:modes[id]=actor_visual(p,facts,id)
 	return {"modes":modes,"ok":state.ok,"message":"" if state.ok else state.message}
 static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
-	if mode(p,facts)!=ID:return a
+	if mode(p,facts) in ["","demo"]:return a
 	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)
 func fault(s:String)->bool:record={};files.clear();quoted={};owner_profile={};why=s;return false
-func load_source(base:String,look:int=1)->bool:
-	root=base;why="";record={};files=[];quoted={};owner_profile={};policy={};policy_fingerprint=""
+func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={})->bool:
+	root=base;why="";record={};files=[];quoted={};owner_profile={};policy={};policy_fingerprint="";item_id=item
 	if base=="":return fault("未选择原资料。")
 	var cfg=Policy.load_settings()
 	if not cfg.ok:return fault(cfg.message)
 	policy=cfg.settings;policy_fingerprint=cfg.signature
 	var db=DB.new();db.root_path=base;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if look not in [1,3]:return fault("仅核对已建蜀山角色的原体形。")
+	if item!=ID:
+		var reviewed=Sword.review(base,look,item,Sword.catalog(base) if cat.is_empty() else cat)
+		if not reviewed.ok:return fault(reviewed.message)
+		record=reviewed.record;record.local_rules=policy.duplicate(true);files=reviewed.files
+		return current(true) or fault("原剑资料在读取时发生改变。")
+
 	var link=Look.look_up(Look.file_map(db),ID,look)
 	if not link.ok:return fault(link.message)
 	var visual:String=link.id
@@ -108,7 +131,7 @@ func load_source(base:String,look:int=1)->bool:
 	var own=mesh.names.find("v_body");var bind=Reader.block_for(mesh,"v_body",own,0) if own>=0 else {}
 	if bind.is_empty() or Reader.block_for(idle,"v_r_weapon",slot,bind.nb).is_empty() or Reader.block_for(atk,"v_r_weapon",slot,bind.nb).is_empty():return fault("待机/攻击的右手骨骼与来源不符。")
 	var tex=Image.new();var bytes=FileAccess.get_file_as_bytes(files[4][0]);if bytes.size()<128 or bytes.slice(0,4).get_string_from_ascii()!="DDS " or bytes.decode_u32(12)>4096 or bytes.decode_u32(16)>4096 or tex.load_dds_from_buffer(bytes)!=OK:return fault("铁剑原贴图缺失或错误。")
-	record={"verified":true,"look":look,"visual_id":visual,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};return true
+	record={"item_id":ID,"verified":true,"look":look,"visual_id":visual,"name":must.szName,"price":int(must.uPrice),"level":int(must.usRequiredLevel),"required_skill":int(must.uReqWeaponSkillLev),"pct":int(must.unAttrPercentAdd_2),"flat":int(must.unAttrValueAdd_2),"local_rules":policy.duplicate(true)};return true
 func current(deep:=false)->bool:
 	if record.is_empty() or root=="":return false
 	if Policy.signature()!=policy_fingerprint:return false
@@ -122,65 +145,118 @@ func current(deep:=false)->bool:
 func blocked(s:String)->Dictionary:return {"ok":false,"message":s}
 func _gate(ok:bool,code:String,message:String)->Dictionary:
 	return {"ok":ok,"code":code,"message":message}
+func load_catalog(base:String,look:int)->bool:
+	entries={};members={};root=base
+	var cat=Sword.catalog(base)
+	var ids:Array=cat.get("ids",[ID])
+	for id in ids:
+		var svc=get_script().new()
+		var ok=svc.load_source(base,look,id,cat)
+		var info:Dictionary=cat.get("rows",{}).get(id,{"name":"铁剑","item_id":ID,"price":31,"level":1,"required_skill":1,"pct":2,"flat":6}).duplicate(true)
+		info["ready"]=ok;info["reason"]=svc.why
+		entries[id]=info;members[id]=svc
+	select_item(ID)
+	return not record.is_empty()
+func select_item(id:String)->bool:
+	quoted={};owner_profile={}
+	if not members.has(id):return false
+	var s=members[id]
+	item_id=id;root=s.root;record=s.record;files=s.files;why=s.why;policy=s.policy;policy_fingerprint=s.policy_fingerprint
+	return true
+func facts_for(id:String)->Dictionary:
+	if not members.is_empty():return members[id].record if members.has(id) and members[id].current(false) else {}
+	return record if id==item_id and current(false) else {}
 func equipped_state(p:Dictionary,deep:bool=true)->Dictionary:
-	# An empty slot does not depend on weapon-specific tables. Never conflate a
-	# saved-but-inactive weapon with an intentional empty slot on entry to combat.
-	if not p.has(KEY) or (p[KEY] is String and p[KEY]==""):return _gate(true,"empty","未佩戴铁剑。")
-	if not (p[KEY] is String) or p[KEY]!=ID:return _gate(false,"unknown_slot","存档的右手物品无法识别，不会自动清除。")
-	if not eligible(p):return _gate(false,"role","存档记有铁剑，但不是当前可校验的蜀山人物。")
-	if not available_item(p):return _gate(false,"inventory","存档记有铁剑，但背包没有有效的这件物品。")
-	if record.is_empty():return _gate(false,"source","存档记有铁剑，但原资料或规则不可用："+why)
+	if not p.has(KEY) or (p[KEY] is String and p[KEY]==""):return _gate(true,"empty","未佩戴剑。")
+	var id=hand(p)
+	if id=="invalid":return _gate(false,"unknown_slot","存档的右手物品无法识别，不会自动清除。")
+	if not eligible(p):return _gate(false,"role","存档记有剑，但不是当前可校验的蜀山人物。")
+	if not available_item(p,id):return _gate(false,"inventory","存档记有剑，但背包没有有效的这件物品。")
+	if not members.is_empty():
+		if not members.has(id):return _gate(false,"source","保存的剑不在本机可核货架。")
+		return members[id].equipped_state(p,deep)
+	if record.is_empty() or item_id!=id:return _gate(false,"source","存档记有剑，但原资料或规则不可用："+why)
 	if record.look!=candidate_look(p):return _gate(false,"look","核对的是其他体形，不可入战。")
-	if not current(deep):return _gate(false,"stale","存档记有铁剑，但原资料或规则已变化，请重新读取。")
-	if not number(p.get("level",0),int(record.level),9999):return _gate(false,"level","存档记有铁剑，但人物等级不符合条件。")
-	if int(record.local_rules.initial_sword_skill)<int(record.required_skill):return _gate(false,"training","存档记有铁剑，但当前本机入门剑术条件不符。")
-	return _gate(true,"equipped","已核实：铁剑可用于这场战斗。")
-func _can_clear(p:Dictionary)->bool:
-	# Clear only this known local slot, never a foreign role/future unknown ID;
-	# no repair of inventory (including invalid or missing items) or other fields.
-	return eligible(p) and hand(p)==ID
-func check(p:Dictionary,op:String)->Dictionary:
-	if not eligible(p) or not p.get("inventory") is Dictionary or not number(p.get("gold"),0,1000000000) or not number(p.inventory.get(ID,0),0,999999) or hand(p)=="invalid":return blocked("需已创建的蜀山人物及有效本机背包。")
+	if not current(deep):return _gate(false,"stale","存档记有剑，但原资料或规则已变化，请重新读取。")
+	if not number(p.get("level",0),int(record.level),9999):return _gate(false,"level","保存的剑等级要求未满足。")
+	if Train.rank(p,record.local_rules)<int(record.required_skill):return _gate(false,"training","保存的剑当前熟练度条件不符。")
+	return _gate(true,"equipped","已核实："+str(record.name)+"可用于这场战斗。")
+func _can_clear(p:Dictionary)->bool:return eligible(p) and hand(p) not in ["","invalid"]
+func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
+	if not eligible(p) or not p.get("inventory") is Dictionary or not number(p.get("gold"),0,1000000000) or not number(p.inventory.get(item_id,0),0,999999) or hand(p)=="invalid":return blocked("需已创建的蜀山人物及有效本机背包。")
 	if not record.is_empty() and record.look!=candidate_look(p):return blocked("核对的是其他体形。")
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)
 	if op=="buy":
-		if available_item(p) or hand(p)!="":return blocked("当前已持有；本机每人限购一把。")
+		if int(p.inventory.get(item_id,0))>0:return blocked("当前已持有；每种剑限购一把。")
+		if item_id!=ID:
+			if not p.get(RECEIPTS,{}) is Dictionary:return blocked("右手购买记录异常。")
+			if not number(p.get("level",0),record.level,9999) or Train.rank(p,record.local_rules)<record.required_skill:return blocked("需 Lv.%d、剑熟练%d 才能购买。"%[record.level,record.required_skill])
+			if hand(p)!="" and not (equipped_state(p).ok if active_ok==null else active_ok):return blocked("先恢复或确认卸下失效的已佩剑。")
+		elif hand(p)!="":return blocked("当前已持有；请先卸下右手。")
 		if p.gold<record.price:return blocked("银两不足，普通斗法可赚取。")
 	elif op=="wear":
-		if not available_item(p) or hand(p)!="" or not number(p.get("level",0),record.level,9999) or record.local_rules.initial_sword_skill<record.required_skill:return blocked("持有、等级、入门剑术或当前槽位条件不符。")
+		if not available_item(p,item_id) or hand(p)==item_id or not number(p.get("level",0),record.level,9999) or Train.rank(p,record.local_rules)<record.required_skill:return blocked("持有、等级、剑术熟练或当前佩戴条件不符。")
+		if hand(p)!="" and not (equipped_state(p).ok if active_ok==null else active_ok):return blocked("旧右手记录失效，先恢复或确认清槽，不覆盖。")
 	elif op=="remove":
-		if hand(p)!=ID:return blocked("没有已佩戴的铁剑。")
+		if hand(p)!=item_id:return blocked("未佩戴所选剑。")
 	else:return blocked("未知操作。")
 	return {"ok":true,"message":"可操作"}
+func training_offer(p:Dictionary)->Dictionary:
+	var tuning=Train.policy()
+	if tuning.is_empty():return blocked("单机练剑规则不可读。")
+	var old=hand(p);var f=facts_for(old)
+	if old in ["","invalid"] or f.is_empty() or not equipped_state(p).ok:return blocked("请先装备本机确证的剑。")
+	var rank=Train.rank(p,f.local_rules)
+	if rank<1 or rank>=7:return blocked("当前练剑档异常、未具入门熟练或已达此柜台范围。")
+	var next_id=""
+	for id in entries:
+		var e=entries[id]
+		if e.required_skill==rank+1 and e.get("ready",false) and not facts_for(id).is_empty() and number(p.get("level",0),e.level,9999):next_id=id;break
+	if next_id=="":return blocked("下一阶剑尚缺原映射/部件或人物等级未足，练剑暂不收费。")
+	var wins=p.get("wins",0);var prev=0 if not p.has(Train.KEY) else int(p[Train.KEY].wins_used)
+	var needed=int(tuning.new_ordinary_wins_per_rank);var cost=int(tuning.silver_per_current_rank)*rank
+	if not number(wins,prev+needed,1000000000):return blocked("单机练剑：还需%d场新增普通胜场。"%maxi(0,prev+needed-int(wins)))
+	if not number(p.get("gold"),cost,1000000000):return blocked("单机练剑需%d两。"%cost)
+	return {"ok":true,"message":"单机练剑：消耗%d两及%d个未用普通胜场凭据，熟练%d→%d。非原作练度公式。"%[cost,needed,rank,rank+1],"cost":cost,"rank":rank+1,"used":prev+needed,"target":next_id,"policy":tuning}
 func quote(p:Dictionary,op:String)->Dictionary:
 	quoted={};owner_profile={}
+	if op=="train":
+		var t=training_offer(p)
+		if t.ok:owner_profile=p;quoted={"op":op,"snapshot":p.duplicate(true),"offer":t}
+		return t
 	if op=="clear_invalid":
 		var v=equipped_state(p)
 		if not _can_clear(p) or v.ok:return blocked("不需要或不能用此方式清理该槽位。")
 		owner_profile=p;quoted={"op":op,"snapshot":p.duplicate(true),"gate":v.code}
 		return {"ok":true,"message":"只清除本机右手记录；不改背包或银两。"}
 	var r=check(p,op)
-	if r.ok:owner_profile=p;quoted={"op":op,"gold":int(p.gold),"count":int(p.inventory.get(ID,0)),"hand":hand(p)}
+	if r.ok:owner_profile=p;quoted={"op":op,"snapshot":p.duplicate(true),"id":item_id}
 	return r
 func commit(p:Dictionary,write:Callable)->Dictionary:
 	var q=quoted;quoted={}
 	if q.is_empty() or not is_same(p,owner_profile):return blocked("确认单已失效。")
 	owner_profile={}
+	if p!=q.snapshot or not write.is_valid():return blocked("资料、余额、背包或槽位已改变。")
+	var after=p.duplicate(true);var message=""
 	if q.op=="clear_invalid":
 		var v=equipped_state(p)
-		if not _can_clear(p) or v.ok or v.code!=q.gate or p!=q.snapshot or not write.is_valid():return blocked("装备状况已变化，请重新核对。")
-		var next=p.duplicate(true);next[KEY]=""
-		var result=write.call(next)
-		if not result is Dictionary or result.get("ok",false)!=true:return blocked("保存失败；右手记录未变。")
-		p[KEY]="";return {"ok":true,"message":"已清除本机右手记录；未补发、扣除或变卖物品。"}
-	var valid=check(p,q.op)
-	if not valid.ok:return valid
-	if not current(true) or not write.is_valid() or p.gold!=q.gold or int(p.inventory.get(ID,0))!=q.count or hand(p)!=q.hand:return blocked("资料、余额、背包或槽位已改变。")
-	var after=p.duplicate(true)
-	if q.op=="buy":after.gold-=int(record.price);after.inventory[ID]=1
-	else:after[KEY]=ID if q.op=="wear" else ""
+		if not _can_clear(p) or v.ok or v.code!=q.gate:return blocked("装备状况已变化，请重新核对。")
+		after[KEY]="";message="已清除本机右手记录；未补发、扣除或变卖物品。"
+	elif q.op=="train":
+		var next=training_offer(p)
+		if not next.ok or next!=q.offer or not members.has(next.target) or not members[next.target].current(true):return blocked("练剑条件或原资料已变化，未收费。")
+		after.gold-=next.cost;after[Train.KEY]={"rank":next.rank,"wins_used":next.used};message="单机剑熟练提升至%d。"%next.rank
+	else:
+		var valid=check(p,q.op)
+		if not valid.ok:return valid
+		if item_id!=q.id or not current(true):return blocked("原武器资料已改变。")
+		if q.op=="buy":
+			after.gold-=int(record.price);after.inventory[item_id]=1
+			if item_id!=ID:
+				var receipts=after.get(RECEIPTS,{}).duplicate(true);receipts[item_id]=1;after[RECEIPTS]=receipts
+			message="已购"+str(record.name)+"，尚未佩戴。"
+		elif q.op=="wear":after[KEY]=item_id;message=str(record.name)+"已挂入主角右手；旧剑仍在背包。"
+		else:after[KEY]="";message="已卸下"+str(record.name)+"，仍在背包。"
 	var saved=write.call(after)
 	if not saved is Dictionary or saved.get("ok",false)!=true:return blocked("保存失败；银两、物品和佩戴未改变。")
-	p.gold=after.gold;p.inventory=after.inventory
-	if after.has(KEY):p[KEY]=after[KEY]
-	return {"ok":true,"message":{"buy":"已购铁剑，尚未佩戴。","wear":"铁剑已挂入主角右手。","remove":"已卸下铁剑，仍在背包。"}[q.op]}
+	p.assign(after);return {"ok":true,"message":message}

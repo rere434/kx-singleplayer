@@ -24,6 +24,7 @@ var source_label:Label
 var face_lookup:Callable
 var chosen={}
 var choice_key=""
+var scan_seen=-1
 func lbl(p:Node,s:String,n:int=14)->Label:
 	var l=Label.new();l.text=s;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",n);l.add_theme_color_override("font_color",Color("#f3d7a9"));p.add_child(l);return l
 func styled(p:Node)->VBoxContainer:
@@ -60,6 +61,7 @@ func setup(p:Dictionary,root:String,births,writer:Callable,lookup:Callable,share
 	build();quote_data={};face_lookup=lookup;face.texture=null;loaded=true;search.clear();choice_key="";chosen={}
 	service.setup(root,p,births,writer,Callable(),shared_index)
 	if service.index!=null:
+		service.index.verify_purchase_candidates();scan_seen=service.index.pool.checked.size()
 		var current=service.index.detail(service.selected)
 		if not current.is_empty():chosen=current;choice_key=current.egg
 	fill_species();update_choice();refresh()
@@ -76,7 +78,8 @@ func fill_species():
 		if r.egg==choice_key:selected_i=i
 	if selected_i>=0:species_picker.select(selected_i)
 	var sum=service.index.summary();var a=sum.states
-	counts.text="名录%d · 同ID桥%d · 无桥%d · 缺原模%d / 无怪物键%d · 待动作%d · 已核可购%d"%[sum.unique_egg_ids,sum.mapped,int(a.get("unmapped",0)),int(a.get("missing_model",0)),int(a.get("missing_monster_link",0)),int(a.get("pending_model",0)),int(a.get("ready",0))]
+	counts.text="名录%d · 同ID桥%d · 无桥%d · 缺原模%d / 无怪物键%d · 待动作%d · 已核可购%d · 技能缺口%d · 未授权%d
+%s"%[sum.unique_egg_ids,sum.mapped,int(a.get("unmapped",0)),int(a.get("missing_model",0)),int(a.get("missing_monster_link",0)),int(a.get("pending_model",0)),int(a.get("ready",0)),int(a.get("unsupported_skill",0)),int(a.get("not_allowed",0)),"自动核实准入（本机）" if service.index.auto_verified else "名单限制（本机）"]
 func choose_index(i:int):
 	if i<0 or i>=species_picker.item_count:return
 	if not service.job().is_empty():feedback.text="当前蛋未领取，先完成这一枚。";fill_species();return
@@ -88,7 +91,7 @@ func choose_index(i:int):
 func rescan():
 	quote_data={}
 	if service.index==null:return
-	service.rescan()
+	service.rescan();service.index.verify_purchase_candidates();scan_seen=service.index.pool.checked.size()
 	chosen=service.index.detail(service.selected)
 	choice_key=str(chosen.get("egg",""))
 	fill_species();update_choice();feedback.text="只读重查本机源文件；没有购买、没有改变蛋或个体。";refresh()
@@ -104,8 +107,15 @@ func update_choice():
 	if chosen.get("skill_mode")=="lesson":source_label.text+="（出生不赠，须单独研习）"
 func _process(dt:float):
 	if not loaded or not is_visible_in_tree():return
+	if service.index!=null and service.index.pool.phase=="verify":service.index.step(4)
 	elapsed+=dt
-	if elapsed>=1.0:elapsed=0.0;refresh()
+	if elapsed>=1.0:
+		elapsed=0.0
+		if service.index!=null and scan_seen!=service.index.pool.checked.size():
+			scan_seen=service.index.pool.checked.size()
+			if chosen.get("bridge",false):chosen=service.index.detail(str(chosen.type_id))
+			fill_species();update_choice()
+		refresh()
 func refresh():
 	if not loaded:return
 	var j=service.job();var q=service.quote()
@@ -130,8 +140,10 @@ func cancel():
 	quote_data={};feedback.text="已取消，未扣银。";refresh()
 func buy():
 	if quote_data.is_empty():return
-	var r=service.buy(quote_data.price,quote_data.seconds,quote_data.species);feedback.text=r.message
-	if r.ok:quote_data={}
+	var r=service.buy(quote_data.price,quote_data.seconds,quote_data.species,quote_data.binding);feedback.text=r.message
+	quote_data={}
+	if chosen.get("bridge",false):chosen=service.index.detail(str(chosen.type_id))
+	fill_species();update_choice()
 	refresh()
 func take():
 	var r=service.claim();feedback.text=r.message;refresh()

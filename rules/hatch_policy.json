@@ -12,6 +12,7 @@
     "def": 55,
     "agi": 65
   },
+  "admission": "auto_verified",
   "allowed_species": [
     "100110",
     "401800",

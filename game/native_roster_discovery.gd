@@ -115,6 +115,12 @@ func resume():paused=false
 func enqueue(look:String)->bool:
 	if phase not in ["ready","verify"] or not local_groups.has(look) or checked.has(look) or look in _todo or _job.get("look","")==look:return false
 	_todo.append(look);paused=false;phase="verify";return true
+## Promote just one selected original body without draining a long background queue.
+func prioritize(look:String)->bool:
+	if checked.has(look):return true
+	if _job.get("look","")==look:resume();return true
+	if not look in _todo and not enqueue(look):return false
+	_todo.erase(look);_todo.push_front(look);resume();return true
 func enqueue_batch(n:int=4)->int:
 	var q=0
 	for look in local_groups:
@@ -187,12 +193,29 @@ func _finish_native(save:bool):
 	var j=_job;var look=str(j.look);var g:Dictionary=local_groups[look];var art:Dictionary=j.art
 	if save and j.has("fingerprint"):_cache[look]={"fingerprint":j.fingerprint,"art":art.duplicate(true)};_flush_cache()
 	g.actions=art.actions;g.missing=art.missing;g.renderable=art.valid_base and art.actions.has("idle");g.can_battle=g.renderable and g.actions.size()==CODES.size() and g.reasons.is_empty();g.state="battle" if g.can_battle else "partial" if g.renderable else "unusable"
-	g.why=art.why;g.bones=int(art.bones);g.vertices=int(art.vertices);checked[look]=true
+	g.why=art.why;g.bones=int(art.bones);g.vertices=int(art.vertices);g.file_signatures=j.get("sig",[]).duplicate(true);checked[look]=true
 	if g.can_battle:
 		for id in g.eligible:
 			var t:Dictionary=source_types[id].duplicate(true)
 			t.merge({"avatar":"monster_"+g.folder,"actions":g.actions.duplicate(),"missing":[],"bones":g.bones,"vertices":g.vertices,"texture_px":Vector2i(int(art.texture[0]),int(art.texture[1])),"shared_look":g.types.size(),"practice_skill":str(t.associated_field) if t.associated_field in _cfg.source_skill_allow else ""});rows[id]=t
 	_job={}
+## Transaction-only: confirm the exact nine files behind the already verified art.
+## No new art is inferred from a directory, timestamp or a sibling model.
+func source_current(look:String)->bool:
+	var g=local_groups.get(look,{})
+	if not checked.has(look) or not g.get("can_battle",false) or g.get("file_signatures",[]).size()!=9:return false
+	var top=DirAccess.open(root_path)
+	if top==null or top.is_link("c3"):return false
+	var c3=DirAccess.open(root_path.path_join("c3"))
+	if c3==null or c3.is_link("monster"):return false
+	var base=root_path.path_join("c3/monster");var parent=DirAccess.open(base)
+	if parent==null or parent.is_link(g.folder):return false
+	var path=base.path_join(g.folder);var dir=DirAccess.open(path)
+	if dir==null:return false
+	for pair in g.file_signatures:
+		var n=str(pair[0]);var f=path.path_join(n)
+		if n.contains("/") or n.contains("\\") or dir.is_link(n) or not dir.file_exists(n) or FileAccess.get_size(f)<=0 or FileAccess.get_size(f)>FILE_CAP or FileAccess.get_sha256(f)!=str(pair[1]):return false
+	return true
 func summary()->Dictionary:
 	var render=0;var ready=0;var partial=0;var bad=0;var incomplete=0
 	for look in checked:
