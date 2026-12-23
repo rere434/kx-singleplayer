@@ -7,6 +7,8 @@ const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const Limits=preload("res://game/school_vital_skills.gd")
+const CapLayer=preload("res://game/school_vital_layers.gd")
 const Poison=preload("res://game/school_poison.gd")
 const Family=preload("res://game/school_family_passives.gd")
 const PenglaiOffense=preload("res://game/school_penglai_offense.gd")
@@ -45,6 +47,7 @@ var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var vital_snapshot:Dictionary={}
+var vitality_ordered_speed:=false
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
@@ -128,6 +131,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
 			var smith=preload("res://game/socket_smith.gd");u.socket_reduce_pct=smith.reduction_pct(gem_fx.get("parts",[]),smith.settings());u.socket_recorded_power=int(gem_fx.get("power",0));u.socket_weapon_damage=int(gem_fx.get("weapon_damage",0))
+			var xp_gem=preload("res://game/xp_gem_reward.gd").capture(profile,book)
+			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
 			var source_core=book.pet_core.apply_start(u,profile,ref_id,active)
 			if not source_core.is_empty():
@@ -151,6 +156,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
+	vitality_ordered_speed=units.values().any(func(u):return u.get(Vital.UNIT,{}).has("spd"))
 	round_no=1;pos=0;actor=order[0]
 	# Apply exactly once after the final encounter roster, stats and initial
 	# protections exist, before issuing turn one. Passive does not spend MP.
@@ -224,6 +230,7 @@ func targets(id:String)->Array:
 	var arr=[]
 	for uid in units:
 		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
+		if id in CapLayer.IDS and not CapLayer.can_apply(units[uid],id):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
@@ -243,7 +250,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);SchoolControl.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);SchoolControl.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -363,7 +370,12 @@ func _advance(e:Array):
 			for v in units.values():Followup.expire(v,round_no-1)
 			var old_thunder=thunder_sorted_round
 			thunder_sorted_round=units.values().any(func(x):return Followup.ready_release(x,round_no))
-			if thunder_sorted_round or old_thunder or (relief!=null and relief.change_round==round_no-1):
+			# Agility effects influence only the next complete initiative round.
+			# An expiry or body exchange must not move already acted seats mid-round.
+			var treated_speed=units.values().any(func(u):return u.get(Vital.UNIT,{}).has("spd"))
+			var recheck_agility=treated_speed or vitality_ordered_speed
+			vitality_ordered_speed=treated_speed
+			if thunder_sorted_round or old_thunder or recheck_agility or (relief!=null and relief.change_round==round_no-1):
 				order.sort_custom(func(a,b):
 					var sa=Followup.initiative(units[a],round_no);var sb=Followup.initiative(units[b],round_no)
 					return sa>sb if sa!=sb else str(a)<str(b))
@@ -419,6 +431,7 @@ func _age(u):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
 	Support.age(u)
+	CapLayer.age(u)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	if int(u.get("huabing",0))>0:u.huabing-=1
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -433,7 +446,7 @@ func act(id:String,target:String)->Dictionary:
 	if u.mp<sk.cost:return _err("法力不足。")
 	var v:Dictionary=units[target];var e:Array=[];var who:String=u.name
 	var cost:int=sk.cost
-	var fresh_support=false
+	var fresh_support=false;var fresh_limits=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
@@ -472,11 +485,12 @@ func act(id:String,target:String)->Dictionary:
 		"300526":TrioBranch.apply_sleep(self,e,u,sk,target,legal)
 		"300027","300028":SchoolControl.cast(self,e,u,id,target,legal,sk)
 		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
-		"200032","200024","200012":Recovery.cast(self,e,u,v,id,sk)
+		"200032","200024","200012","200083":Recovery.cast(self,e,u,v,id,sk)
 		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
+		"200000","200001","300000","300001":fresh_limits=Limits.cast(self,e,u,id,target,legal,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
 			else:Followup.begin(self,e,u,sk)
@@ -546,6 +560,9 @@ func act(id:String,target:String)->Dictionary:
 	_age(u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
+	if fresh_limits:
+		var limit_state=Support.state(u,id)
+		if not limit_state.is_empty():limit_state.turns=int(sk.turns)
 	if fresh_support and id=="200007":
 		var status=Support.state(u,id)
 		if not status.is_empty():status.turns=int(sk.turns)

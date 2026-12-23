@@ -77,7 +77,7 @@ static func age(u:Dictionary):
 	var ss=u.get(SKEY,{})
 	if not ss is Dictionary:return
 	for id in ss.keys():
-		if id in ["200024","400001","300072","300042"]:continue # Per-recipient tick modules own these durations.
+		if id in ["200024","200083","400001","300072","300042","200000","200001","300000","300001"]:continue # Per-recipient tick modules own these durations.
 		ss[id].turns=int(ss[id].turns)-1
 		if ss[id].turns<=0:ss.erase(id)
 	if ss.is_empty():u.erase(SKEY)

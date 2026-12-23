@@ -112,7 +112,7 @@ func load_local(path:String)->bool:
 		for i in 8:
 			if r["unAttrValueAdd_"+str(i)]!=(str(amount) if i==int(group.attr) else "0"):valid=false
 		if not valid:continue
-		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction"] or (group.kind=="life" and (not raw_belts.is_empty() or not raw_robes.is_empty())) or (group.kind=="damage" and not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10)),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
+		var spec={"id":id,"name":r.szName,"kind":group.kind,"rank":rank+1,"value":amount,"where":group.where,"live":group.kind in ["mana","speed","reduction","experience"] or (group.kind=="life" and (not raw_belts.is_empty() or not raw_robes.is_empty())) or (group.kind=="damage" and not raw_weapons.is_empty() and materials.has(State.BLOOD) and materials.has(State.BLOOD3) and materials.has(State.BLOOD10)),"mp":amount if group.kind=="mana" else 0,"source_numeric":group.attr>=0}
 		gem_catalog[id]=spec
 		if spec.live:materials[id]=spec
 	if not materials.has(State.MANA_GEM):return fail("初级法力宝石原用途无明确法力证据。")

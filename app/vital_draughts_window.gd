@@ -29,11 +29,11 @@ func button(p:Node,s:String,cb:Callable)->Button:
 	for k in ["font_color","font_hover_color","font_focus_color"]:b.add_theme_color_override(k,Color("#573728"))
 	p.add_child(b);b.pressed.connect(cb);return b
 func open(p:Dictionary,src:String,births,sink:Callable,selected:String="")->void:
-	name="VitalDraughtsWindow";title="临时上限丹 · 战外服用";size=Vector2i(500,405);min_size=Vector2i(480,390);transient=true;exclusive=true;close_requested.connect(close)
+	name="VitalDraughtsWindow";title="临时丹药 · 战外服用";size=Vector2i(500,405);min_size=Vector2i(480,390);transient=true;exclusive=true;close_requested.connect(close)
 	profile=p;writer=sink;model.load_source(src,births)
 	var fill=PanelContainer.new();fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);fill.add_theme_stylebox_override("panel",panel(Color("#ddb88a"),Color("#a4744d"),12));add_child(fill)
 	var body=VBoxContainer.new();body.add_theme_constant_override("separation",7);fill.add_child(body)
-	title_label=label(body,"丹药 · 临时上限",22)
+	title_label=label(body,"丹药 · 上限 / 敏捷",22)
 	label(body,"给以下本人／自有个体服用（战斗外）",14)
 	target_picker=OptionButton.new();target_picker.name="VitalTarget";body.add_child(target_picker)
 	for k in ["hero","yuan"]+p.get("pets",{}).keys().map(func(k):return "pet/"+str(k)):
@@ -42,7 +42,7 @@ func open(p:Dictionary,src:String,births,sink:Callable,selected:String="")->void
 		target_picker.add_item(person.name);target_picker.set_item_metadata(target_picker.item_count-1,k)
 	target_picker.item_selected.connect(func(_i):discard())
 	active_info=label(body,"",14,true);active_info.custom_minimum_size.y=45
-	label(body,"实际背包内上限丹",14)
+	label(body,"实际背包内临时丹",14)
 	item_picker=OptionButton.new();item_picker.name="VitalHeld";body.add_child(item_picker);item_picker.item_selected.connect(func(_i):discard())
 	info=label(body,"",15,true);info.custom_minimum_size.y=52
 	var row=HBoxContainer.new();body.add_child(row)
@@ -61,12 +61,12 @@ func item()->String:return str(item_picker.get_item_metadata(item_picker.selecte
 func refresh()->void:
 	var t=model.now();var records=model.active_records(profile,key(),t);var lines=[]
 	for stat in records:
-		var r=records[stat];lines.append("%s上限 +%d，剩余%d秒"%["生命" if stat=="max_hp" else "法力",r.amount,maxi(0,r.until-t)])
+		var r=records[stat];lines.append("%s +%d，剩余%d秒"%[V.stat_title(stat),r.amount,maxi(0,r.until-t)])
 	active_info.text="当前药效："+("无" if lines.is_empty() else "\n"+"\n".join(lines))
 	var it=model.items.get(item(),{})
 	var res=model.check(profile,key(),item(),t)
-	if not it.is_empty():info.text="%s：%s上限 +%d（本机新服用%d秒）\n%s"%[it.name,"生命" if it.stat=="max_hp" else "法力",it.amount,model.cfg.duration_seconds,"同类不叠加，强药可替换。" if res.ok else res.message]
-	else:info.text="背包没有已核可服用的上限丹；到药鼎炼制。" if model.why=="" else model.why
+	if not it.is_empty():info.text="%s：%s +%d（本机新服用%d秒）\n%s"%[it.name,V.stat_title(it.stat),it.amount,model.duration(it.stat),"同类不叠加，强药可替换。" if res.ok else res.message]
+	else:info.text="背包没有已核可服用的临时丹；到药鼎炼制。" if model.why=="" else model.why
 	request.disabled=not res.ok or token!=0;approve.visible=token!=0;cancel_btn.visible=token!=0
 	last=t
 func _process(_dt:float)->void:

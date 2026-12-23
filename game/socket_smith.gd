@@ -17,7 +17,7 @@ static func settings()->Dictionary:
 		for k in patch:
 			if k not in a:return {}
 			a[k]=patch[k]
-	if not a.get("enabled") is bool or not a.get("allow_direct_high_tiers") is bool or not State.number(a.get("fusion_silver"),0,1000000) or not State.number(a.get("reduction_cap"),1,80) or a.get("reduction_stack") not in ["sum_percent","multiply_remaining"]:return {}
+	if not a.get("enabled") is bool or not a.get("allow_direct_high_tiers") is bool or not State.number(a.get("fusion_silver"),0,1000000) or not State.number(a.get("experience_cap"),1,160) or a.get("experience_rounding") not in ["floor","nearest","ceil"] or not State.number(a.get("reduction_cap"),1,80) or a.get("reduction_stack") not in ["sum_percent","multiply_remaining"]:return {}
 	for k in ["drill_silver","gem_silver","drill2_silver","mid_silver","high_silver","replace_silver","blood_pack3_silver","blood_pack10_silver"]:
 		if not State.number(a.get(k),1,1000000):return {}
 	return a
@@ -140,7 +140,7 @@ static func reduction_pct(parts:Array,policy_:Dictionary)->float:
 	if policy_.reduction_stack=="multiply_remaining":value=100.*(1.-remaining)
 	return clampf(value,0.,float(policy_.reduction_cap))
 static func effect_text(spec:Dictionary)->String:
-	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"人物升级经验 +%d%%（待接入）","power":"战斗力 +%d（待接入）","damage":"直接附加伤害 +%d","life":"生命上限 +%d"}.get(spec.get("kind"),"")
+	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"本人普通胜利分流后升级经验 +%d%%","power":"战斗力 +%d（待接入）","damage":"直接附加伤害 +%d","life":"生命上限 +%d"}.get(spec.get("kind"),"")
 	if label=="":return ""
 	return label%int(spec.value)+("，原高级另+1战斗力（仅记录）" if int(spec.rank)==3 else "")
 func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictionary:

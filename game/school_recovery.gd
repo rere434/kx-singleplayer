@@ -1,24 +1,29 @@
 extends "res://game/trio_branch_lessons.gd"
 ## Three independent original recovery techniques. Only living field
 ## allies can receive HoT/cleanse; the actual same dead body for revive.
+const CapLayer=preload("res://game/school_vital_layers.gd")
 const Mechanism=preload("res://game/school_support.gd")
-const RECOVERY_IDS=["200032","200024","200012"]
+const RECOVERY_IDS=["200032","200024","200012","200083"]
 const FACT={
 	"200032":{"name":"召魂术","level":51,"mp":34,"page":2,"pos":15,"pre":"200020","t":"dead_ally","targets":1,"percent":5,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["复活单体目标","生命总值的5%","20星"],"description":"复活当前战场上仍存在的一名阵亡队友，恢复最大生命5%，不恢复MP、不生成新单位。官员星级额外收益未核实，不假定。"},
 	"200024":{"name":"玉清心诀","level":73,"mp":62,"page":2,"pos":24,"pre":"200020","t":"ally","targets":1,"percent":18,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["单体目标每回合恢复生命总值的18%","上限1500","持续2回合"],"description":"指定一名活友，随后其自己两次回合各恢复最大生命18%，每次上限1500，不复活。"},
+	"200083":{"name":"九天甘露术","level":94,"mp":192,"page":2,"pos":23,"pre":"200024","t":"ally","targets":2,"percent":10,"using":"2","uTarget":"5","area":"10401","hits":"1","interval":"0","tokens":["使2名队友","恢复生命总值的10%","持续2回合"],"description":"选一名活友，按本机相邻阵位选第二名活友；随后每人自己两个回合各恢复当前最大HP10%，原一级未列治疗上限；不立即回复、不复活。"},
 	"200012":{"name":"祛邪术","level":128,"mp":141,"page":1,"pos":4,"pre":"200007","t":"ally","targets":1,"percent":0,"using":"2","uTarget":"2","hits":"1","interval":"0","tokens":["解除单体的不良状态"],"description":"解除一名活友已支持的负面状态。保留正面效果、装备和主动自付代价；尚未证实的免疫/后续净化不虚构。"}
 }
 const EXPECT={
 	"200032":{"strStatusName":"召魂术","strStatusDesc":"消耗法力，复活单体目标。","dwTurnAmount":"0","eIsGoodStatus":"1","strStatusEffect":"NULL"},
 	"200024":{"strStatusName":"玉清心诀","strStatusDesc":"使单体在一定回合持续恢复HP","dwTurnAmount":"2","eIsGoodStatus":"1","strStatusEffect":"buff_624","strEventEffect":"magic_200024"},
+	"200083":{"strStatusName":"九天甘露术","strStatusDesc":"范围恢复队员的HP","dwTurnAmount":"2","eIsGoodStatus":"1","strStatusEffect":"buff_624","strAddEffect":"magic_200020","strEventEffect":"magic_200024"},
 	"200012":{"strStatusName":"祛邪术","strStatusDesc":"解除单体状态","dwTurnAmount":"2","eIsGoodStatus":"1","strStatusEffect":"NULL","dwCard":"10030"}
 }
 const CONFIG="res://rules/school_recovery_policy.json"
 const LOCAL="user://school_recovery.local.json"
 const HOT="200024"
+const GROUP_HOT="200083"
+const HOT_IDS=[HOT,GROUP_HOT]
 static func settings()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(CONFIG))
-	if not p is Dictionary or p.size()!=6 or p.get("schema")!="kx.school-recovery/1" or not p.get("fees") is Dictionary:return {}
+	if not p is Dictionary or p.size()!=7 or p.get("schema")!="kx.school-recovery/1" or not p.get("fees") is Dictionary:return {}
 	if FileAccess.file_exists(LOCAL):
 		var f=FileAccess.open(LOCAL,FileAccess.READ)
 		if not f or f.get_length()>8192:return {}
@@ -29,9 +34,9 @@ static func settings()->Dictionary:
 				for id in a.fees:
 					if id not in RECOVERY_IDS:return {}
 					p.fees[id]=a.fees[id]
-			elif k in ["enabled","hot_refresh","revive_clear_temp","cleanse_bleed"]:p[k]=a[k]
+			elif k in ["enabled","hot_refresh","revive_clear_temp","cleanse_bleed","hot_stack"]:p[k]=a[k]
 			else:return {}
-	if p.fees.size()!=RECOVERY_IDS.size():return {}
+	if p.fees.size()!=RECOVERY_IDS.size() or p.get("hot_stack") not in ["strongest","independent"]:return {}
 	for k in ["enabled","hot_refresh","revive_clear_temp","cleanse_bleed"]:
 		if not p.get(k) is bool:return {}
 	for id in RECOVERY_IDS:
@@ -54,7 +59,7 @@ func load_recovery(m)->Array:
 	var proved=[];var problems=[]
 	for id in RECOVERY_IDS:
 		var d=FACT[id]
-		if not m.rows.has(d.pre):problems.append(id+" 前置原课未证");continue
+		if not m.rows.has(d.pre) and not proved.any(func(x):return x.id==d.pre):problems.append(id+" 前置原课未证");continue
 		var a=rs.get(id+"01",[]);var ok=a.size()==cols.size()
 		if not ok:problems.append(id+" 原状态缺失");continue
 		for k in EXPECT[id]:
@@ -62,7 +67,7 @@ func load_recovery(m)->Array:
 		if not ok:problems.append(id+" 原状态不符");continue
 		var r=load_entry(m,id,d,p)
 		if r.is_empty():problems.append(id+" "+error);continue
-		r.merge({"turns":2 if id==HOT else 0,"cap":1500 if id==HOT else 0,"hot_refresh":p.hot_refresh,"revive_clear_temp":p.revive_clear_temp,"cleanse_bleed":p.cleanse_bleed})
+		r.merge({"turns":2 if id in HOT_IDS else 0,"cap":1500 if id==HOT else 0,"hot_refresh":p.hot_refresh,"hot_stack":p.hot_stack,"revive_clear_temp":p.revive_clear_temp,"cleanse_bleed":p.cleanse_bleed})
 		proved.append(r)
 	if not proved.is_empty():status_files.append(path);status_stamps.append(m.stamp(path))
 	error="；".join(problems);return proved
@@ -83,13 +88,18 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 		if int(u.get(k,0))>0:out.append(k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
+	for id in CapLayer.NEGATIVE:
+		if not Mechanism.state(u,id).is_empty():out.append(id)
 	for id in ["400001","300072","300042"]:
 		if include_bleed and not Mechanism.state(u,id).is_empty():out.append(id)
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
-	var removed=removable(u,include_bleed)
+	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k in CapLayer.NEGATIVE:
+			if not CapLayer.remove(u,k):failed.append(k)
+			continue
 		if k in ["300027","300028"]:
 			u.school_control_status.erase(k)
 			if u.school_control_status.is_empty():u.erase("school_control_status")
@@ -103,8 +113,9 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 		if k=="bleed":u.bleed_power=0;u.erase("bleed_from")
 		else:
 			for suffix in extras.get(k,[]):u.erase(suffix)
-	return removed
+	return removed.filter(func(k):return k not in failed)
 static func clear_on_revive(u:Dictionary):
+	CapLayer.clear(u)
 	cleanse(u,true)
 	# Loss of battle-only statuses is a configurable local revive rule,
 	# never loses equipment, body identity, bound XP history, mana or skills.
@@ -115,29 +126,59 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 		"200032":
 			if sk.revive_clear_temp:clear_on_revive(v)
 			else: # New continuous conditions end on death even if other temporary statuses are kept.
-				v.erase("school_control_status")
+				v.erase("school_control_status");CapLayer.clear(v)
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
 					for id_ in ["400001","300072","300042"]:wounds.erase(id_)
 					if wounds.is_empty():v.erase(Mechanism.SKEY)
 			var hp=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
 			v.hp=hp;sim._ev(e,"revive",u.id,v.id,id,hp)
-		"200024":
-			var old=Mechanism.state(v,id);var update=old.is_empty() or sk.hot_refresh
-			if update:
-				if not v.has(Mechanism.SKEY):v[Mechanism.SKEY]={}
-				v[Mechanism.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":"personal_turn","cap":int(sk.cap),"source_id":str(u.id)}
-			var actual=Mechanism.state(v,id)
-			sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update
+		"200024","200083":
+			var patients=[v.id]
+			if id==GROUP_HOT:
+				# Local lineup adjacency, not a claimed original grid footprint.
+				var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(v.id);var legal=[]
+				for uid in sim.units:
+					if uid!=v.id and sim.units[uid].side==u.side and sim.units[uid].hp>0:legal.append(uid)
+				legal.sort_custom(func(a,b):
+					var ia=lineup.find(a);var ib=lineup.find(b)
+					return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
+				for uid in legal:
+					if patients.size()<int(sk.targets):patients.append(uid)
+			for uid in patients:
+				apply_hot(sim,e,u,sim.units[uid],id,sk)
 		"200012":
 			var removed=cleanse(v,sk.cleanse_bleed);sim._ev(e,"cleanse",u.id,v.id,id,removed.size());e[-1].removed=removed
+static func apply_hot(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
+	if v.hp<=0:return
+	var old=Mechanism.state(v,id);var update=old.is_empty() or sk.hot_refresh
+	if update:
+		if not v.has(Mechanism.SKEY):v[Mechanism.SKEY]={}
+		v[Mechanism.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":"personal_turn","cap":int(sk.cap),"source_id":str(u.id),"hot_stack":str(sk.get("hot_stack","strongest"))}
+	var actual=Mechanism.state(v,id)
+	sim._ev(e,"buff",u.id,v.id,id,int(actual.turns));e[-1].stat="heal_over_time";e[-1].percent=int(actual.percent);e[-1].refreshed=update
+static func potential(v:Dictionary,r:Dictionary)->int:
+	var amount=roundi(v.max_hp*.01*int(r.percent))
+	return mini(amount,int(r.cap)) if int(r.cap)>0 else amount
 static func tick(sim,e:Array,v:Dictionary):
 	if int(v.hp)<=0:return
-	var r=Mechanism.state(v,HOT)
-	if r.is_empty():return
-	var n=mini(v.max_hp-v.hp,mini(int(r.cap),roundi(v.max_hp*.01*int(r.percent))))
-	v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,HOT,n);e[-1].phase="tick";e[-1].percent=int(r.percent)
-	r.turns=int(r.turns)-1
-	if r.turns<=0:
-		v[Mechanism.SKEY].erase(HOT)
-		if v[Mechanism.SKEY].is_empty():v.erase(Mechanism.SKEY)
+	var active=[];var strongest="";var best=-1;var independent=true
+	for id in HOT_IDS:
+		var r=Mechanism.state(v,id)
+		if r.is_empty():continue
+		active.append(id)
+		if str(r.get("hot_stack","strongest"))!="independent":independent=false
+		if potential(v,r)>best:strongest=id;best=potential(v,r)
+	for id in active:
+		var r=Mechanism.state(v,id)
+		if independent or id==strongest:
+			var n=mini(int(v.max_hp)-int(v.hp),potential(v,r));n=maxi(0,n)
+			v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,id,n);e[-1].phase="tick";e[-1].percent=int(r.percent)
+		else:
+			# Both source statuses share the exact original visual layer; this
+			# unresolved stacking rule is explicitly local. Only actual heals
+			# emit heal ticks, never two identical fake source animations.
+			sim._ev(e,"hot_suppressed",str(r.source_id),v.id,id,0);e[-1].strongest=strongest
+		r.turns=int(r.turns)-1
+		if r.turns<=0:v[Mechanism.SKEY].erase(id)
+	if v.has(Mechanism.SKEY) and v[Mechanism.SKEY].is_empty():v.erase(Mechanism.SKEY)

@@ -50,7 +50,7 @@ func load_branch(m)->Dictionary:
 	if cfg.is_empty() or not cfg.enabled:return fail("本机分支修习参数关闭/异常；保留已有基础术。")
 	return load_entry(m,id,DATA[id],cfg)
 
-func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary)->Dictionary:
+func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary,actual_raw_gp:String="0")->Dictionary:
 	var desc=m.sections(m.text(m.files[0]),[id])
 	var tree=m.sections(m.text(m.files[1]),[id+"01"])
 	if not desc.has(id) or not tree.has(id+"01"):return fail("缺原分支单一说明或树节点。")
@@ -67,7 +67,7 @@ func load_entry(m,id:String,fact:Dictionary,cfg:Dictionary)->Dictionary:
 	var f=FileAccess.open(m.files[2],FileAccess.READ)
 	if not f or f.get_length()>8*1024*1024:return fail("原法术表不可读。")
 	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
-	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":fact.get("area","0"),"dwCostHp":"0","dwCostGp":"0","nUsingType":fact.get("using","1"),"uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
+	var keys={"idType":id,"uLevel":"1","dwCostMp":str(fact.mp),"strUsrOrPet":"U","uTarget":fact.uTarget,"uArea":fact.get("area","0"),"dwCostHp":"0","dwCostGp":actual_raw_gp,"nUsingType":fact.get("using","1"),"uBatTypeLimit":"1","uUseLimit":"0","uUseAmount":"0","uHitCount":fact.hits,"uHitInterval":fact.interval}
 	for key in keys:
 		if cols.count(key)!=1:return fail("原法术缺列："+key)
 	var matched=[]

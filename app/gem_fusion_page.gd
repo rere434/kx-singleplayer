@@ -123,7 +123,7 @@ func refresh():
 	fuse_button.disabled=token!=0 or not fuse.ok;buy_button.disabled=token!=0 or not buy.ok
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if recipe.is_empty():
-		selected_label.text="先选择已核实战宝石类别";stock.text="本机只开放真正已接入属性效果的五类。";economy.text="不使用装备孔内的石、白碧石或血脂石作为融合材料。"
+		selected_label.text="先选择已核实战宝石类别";stock.text="本机只开放已经实际实现效果的宝石；未开放战斗力。";economy.text="不使用装备孔内的石、白碧石或血脂石作为融合材料。"
 		input_slot.texture=null;output_slot.texture=null
 	else:
 		var output=str(recipe.output);var owned=State.socket_quantity(supply,id);var need=int(recipe.quantity);var has_output=State.socket_quantity(supply,output)

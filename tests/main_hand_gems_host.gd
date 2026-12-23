@@ -47,7 +47,7 @@ func run():
 	if not ck(SchoolWeapon.hand(disk().profile)==first and SchoolWeapon.skill(ui.profile,"431",c.data.policy)==2 and int(disk().profile.gold)==21 and no_blade(bag().avatar),"31 earned silver actual weapon, 20 real practice and one win receipt; no fake blade"):finish();return
 	if not ck(click("返回探索") and await duel() and open_bag() and State.wear_lost(disk().profile,first)==10,"second genuine fight, weapon actual durability wears"):finish();return
 	var pg=open_socket()
-	if not ck(pg!=null and pg.system.facts.weapon_items.size()==56 and pg.system.facts.materials.size()==20 and choose(pg,first) and pg.blood_box.visible and pg.art.diagnostics.WeaponDialog.loaded and not pg.drill_button.visible and pg.weapon1.disabled,"source original weapon, distinct original blood opening, not accessory tools"):finish();return
+	if not ck(pg!=null and pg.system.facts.weapon_items.size()==56 and pg.system.facts.materials.size()==23 and choose(pg,first) and pg.blood_box.visible and pg.art.diagnostics.WeaponDialog.loaded and not pg.drill_button.visible and pg.weapon1.disabled,"source original weapon, distinct original blood opening, not accessory tools"):finish();return
 	var uid=int(State.record(ui.profile,first).uid)
 	if not ck(perform(pg,pg.buy3) and disk().profile.inventory.get(State.BLOOD3)==1 and not disk().profile.inventory.has(State.BLOOD) and perform(pg,pg.unpack3) and not disk().profile.inventory.has(State.BLOOD3) and disk().profile.inventory.get(State.BLOOD)==3,"actual earned silver buys and opens original 3-stone pack"):finish();return
 	var before=FileAccess.get_file_as_bytes(SLOT);pg.weapon1.pressed.emit()

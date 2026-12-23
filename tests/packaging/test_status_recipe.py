@@ -18,6 +18,13 @@ def main():
   assert len(status_dependencies(root,set()))==4
   put(ROWS+['30007201\teud_skill_sy_2\tNULL\t3\n','30004201\tbuff_542\tNULL\t3\n'])
   assert status_dependencies(root,{'300072','300042'})=={'300072':['eud_skill_sy_2'],'300042':['buff_542']}
+  put(ROWS+['20008301\tbuff_624\tmagic_200024\t2\n'])
+  assert status_dependencies(root,{'200024','200083'})=={'200024':['buff_624','magic_200024'],'200083':['buff_624','magic_200024']}
+  caps=['20000001\tmagic600_2\tNULL\t2\n','20000101\tmagic601_2\tNULL\t2\n','30000001\tmagic500_2\tNULL\t2\n','30000101\tmagic501_2\tNULL\t2\n']
+  put(ROWS+caps)
+  assert status_dependencies(root,{'200000','200001','300000','300001'})=={'200000':['magic600_2'],'200001':['magic601_2'],'300000':['magic500_2'],'300001':['magic501_2']}
+  put(caps+[caps[3]])
+  assert '300001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS+[ROWS[1]])
   assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])

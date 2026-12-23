@@ -35,7 +35,7 @@ func run():
 	var s=Socket.new();var repairer=Repair.new()
 	if not s.setup(external) or not repairer.setup(external):printerr(s.facts.error," ",repairer.facts.error);quit(3);return
 	var fs=s.facts
-	ck(fs.weapon_items.size()==56 and fs.items.size()==85 and fs.belt_items.size()==8 and fs.materials.size()==20 and repairer.facts.weapon_items.size()==56,"exact original 56 weapons + 85 accessories +8 independent belts, all three blood items")
+	ck(fs.weapon_items.size()==56 and fs.items.size()==85 and fs.belt_items.size()==8 and fs.materials.size()==23 and repairer.facts.weapon_items.size()==56,"exact original 56 weapons + 85 accessories +8 independent belts, all three blood items")
 	ck(fs.materials.get(State.BLOOD3,{}).get("quantity")==3 and fs.materials.get(State.BLOOD10,{}).get("quantity")==10,"original real package content")
 	if not errors.is_empty():print("MAIN_HAND_GEMS_GUARD ",JSON.stringify({"checks":n,"errors":errors,"weapons":fs.weapon_items.size(),"materials":fs.materials.keys()}));quit(1);return
 	var b=Book.new();b.setup();b.load_accessories(external);b.load_quality(external);b.load_sockets(external);b.load_durability(external);b.armor.load_local(external)

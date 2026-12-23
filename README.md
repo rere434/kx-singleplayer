@@ -263,3 +263,5 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 **原宝石同种融合：**[10初级→1中级、30中级→1高级](docs/equipment-gem-fusion.md)，未镶嵌实物消耗与独立孔位保持原身份。
 
 **原上限丹、避魔香和高阶法术：**[24方炼丹与临时HP/MP绝对量](docs/vital-draughts.md)、[原避魔香与自动暗雷限制](docs/avoid-incense.md)、[驭兽、百影、饮血合法逐阶 XII](docs/school-coop-ranks.md)，明确个体、持续时间和实际源模型，不借其他技能或身体资源。
+
+**原经验宝石：**[初中高5/8/10%](docs/equipment-experience-gems.md)，实际佩戴本人、原UID、双孔、源与耐久确认后，普通战人物份额一次计算，不转入保育员或元婴。

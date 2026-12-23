@@ -11,11 +11,16 @@ from fx_baker import c3, bake
 # phases. Only supported rank-I mechanics may bind these exact dependencies.
 STATUS_SPECS={
  '200024':('20002401','buff_624','magic_200024','2'),
+ '200083':('20008301','buff_624','magic_200024','2'),
  '400001':('40000101','buff_542','beat_300','3'),
  '300027':('30002701','magic_300027_sta','NULL','2'),
  '300028':('30002801','magic_300028_sta','NULL','2'),
  '300072':('30007201','eud_skill_sy_2','NULL','3'),
  '300042':('30004201','buff_542','NULL','3'),
+ '200000':('20000001','magic600_2','NULL','2'),
+ '200001':('20000101','magic601_2','NULL','2'),
+ '300000':('30000001','magic500_2','NULL','2'),
+ '300001':('30000101','magic501_2','NULL','2'),
 }
 
 def status_dependencies(root, idset):
@@ -90,6 +95,40 @@ def flight_dependencies(root,indices):
   if names:result[key]=names
  return result
 
+def array_dependencies(root,ids):
+ """Exact BattleArray independent source group links, not placement rules."""
+ path=root
+ for comp in ('ini','battlearray.ini'):
+  if not path.is_dir():return {}
+  opt=[q for q in path.iterdir() if q.name.casefold()==comp]
+  if len(opt)>1:raise ValueError('ambiguous BattleArray.ini path')
+  if not opt:return {}
+  path=opt[0]
+  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked BattleArray.ini path')
+ if not path.is_file() or path.stat().st_size>2097152:return {}
+ rows={};seen=set();current=None
+ try:
+  for line in path.read_text(encoding='utf-8-sig').splitlines():
+   q=line.strip()
+   if not q or q.startswith((';','#')):continue
+   if q.startswith('[') and q.endswith(']'):
+    key=q[1:-1];current=None
+    if not re.fullmatch(r'[0-9]{8}',key) or not int(key[-2:]) or (ids and key[:6] not in ids):continue
+    if key in seen:rows.pop(key,None);continue
+    seen.add(key);rows[key]=[];current=key
+   elif current is not None:rows[current].append(q)
+ except UnicodeError:return {}
+ out={}
+ for key,seq in rows.items():
+  refs={}
+  if len(seq)!=3:continue
+  for raw in seq:
+   k,eq,v=raw.partition('=')
+   if not eq or k not in ('Effect1','Effect2','Effect3') or k in refs or not re.fullmatch(r'[A-Za-z0-9_-]{1,96}',v):refs={};break
+   refs[k]=v.lower()
+  if len(refs)==3:out[key[:6]+':'+str(int(key[-2:]))]=[refs[f'Effect{i}'] for i in range(1,4)]
+ return out
+
 def coverage_counts(routes,needed,groups):
  # 'ready' is the pre-existing count of atlas-bearing groups, not fully verified original skills.
  counts=Counter(g.get('status','unknown') for g in groups.values())
@@ -148,6 +187,8 @@ def main():
  indices={r['actions']['uFlyIndex'] for r in selected_routes if r['actions']['bHasFly']=='1' and r['actions']['uFlyIndex'].isdecimal() and int(r['actions']['uFlyIndex'])>0}
  flight=flight_dependencies(root,indices)
  for refs in flight.values():needed.update(refs)
+ arrays=array_dependencies(root,idset)
+ for refs in arrays.values():needed.update(refs)
 
  # Use only a compiler-created library from a fresh private temporary directory.
  with tempfile.TemporaryDirectory(prefix='kxfx-') as tmp:
@@ -169,7 +210,7 @@ def main():
     groups[n]=g
    except (Exception,AssertionError) as err:groups[n]=dict(status='unsupported_or_bad_data',error=str(err) or type(err).__name__)
    print(n,groups[n]['status'],flush=True)
- result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
+ result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}))
  q=cache/'effects.json.tmp';q.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':')),encoding='utf-8');q.replace(cache/'effects.json')
  print(json.dumps(result['coverage']))
 if __name__=='__main__':main()

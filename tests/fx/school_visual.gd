@@ -38,7 +38,7 @@ func run():
 		var fc=fx.issued_fx;var sc=fx.issued_sounds
 		ar.play_events(e)
 		ck(id+" avatar playing exact own unaltered source",ar.actors[src].info().path.ends_with("/%03d.c3"%expected[0]))
-		ck(id+" reports specific missing samples if any",(ar.toast.contains("有动作、无可用贴图") and ar.toast.contains("缺原音")) if id=="100701" else (ar.toast.contains("缺1组原演出") and not ar.toast.contains("缺原音")) if id=="600008" else (not ar.toast.contains("缺")))
+		ck(id+" reports specific missing samples if any",(ar.toast.contains("有动作、无可用贴图") and ar.toast.contains("缺原音")) if id=="100701" else (ar.toast.contains("缺1组原演出") and not ar.toast.contains("缺原音")) if id=="600008" else (ar.toast.contains("原阵面3组缺") and not ar.toast.contains("缺原音")) if id=="100001" else (not ar.toast.contains("缺")))
 		if id=="600005":
 			var hit=fx.active.filter(func(x):return x.source_group=="100knife1_atk")
 			ck("lightning at both impacted enemy chests and nowhere else",hit.size()==2 and hit[0].pos==ar._chest("enemy1") and hit[1].pos==ar._chest("enemy2"))

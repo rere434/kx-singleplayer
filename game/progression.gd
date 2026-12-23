@@ -93,8 +93,10 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var training_award=Breeder.divert(p,int(award.xp),int(v.level_xp),ordinary_breeder)
 	if not training_award.ok:return training_award
 	if xp_route.bound and training_award.diverted:return {"ok":false,"message":"本场元婴与保育员经验归属冲突，未发奖励。"}
+	var xp_gem=preload("res://game/xp_gem_reward.gd").reward(p,book,res,int(xp_route.hero),ordinary_breeder,training_award.diverted)
+	if not xp_gem.ok:return xp_gem
 	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(xp_route.hero),training_award.diverted,xp_route.bound,completed_at)
-	xp_route.hero+=rest_bonus
+	xp_route.hero+=rest_bonus+int(xp_gem.bonus)
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
@@ -131,6 +133,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var hero_xp=0 if training_award.diverted else int(xp_route.hero)
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
 	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[award.gold,exp_note,v.pet_xp,book.catalog.items[item].szName]
+	if xp_gem.bonus>0:msg+=" · 经验宝石额外 +%d"%int(xp_gem.bonus)
 	if rest_bonus>0:msg+=" · 精神焕发人物额外 +%d"%rest_bonus
 	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
 	if int(award.bonus_gold)>0:msg+=" · 探云手额外银 +%d"%int(award.bonus_gold)
@@ -140,7 +143,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		var notes=[]
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
 		msg+=" · "+"；".join(notes)
-	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
+	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"socket_xp_bonus":xp_gem.bonus,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	return reward
 func equip(p:Dictionary,item_id:String)->Dictionary:

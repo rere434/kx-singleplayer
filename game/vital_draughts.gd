@@ -1,5 +1,5 @@
 extends RefCounted
-## Verified native 106/107 consumables; timed local interpretation, never permanent attribute points.
+## Verified native 106/107/110 consumables; timed local interpretation, never permanent attribute points.
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const Care=preload("res://game/pet_care.gd")
@@ -18,9 +18,16 @@ const FACTS={
 	"1100031":["回灵丹","max_mp",300],
 	"1100032":["仙灵丹","max_mp",450],
 	"1100033":["天语丹","max_mp",600],
-	"1100034":["九转太极丹","max_mp",800]
+	"1100034":["九转太极丹","max_mp",800],
+	"1100045":["返元露","spd",100],
+	"1100046":["五味丹","spd",200],
+	"1100047":["五灵丹","spd",300],
+	"1100048":["虎跃猛筋散","spd",400],
+	"1100049":["迅风神行散","spd",500]
 }
-const STATS=["max_hp","max_mp"]
+const CAPACITY_STATS=["max_hp","max_mp"]
+const STATS=["max_hp","max_mp","spd"]
+static func stat_title(stat:String)->String:return {"max_hp":"生命上限","max_mp":"法力上限","spd":"敏捷"}.get(stat,"未知")
 var root=""
 var path=""
 var source_sha=""
@@ -56,9 +63,9 @@ static func rules()->Dictionary:
 		var patch=JSON.parse_string(f.get_as_text())
 		if not patch is Dictionary:return {}
 		for k in patch:
-			if k not in ["enabled","duration_seconds"]:return {}
+			if k not in ["enabled","duration_seconds","agility_enabled","agility_duration_seconds"]:return {}
 			d[k]=patch[k]
-	if not d.get("enabled") is bool or not integer(d.get("duration_seconds"),1,1800):return {}
+	if not d.get("enabled") is bool or not d.get("agility_enabled") is bool or not integer(d.get("duration_seconds"),1,1800) or not integer(d.get("agility_duration_seconds"),1,1800):return {}
 	return d
 func fault(s:String)->bool:why=s;items.clear();return false
 func now()->int:return int(clock.call()) if clock.is_valid() else int(Time.get_unix_time_from_system())
@@ -87,12 +94,13 @@ func load_source(base:String,ledger=null)->bool:
 		if row.size()<=cols.uID or not FACTS.has(row[cols.uID]):continue
 		var id=row[cols.uID];var fact=FACTS[id]
 		var valid=row.size()==h.size() and not seen.has(id) and row[cols.szName]==fact[0] and row[cols.strTypeDesc]=="丹药" and row[cols.uAmountLimit]=="1"
-		var tail="增加%d点的%s上限，持续至早上7点。"%[fact[2],"hp" if fact[1]=="max_hp" else "mp"]
+		var tail="增加%d点敏捷，持续至早上7点。"%fact[2] if fact[1]=="spd" else "增加%d点的%s上限，持续至早上7点。"%[fact[2],"hp" if fact[1]=="max_hp" else "mp"]
 		valid=valid and row[cols.strDesc].contains("作用于人、元婴、幻兽、婴儿") and row[cols.strDesc].ends_with(tail)
 		for k in zeros:valid=valid and row[cols[k]]=="0"
 		if not valid:rejected[id]=true;continue
 		seen[id]={"name":fact[0],"stat":fact[1],"amount":fact[2],"description":row[cols.strDesc]}
 	for id in FACTS:
+		if FACTS[id][1]=="spd" and not cfg.agility_enabled:unavailable[id]="本机敏捷丹已关闭";continue
 		if seen.has(id) and not rejected.has(id):items[id]=seen[id]
 		else:unavailable[id]="原版数值/对象/持续说明未核"
 	if items.is_empty():return fault("本机未匹配任一临时上限丹原记录。")
@@ -122,15 +130,16 @@ func ledger(p:Dictionary,t:int)->Dictionary:
 	for k in d.targets:
 		if not k is String or (k not in ["hero","yuan"] and (not k.begins_with("pet:") or k.length()<5 or k.length()>164)):return {}
 		var sub=d.targets[k]
-		if not sub is Dictionary or sub.size()>2:return {}
+		if not sub is Dictionary or sub.size()>STATS.size():return {}
 		for stat in sub:
 			var rec=sub[stat]
 			if stat not in STATS or not rec is Dictionary or rec.size()!=3 or not FACTS.has(rec.get("item","")) or FACTS[rec.item][1]!=stat or not integer(rec.get("at"),1,int(d.last_clock)) or not integer(rec.get("until"),int(rec.at)+1,int(rec.at)+1800):return {}
 	return d.duplicate(true)
-func active_records(p:Dictionary,key:String,t:int)->Dictionary:
+func active_records(p:Dictionary,key:String,t:int,agility_allowed:bool=true)->Dictionary:
 	var d=ledger(p,t);var who=target(p,key);var out={}
 	if d.is_empty() or who.is_empty():return out
 	for stat in d.targets.get(who.key,{}):
+		if stat=="spd" and not agility_allowed:continue
 		var rec=d.targets[who.key][stat]
 		if int(rec.until)>t and items.has(rec.item):
 			out[stat]={"amount":int(FACTS[rec.item][2]),"until":int(rec.until),"at":int(rec.at),"item":rec.item}
@@ -138,16 +147,18 @@ func active_records(p:Dictionary,key:String,t:int)->Dictionary:
 func battle_snapshot(p:Dictionary)->Dictionary:
 	if not p.has(KEY) or not current():return {}
 	var t=now();var d=ledger(p,t);if d.is_empty():return {}
+	var allow_speed=rules().get("agility_enabled",false)
 	var out={}
 	for key in ["hero","yuan"]:
-		var r=active_records(p,key,t)
+		var r=active_records(p,key,t,allow_speed)
 		if not r.is_empty():out[key]=r
 	for k in p.get("pets",{}):
 		var pet=p.pets[k]
 		if not pet is Dictionary or not pet.get("birth6") is Dictionary or not d.targets.has("pet:"+str(pet.birth6.get("uid",""))):continue
-		var r=active_records(p,"pet/"+k,t)
+		var r=active_records(p,"pet/"+k,t,allow_speed)
 		if not r.is_empty():out["pet/"+k]=r
 	return out
+func duration(stat:String)->int:return int(cfg.get("agility_duration_seconds" if stat=="spd" else "duration_seconds",0))
 func check(p:Dictionary,key:String,id:String,t:int)->Dictionary:
 	var who=target(p,key)
 	if who.is_empty() or not items.has(id) or not p.get("inventory") is Dictionary:return no("实际本人/元婴/带身份的自有幻兽或原丹药未核。")
@@ -157,9 +168,9 @@ func check(p:Dictionary,key:String,id:String,t:int)->Dictionary:
 	if d.is_empty():return no("临时记录格式异常、归属不符或本机时间倒退。")
 	var selected=items[id];var stat=selected.stat;var old=d.targets.get(who.key,{}).get(stat,{})
 	if not old.is_empty() and int(old.until)>t and int(FACTS[old.item][2])>=int(selected.amount):return no("同项已有同等或更强药效，未消耗。")
-	var new_seconds=int(cfg.get("duration_seconds",0))
+	var new_seconds=duration(stat)
 	if new_seconds<1:return no("本机时长未核。")
-	return {"ok":true,"message":"给%s服用%s：%s上限 +%d，持续%d秒？同项替换而不叠加。"%[who.name,selected.name,"生命" if stat=="max_hp" else "法力",selected.amount,new_seconds],"who":who,"item":id,"stat":stat,"count":int(count),"ledger":d,"old":old,"duration":new_seconds}
+	return {"ok":true,"message":"给%s服用%s：%s +%d，持续%d秒？同项替换而不叠加。"%[who.name,selected.name,stat_title(stat),selected.amount,new_seconds],"who":who,"item":id,"stat":stat,"count":int(count),"ledger":d,"old":old,"duration":new_seconds}
 func quote(p:Dictionary,key:String,id:String)->Dictionary:
 	pending={}
 	if not current() or cfg!=rules():return no("原物品或当前本机规则变更，请重开窗口。")
@@ -194,17 +205,20 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	var saved=writer.call(next)
 	if not saved is Dictionary or not saved.get("ok",false):return no("保存失败：丹药和临时状态不变。")
 	p.inventory=next.inventory;p[KEY]=next[KEY]
-	return {"ok":true,"message":"已服用临时上限丹。下一场按有效时间载入，过期自动回落。"}
+	return {"ok":true,"message":"已服用临时丹药。下一场按有效时间载入，过期自动回落。"}
 static func apply_unit(u:Dictionary,records:Dictionary,t:int)->void:
 	if u.get("side")!="ally" or u.has(UNIT):return
 	var applied={}
 	for key in STATS:
 		var rec=records.get(key,{})
 		if rec.is_empty() or int(rec.until)<=t or not FACTS.has(rec.item) or FACTS[rec.item][1]!=key:continue
-		var amount=int(FACTS[rec.item][2]);var current_key=key.trim_prefix("max_")
-		var was_full=int(u[current_key])==int(u[key]);var alive=int(u.hp)>0
-		u[key]=int(u[key])+amount
-		if was_full and alive:u[current_key]=int(u[current_key])+amount
+		var amount=int(FACTS[rec.item][2])
+		if key=="spd":u.spd=int(u.spd)+amount
+		else:
+			var current_key=key.trim_prefix("max_")
+			var was_full=int(u[current_key])==int(u[key]);var alive=int(u.hp)>0
+			u[key]=int(u[key])+amount
+			if was_full and alive:u[current_key]=int(u[current_key])+amount
 		applied[key]=rec.duplicate(true)
 	if not applied.is_empty():u[UNIT]=applied
 static func expire_unit(u:Dictionary,t:int)->bool:
@@ -213,9 +227,10 @@ static func expire_unit(u:Dictionary,t:int)->bool:
 	for stat in u[UNIT].keys():
 		var rec=u[UNIT][stat]
 		if int(rec.at)<=t and int(rec.until)>t:continue
-		var current_key=stat.trim_prefix("max_")
 		u[stat]=maxi(1,int(u[stat])-int(rec.amount))
-		u[current_key]=mini(int(u[current_key]),int(u[stat]))
+		if stat!="spd":
+			var current_key=stat.trim_prefix("max_")
+			u[current_key]=mini(int(u[current_key]),int(u[stat]))
 		u[UNIT].erase(stat);changed=true
 	if u[UNIT].is_empty():u.erase(UNIT)
 	return changed

@@ -38,10 +38,13 @@ func go():
 	var toxin={"turns":3,"power":100,"source_id":enemy.id,"source_body":enemy.source_appearance,"source_pet_key":"","source_pet_uid":""}
 	joint[SupportModel.SKEY]={PoisonModel.BLOOD:toxin.duplicate(true)};before_joint=joint.hp;ej=[]
 	ck(not PoisonModel.tick(s,ej,joint) and before_joint-joint.hp==88 and ej[0].amount==88 and SupportModel.state(joint,PoisonModel.BLOOD).turns==2,"actual combined poison tick uses common mitigation only once, no double sea reduction")
+	var cap_layer=preload("res://game/school_vital_layers.gd");var natural_max=int(joint.max_hp)
+	ck(not cap_layer.set_status(joint,"200000",2,6,true).is_empty() and joint.max_hp==natural_max+roundi(natural_max*.06),"controlled skill-limited sea body gains reversible cap before lethal toxin")
 	joint.hp=1;joint.core_clear_temp=false;joint.core_revive={"chance":100,"percent":80,"cap":10000,"id":"6199308"}
 	joint[SupportModel.SKEY][PoisonModel.GROUP]=toxin.duplicate(true);ej=[]
 	ck(PoisonModel.tick(s,ej,joint) and joint.hp>0 and joint.core_revived and SupportModel.state(joint,PoisonModel.BLOOD).is_empty() and SupportModel.state(joint,PoisonModel.GROUP).is_empty() and ej.count({})==0,"lethal periodic tick signals turn skip even if controlled same-body revive succeeds; both toxins clear")
 
+	ck(joint.max_hp==natural_max and not joint.has(cap_layer.UNIT) and SupportModel.state(joint,"200000").is_empty() and joint.hp==mini(10000,roundi(natural_max*.8)),"central defeat removes temporary cap before original auto-revive calculates restored health")
 	var copied=sea.duplicate(true);copied.assist_uid="wrong";ck(Kin.incoming(copied,100)==100,"wrong actual birth UID gets no reduction")
 	copied=sea.duplicate(true);copied.source_pet_id="other";ck(Kin.incoming(copied,100)==100,"no applying effect copied to wrong individual")
 	copied=sea.duplicate(true);copied.source_appearance="monster_101";ck(Kin.incoming(copied,100)==100,"no borrowed appearance")

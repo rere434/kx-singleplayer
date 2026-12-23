@@ -154,7 +154,7 @@ static func gem_effects(piece:Dictionary,row:Dictionary)->Dictionary:
 	for id in socket_gems(piece):
 		var spec=row.get("socket_gems",{}).get(id,{})
 		if spec.is_empty() and id==MANA_GEM and row.get("socket_mana",0)==250:spec={"kind":"mana","value":250,"rank":1}
-		if spec.get("kind","") not in ["mana","speed","reduction","life","damage"]:continue
+		if spec.get("kind","") not in ["mana","speed","reduction","life","damage","experience"]:continue
 		out[spec.kind]+=int(spec.value)
 		if spec.kind=="reduction":out.parts.append(int(spec.value))
 		# Official high-tier bonus is recorded on the wearer. No invented power-to-damage formula.

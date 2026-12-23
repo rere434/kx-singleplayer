@@ -1,1 +1,1 @@
-{"schema":"kx.school-recovery/1","enabled":true,"fees":{"200032":35,"200024":45,"200012":55},"hot_refresh":true,"revive_clear_temp":true,"cleanse_bleed":true}
+{"schema":"kx.school-recovery/1","enabled":true,"fees":{"200032":35,"200024":45,"200012":55,"200083":50},"hot_refresh":true,"revive_clear_temp":true,"cleanse_bleed":true,"hot_stack":"strongest"}

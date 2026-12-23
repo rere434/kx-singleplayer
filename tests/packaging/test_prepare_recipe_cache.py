@@ -87,6 +87,14 @@ def main():
         ok(sig(cf2)!=sig(cf) and cf2["entries"]["ini/flyeffect.ini"]["sha256"]==digest(flight),"same-size same-mtime flight source change invalidates")
         flight.unlink()
         ok(prep.recipe_catalog(catalogue())["ini/flyeffect.ini"] is None,"optional flight recipe deletion detected")
+        arr=put(root/"ini/BattleArray.ini",b"[10000101]\nEffect1=first1\nEffect2=hold1\nEffect3=last1\n")
+        ca=catalogue()
+        ok(prep.recipe_catalog(ca)["ini/battlearray.ini"][1]==digest(arr),"actual independent array recipe hashed")
+        same_metadata_edit(arr,b"[10000101]\nEffect1=first2\nEffect2=hold1\nEffect3=last1\n")
+        ca2=catalogue()
+        ok(sig(ca2)!=sig(ca),"same-metadata independent array edit invalidates")
+        arr.unlink()
+        ok(prep.recipe_catalog(catalogue())["ini/battlearray.ini"] is None,"optional array source removal detected")
         # Real bake/publish function with a stub child that emits a tiny test-only header.
         child_calls=[];mutate=[False]
         def fake_child(cmd,**kwargs):

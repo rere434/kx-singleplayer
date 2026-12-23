@@ -353,7 +353,7 @@ func _eligible(id:String)->String:
 		if not iron_save.is_valid():return "当前不可改动防具。"
 		return growth.book.armor.can_wear(profile,id)
 	if id=="8003013" and growth.book.quality_source.gem.get("id")==id:return "品质材料：在品质改良窗口使用，不可佩戴。"
-	if Vital.FACTS.has(id):return "临时上限丹不可佩戴。请在战外右键使用。"
+	if Vital.FACTS.has(id):return "临时丹药不可佩戴。请在战外右键使用。"
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if care_rows.has(id):return "幻兽忠诚丹不可佩戴。"
 	if feed_row.get("id","")==id and id!="":return "圣兽魔晶不可佩戴。"
@@ -531,7 +531,7 @@ func refresh()->void:
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif vital_rows.has(selected):
-		var m=vital_rows[selected];detail.text="%s ×%d · %s上限 +%d（临时）\n右键战外选择本人／元婴／自有宠；不永久增点。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="max_hp" else "法力",m.amount]
+		var m=vital_rows[selected];detail.text="%s ×%d · %s +%d（临时）\n右键战外选择本人／元婴／自有宠；不永久增点。"%[m.name,int(profile.inventory[selected]),Vital.stat_title(m.stat),m.amount]
 	elif medicine_rows.has(selected):
 		var m:Dictionary=medicine_rows[selected]
 		detail.text="%s　×%d · 战斗药品\n本机人物自用：%s 最多 +%d，不超过上限。\n普通斗法 → 辅助 → 道具；不能佩戴。"%[m.name,int(profile.inventory[selected]),"生命" if m.stat=="hp" else "法力",int(m.amount)]

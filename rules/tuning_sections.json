@@ -1,7 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
-    "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"开启临时上限丹"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"}}},
+    "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"临时丹总开关（上限／敏捷）"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"},"agility_enabled":{"type":"bool","label":"允许敏捷丹（独立spd药效）"},"agility_duration_seconds":{"type":"int","min":1,"max":1800,"label":"新敏捷丹独立时长（秒）"}}},
     "body_expball": {
       "base": "body_expball.json", "file": "body_expball.local.json",
       "fields": {
@@ -170,7 +170,9 @@
         "blood_pack3_silver":{"type":"int","min":1,"max":1000000,"label":"三宝血脂石礼包本机银价","source":"本机取得方式，原礼包3枚、武器第一孔3石。"},
         "blood_pack10_silver":{"type":"int","min":1,"max":1000000,"label":"至尊血脂石包本机银价","source":"本机取得方式，原礼包10枚、武器第二孔10石。"},
         "fusion_silver":{"type":"int","min":0,"max":1000000,"label":"宝石每次融合本机工费","source":"原官网10初、30中确定；无明确额外费，默认0本机银。"},
-        "allow_direct_high_tiers":{"type":"bool","label":"保留本机中高级宝石直购","source":"默认保留历史本机货架，也可关闭直购而仍保留已经取得的实物及融合。"}
+        "allow_direct_high_tiers":{"type":"bool","label":"保留本机中高级宝石直购","source":"默认保留历史本机货架，也可关闭直购而仍保留已经取得的实物及融合。"},
+        "experience_cap":{"type":"int","min":1,"max":160,"label":"本机经验宝石总加成上限百分比","source":"单机现有8槽*2孔*10%=160物理上限；原服叠加上限未证，默认仅限本机可穿孔。"},
+        "experience_rounding":{"type":"enum","choices":["floor","nearest","ceil"],"label":"经验宝石统一取整","source":"本机在实际主角分流后的基础经验上合计一次取整，不乘元婴/宠/保育员/独立休息额外经验。"}
       }
     },
     "herb_forage": {
@@ -2158,12 +2160,24 @@
       "fields": {
         "enabled": {
           "type": "bool",
-          "label": "开放后续召魂/玉清/祛邪"
+          "label": "开放后续召魂/玉清/祛邪/甘露"
         },
         "hot_refresh": {
           "type": "bool",
           "label": "持续治疗重施刷新次数",
           "source": "原刷新不明，单机选择"
+        },
+        "hot_stack": {
+          "type":"enum",
+          "choices":["strongest","independent"],
+          "label":"同体玉清与甘露叠加",
+          "source":"原同组持续状态，叠加未证，默认强者"
+        },
+        "fees.200083": {
+          "type":"int",
+          "min":0,
+          "max":1000000,
+          "label":"九天甘露本机传习银"
         },
         "revive_clear_temp": {
           "type": "bool",
@@ -2288,6 +2302,18 @@
         "pricing.100007":{"type":"int_pair","min":0,"max":50000,"label":"驭兽II阶本机银及逐阶加价"},
         "pricing.600007":{"type":"int_pair","min":0,"max":50000,"label":"百影II阶本机银及逐阶加价"},
         "pricing.600003":{"type":"int_pair","min":0,"max":50000,"label":"饮血II阶本机银及逐阶加价"}
+      }
+    },
+    "school_vital_skills": {
+      "base":"school_vital_skills_policy.json","file":"school_vital_skills.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放四种原上限增减术"},
+        "refresh":{"type":"bool","label":"重复施放刷新，不增加技能幅度"},
+        "shura_curse_mode":{"type":"enum","choices":["strict_table","guide_ordinary"],"label":"修罗上限历史普通术开关","source":"本机原法术140MP+500GP，原指南64MP未列GP；严格模式锁，主动选历史普通术才开放"},
+        "fees.200000":{"type":"int","min":0,"max":1000000,"label":"易筋洗髓本机传习银"},
+        "fees.200001":{"type":"int","min":0,"max":1000000,"label":"六识神通本机传习银"},
+        "fees.300000":{"type":"int","min":0,"max":1000000,"label":"血煞咒本机传习银"},
+        "fees.300001":{"type":"int","min":0,"max":1000000,"label":"化魔咒本机传习银"}
       }
     },
     "school_poison": {

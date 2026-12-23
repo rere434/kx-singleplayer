@@ -1168,7 +1168,8 @@ func equipment_page(purchased_id:String="")->void:
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
 	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("经验值球 · 本机补给",page.open_body_expball))
-	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("临时上限丹",page.open_vital_draughts))
+	if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():
+		var temporary=btn("临时上限丹",page.open_vital_draughts);temporary.tooltip_text="人物／元婴／本人幻兽的生命、法力上限丹及敏捷丹（临时）";actions.add_child(temporary)
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))

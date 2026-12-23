@@ -34,9 +34,9 @@ func run():
 	var facts=s.facts
 	ck(facts.robe_items.size()==24 and facts.boots_items.size()==8 and facts.belt_items.size()==8 and wear.facts.robe_items.size()==24 and wear.facts.boots_items.size()==8 and f.robe_routes.size()==18 and f.routes.size()==23 and f.graded_routes.size()==44,"real all ordinary armor families with original 18 new clothing level edges")
 	for id in facts.robe_items:
-		ck(facts.row(id).armor_slot=="robe" and facts.row(id).gems.size()==9 and facts.compatible(id,"8001015") and not facts.compatible(id,"8001007") and not facts.compatible(id,"8001004") and wear.facts.row(id).max==State.wear_cap(facts.row(id)),"source robe slot, life/speed/mana only "+id)
+		ck(facts.row(id).armor_slot=="robe" and facts.row(id).gems.size()==12 and facts.compatible(id,"8001015") and not facts.compatible(id,"8001007") and not facts.compatible(id,"8001004") and wear.facts.row(id).max==State.wear_cap(facts.row(id)),"source robe slot life/speed/mana/XP "+id)
 	for id in facts.boots_items:
-		ck(facts.row(id).armor_slot=="boots" and facts.row(id).gems.size()==6 and facts.compatible(id,"8001016") and facts.compatible(id,"8001019") and not facts.compatible(id,"8001013") and not facts.compatible(id,"8001007") and not facts.compatible(id,"8001004") and wear.facts.row(id).max==State.wear_cap(facts.row(id)),"original shoe restriction "+id)
+		ck(facts.row(id).armor_slot=="boots" and facts.row(id).gems.size()==9 and facts.compatible(id,"8001016") and facts.compatible(id,"8001019") and not facts.compatible(id,"8001013") and not facts.compatible(id,"8001007") and not facts.compatible(id,"8001004") and wear.facts.row(id).max==State.wear_cap(facts.row(id)),"original shoe restriction "+id)
 	ck(not facts.has("201000") and not wear.facts.has("201000") and f.target("201000")=="","cash/event cloak isn't ordinary robe")
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.armor.load_local(src)
 	var cr=Role.new();cr.load_local(external);var grow=Growth.new().setup(b)

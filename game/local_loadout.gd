@@ -37,5 +37,5 @@ func socket_effects(p:Dictionary,source)->Dictionary:
 		var marked=Mark.record(p,id)
 		if not source.piece_ok(id,marked):continue
 		var fx=Mark.gem_effects(marked,{"socket_gems":proof.gems})
-		for k in ["mana","speed","life","power"]:out[k]+=int(fx[k])
+		for k in ["mana","speed","life","power","experience"]:out[k]+=int(fx[k])
 	return out

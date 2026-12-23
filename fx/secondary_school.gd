@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术"}
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
 const PET_CONTRIBUTION=["100007","500052","300072"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison"}
@@ -14,11 +14,26 @@ static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->boo
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
 	return false
-const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse"}
-const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time"}
+const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse","200083":"buff","200000":"buff","200001":"buff","300000":"debuff","300001":"debuff"}
+const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time","200083":"heal_over_time","200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp"}
+
+# These original spells change the capacity of a resource, not damage or
+# healing. Signed actual simulator deltas are never inferred from the art.
+const CAP_STATUS={"200000":["20000001","magic600_2","NULL","2"],"200001":["20000101","magic601_2","NULL","2"],"300000":["30000001","magic500_2","NULL","2"],"300001":["30000101","magic501_2","NULL","2"]}
+const CAP_SIGN={"200000":1,"200001":1,"300000":-1,"300001":-1}
+static func _capacity_value_ok(id:String,r:Dictionary)->bool:
+	return str(r.get("scope",""))==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*CAP_SIGN[id]>0
+
+static func capacity_result(id:String,e:Dictionary)->bool:
+	if e.get("stat")!=SUPPORT_STATS[id] or int(e.get("amount",0))<=0 or int(e.get("percent",0))*CAP_SIGN[id]<=0:return false
+	var lower=1
+	for k in ["base_max","absolute_max","skill_delta","before_max","after_max","before_current","after_current"]:
+		if not e.has(k) or not typeof(e[k]) in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(e[k])) or float(e[k])!=floor(float(e[k])):return false
+	return int(e.base_max)>=lower and int(e.absolute_max)>=0 and int(e.before_max)>=lower and int(e.after_max)>=lower and int(e.before_current)>=0 and int(e.after_current)>=0 and int(e.before_current)<=int(e.before_max) and int(e.after_current)==mini(int(e.before_current),int(e.after_max)) and int(e.after_max)==int(e.base_max)+int(e.absolute_max)+int(e.skill_delta)
 
 static func support_result(id:String,e:Dictionary)->bool:
 	if not SUPPORT_KINDS.has(id) or e.get("kind")!=SUPPORT_KINDS[id]:return false
+	if CAP_STATUS.has(id):return capacity_result(id,e)
 	if id=="200020":return int(e.get("amount",-1))>=0 # a paid full-life heal is still a true receiver
 	if id=="200032":return int(e.get("amount",0))>0
 	if id=="200012":
@@ -29,10 +44,15 @@ static func support_result(id:String,e:Dictionary)->bool:
 static func support_label(e:Dictionary)->String:
 	var id=str(e.get("skill",""))
 	if not support_result(id,e):return ""
+	if CAP_STATUS.has(id):
+		var stat="生命" if e.stat=="max_hp" else "法力"
+		var text="%s上限 %s%d%% · %d→%d · %s%d回合"%[stat,"+" if int(e.percent)>0 else "−",absi(int(e.percent)),int(e.before_max),int(e.after_max),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
+		if int(e.before_current)!=int(e.after_current):text+=" · 当前%d→%d"%[int(e.before_current),int(e.after_current)]
+		return text
 	if id=="200020":return "生命已满" if int(e.amount)==0 else "+%d"%int(e.amount)
 	if id=="200032":return "复起 +%d"%int(e.amount)
 	if id=="200012":return "解除%d项不良状态"%int(e.amount) if int(e.amount)>0 else "无不良状态"
-	if id=="200024":return "玉清 · %d%% · %s%d回合"%[int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
+	if id in ["200024","200083"]:return "%s · %d%% · %s%d回合"%["玉清" if id=="200024" else "甘露",int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
 	var stat="减伤" if id=="200007" else {"physical":"物理承伤","all_direct":"直接承伤"}.get(str(e.get("scope","")),"易伤")
 	var sign="−" if id=="200007" else "+"
 	return "%s %s%d%% · %s%d回合"%[stat,sign,int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
@@ -52,16 +72,19 @@ static func family_label(u:Dictionary)->String:
 static func support_status(unit:Dictionary)->Array:
 	var out:Array=[];var values=unit.get("school_support_status",{})
 	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in ["200007","300067","200024","400001","300072","300042"]:
+	for id in ["200007","300067","200024","400001","300072","300042","200083"]:
 		var status=values.get(id,{})
-		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d"}[id]%int(status.turns))
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d"}[id]%int(status.turns))
+	for id in CAP_STATUS:
+		var status=values.get(id,{})
+		if status is Dictionary and _capacity_value_ok(id,status):out.append({"200000":"命↑%d","200001":"法↑%d","300000":"命↓%d","300001":"法↓%d"}[id]%int(status.turns))
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
 const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30002801","magic_300028_sta","NULL","2"]}
 const CONTROL_KINDS={"300027":"stone","300028":"confusion"}
 const DOT_STATUS={"300072":["30007201","eud_skill_sy_2","NULL","3"],"300042":["30004201","buff_542","NULL","3"]}
-const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
+const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["20008301","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
 static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
 static func periodic_tick_ref(source:String,id:String)->Dictionary:
 	if not PERIODIC.has(id):return {}
@@ -71,6 +94,7 @@ static func control_status_ref(source:String,id:String)->Dictionary:
 	if CONTROL.has(id):return _status_ref(source,CONTROL[id],true)
 	if PERIODIC.has(id):return _status_ref(source,PERIODIC[id],true)
 	if DOT_STATUS.has(id):return _status_ref(source,DOT_STATUS[id],true)
+	if CAP_STATUS.has(id):return _status_ref(source,CAP_STATUS[id],true)
 	return {}
 
 static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
@@ -95,6 +119,38 @@ static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
 
 # Exact direct group links only. The original nine-column flight records
 # are not yet interpreted as movement/time; no custom trajectory is implied.
+# Independent original array source phases. The table alone does not
+# recover the original battlefield placement or life-cycle timing.
+static func direct_array_refs(source:String)->Dictionary:
+	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
+	var path=db._safe_file(["ini","BattleArray.ini"])
+	var f=FileAccess.open(path,FileAccess.READ) if not path.is_empty() else null
+	if not f or f.get_length()>2097152:return {}
+	var key_re=RegEx.new();key_re.compile("^[0-9]{8}$")
+	var name_re=RegEx.new();name_re.compile("^[A-Za-z0-9_-]{1,96}$")
+	var rows={};var seen={};var current=""
+	while f.get_position()<f.get_length():
+		var line=f.get_line().trim_prefix("\uFEFF").strip_edges()
+		if line.length()>32768:return {}
+		if line.is_empty() or line.begins_with(";") or line.begins_with("#"):continue
+		if line.begins_with("[") and line.ends_with("]"):
+			current="";var key=line.substr(1,line.length()-2)
+			if not key_re.search(key) or int(key.right(2))<=0:continue
+			if seen.has(key):rows.erase(key);continue
+			seen[key]=true;rows[key]=[];current=key
+		elif not current.is_empty():rows[current].append(line)
+	var out={}
+	for key in rows:
+		var seq:Array=rows[key]
+		if seq.size()!=3:continue
+		var refs={}
+		for line in seq:
+			var a=line.split("=",true)
+			if a.size()!=2 or a[0] not in ["Effect1","Effect2","Effect3"] or refs.has(a[0]) or not name_re.search(a[1]):refs.clear();break
+			refs[a[0]]=a[1].to_lower()
+		if refs.size()==3:out[str(key).left(6)+":"+str(int(str(key).right(2)))]=[refs.Effect1,refs.Effect2,refs.Effect3]
+	return out
+
 static func direct_flight_refs(source:String)->Dictionary:
 	var db=preload("res://runtime/content_db.gd").new();db.root_path=source
 	var path=db._safe_file(["ini","flyeffect.ini"])
@@ -149,10 +205,13 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	for id in PERIODIC.keys()+DOT_STATUS.keys():
 		var r=values.get(id,{})
 		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0:out[id]=int(r.turns)
+	for id in CAP_STATUS:
+		var r=values.get(id,{})
+		if r is Dictionary and _capacity_value_ok(id,r):out[id]=int(r.turns)
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
-	return control_result(e) or dot_status(e) or (str(e.get("skill",""))=="200024" and support_result("200024",e))
+	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083"] or CAP_STATUS.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
 # A real forced action is accompanied by the simulator's actual attack
 # result, not another cast. The explicit marker may not borrow a second
@@ -169,7 +228,7 @@ static func confusion_forced(events:Array,i:int)->bool:
 	return false
 
 static func hot_tick(e:Dictionary)->bool:
-	return e.get("kind")=="heal" and str(e.get("skill",""))=="200024" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
+	return e.get("kind")=="heal" and str(e.get("skill","")) in ["200024","200083"] and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
 
 static func dot_tick(e:Dictionary)->bool:
 	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
@@ -185,7 +244,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
-	var result_actor=who;var limit=2 if id=="200640" else (1 if id=="300042" else 100)
+	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) else (1 if id=="300042" else 100)
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)

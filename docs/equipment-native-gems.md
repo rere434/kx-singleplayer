@@ -1,6 +1,6 @@
 # 原两孔与七类宝石数据：法力、敏捷、直接减伤（M34历史验收）
 
-M37衣、鞋原适用部位新增见[普通防具全货架](equipment-armor-completion.md)。
+M42补充[真实经验宝石5/8/10%普通人物经验](equipment-experience-gems.md)；M37衣、鞋原适用部位新增见[普通防具全货架](equipment-armor-completion.md)。
 
 M35补充[独立腰带生命宝石与耐久](equipment-belt-gems.md)，对应原生命3种；M36补充[本人主手血脂石武器开孔与附伤](equipment-main-hand-gems.md)，对应原附伤3种；以下保留当时饰品9枚的验收范围。
 

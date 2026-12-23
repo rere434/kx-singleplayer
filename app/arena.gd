@@ -52,8 +52,9 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var source_cues=SourceCues.new()
-var hot_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
+var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
+var native_array_refs:Dictionary={}
 var control_refs:Dictionary={};var control_pending:Dictionary={};var control_attempted:Dictionary={};var control_serial:=0
 var selected:String=""
 var hover_target:=""
@@ -170,14 +171,17 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
+	source_skills.merge(SecondarySchool.CAP_STATUS)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	hot_event_ref=SecondarySchool.hot_tick_ref(root_path)
+	dew_event_ref=SecondarySchool.periodic_tick_ref(root_path,"200083")
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
+	native_array_refs=SecondarySchool.direct_array_refs(root_path)
 	control_refs.clear();control_attempted.clear();control_pending.clear()
-	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys():
+	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
 		var ref=SecondarySchool.control_status_ref(root_path,k)
 		if not ref.is_empty():control_refs[k]=ref
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
@@ -476,13 +480,20 @@ func play_events(events:Array)->void:
 				if not event_ref.is_empty():sk_fx._push_layer("400001",event_ref,_chest(victim))
 				_pop(victim,note,Color("#ffde59")),[victim])
 			continue
+		if k=="hot_suppressed" and s in ["200024","200083"]:
+			if not actors.has(dst):continue
+			var suppressed_target:String=dst;var suppressed_label:String=("玉清" if s=="200024" else "甘露")+" · 本回合未叠加"
+			var slot:int=cnts.get(dst,0);cnts[dst]=slot+1
+			_after(.15,func():_pop(suppressed_target,suppressed_label,Color("#ded0ff"),float(slot%3)*13.),[suppressed_target])
+			continue
 		if SecondarySchool.hot_tick(e):
 			if not actors.has(dst):continue
-			var tick_target:String=dst;var text:="玉清 +%d"%amount if amount>0 else "玉清 · 生命已满"
+			var tick_target:String=dst;var tick_skill:String=s;var name_:String="玉清" if s=="200024" else "甘露";var ref:Dictionary=hot_event_ref if s=="200024" else dew_event_ref;var text:String=(name_+" +%d"%amount) if amount>0 else (name_+" · 生命已满")
+			var slot:int=cnts.get(dst,0);cnts[dst]=slot+1
 			_after(maxf(.15,float(status_delays.get(dst,0.))+.12),func():
 				if flags[tick_target].has("ko"):return
-				if not hot_event_ref.is_empty():sk_fx._push_layer("200024",hot_event_ref,_chest(tick_target))
-				_pop(tick_target,text,Color("#dbbaff")),[tick_target])
+				if not ref.is_empty():sk_fx._push_layer(tick_skill,ref,_chest(tick_target))
+				_pop(tick_target,text,Color("#dbbaff"),float(slot%3)*13.),[tick_target])
 			continue
 		if NativePetPresentation.NAMES.has(s):
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
@@ -586,7 +597,7 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
-				if SecondarySchool.CONTROL.has(s) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+				if (SecondarySchool.CONTROL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0)) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
@@ -614,12 +625,18 @@ func play_events(events:Array)->void:
 						else:
 							var missing=refs.filter(func(key):return not sk_fx.groups.get(key,{}).has("src"))
 							details.append("原飞行组未接：%s（%s）"%["、".join(refs),"原组缺" if not missing.is_empty() else "原组已备，轨迹未恢复"])
+					if not missing_rank and native_array_refs.has(s+":"+str(fx_rank)):
+						var array_refs:Array=native_array_refs[s+":"+str(fx_rank)]
+						var no_array=array_refs.filter(func(key):return not sk_fx.groups.get(key,{}).has("src"))
+						if not no_array.is_empty():details.append("原阵面%d组缺"%no_array.size())
+						if no_array.size()<array_refs.size():details.append("原阵面已有组，摆位/时序未恢复")
 					if s=="200032":details.append("原复起动作未证；恢复原待机")
 					if s=="6197191":details.append("原表无命中组；原复起动作未证，恢复原待机")
 					if not own_core:details.append("内丹原个体或外观不匹配")
 					if not own_star:details.append("主将原个体、星级或外观不匹配")
-					if s=="200024" and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
-					if SecondarySchool.CONTROL.has(s) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if s in ["200024","200083"] and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if (SecondarySchool.CONTROL.has(s) or SecondarySchool.CAP_STATUS.has(s)) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if s=="200083" and (dew_event_ref.is_empty() or not sk_fx.groups.get(dew_event_ref.get("name",""),{}).has("src")):details.append("缺原甘露周期组；只显示实际回复")
 					if s in ["300072","300042"]:
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 						details.append("原周期事件组空；仅实际损血")
@@ -633,9 +650,10 @@ func play_events(events:Array)->void:
 			if k in ["stone","confusion"] and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
 			if k=="revive" and (s not in ["200032","6197191"] or not flags[dst].has("ko")):continue
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
-			if k=="heal" and s=="200024":continue # periodic recovery uses only its verified status event group
+			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
-			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"]:continue
+			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"] and not SecondarySchool.CAP_STATUS.has(s):continue
+			if SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.support_result(s,e):continue
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
@@ -661,11 +679,11 @@ func play_events(events:Array)->void:
 			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
 			if SecondarySchool.lasting_result(e):_stage_control_result(s,dst,result_delay)
 			if k in ["damage","bleed"]:damage_delays[dst]=maxf(result_delay,float(damage_delays.get(dst,0.)))
-			if k=="buff" and s=="200024":status_delays[dst]=result_delay
+			if k=="buff" and s in ["200024","200083"]:status_delays[dst]=result_delay
 			_after(result_delay,func():
 				if kk=="revive" and flags[target_id].has("ko"):return
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
-				if control_hit>0 and kk in ["stone","confusion"]:_source_cast(target_id,control_hit)
+				if control_hit>0 and kk in ["stone","confusion","debuff"]:_source_cast(target_id,control_hit)
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	_repaint()
 func _skill_name(id:String)->String:
