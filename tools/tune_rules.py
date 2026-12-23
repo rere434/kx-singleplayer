@@ -44,6 +44,7 @@ def groups():
 def val(m,v):
     t=m["type"]
     if t=="bool":ok=type(v) is bool
+    elif t=="int_pair":ok=type(v) is list and len(v)==2 and all(type(x) is int and m["min"]<=x<=m["max"] for x in v)
     elif t=="enum":ok=type(v) is str and v in m["choices"]
     else:ok=(type(v) is int if t=="int" else type(v) in (int,float)) and math.isfinite(v) and m["min"]<=v<=m["max"]
     if not ok:raise ValueError("数值或类型无效："+str(m["label"]))

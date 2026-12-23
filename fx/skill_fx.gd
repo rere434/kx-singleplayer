@@ -155,6 +155,25 @@ func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1, i
 		_missing(str(id),"uFlyIndex",str(a.uFlyIndex),"flight not implemented")
 	return true
 
+# Drop pending/visible art belonging to the retired occupant. Other targets still receive
+# their original layers; never let a delayed hit on the old pet land on its replacement.
+func retire_seat(id:String,body:Vector2,feet:Vector2)->void:
+	var retained:Array[Dictionary]=[]
+	for ev in _queue:
+		if ev.src.is_equal_approx(body):continue
+		if ev.has("impact") and ev.impact.has("contacts"):
+			var before=ev.impact.contacts.size()
+			ev.impact.contacts=ev.impact.contacts.filter(func(c):return str(c.get("id",""))!=id and not c.pos.is_equal_approx(body))
+			if before>0 and ev.impact.contacts.is_empty():continue
+			var count_after=ev.impact.contacts.size()
+			if count_after<before and ev.impact.has("ground"):
+				ev.impact.ground=(ev.impact.ground*before-feet*(before-count_after))/float(count_after)
+		elif ev.ph=="hit" and ev.dst.is_equal_approx(body):continue
+		retained.append(ev)
+	_queue=retained
+	active=active.filter(func(s):return not (s.anchor_kind in ["target","caster","ground"] and (s.pos.is_equal_approx(body) or s.pos.is_equal_approx(feet))))
+	queue_redraw()
+
 func clear_fx() -> void:
 	active.clear()
 	_queue.clear()

@@ -73,7 +73,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	title=label(rr,"",25,Color("#ffe1a0"));desc=label(rr,"",18);source_line=label(rr,"",14,Color("#c2bda9"))
 	status=label(rr,"先选择法术，再确认学习。",15,Color("#c1e4ec"))
 	var buttons=HBoxContainer.new();rr.add_child(buttons);btn=button(buttons,"预览修习",preview);yes=button(buttons,"确认修习",commit);no=button(buttons,"取消",cancel)
-	label(body,"两项心法开放到二阶；其他格和更高阶未实装。树底板为本机原图，其他格只是原背景，不代表已开放整棵技能树。",13)
+	label(body,"每阶独立核对原门槛、耗法和效果。来源不齐就在前一阶停止，不借用低阶演出。树底板为本机原图，其他格只是原背景，不代表已开放整棵技能树。",13)
 	lesson(pick);return approved
 func _style_tex(texture:Texture2D)->StyleBoxTexture:
 	var st=StyleBoxTexture.new();st.texture=texture;st.set_content_margin_all(2);return st
@@ -88,18 +88,22 @@ func refresh():
 	var screen_pos=Vector2(93,306) if pick=="200005" else Vector2(295,509)
 	skill_node.position=(screen_pos-Vector2(73,90))*Vector2(268./423.,306./489.)
 	var tier=int(known.known.get(pick,0)) if known.ok else 0
-	var can_show=got and model.second.has(pick) and ident=="penglai"
-	var current=r if tier<2 else model.second.get(pick,{})
-	if can_show:r=model.second[pick]
-	title.text="%s　%s"%[r.name,["Ⅰ　未习得","Ⅰ　已习得","Ⅱ　已习得"][clampi(tier,0,2)]]
-	desc.text=("现在：%s\n"%current.get("description","对应资料缺失；不以一级代替。") if got else "")+("下一阶：" if tier==1 and can_show else "")+"人物 %d 级　·　耗法 %d\n%s"%[r.level,r.cost,r.description]
+	var want=1 if not got else tier+1
+	var current=model.rank_row(pick,tier) if got else {}
+	var next=model.rank_row(pick,want) if ident=="penglai" or not got else {}
+	var shown=next if not next.is_empty() else current
+	title.text="%s　%s"%[r.name,("已会 %d 阶"%tier) if got else "未习得"]
+	desc.text=("当前 %d 阶　%s\n"%[tier,current.get("description","当前源缺资料，不能施放。")] if got else "")
+	if not next.is_empty():desc.text+="%s%d阶：人物%d级，耗法%d。\n%s"%["下一阶 " if got else "可习 ",want,next.level,next.cost,next.description]
 	btn.text="预览升阶" if got else "预览修习";yes.text="确认升阶" if got else "确认修习"
-	source_line.text="原树记录：Money %d / EMoney %d / NeedExp %d。字段不折算为银两。\n本机传习费：%d 两；确认后写入人物存档。"%[r.source_costs[0],r.source_costs[1],r.source_costs[2],(model.fees2.get(pick,0) if can_show else model.cfg.fees[pick])]
-	if can_show:source_line.text+=("\n前置：%s一级。"%r.name if tier==1 else "\n本次已学；三级暂未开放。")
-	if can_show and model.fees2.is_empty():source_line.text="原树的需求字段不折算为银两；本机升阶已关闭或费用无效。"
-	if got and ident=="penglai" and not model.second.has(pick):
-		source_line.text=model.second_status
-		if tier==2:desc.text="档内已学二阶；当前缺配套原资料，暂不可施放。不会用一级替代。"
+	var fee=model.tuition(pick,want)
+	source_line.text=""
+	if not shown.is_empty():source_line.text="原树：Money %d / EMoney %d / NeedExp %d；不折算为银两。"%[shown.source_costs[0],shown.source_costs[1],shown.source_costs[2]]
+	if not next.is_empty():
+		source_line.text+="\n"+("本机传习费 %d 两。"%fee if fee>=0 else "本机升阶费未启用。")
+		if got:source_line.text+=" 须已会%d阶。"%tier
+	source_line.text+="\n已核可用最高 %d 阶。"%model.upper.limit.get(pick,1)
+	if not next.is_empty() and int(next.rank)>=3:source_line.text+=" 演出只认本阶；无素材则只结算数值。"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
 	var chk=model.check(p,pick);btn.disabled=not chk.ok
 	if not chk.ok:status.text=chk.message

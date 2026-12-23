@@ -24,6 +24,7 @@ var _warn:=""
 var story
 var story_page
 var story_writer:Callable
+var depot_writer:Callable
 var story_level_step:int=100
 var story_routing=false
 var _track_story=false

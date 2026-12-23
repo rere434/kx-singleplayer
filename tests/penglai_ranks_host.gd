@@ -31,6 +31,8 @@ func run():
 		if not await fight_win():done();return
 		loops+=1
 	if not ck(ui.profile.level>=15 and loops>0 and lessons() and click("辅助系") and click("预览升阶") and click("确认升阶") and rank2skills(),"ordinary battles actually reach 15; second skill upgraded"):done();return
+	if has_method("after_second_grade"):
+		await call("after_second_grade");return
 	var before=FileAccess.get_file_as_bytes(SLOT);var w=int(ui.profile.wins);var money=int(ui.profile.gold)
 	if not ck(await fresh_home() and before==FileAccess.get_file_as_bytes(SLOT) and rank2skills() and is_named(ui.profile) and ui.profile.gold==money and await world_from_home(),"cold boot keeps person, both rank2 records and purse; no slot rewrite"):done();return
 	if not ck(click("进入斗法") and ui.sim._skill("200022").rank==2 and ui.sim._skill("200005").rank==2,"real ordinary battle book snapshots both restored tiers"):done();return
@@ -67,4 +69,13 @@ func run():
 		await process_frame
 	if not ck(buff and heal and ui.sim.result=="lose" and disk().profile.wins==w and disk().profile.gold==money and rank2skills(),"subsequent ordinary defeat awards nothing and does not remove lessons"):done();return
 	proof.wins=w;proof.final_gold=money;proof.required_level=ui.profile.level;proof.defeat_turns=turns
-	await create_timer(1.5).timeout;done()
+	# Return through the real host before quitting; wait only for observed arena-owned native audio.
+	var sound=ui.stage.sk_fx.audio;sound.watch_retirement()
+	var refs=sound.retirement_probes();refs.append_array(sound._streams.values().map(func(s):return weakref(s)))
+	proof.audio_probes=refs.size()
+	if not ck(not refs.is_empty() and click("返回地图") and ui.screen=="world" and sound.closed,"defeated player returns to map; actual native audio stopped"):done();return
+	var started=Time.get_ticks_msec()
+	while refs.any(func(w):return w.get_ref()!=null) and Time.get_ticks_msec()-started<3000:await process_frame
+	ck(not refs.any(func(w):return w.get_ref()!=null),"arena native playback and its streams released after return")
+	proof.retirement_ms=Time.get_ticks_msec()-started
+	done()

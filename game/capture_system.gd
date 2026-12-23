@@ -185,7 +185,7 @@ func deploy(p:Dictionary,id:String)->Dictionary:
 	if not r.ok:return r
 	var occupied:=formation(p)
 	p.pets[id].field_slot="pet2" if occupied.has("pet1") else "pet1"
-	p.pets[id].deployed=true
+	p.pets[id].deployed=true;p.pets[id].erase("relief_deputy")
 	return _r(true,"deployed","已出征："+str(p.pets[id].get("name",id)),true)
 func recall(p:Dictionary,id:String)->Dictionary:
 	if not _ok(p):return _not_ready()

@@ -8,7 +8,9 @@ signal leave
 signal cancelled
 var medicine
 var foe_proof
+var camera_replay
 var art_root:=""
+var source_summon_hotkey:=false
 var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
 var chosen:=""
@@ -86,7 +88,20 @@ func button(parent:Control,t:String,cb:Callable,stem:="",hint:="",disabled_now:=
 func rect(n:Control,x:float,y:float,w:float,h:float)->void:n.position=Vector2(x,y);n.size=Vector2(w,h)
 func add_menu(t:String,cb:Callable,stem:String,y:int,hint:String,locked:=false)->Button:
 	var q=button(sidebar,t,cb,stem,hint,locked);rect(q,76,y,77,26);return q
+static func summon_default_key(text:String)->bool:
+	var found=0;var keys=0;var raw="";var inside=false
+	for ln in text.split("\n",false):
+		var line=ln.strip_edges().to_upper()
+		if line.begins_with("["):
+			inside=line=="[SUMMON]"
+			if inside:found+=1
+		elif inside and line.begins_with("KEY="):
+			keys+=1;raw=line.trim_prefix("KEY=").replace(" ","")
+	return found==1 and keys==1 and raw=="ALT,C"
 func setup(root_path:String)->void:
+	var shortcut_file=preload("res://runtime/local_path.gd").file(root_path,"ini/HotKeySetting.ini")
+	var keys=FileAccess.open(shortcut_file,FileAccess.READ) if shortcut_file!="" else null
+	if keys!=null and keys.get_length()<=65536:source_summon_hotkey=summon_default_key(keys.get_buffer(keys.get_length()).get_string_from_ascii())
 	name="BattleHUD";art_root=root_path;command_art.setup(root_path);mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board=Control.new();board.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(board)
 	sidebar=Control.new();sidebar.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.add_child(sidebar)
@@ -136,10 +151,16 @@ func open_mode(next:String):
 				item.icon=skill_icon;item.add_theme_constant_override("icon_max_width",23);item.set_meta("original_skill_icon",true)
 		if menu.get_child_count()==2:menu.add_child(tag("当前没有可施放的法术",13,PALE))
 	elif next=="assist":
+		var row=HBoxContainer.new();row.add_theme_constant_override("separation",8);menu.add_child(row)
+		var usable=relief_available()
+		var relief=button(row,"召唤",open_relief,"replace","主角回合，召唤一只可出战的储备幻兽；先选择、再确认。" if usable else "仅限有可出战储备的普通战、主角手动回合；演武不动真实编队。",not usable)
+		relief.name="SummonPet";relief.custom_minimum_size=Vector2(76,28)
+		row.add_child(tag(("替换主将　Alt+C" if source_summon_hotkey else "替换主将") if usable else "当前不可召唤",13,PALE))
 		if is_instance_valid(medicine) and medicine.authorized():
 			var item_cmd=menu_button("道具　·　随身药囊",medicine.open,"复核持有数量并选择药品；取消不扣药");item_cmd.name="MedicineCommand"
 		else:menu_button("道具　·　不可用",func():pass,"无原资料、无奖演武、练习等模式不会动真实背包。",true)
 		if art_root!="":menu_button("本场敌情 · 来源",open_enemy_facts,"区分原物种、实例键、单机招式与本场数值；不会推进回合")
+		if art_root!="":menu_button("回看原场镜头",open_camera_replay,"只重放原摄像和战场，不推进战斗")
 		menu_button("打开指令列表",func():open_mode("list"))
 	elif next=="escape":
 		menu_button("离开，不领取奖励",func():leave.emit())
@@ -152,6 +173,16 @@ func open_mode(next:String):
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)
 	layout();paint_mode()
+func open_camera_replay():
+	if art_root=="" or modes!="assist" or cast_lock or auto_on:return
+	if not is_instance_valid(camera_replay):
+		camera_replay=preload("res://app/camera_playback.gd").new();camera_replay.name="SourceCameraReplay";add_child(camera_replay)
+	camera_replay.inspect(art_root,get_parent())
+func relief_available()->bool:
+	var chooser=get_node_or_null("PetReliefPicker")
+	return is_visible_in_tree() and snap.get("result","") == "" and snap.get("actor","")=="hero1" and not cast_lock and not auto_on and chooser!=null and chooser.has_method("available") and chooser.available()
+func open_relief()->void:
+	if relief_available():get_node("PetReliefPicker").open()
 func open_enemy_facts():
 	if art_root=="" or modes!="assist" or cast_lock or auto_on:return
 	if not is_instance_valid(foe_proof):
@@ -192,6 +223,8 @@ func _process(_dt:float):
 	if cast_lock and Time.get_ticks_msec()>=execution_until:
 		cast_lock=false;paint_mode()
 func _unhandled_key_input(e:InputEvent):
+	if source_summon_hotkey and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_C or e.physical_keycode==KEY_C) and relief_available():
+		open_relief();get_viewport().set_input_as_handled();return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE and modes!="order" and not cast_lock:
 		cancel_command();get_viewport().set_input_as_handled()
 func layout():

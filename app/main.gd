@@ -193,6 +193,7 @@ func _process(_dt:float)->void:
 			scan_result["player_growth"]={"ok":bool(pts.get("ok",false)),"templates":int(pts.get("count",0)),"message":str(pts.get("message",""))}
 		if book!=null and book.has_method("load_accessories"):
 			var accessories:Dictionary=book.load_accessories(source if scan_result.get("ok",false) else "")
+			book.armor.load_local(source if scan_result.get("ok",false) else "")
 			scan_result["wearable_accessories"]={"ok":bool(accessories.get("ok",false)),"count":int(accessories.get("count",0)),"message":str(accessories.get("message",""))}
 		if book!=null and book.has_method("load_native_traits"):
 			var traits:Dictionary=book.load_native_traits(source if scan_result.get("ok",false) else "")
@@ -419,6 +420,7 @@ func enter_world()->void:
 					if training or block_save or not is_instance_valid(world_view):return {"ok":false,"message":"不允许写入"}
 					capture_world();return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version",""))))
 				if j.has_signal("hunt_start_requested"):j.hunt_start_requested.connect(hunt_start)
+				j.depot_writer=_commit_world_shop.bind(world_view,profile,source,SLOT)
 				j.setup(source,profile,world_view)
 				var arrival=preload("res://app/arrival_guide.gd").new()
 				world_view.add_child(arrival)
@@ -663,6 +665,11 @@ func battle_layout()->void:
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
 	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
+	if not training and not block_save and not field_previous.is_empty() and not field_previous.get("custom",false) and sparring_backup.is_empty() and hunt_session.is_empty() and not journey.summary().battle_bound and field_catalog!=null:
+		var rotation=preload("res://game/pet_relief.gd").new()
+		if rotation.prepare(sim,profile,field_catalog.registry):
+			sim.relief=rotation
+			var selector=preload("res://app/pet_relief_picker.gd").new();selector.name="PetReliefPicker";hud.add_child(selector);selector.setup(self,hud)
 	if not hunt_session.is_empty():hud.leave_btn.text="返回猎场";hud.leave_btn.tooltip_text="放弃未结束的任务战并回到原格；不会发放普通奖励。"
 	if not sparring_backup.is_empty():hud.leave_btn.text="返回资源台";hud.leave_btn.tooltip_text="结束演武，返回选择资源的主界面。不会更改存档或发奖励。"
 	action_list=hud.skill_picker;target_list=hud.target_picker;events_bar=hud.summary
@@ -788,6 +795,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("杂货商 · 战斗补给",grocery_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
 		actions.add_child(btn("人物配点",hero_points_page))
@@ -818,6 +826,10 @@ func hero_points_page()->void:
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
+func armor_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 func grocery_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("grocery");header_tag.text="OFFLINE  /  杂货商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/grocery_shop_page.gd").new();pg.name="GroceryShop";box.add_child(pg)

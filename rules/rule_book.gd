@@ -11,6 +11,7 @@ var school_training=preload("res://game/penglai_ranks.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
 var iron_weapon_facts:Dictionary={} # Checked source facts only; not saved with the character.
+var armor=preload("res://game/local_armor.gd").new()
 var catalog: Dictionary = {}
 var encounter: Dictionary = {}
 var schema: Dictionary = {}
@@ -24,6 +25,7 @@ func snapshot_for_battle(target)->void:
 	target.legacy_items=legacy_items.duplicate(true)
 	target.accessory_status=accessory_status.duplicate(true)
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
+	target.armor=armor
 	target.native_traits=native_traits
 	target.pet_arts=pet_arts
 	target.school_training=school_training
@@ -61,6 +63,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
 		combat_school_advanced={}
+		armor=preload("res://game/local_armor.gd").new()
 		school_training=preload("res://game/penglai_ranks.gd").new()
 		values=next;schema=s;catalog=cat;encounter=enc;legacy_items=cat.items.duplicate(true);accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 	return {"ok":errors.is_empty(),"errors":errors}

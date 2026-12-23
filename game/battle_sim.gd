@@ -17,13 +17,14 @@ var result:String=""
 var round_no:int=0
 var battle_id:String=""
 var pos:int=0
+var relief
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var _v:Dictionary
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1)->Dictionary:
-	_school_rows={};_pet_rows={}
+	relief=null;_school_rows={};_pet_rows={}
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -77,6 +78,7 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
+			var protected=book.armor.stats(profile,d,s);d=protected[0];s=protected[1]
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id in ["pet1","pet2"] and not active.is_empty():
 			var art=book.pet_arts.pet_row(active)
@@ -92,7 +94,9 @@ func start(profile:Dictionary,seed_value:int=1)->Dictionary:
 	round_no=1;pos=0;actor=order[0]
 	return snapshot()
 func snapshot()->Dictionary:
-	return {"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
+	return info
 func _skill(id:String)->Dictionary:
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
@@ -164,16 +168,22 @@ func _check_end():
 func _advance(e:Array):
 	while result=="":
 		pos+=1
-		if pos>=order.size():pos=0;round_no+=1
+		if pos>=order.size():
+			pos=0;round_no+=1
+			if relief!=null and relief.change_round==round_no-1:order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 		if round_no>_v.max_rounds:result="lose";actor="";break
 		actor=order[pos];var u:Dictionary=units[actor]
 		if u.hp<=0:continue
+		if relief!=null and actor=="pet1" and relief.change_round==round_no:continue
 		u.guard=false
 		if u.bleed>0:
 			u.bleed-=1
 			var loss:=mini(u.hp,PetArt.incoming(u,int(u.bleed_power)));u.hp-=loss
 			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
-			if u.hp<=0:_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360");_check_end();continue
+			if u.hp<=0:
+				_ev(e,"defeat",u.get("bleed_from",""),u.id,"6101360")
+				if relief!=null:relief.promote(self,e)
+				_check_end();continue
 		var stunned=int(u.get("pet_stun",0))>0
 		if stunned:u.pet_stun=int(u.pet_stun)-1
 		if u.get("fatigue_phase",0)>0:
@@ -205,6 +215,8 @@ func act(id:String,target:String)->Dictionary:
 	if PetArt.DEFINITIONS.has(id):e[-1].rank=1
 	if id in ["200022","200005"]:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
+		if e[-1].rank>=3:
+			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
 	match id:
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
@@ -289,6 +301,7 @@ func act(id:String,target:String)->Dictionary:
 	for effect in e:
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
+	if relief!=null:relief.promote(self,e)
 	_check_end()
 	if result=="":_advance(e)
 	if result!="":_ev(e,"end","","","",0)

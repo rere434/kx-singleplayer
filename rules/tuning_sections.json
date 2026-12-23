@@ -718,6 +718,49 @@
           "source": "单机价格；一只学会不代表同物种其它宠已学。"
         }
       }
+    },
+    "pet_relief": {
+      "base": "pet_relief.json",
+      "file": "pet_relief.local.json",
+      "fields": {
+        "manual": {
+          "label": "允许主角手动召唤候补",
+          "type": "bool"
+        },
+        "auto_on_ko": {
+          "label": "出征幻兽倒地时副将自动补位",
+          "type": "bool"
+        },
+        "consume_owner_turn": {
+          "label": "手动召唤消耗主人本次行动",
+          "type": "bool"
+        }
+      }
+    },
+    "penglai_upper": {
+      "base": "penglai_upper_policy.json",
+      "file": "penglai_upper.local.json",
+      "complete_nested": [
+        "pricing"
+      ],
+      "fields": {
+        "enabled": {
+          "label": "开放蓬莱三阶到十二阶传习",
+          "type": "bool"
+        },
+        "pricing.200022": {
+          "label": "先天愈伤 [三阶费用, 每升一阶再加多少银两]",
+          "type": "int_pair",
+          "min": 0,
+          "max": 100000
+        },
+        "pricing.200005": {
+          "label": "神兵护法 [三阶费用, 每升一阶再加多少银两]",
+          "type": "int_pair",
+          "min": 0,
+          "max": 100000
+        }
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ const Catalog=preload("res://quests/newplayer/catalog.gd")
 const Flow=preload("res://quests/newplayer/flow.gd")
 var data=Catalog.new()
 var flow=Flow.new()
+var depot
 var host
 var page
 var entry:Button
@@ -22,6 +23,7 @@ var note=""
 var tick=0.
 func setup(j,p)->void:
 	host=j;page=p
+	depot=preload("res://quests/newplayer/depot_tab.gd").new();add_child(depot);depot.setup(self)
 	entry=p._button("新手接引",399,412,149,32,open_guide);entry.name="OpenBeginnerRoutes"
 	reload=p._button("重读本机",164,37,99,27,rescan);reload.name="ReloadBeginnerSources"
 	mode=CheckBox.new();mode.name="OptInBeginner";mode.text="本地走访（不发原奖）";mode.add_theme_color_override("font_color",Color("#382314"));mode.add_theme_color_override("font_pressed_color",Color("#382314"));mode.add_theme_font_size_override("font_size",14);p._place(mode,44,410,228,32);mode.toggled.connect(func(on):
@@ -37,6 +39,7 @@ func setup(j,p)->void:
 func _exit_tree()->void:
 	if worker!=null:worker.wait_to_finish();worker=null
 func leave()->void:
+	if is_instance_valid(depot):depot.close()
 	for b in [nav,confirm,mode,reload]:b.hide()
 	route_pending=false;spoken=false
 func open_guide()->void:
@@ -80,7 +83,7 @@ func _body(control:RichTextLabel,value:String)->void:
 	if control.text!=value:control.text=value
 func render()->void:
 	if page.tab!="beginner":return
-	nav.disabled=true;confirm.disabled=true;confirm.text="尚未当面确认";reload.disabled=scanning;mode.disabled=true
+	nav.text="走向接引人";nav.disabled=true;confirm.disabled=true;confirm.text="尚未当面确认";reload.disabled=scanning;mode.disabled=true
 	var r=current()
 	if r.is_empty():
 		page.quest_name.text="◆  本机新手旅程";page.info.text="正在核对。" if scanning else "所选目录没有可读的新手任务记录。"
@@ -111,8 +114,11 @@ func render()->void:
 			confirm.text="记录本次走访" if not confirm.disabled else "抵达后按 F"
 		if ph==1:confirm.text="本机已接引"
 		elif ph<0:confirm.text="源数据已变"
+	if selected=="3807":
+		depot.render(r)
 	nav.modulate=Color(.65,.62,.64) if nav.disabled else Color.WHITE
 	confirm.modulate=Color(.65,.62,.64) if confirm.disabled else Color.WHITE
+	if selected=="3807":return
 	var l=note
 	if l=="":
 		if r.read_only:l=r.why
@@ -126,17 +132,20 @@ func render()->void:
 func walk()->void:
 	var r=current()
 	if page.tab!="beginner" or r.is_empty() or nav.disabled:return
+	if selected=="3807":depot.walk();return
 	spoken=false;route_pending=false
 	var n:Dictionary=r.end
 	if host.world.navigate_source_quest(n.map,n.id,Vector2i(n.cell[0],n.cell[1])):route_pending=true;page.hide()
 	else:note="原NPC地址或路径当前不可用，未移动。";render()
 func here(domain:String,npc:String,cell:Vector2i)->bool:
+	if selected=="3807":return depot.here(domain,npc,cell)
 	var r=current()
 	if not route_pending or not mode.button_pressed or selected!=Catalog.START or r.is_empty() or npc!=r.end.id or domain!=r.end.map or [cell.x,cell.y]!=r.end.cell or not host.world.can_talk_source_quest() or not flow._at(r,host.world.state(),host.skin.root):return false
 	open_guide();spoken=true;route_pending=false;render();return true
 func visit()->void:
 	var r=current()
 	if not page.visible or page.tab!="beginner" or confirm.disabled or not (spoken and host.world.can_talk_source_quest()):return
+	if selected=="3807":depot.act();return
 	var receipt=flow.receive(host.model.profile,data,host.world.state(),spoken,mode.button_pressed,host.story_writer)
 	note=receipt.message;if receipt.ok:spoken=false
 	render()

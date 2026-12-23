@@ -91,7 +91,7 @@ static func present(a,events:Array,start:int)->void:
 		var secondary=k in ["stun","resist"];var delay=delays+(.12 if secondary else 0.)
 		a._after(maxf(delay,.01),func():
 			if impact_code>0 and not a.flags[dst].has("ko"):a._source_cast(dst,impact_code)
-			a._pop(dst,label,Color("#ffde59") if k=="damage" else Color("#ded0ff"),13. if secondary else 0.))
+			a._pop(dst,label,Color("#ffde59") if k=="damage" else Color("#ded0ff"),13. if secondary else 0.),[who,dst])
 	if owner_ok and not r.is_empty():
 		var pulses=[]
 		for ignored in clampi(int(act.uHitCount),0,32):pulses.append({"contacts":contacts,"ground":mid/maxi(1,contacts.size())})

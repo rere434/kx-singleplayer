@@ -36,3 +36,7 @@ py -3 tools/tune_rules.py export --section hunt --set scales_per_victory=2 --out
 蓬莱一级学费继续用 `school`；二阶单独用 `penglai_rank`，例如 `py -3 tools/tune_rules.py preview --section penglai_rank --set fees.200005=30`。另一招的二阶费用自动补齐。
 
 **幻兽神技试修**：`py -3 tools/tune_rules.py preview --section pet_art_lesson --set required_wins=2 --set silver_fee=60`。关闭 `allow_local_lesson` 只停新教学，不清除旧档已学个体；试修不是原服飞升。
+
+**战中换宠**：例如 `py -3 tools/tune_rules.py preview --section pet_relief --set consume_owner_turn=false`。只影响手动召唤，仍禁止同一行动快速反复换入。
+
+**蓬莱进阶**：例如 `py -3 tools/tune_rules.py preview --section penglai_upper --set "pricing.200022=[36,12]"`。这两个整数是三阶学费和往后每一阶增加的银两；另一术的必要配套键会自动补齐，真实技能耗蓝和百分比不在这个费用组里修改。

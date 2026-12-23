@@ -2,6 +2,7 @@ extends RefCounted
 ## M10: the beginner quest archive is a local document, not an executable task script.
 const Format=preload("res://quests/local_routes/catalog.gd")
 const START="3752"
+const Depot=preload("res://quests/newplayer/warehouse.gd")
 const IDS=["3752","3753","3754","3755","3756","3757","3758","3759","3760","3761","3762","3763","3764","3765","5531","3806","3807"]
 const ALLY=["3761","3762","3763","3764","3765","5531"]
 var source=Format.new()
@@ -173,6 +174,9 @@ func scan(path:String)->Dictionary:
 		if id==START:
 			r.why=_first(r,q);r.read_only=not r.why.is_empty()
 			if not r.read_only:r.stamp=JSON.stringify([q,source.flags[b.id],r.physical,source.signatures["map/map/"+r.physical+".dmap"]],"",true).sha256_text()
+		elif id==Depot.ID:
+			r.why=Depot.verify(self,r,q);r.read_only=not r.why.is_empty()
+			if not r.read_only:r.stamp=JSON.stringify([q,source.flags[a.id],source.flags[b.id],r.physical,source.signatures["map/map/"+r.physical+".dmap"]],"",true).sha256_text()
 		else:
 			r.why=("先需原3752进度，且不能以见NPC代替真实的小仙鸡战斗。" if id=="3753" else ("还要验证装备和第二场鸡战。" if id=="3754" else ("原任务需实战秘色狐，未开放冒充交谈。" if id=="3760" else "后续原任务资料；不越过未实现的前置与服务端检查。")))
 			if id=="3760" and str(q.get("intention0","")).contains("[map 秘色狐 2000 "):r.extra=["2000"];_map("2000")
@@ -182,7 +186,7 @@ func scan(path:String)->Dictionary:
 	scan_time=Time.get_ticks_msec()-t
 	report={"root":root,"steps":records,"maps":maps,"available":not records.get(START,{"read_only":true}).read_only,"ms":scan_time};return report
 func fresh(r:Dictionary)->bool:
-	if r.get("id")!=START or r.get("read_only",true):return false
+	if r.get("id") not in [START,Depot.ID] or r.get("read_only",true):return false
 	# Fast source-signature check for authored row and exact terrain. Does not use filenames as a quest binding.
 	if not source.is_current({"status":"practice","physical":r.physical}):return false
 	# Re-check against a fresh filesystem directory cache. Missing art after navigation must not save a false receipt.

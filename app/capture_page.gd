@@ -31,6 +31,8 @@ class Ring extends Control:
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
+var deputy_pool
+var deputy_button:Button
 var art_button:Button
 var art_confirm:ConfirmationDialog
 var art_quote={}
@@ -203,13 +205,22 @@ func build_roster():
 	var listbox=card(p);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
 	pet_picker=make_picker(listbox);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
-	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
+	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops);deputy_button=button("登记为候补副将",_deputy,ops)
 	art_confirm=ConfirmationDialog.new();art_confirm.title="单机神技研习";art_confirm.ok_button_text="确认研习";art_confirm.cancel_button_text="取消";add_child(art_confirm)
 	art_confirm.confirmed.connect(_commit_art);art_confirm.canceled.connect(func():art_quote={})
 	btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
 	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
-	p.add_child(prose("本地只编排两个出征位。原指南另有三梯队和候补递补，这里没有开放。",12))
+	p.add_child(prose("本地只编排两个出征位。现在可另登记两位普通战候补，只接替主战位；原作三梯队未完整开放。",12))
+func _deputy():
+	if attached and tab_idx==2:
+		var rule=preload("res://game/pet_relief.gd")
+		if not user_profile.pets.get(picked_pet,{ }).has(rule.KEY):
+			if deputy_pool==null:
+				deputy_pool=preload("res://game/source_encounters.gd").new();deputy_pool.load_local(root_path)
+			if rule.checked_avatar(user_profile,user_profile.pets.get(picked_pet,{}),deputy_pool)=="":
+				on_result(rule.bad("缺少该个体可出战的原物种、原动作或模板；未登记，也不使用替身。"));return
+		on_result(rule.register(user_profile,picked_pet,persist_profile));refresh()
 func _preview_art():
 	if pet_arts==null or not attached or tab_idx!=2 or art_confirm.visible:return
 	art_quote=pet_arts.offer(user_profile,picked_pet)
@@ -414,6 +425,12 @@ func render_details():
 	var cur=issuer.describe(p)
 	if not cur.is_empty():pet_stats.tooltip_text=cur
 	if not p.is_empty() and not cur.is_empty():pet_stats.text+="\n"+cur.get_slice("\n",1)
+	var r=preload("res://game/pet_relief.gd")
+	var rk=r.ranked(user_profile)
+	deputy_button.visible=not p.is_empty() and (not p.get("deployed",false) or p.has(r.KEY))
+	deputy_button.disabled=not p.has(r.KEY) and (not r.eligible(user_profile,p) or not "" in rk)
+	deputy_button.text="撤下第%d副将"%int(p.get(r.KEY,0)) if p.has(r.KEY) else "登记为候补副将"
+	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
 	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
 	if art_button.visible:
 		var off=pet_arts.offer(user_profile,picked_pet)

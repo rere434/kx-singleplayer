@@ -32,8 +32,8 @@ func run():
 	ck(not m.check(main,"200005").ok,"auxiliary still requires level15");main.level=15
 	q=m.quote(main,"200005");ck(q.ok and m.commit(main,q.token,save).ok and main.gold==108,"36-silver upgrade")
 	var ron=JSON.parse_string(JSON.stringify(main));ck(m.granted(ron)==C.IDS and m.current_row(ron,"200005").cost==10,"cold serialized second ranks validated")
-	ck(not m.quote(main,"200022").ok and not m.quote(main,"200005").ok,"no third ranks given")
-	for val in [0,1.5,3,"2",true,-1]:
+	ck(not m.quote(main,"200022").ok and not m.quote(main,"200005").ok,"level15 cannot learn third tiers")
+	for val in [0,1.5,13,"2",true,-1]:
 		var corrupt=main.duplicate(true);corrupt[C.KEY].known["200022"]=val
 		ck(not m.read(corrupt).ok and m.granted(corrupt).is_empty(),"bad saved rank refused "+str(val))
 	var auditor=main.duplicate(true);auditor.erase("created_role");auditor[C.KEY].kind="auditor";ck(not m.read(auditor).ok,"no old-auditor rank2")

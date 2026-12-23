@@ -49,6 +49,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(mod.main(["preview","--section","native_guard","--set","share_percent=35","--set","scope=basic_only"])['overlay'],{"share_percent":35,"scope":"basic_only"})
         for x in ("share_percent=120","share_percent=-1","scope=every_hit","pet_guard=two_pets","share_percent=true"):
             with self.assertRaises(ValueError):mod.main(["preview","--section","native_guard","--set",x])
+    def test_pet_relief_and_penglai(self):
+        for key in ("manual","auto_on_ko","consume_owner_turn"):
+            self.assertEqual(mod.main(["preview","--section","pet_relief","--set",key+"=false"])["overlay"], {key:False})
+        arr=mod.main(["preview","--section","penglai_upper","--set","pricing.200022=[19,2]"])["overlay"]["pricing"]
+        self.assertEqual(arr,{"200022":[19,2],"200005":[52,16]})
+        for pair in ("[1]","[true,1]","[1,3,8]","[1,-1]","[0,100001]","19","[1.5,2]"):
+            with self.assertRaises(ValueError):mod.make(mod.groups()["penglai_upper"],["pricing.200005="+pair])
     def test_validate(self):
         g=mod.groups()
         for k,vs in [("music",["gain_db=1"]),("music",["gain_db=NaN"]),("music",["enabled=1"]),("hunt",["scales_per_victory=0"]),("hunt",["fish_stats.hp=true"]),("hunt",["entry_policy=unlock_all"]),("battle",["hp_wave_min=900001"]),("battle",["hp_wave_min=600","hp_wave_max=400"]),("battle",["fusion_rate=0.7","fusion_rate=0.9"]),("alchemy",["new=1"])]:

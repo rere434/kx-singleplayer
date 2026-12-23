@@ -125,6 +125,8 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 
 大地图原曲按本机乐区和当前格子播放；只有本机缺曲的地图保持安静，不用别的音乐顶替。[地图音乐与切换测试](docs/field-music.md)。多个敌人被同一招打中时，对应的原命中特效以实际命中目标为准，不照搬第一名敌人的坐标。
 
+**本机战斗与地图新增内容**：在[防具商买鞋和腰带](docs/ordinary-armor.md)，穿戴后可在真正战斗验证减伤或敏捷；登记[候补副将并在战中召唤](docs/battle-pet-relief.md)；[蓬莱两项门派法术逐阶修习](docs/penglai-ranks.md)；依本地地图资料[拜访仓库老板](docs/early-depot.md)；也可在斗法「辅助」里[单独回看战场镜头](docs/source-camera.md)，不消耗回合。
+
 个人调参可用[参数工作台](docs/parameter-workbench.md)：按系统列出默认值、类型、范围和来源，先预览再生成覆盖 JSON，不覆盖旧文件。例如 `py -3 tools/tune_rules.py preview --section battle --set fusion_rate=0.75`。
 
 ## 第一次开局：先建人物，再学法术

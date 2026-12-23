@@ -20,6 +20,12 @@ const ROSE=Color("#eea992")
 const INK=Color("#122422")
 var source_state:Dictionary={}
 var actors:Dictionary={}
+var _appearance_root := ""
+var _avatar_fallbacks:Dictionary={}
+var _swap_events:Dictionary={}
+var _seat_generation:Dictionary={}
+var swaps_seen:=0
+var last_swap:Dictionary={}
 var actor_sources:Dictionary={}
 var clips:Dictionary={}
 var loaded:Dictionary={}
@@ -95,31 +101,8 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_state=snap.duplicate(true)
 	if not _make_geo(root_path):tex_flags.fallback=true
 	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=1;add_child(shadows)
-	for u in snap.get("units",[]):
-		var uid:String=u.id;var av=Avatar.new();av.name="Avatar_"+uid
-		add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=0
-		var source_id:=str(u.get("source_appearance",avatar_ids.get(uid,"")))
-		actor_sources[uid]=source_id
-		var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
-		var starter_tag=str(u.get("starter_portrait_look",""))
-		var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
-		var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
-		var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle",str(u.get("right_hand","demo")))
-		if real and native_starter:
-			for need in ["walk","run","attack","hit","ko","cast"]:
-				if not av.set_action(need):real=false;break
-			if real:av.set_action("idle")
-		loaded[uid]=real
-		if real:
-			av.set_facing(-1 if u.side=="ally" else 1)
-		elif native_starter:
-			av.hide();var tex=preload("res://game/role_creation.gd").png_face(root_path,starter_tag)
-			if tex!=null:starter_faces[uid]=tex
-			else:missing_units+=1
-		elif face_only:
-			av.hide();hunt_faces[uid]=get_meta("hunt_portrait");hunt_face_count+=1
-		else:
-			av.hide();missing_units+=1
+	_appearance_root=root_path;_avatar_fallbacks=avatar_ids.duplicate()
+	for u in snap.get("units",[]):_bind_avatar(u)
 	sk_fx=Fx.new();sk_fx.name="OriginalSkillFX";add_child(sk_fx);sk_fx.z_index=10
 	var fx_cache:=OS.get_environment("KX_FX_CACHE")
 	if fx_cache.is_empty():fx_cache=str(get_meta("prepared_fx_cache",""))
@@ -130,6 +113,60 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	if not root_path.is_empty():_music_ok=sk_fx.audio.music("music/BGM-Battle-grassland.ogg")
 	marks=Overlay.new();marks.owner_arena=self;marks.z_index=12;add_child(marks)
 	resized.connect(_layout);_layout();update_state(snap)
+
+func _bind_avatar(u:Dictionary)->void:
+	var root_path:=_appearance_root
+	var uid:String=u.id;var av=Avatar.new();av.name="Avatar_"+uid
+	add_child(av);actors[uid]=av;flags[uid]={};clips[uid]=int(clips.get(uid,-1))+1;_seat_generation[uid]=int(_seat_generation.get(uid,0))+1
+	var source_id:=str(u.get("source_appearance",_avatar_fallbacks.get(uid,"")))
+	if uid in ["pet1","pet2"] and not source_id.begins_with("monster_"):source_id=""
+	actor_sources[uid]=source_id
+	var face_only:bool=((source_id=="face_478" and u.get("source_type","")=="101000") or (source_id=="face_468" and u.get("source_type","")=="425200") or (source_id=="face_405" and u.get("source_type","")=="400200")) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
+	var starter_tag=str(u.get("starter_portrait_look",""))
+	var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
+	var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
+	var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle",str(u.get("right_hand","demo")))
+	if real and native_starter:
+		for need in ["walk","run","attack","hit","ko","cast"]:
+			if not av.set_action(need):real=false;break
+		if real:av.set_action("idle")
+	loaded[uid]=real
+	if real:
+		av.set_facing(-1 if u.side=="ally" else 1)
+	elif native_starter:
+		av.hide();var tex=preload("res://game/role_creation.gd").png_face(root_path,starter_tag)
+		if tex!=null:starter_faces[uid]=tex
+		else:missing_units+=1
+	elif face_only:
+		av.hide();hunt_faces[uid]=get_meta("hunt_portrait");hunt_face_count+=1
+	else:
+		av.hide();missing_units+=1
+
+static func _pet_identity(u:Dictionary)->Array:
+	return [u.get("source_pet_id",""),u.get("source_type",""),u.get("source_appearance",""),u.get("starter_portrait_look","")]
+
+func _rebind_pet(old:Dictionary,u:Dictionary,reported:Dictionary)->void:
+	var id:String=u.id
+	# The simulator is authoritative. An event without a changed actual occupant never fabricates a swap.
+	var reason=""
+	if reported.get("previous_id","")!="" and reported.get("previous_id")==old.get("source_pet_id") and reported.get("new_id")==u.get("source_pet_id") and reported.get("previous_appearance")==old.get("source_appearance") and reported.get("new_appearance")==u.get("source_appearance"):
+		reason=str(reported.get("reason",""))
+	if not loaded.get(id,false) and not starter_faces.has(id) and not hunt_faces.has(id):missing_units=maxi(0,missing_units-1)
+	starter_faces.erase(id)
+	if hunt_faces.erase(id):hunt_face_count=maxi(0,hunt_face_count-1)
+	tips=tips.filter(func(t):return t.id!=id)
+	if is_instance_valid(sk_fx):sk_fx.retire_seat(id,_chest(id),_foot(id))
+	var retired=actors[id];actors.erase(id);retired.hide();retired.free()
+	_bind_avatar(u)
+	var av=actors[id];av.position=_foot(id);av.z_index=roundi(FEET[id].y*7)
+	if loaded[id]:av.set_height_px(_height(id))
+	if selected==id:selected=""
+	if hover_target==id:_clear_hover()
+	var phrase="倒下，替补出战" if reason=="defeat" else ("收回，召唤" if reason=="manual" else "换为")
+	var availability="" if loaded[id] else (" · 原头像，缺角色动画" if starter_faces.has(id) else " · 缺本机外观")
+	toast="%s%s：%s%s"%[str(old.get("name","原幻兽")),phrase,str(u.get("name","新幻兽")),availability]
+	title_time=2.1;swaps_seen+=1
+	last_swap={"slot":id,"from":str(old.get("source_pet_id","")),"to":str(u.get("source_pet_id","")),"model":actor_sources[id],"reason":reason,"name":u.get("name",""),"original_motion":loaded[id]}
 
 func _layout():
 	if not graph_ready:return
@@ -178,18 +215,29 @@ func _gui_input(ev:InputEvent):
 		if not best.is_empty():target_picked.emit(best);accept_event()
 func update_state(snap:Dictionary)->void:
 	var last_result=str(source_state.get("result",""))
+	var previous={}
+	for old in source_state.get("units",[]):
+		if old.get("id","") in ["pet1","pet2"] and old.get("side","")=="ally":previous[old.id]=old
 	source_state=snap.duplicate(true)
 	if last_result=="" and snap.get("result","")=="win" and is_instance_valid(sk_fx):sk_fx.audio.play("sound/bor_eas_win.wav",-15)
 	for u in snap.get("units",[]):
 		if not actors.has(u.id):continue
+		if u.get("side","")=="ally" and previous.has(u.id) and _pet_identity(previous[u.id])!=_pet_identity(u):
+			_rebind_pet(previous[u.id],u,_swap_events.get(u.id,{}))
+		_swap_events.erase(u.id)
 		if int(u.hp)<=0 and not flags[u.id].has("ko"):
 			flags[u.id].ko=true
 			var id:String=u.id
 			# Allow a last impact before the fall. Subsequent redraws do not restart the clip.
-			_after(.24,func():_action(id,"ko",false))
+			_after(.24,func():_action(id,"ko",false),[id])
 	_repaint()
-func _after(t:float,fn:Callable)->void:
-	var tw=create_tween();tw.tween_interval(t);tw.tween_callback(fn)
+func _after(t:float,fn:Callable,seats:Array=[])->void:
+	var stamp={}
+	for id in seats:stamp[id]=_seat_generation.get(id,0)
+	var tw=create_tween();tw.tween_interval(t);tw.tween_callback(func():
+		for id in stamp:
+			if stamp[id]!=_seat_generation.get(id,0):return
+		fn.call())
 func _action(id:String,act:String,restore:bool=true)->void:
 	if not actors.has(id) or not loaded[id]:return
 	if flags[id].has("ko") and act not in ["ko","hit"]:return
@@ -199,7 +247,7 @@ func _action(id:String,act:String,restore:bool=true)->void:
 	if restore:
 		var version:int=clips[id]
 		_after(.53 if act=="hit" else .80,func():
-			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"))
+			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"),[id])
 func _source_cast(uid:String,code:int)->bool:
 	if code<=0 or not loaded.get(uid,false) or not actors.has(uid) or flags[uid].has("ko"):return false
 	var av=actors[uid]
@@ -208,7 +256,7 @@ func _source_cast(uid:String,code:int)->bool:
 	# Complete the selected source clip at our avatar playback rate before restoring.
 	var t:float=clampf(float(av.info().get("frames",1))/float(Avatar.FPS),.05,12.)
 	_after(t,func():
-		if clips.get(uid,0)==version and not flags[uid].has("ko"):av.set_action("idle"))
+		if clips.get(uid,0)==version and not flags[uid].has("ko"):av.set_action("idle"),[uid])
 	return true
 
 func _secondary_motion(id:String,motions:Array,serial:int)->Array:
@@ -222,7 +270,7 @@ func _secondary_motion(id:String,motions:Array,serial:int)->Array:
 			_source_cast(id,code)
 		else:
 			_after(float(step.at),func():
-				if flags.get(id,{}).get("last_order",-1)==serial:_source_cast(id,code))
+				if flags.get(id,{}).get("last_order",-1)==serial:_source_cast(id,code),[id])
 	return absent
 
 func _pop(id:String,text:String,c:Color,offset:float=0.):
@@ -234,6 +282,9 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if k=="pet_swap":
+			if a=="hero1" and dst in ["pet1","pet2"] and e.get("reason","") in ["manual","defeat"]:_swap_events[dst]=e.duplicate(true)
+			continue
 		if NativePetPresentation.NAMES.has(s):
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
@@ -244,6 +295,8 @@ func play_events(events:Array)->void:
 			var fx_rank=int(e.get("rank",1)) if Penglai.KINDS.has(s) else 1
 			# Only the approved source ranks can request equivalence when no exact cache route exists.
 			if fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
+			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
+			if missing_rank:fx_rank=-1 # Never use even a mislabelled I/II cache in place of this grade.
 			flags[a].last_order=int(flags[a].get("last_order",0))+1
 			if not (Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s)):_action(a, "attack" if s=="attack" else ("idle" if s=="defend" else "cast"), s!="defend")
 			if s.is_valid_int():
@@ -262,14 +315,14 @@ func play_events(events:Array)->void:
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot)
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 				effect_time.merge(p.get("effect_time",{}),true)
-				sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
+				if not missing_rank:sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
 				if not r.is_empty():
 					var f:Dictionary=r.actions;elapsed=clampf(float(int(f.get("uTimeDelayBeforeStart",0))+int(f.get("uIntoneDelay",0))+int(f.get("uAtkDelay",0)))*.001,.12,3.)
 			elif s=="attack":sk_fx.audio.play("sound/M_Man_sword_Atk.wav" if a=="hero2" else ("sound/M_Girl_sword_Atk.wav" if a=="hero1" else "sound/M001atc.wav"))
 			toast=("普通攻击" if s=="attack" else ("防御" if s=="defend" else _skill_name(s)));title_time=1.15
-			if Penglai.KINDS.has(s) and int(e.get("rank",1))==2:toast+=" Ⅱ"
+			if Penglai.KINDS.has(s) and int(e.get("rank",1))>1:toast+=" %d阶"%int(e.rank)
 			if s==MultiHit.ID or Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
-				var note=sk_fx.material_notice(s,fx_rank)
+				var note="本阶缓存缺失或不匹配；未播低阶演出" if missing_rank else sk_fx.material_notice(s,fx_rank)
 				if Penglai.KINDS.has(s) or SchoolPresentation.NAMES.has(s) or SecondarySchool.NAMES.has(s):
 					var details:Array=[]
 					if not note.is_empty():details.append(note)
@@ -289,7 +342,7 @@ func play_events(events:Array)->void:
 			var target_id:String=dst;var kk:String=k
 			_after(float(effect_time.get(event_i,elapsed+n*.15)),func():
 				if kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
-				_pop(target_id,label,c,float(n%3)*13.))
+				_pop(target_id,label,c,float(n%3)*13.),[a,dst])
 	_repaint()
 func _skill_name(id:String)->String:
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])

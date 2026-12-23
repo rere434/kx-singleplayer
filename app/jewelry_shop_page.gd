@@ -185,6 +185,10 @@ func wear():
 	var r=system.wear(profile,chosen,persist_profile)
 	if r.get("changed",false):changed.emit()
 	msg(r)
+func slot_title(id:String)->String:return Gear.SLOTS[Gear.slot_for(id)]
+func worn_id(id:String)->String:return Gear.worn(profile,Gear.slot_for(id))
+func comparison(id:String)->String:return Gear.compare(profile,system.book.catalog.items,id)
+func delta(id:String)->String:return Gear.preview_delta(profile,system.book,id)
 func refresh():
 	bag_ids=[]
 	if profile.get("inventory") is Dictionary:
@@ -195,10 +199,10 @@ func refresh():
 	gold.text=str(int(profile.get("gold",0)));gold.tooltip_text="本机银两余额，其他原币种不换算"
 	for i in 20:
 		var b=shelf_buttons[i];var id=str(system.ids[i]) if system.loaded and i<system.ids.size() else ""
-		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else "%s · %s · 需Lv.%d\n%s\n单机价 %d 两（原表基价 %d）"%[system.items[id].name,Gear.SLOTS[Gear.slot_for(id)],int(system.items[id].usRequiredLevel),system.display_stats(id),system.price(id),int(system.items[id].uPrice)];slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
+		b.disabled=id.is_empty();b.icon=null if id.is_empty() else icon(id);b.text=system.items[id].name.left(1) if b.icon==null and not id.is_empty() else "";b.tooltip_text="" if id.is_empty() else "%s · %s · 需Lv.%d\n%s\n单机价 %d 两（原表基价 %d）"%[system.items[id].name,slot_title(id),int(system.items[id].usRequiredLevel),system.display_stats(id),system.price(id),int(system.items[id].uPrice)];slotstyle(b,not bag_selected and chosen==id and id!="",id!="" and system.items[id].reason!="")
 	for i in 40:
 		var b=bag_buttons[i];var ix=i+page_index*40;var id=str(bag_ids[ix]) if ix<bag_ids.size() else "";b.disabled=id.is_empty();b.icon=null if id=="" else icon(id);b.text="?" if id!="" and b.icon==null else ""
-		b.tooltip_text=system.items.get(id,{}).get("name",("物品 "+id) if id!="" else "");badges[i].text=(("佩 " if Gear.worn(profile,Gear.slot_for(id))==id else "")+str(int(profile.inventory[id]))) if id!="" else ""
+		b.tooltip_text=system.items.get(id,{}).get("name",("物品 "+id) if id!="" else "");badges[i].text=(("佩 " if worn_id(id)==id else "")+str(int(profile.inventory[id]))) if id!="" else ""
 		slotstyle(b,bag_selected and chosen==id and id!="")
 	var r:Dictionary=system.items.get(chosen,{})
 	var live=system.loaded and not r.is_empty() and r.reason==""
@@ -208,10 +212,10 @@ func refresh():
 		panel_info.text="%s　Lv.%s　｜　%s　｜　%s"%[r.name,r.usRequiredLevel,system.display_stats(chosen),("单机价 %d 两（源表基价 %d）"%[system.price(chosen),r.uPrice]) if live else r.reason]
 		buy.disabled=bag_selected or not live or not persist_profile.is_valid() or token!=0 or not system._can_buy(profile,chosen).ok
 		var why=system._can_buy(profile,chosen);buy.tooltip_text=why.message if not why.ok else "预览单件报价；二次确认后扣本机银两。"
-		equip.disabled=not live or count<1 or Gear.worn(profile,Gear.slot_for(chosen))==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
+		equip.disabled=not live or count<1 or worn_id(chosen)==chosen or not persist_profile.is_valid() or token!=0 or int(profile.get("level",0))<int(r.usRequiredLevel)
 		if live:
-			panel_info.text+="　｜　"+Gear.compare(profile,system.book.catalog.items,chosen)
-			var projected:=Gear.preview_delta(profile,system.book,chosen)
+			panel_info.text+="　｜　"+comparison(chosen)
+			var projected:=delta(chosen)
 			if projected!="":panel_info.text+="　"+projected
 			if int(profile.get("level",0))<int(r.usRequiredLevel):panel_info.text+="　仅入包，需Lv.%d可穿（当前Lv.%d）。"%[int(r.usRequiredLevel),int(profile.get("level",0))]
 		if live and not why.ok and token==0:panel_info.text+="　"+str(why.message)
