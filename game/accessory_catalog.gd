@@ -1,6 +1,7 @@
 extends RefCounted
 ## Verified subset of ordinary jewelry. Never infer that other gear in ItemType.tsv is playable.
 const Db=preload("res://runtime/content_db.gd")
+const Addition=preload("res://game/addition_state.gd")
 const IDS=["111010","111020","111030","110010","110020","110030","120000","120010","120020","120030","121000","121010","121020","121030","140030","150020","150030"]
 const TYPES={"110":"法力型玉佩类","111":"生命型玉佩类","120":"生命型手镯类","121":"攻击型手镯类","140":"攻击型戒指类","150":"生命型耳环类"}
 const SLOTS={"charm":"佩符","wrist":"护腕","ring":"戒指","ear":"耳坠"}
@@ -88,8 +89,9 @@ static func modifiers(p:Dictionary,db:Dictionary)->Array:
 		if id=="" or not db.has(id) or not owned(p,id):continue
 		var r:Dictionary=db[id]
 		if int(p.get("level",0))<int(r["usRequiredLevel"]):continue
+		var extra=Addition.bonus(p,id,r)
 		for i in 3:
-			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0));fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))
+			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]);fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	return [pct,fixed]
 static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_round_once")->Array:
 	var totals:Array=base.duplicate()
@@ -97,7 +99,8 @@ static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_r
 		for slot in SLOTS:
 			var id=worn(p,slot)
 			if not owned(p,id) or not db.has(id) or int(p.get("level",0))<int(db[id].usRequiredLevel):continue
-			for i in 3:totals[i]+=roundi(int(base[i])*int(db[id].get("unAttrPercentAdd_"+str(i),0))*.01)+int(db[id].get("unAttrValueAdd_"+str(i),0))
+			var extra=Addition.bonus(p,id,db[id])
+			for i in 3:totals[i]+=roundi(int(base[i])*(int(db[id].get("unAttrPercentAdd_"+str(i),0))+int(extra[i]))*.01)+int(db[id].get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	else:
 		var mod=modifiers(p,db)
 		for i in 3:totals[i]+=roundi(int(base[i])*int(mod[0][i])*.01)+int(mod[1][i])

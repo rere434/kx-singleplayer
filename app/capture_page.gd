@@ -3,6 +3,7 @@ extends VBoxContainer
 signal profile_changed()
 signal back_requested()
 signal taming_requested()
+const Relief=preload("res://game/pet_relief.gd")
 const Capture=preload("res://game/capture_system.gd")
 const Journal=preload("res://game/pet_journal.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -36,6 +37,10 @@ var hatch_panel
 var egg_catalog
 var deputy_pool
 var deputy_button:Button
+var first_button:Button
+var first_slots:Array[Button]=[]
+var deputy_slots:Array[Button]=[]
+var formation_caption:Label
 var art_button:Button
 var art_confirm:ConfirmationDialog
 var art_quote={}
@@ -215,24 +220,69 @@ func build_roster():
 		var wrap=card(seats);var h=hbox(wrap);var heading=lbl(["主将","副将"][i],19,GOLD);h.add_child(heading)
 		h.add_child(lbl(["第一出征位","第二出征位"][i],12))
 		var b=button("",pick_seat.bind(i),wrap);b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_constant_override("icon_max_width",54);b.custom_minimum_size=Vector2(115,64);b.alignment=HORIZONTAL_ALIGNMENT_LEFT;seat_buttons.append(b)
-	var listbox=card(p);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
-	pet_picker=make_picker(listbox);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
+	# The original illustrated roster has two deputy cells and a 3×3 first echelon.
+	# Keep the already-playable two permanent seats above; do not reinterpret them.
+	var roster=hbox(p)
+	var formation=card(roster);formation.name="ReliefFormation"
+	var formbar=hbox(formation);var tag=lbl("候补阵列",15,GOLD);tag.size_flags_horizontal=SIZE_EXPAND_FILL;formbar.add_child(tag)
+	formation_caption=lbl("0/9",12);formbar.add_child(formation_caption)
+	formation.add_child(lbl("副将 · 阵亡依次替补",13,GOLD))
+	var deputies=hbox(formation)
+	for i in 2:
+		var b=slot_button(deputies);b.pressed.connect(_choose_reserve.bind(false,i));deputy_slots.append(b)
+	formation.add_child(lbl("第一梯队 · 手动召唤",13,GOLD))
+	var cells=GridContainer.new();cells.name="FirstEchelonGrid";cells.columns=3;cells.add_theme_constant_override("h_separation",3);cells.add_theme_constant_override("v_separation",3);formation.add_child(cells)
+	for i in Relief.FIRST_CAP:
+		var b=slot_button(cells);b.pressed.connect(_choose_reserve.bind(true,i));first_slots.append(b)
+	var later=hbox(formation)
+	for label_ in ["第二梯队（未开放）","第三梯队（未开放）"]:
+		var unavailable=button(label_,func():pass,later);unavailable.disabled=true;unavailable.add_theme_font_size_override("font_size",11);unavailable.custom_minimum_size.y=22
+	var listbox=card(roster);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
+	pet_picker=make_picker(listbox,3);pet_picker.size_flags_vertical=SIZE_EXPAND_FILL;pet_picker.fixed_column_width=72;pet_picker.fixed_icon_size=Vector2i(44,44);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
+	deputy_button=button("登记为候补副将",_deputy,listbox);first_button=button("登记第一梯队",_first.bind(0),listbox)
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
-	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops);deputy_button=button("登记为候补副将",_deputy,ops)
+	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
 	art_confirm=ConfirmationDialog.new();art_confirm.title="单机神技研习";art_confirm.ok_button_text="确认研习";art_confirm.cancel_button_text="取消";add_child(art_confirm)
 	art_confirm.confirmed.connect(_commit_art);art_confirm.canceled.connect(func():art_quote={})
 	btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
 	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
-	p.add_child(prose("本地只编排两个出征位。现在可另登记两位普通战候补，只接替主战位；原作三梯队未完整开放。",12))
+	p.add_child(prose("保留双出阵位。副将1/2按顺序替补主将；第一梯队九格仅主动召唤。先选储备宠，再点空格登记。二/三梯队不开放。",12))
+func slot_button(w:Node)->Button:
+	var b=Button.new();b.custom_minimum_size=Vector2(93,37);b.size_flags_horizontal=SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size",12);b.add_theme_constant_override("icon_max_width",30);b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	# The exact Eudemon/Name slot skin is referenced by Control.Ani but absent locally.
+	# Warm inset colors follow the 2014 screenshot; portraits use actual EudemonFace assets.
+	for pair in [["normal","#d7ad79","#af7b56"],["hover","#eac795","#f4d8a2"],["pressed","#f4d39c","#fff0c6"],["disabled","#9d896f","#786553"]]:
+		b.add_theme_stylebox_override(pair[0],box(Color(pair[1]),Color(pair[2]),3,4))
+	for key in ["font_color","font_hover_color","font_pressed_color"]:b.add_theme_color_override(key,Color("#573220"))
+	b.add_theme_color_override("font_disabled_color",Color("#cdbda8"));b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.toggle_mode=true;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;w.add_child(b);return b
+func _choose_reserve(is_first:bool,i:int):
+	var slots=first_slots if is_first else deputy_slots
+	var id=str(slots[i].get_meta("pet_id",""))
+	if id!="":_select_individual(id);return
+	if is_first:_first(i+1)
+	else:status.text="在随身名册选储备宠，再点「登记为候补副将」，按空位顺序编排。"
+func _select_individual(id:String):
+	for j in pet_picker.item_count:
+		if str(pet_picker.get_item_metadata(j))==id:
+			pet_picker.select(j);pet_picker.ensure_current_is_visible();pet_picker.item_selected.emit(j);return
+func _verified_reserve()->bool:
+	if deputy_pool==null:
+		deputy_pool=preload("res://game/source_encounters.gd").new();deputy_pool.load_local(root_path)
+	if Relief.checked_avatar(user_profile,user_profile.pets.get(picked_pet,{}),deputy_pool,egg_catalog)=="":
+		on_result(Relief.bad("缺少该个体可出战的原物种、原动作或模板；未登记，也不使用替身。"));return false
+	return true
+func _first(seat:int=0):
+	if not attached or tab_idx!=2 or not user_profile.pets.has(picked_pet):return
+	var pet=user_profile.pets[picked_pet]
+	if (seat!=0 or not pet.has(Relief.FIRST)) and not _verified_reserve():return
+	on_result(Relief.register_first(user_profile,picked_pet,persist_profile,seat));refresh()
 func _deputy():
 	if attached and tab_idx==2:
 		var rule=preload("res://game/pet_relief.gd")
-		if not user_profile.pets.get(picked_pet,{ }).has(rule.KEY):
-			if deputy_pool==null:
-				deputy_pool=preload("res://game/source_encounters.gd").new();deputy_pool.load_local(root_path)
-			if rule.checked_avatar(user_profile,user_profile.pets.get(picked_pet,{}),deputy_pool,egg_catalog)=="":
-				on_result(rule.bad("缺少该个体可出战的原物种、原动作或模板；未登记，也不使用替身。"));return
+		if not user_profile.pets.get(picked_pet,{}).has(rule.KEY) and not _verified_reserve():return
 		on_result(rule.register(user_profile,picked_pet,persist_profile));refresh()
 func _preview_art():
 	if pet_arts==null or not attached or tab_idx!=2 or art_confirm.visible:return
@@ -253,9 +303,7 @@ func _can_show_rank()->bool:
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
 	if id=="":return
-	for j in pet_picker.item_count:
-		if str(pet_picker.get_item_metadata(j))==id:
-			pet_picker.select(j);pet_picker.ensure_current_is_visible();pet_picker.item_selected.emit(j);return
+	_select_individual(id)
 func redraw_seats(party:Array)->void:
 	var by_slot={}
 	for e in party:by_slot[str(e.get("field_slot",""))]=e
@@ -266,7 +314,20 @@ func redraw_seats(party:Array)->void:
 			var shown=preload("res://game/local_star_assessment.gd").effective(q)
 			if shown>int(q.get("total_stars",0)):b.text+=" / 本机%d★"%shown
 		b.tooltip_text="可从下方选择储备幻兽出征" if q.is_empty() else "选定 "+str(q.name)
-	carry_count.text="%d 只　·　点击头像选定"%roster_rows.size()
+	carry_count.text="%d 只"%roster_rows.size()
+	redraw_reserve()
+func redraw_reserve():
+	var deputies=Relief.ranked(user_profile);var first=Relief.first(user_profile);var valid=deputies.size()==2 and first.size()==Relief.FIRST_CAP
+	var allowed=Relief.policy_data().get("first_echelon_manual",false)
+	formation_caption.text="%d/9"%first.filter(func(k):return k!="").size() if valid else "名册异常"
+	for is_first in [false,true]:
+		var seats=first_slots if is_first else deputy_slots;var chosen=first if is_first else deputies
+		for i in seats.size():
+			var b:Button=seats[i];var key=str(chosen[i]) if valid else "";var q=selected(roster_rows,key)
+			b.set_meta("pet_id",key);b.icon=face_for(q);b.set_pressed_no_signal(key!="" and key==picked_pet)
+			b.text="%d · 空格"%(i+1) if key=="" else (str(q.get("name","资料缺失")) if is_first else "%d · %s"%[i+1,q.get("name","资料缺失")])
+			b.disabled=not valid or (key=="" and (not is_first or not allowed))
+			b.tooltip_text=("第%d格 · "%(i+1)+str(q.get("name",key))+" · Lv."+str(q.get("level","?"))) if key!="" else ("先选储备宠，点此指定空格" if is_first else "按副将空位顺序登记")
 func index_portraits()->void:
 	type_looks.clear();faces.clear();face_cache.clear();control_faces.clear();control_textures.clear()
 	if root_path=="":return
@@ -407,7 +468,8 @@ func selected(rows:Array,id:String)->Dictionary:
 func fill_list(where:ItemList,rows:Array,id:String,is_cage:bool)->String:
 	where.clear();var chosen=-1
 	for pet in rows:
-		var tag="笼中" if is_cage else (str(deployed_slots.get(str(pet.id),"出征")) if pet.deployed else "储备")
+		var role=preload("res://game/role_creation.gd")
+		var tag="笼中" if is_cage else (str(deployed_slots.get(str(pet.id),"出征")) if pet.deployed else ("第%d副将"%int(pet[Relief.KEY]) if role._exact_int(pet.get(Relief.KEY),1,2) else ("第一梯队 %d"%int(pet[Relief.FIRST]) if role._exact_int(pet.get(Relief.FIRST),1,9) else "储备")))
 		var i=where.add_item(str(pet.name).trim_suffix("·副宠"),face_for(pet));where.set_item_metadata(i,str(pet.id));where.set_item_tooltip(i,"%s · Lv.%d · %s · %s"%[pet.name,pet.level,tag,pet.id])
 		if str(pet.id)==id:chosen=i
 	if where.item_count==0:return ""
@@ -465,10 +527,16 @@ func render_details():
 		pet_stats.text+="\n当前经验 %d · "%jp.xp+("参与已结算 %d 胜"%jp.wins if jp.entered else "尚无实战收据")
 		if jp.verified:pet_stats.tooltip_text=Journal.detail(jp)
 	var r=preload("res://game/pet_relief.gd")
-	var rk=r.ranked(user_profile)
+	var rk=r.ranked(user_profile);var first=r.first(user_profile);var first_allowed=r.policy_data().get("first_echelon_manual",false)
+	var valid=rk.size()==2 and first.size()==r.FIRST_CAP;var picked_first=first.find(picked_pet) if valid else -1;var picked_vice=rk.find(picked_pet) if valid else -1
+	redraw_reserve()
 	deputy_button.visible=not p.is_empty() and (not p.get("deployed",false) or p.has(r.KEY))
-	deputy_button.disabled=not p.has(r.KEY) and (not r.eligible(user_profile,p) or not "" in rk)
-	deputy_button.text="撤下第%d副将"%int(p.get(r.KEY,0)) if p.has(r.KEY) else "登记为候补副将"
+	deputy_button.disabled=not valid or (picked_vice<0 and (p.has(r.FIRST) or not r.eligible(user_profile,p) or not "" in rk))
+	first_button.visible=not p.is_empty() and not p.get("deployed",false) and not p.has(r.KEY)
+	first_button.disabled=not valid or (picked_first<0 and (not first_allowed or not r.eligible(user_profile,p) or not "" in first))
+	first_button.text="撤下第一梯队第%d格"%(picked_first+1) if picked_first>=0 else "登记第一梯队"
+	first_button.tooltip_text="可手动召唤替换主战位；不自动接替阵亡主将。不占两个常驻席。先撤下副将或常驻出阵。"
+	deputy_button.text="撤下第%d副将"%(picked_vice+1) if picked_vice>=0 else "登记为候补副将"
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
 	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
 	if art_button.visible:

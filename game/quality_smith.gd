@@ -2,6 +2,8 @@ extends RefCounted
 const Facts = preload("res://game/quality_source.gd")
 const Role = preload("res://game/role_creation.gd")
 const Gear = preload("res://game/accessory_catalog.gd")
+const Addition=preload("res://game/addition_state.gd")
+const AddSource=preload("res://game/addition_source.gd")
 const BASE="res://rules/quality_policy.json"
 const LOCAL="user://equipment_quality.local.json"
 var facts
@@ -37,7 +39,9 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		return {"ok":true,"op":op,"id":Facts.STONE,"gem_count":int(gems),"gold":int(p.gold),"fee":int(policy.stone_silver),"message":"用%d单机银两购买白碧石一枚；不是原灵石商店价格。"%int(policy.stone_silver)}
 	if op!="mend" or not facts.edges.has(id):return no("route","请选择有下一品的背包装备。")
 	if gems<1:return no("gem","改良需要一枚白碧石。")
-	var dest=str(facts.edges[id]);var amount=p.inventory.get(id,0);var after=p.inventory.get(dest,0)
+	var dest=str(facts.edges[id]);var issue=AddSource.check_transfer(p,id,dest,facts.source)
+	if issue!="":return no("addition",issue)
+	var amount=p.inventory.get(id,0);var after=p.inventory.get(dest,0)
 	if not Role._exact_int(amount,1,999999) or not Role._exact_int(after,0,999998):return no("stock","源装备未持有或目标库存异常。")
 	if int(p.level)<int(facts.items[dest].usRequiredLevel):return no("level","本机仅允许改良人物等级可穿戴的饰品。")
 	for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
@@ -50,7 +54,7 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if not slots is Dictionary:return no("slot","装备栏异常。")
 	var worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
 	if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.items.has(worn)))):return no("slot","佩戴记录或库存不一致。")
-	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)}
+	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
 	if not r.ok:return r
@@ -67,12 +71,14 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 		c.gold=int(c.gold)-fresh.fee;c.inventory[Facts.STONE]=fresh.gem_count+1
 	else:
 		result=fresh.dest
+		if not Addition.transfer_marker(c,fresh.id,result):return no("addition","追加个体冲突，未消耗。")
 		for item in [Facts.STONE,fresh.id]:
 			var old=int(c.inventory[item])
 			if old==1:c.inventory.erase(item)
 			else:c.inventory[item]=old-1
 		c.inventory[result]=fresh.dest_qty+1
 		if fresh.worn==fresh.id and not Gear.change(c,fresh.slot,result):return no("slot","目标不能佩戴，未保存。")
+	if c.has(Addition.KEY) and Addition.inspect(c).is_empty():return no("addition","追加个体账本无效，未保存。")
 	var written=writer.call(c.duplicate(true))
 	if not written is Dictionary or written.get("ok")!=true:return no("disk","存档失败；银两、装备、材料原样保留。")
 	p.clear();p.merge(c,true)

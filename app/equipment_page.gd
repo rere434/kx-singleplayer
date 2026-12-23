@@ -47,6 +47,7 @@ var names_switch:Button
 var model_evidence:Dictionary={}
 const Iron=preload("res://game/iron_weapon.gd")
 const School=preload("res://game/school_weapon.gd")
+const Addition=preload("res://game/addition_state.gd")
 var iron=Iron.new()
 var iron_save:Callable
 var iron_counter
@@ -263,8 +264,11 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if id==Addition.PACK:return "+1补天石礼包"
+	if id==Addition.STONE:return "补天石（追加材料）"
 	if growth.book.quality_source!=null and growth.book.quality_source.gem.get("id")==id:return "白碧石"
-	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)
+	if growth.book.catalog.items.get(id,{}).has("quality_rank"):return growth.book.quality_source.label(id)+Addition.display(profile,id)
+	if growth.book.catalog.items.has(id) and not Addition.record(profile,id).is_empty():return str(growth.book.catalog.items[id].szName)+Addition.display(profile,id)
 	if growth.book.armor.rows.has(id):return str(growth.book.armor.rows[id].name)
 	if iron.entries.has(id):return str(iron.entries[id].name)
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
@@ -396,6 +400,9 @@ func refresh()->void:
 		detail.text="%s　×%d　%s\n%s · 需Lv.%d · %s\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,Gear.SLOTS[Gear.slot_for(selected)],int(t.usRequiredLevel),Gear.statline(t),Gear.compare(profile,growth.book.catalog.items,selected)]
 		var projected:=Gear.preview_delta(profile,growth.book,selected)
 		if projected!="":detail.text+=" · "+projected
+		var marked=Addition.record(profile,selected)
+		if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d追加；佩戴选择标记件，其余普通。"%[int(profile.inventory.get(selected,0)),int(marked.uid)]
+	elif selected in [Addition.PACK,Addition.STONE]:detail.text=_name(selected)+"；在装备追加窗口购买、打开并消耗已核材料。不能直接佩戴。"
 	elif selected=="8003013" and growth.book.quality_source.gem.get("id")==selected:
 		detail.text="白碧石 ×%d · 品质改良材料\n打开品质改良窗口，选中已持有的饰品查看下一品。"%int(profile.inventory[selected])
 	elif medicine_rows.has(selected):

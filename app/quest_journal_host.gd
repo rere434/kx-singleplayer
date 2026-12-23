@@ -23,6 +23,7 @@ var _clock:=0.0
 var _warn:=""
 var story
 var story_page
+var overview
 var story_writer:Callable
 var depot_writer:Callable
 var story_level_step:int=100
@@ -37,7 +38,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	var tx=skin.image("tasktrackingtitle")
 	if tx!=null:
 		_title.text="";_title.icon=tx;_title.expand_icon=true;_title.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	_title.custom_minimum_size=Vector2(94,25);row.add_child(_title);_title.pressed.connect(open_journal)
+	_title.custom_minimum_size=Vector2(94,25);row.add_child(_title);_title.pressed.connect(open_main_journal)
 	step_btn=Button.new();step_btn.name="TrackContinue";step_btn.text="继续";step_btn.accessibility_name="继续任务寻路";step_btn.custom_minimum_size=Vector2(45,23);step_btn.tooltip_text="在当前地图步行到目标，不远程交付"
 	tx=skin.image("mcontinuebtnnormal")
 	if tx!=null:
@@ -53,7 +54,7 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 	page.navigate.connect(func(id:String):_route(id,true))
 	local_routes=preload("res://quests/local_routes/tab.gd").new();local_routes.name="LocalRoutes";add_child(local_routes);local_routes.setup(self,page);page.other_tab_entered.connect(local_routes.on_other_tab)
 	newplayer=preload("res://quests/newplayer/page.gd").new();newplayer.name="BeginnerRoutes";add_child(newplayer);newplayer.setup(self,page)
-	if world.has_signal("quest_journal_requested") and not world.quest_journal_requested.is_connected(open_journal):world.quest_journal_requested.connect(open_journal)
+	if world.has_signal("quest_journal_requested") and not world.quest_journal_requested.is_connected(open_main_journal):world.quest_journal_requested.connect(open_main_journal)
 	# Restore the rewarding trail's tracker on reload only when the player actually accepted it.
 	if model.profile.has("source_story_contract"):
 		_ensure_story();_track_story=true
@@ -68,6 +69,20 @@ func setup(local_source:String,p:Dictionary,w,clue=null)->void:
 				if world.state().get("cell",[])==[xy.x,xy.y]:preferred=id;break
 	if not preferred.is_empty():hunt_id=preferred;_ensure_hunt();_track_hunt=true
 	_sync(true)
+func attach_task_overview(app)->void:
+	overview=preload("res://app/task_overview.gd").new();add_child(overview);overview.setup(self,app)
+	var back=page._button("任务总览",12,459,120,32,func():page.hide();open_main_journal())
+	back.name="BackToTaskOverview";page.status_note.position.x=140;page.status_note.size.x=520
+func open_main_journal()->void:
+	if not is_instance_valid(overview):open_journal();return
+	if get_viewport().gui_get_focus_owner() is LineEdit:return
+	if overview.visible:overview.hide();return
+	if page.visible:page.hide()
+	if is_instance_valid(story_page):story_page.hide()
+	overview.open()
+func open_clues()->void:
+	_track_hunt=false;_track_story=false;story_routing=false;_last=""
+	page.show_journal();_sync(true)
 func can_route()->bool:
 	if not is_instance_valid(world) or model.current_id().is_empty() or not world.has_method("navigate_source_quest"):return false
 	var w:Dictionary=world.state()
@@ -114,7 +129,7 @@ func _process(dt:float)->void:
 	if _clock>=.3 and is_instance_valid(page):_clock=0.;_sync()
 func _unhandled_key_input(ev:InputEvent)->void:
 	if ev is InputEventKey and ev.keycode==KEY_Q and ev.alt_pressed and ev.pressed and not ev.echo and is_visible_in_tree() and is_instance_valid(page):
-		open_journal();get_viewport().set_input_as_handled()
+		open_main_journal();get_viewport().set_input_as_handled()
 
 
 func _ensure_story()->void:
@@ -122,6 +137,7 @@ func _ensure_story()->void:
 	story=preload("res://game/story_contract.gd").new();story.load_local(skin.root,story_level_step)
 	story_page=preload("res://app/story_contract_page.gd").new();story_page.name="RewardingStory";story_page.visible=false;add_child(story_page)
 	story_page.setup(story,model.profile,skin,_story_can_route,_story_at_npc)
+	var back=story_page._btn("任务总览",172,385,100,func():story_page.hide();open_main_journal());back.name="StoryBackOverview"
 	story_page.route.connect(_story_go);story_page.confirm.connect(_story_confirm)
 func open_story_journal()->void:
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
@@ -157,10 +173,12 @@ func _story_confirm(phase:int)->void:
 	if r.ok:story_routing=false
 	story_page.refresh()
 
+func hunt_for(id:String):
+	if not _hunts.has(id):
+		var q=preload("res://quests/cave_patrol/quest.gd").new(id) if id in ["3606","3607"] else preload("res://quests/hunt3557/quest.gd").new(id);q.load_local(skin.root,story_level_step);_hunts[id]=q
+	return _hunts[id]
 func _ensure_hunt()->void:
-	if not _hunts.has(hunt_id):
-		var q=preload("res://quests/cave_patrol/quest.gd").new(hunt_id) if hunt_id in ["3606","3607"] else preload("res://quests/hunt3557/quest.gd").new(hunt_id);q.load_local(skin.root,story_level_step);_hunts[hunt_id]=q
-	hunt=_hunts[hunt_id]
+	hunt=hunt_for(hunt_id)
 func _pick_hunt(id:String)->void:
 	if id not in ["3557","3556","3606","3607"]:return
 	hunt_id=id;_ensure_hunt();_hunt_msg="";_last="";_hunt_sync()

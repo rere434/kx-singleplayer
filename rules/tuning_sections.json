@@ -1,6 +1,52 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "herb_forage": {
+      "base": "herb_forage.json",
+      "file": "herb_forage.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放采药外勤",
+          "source": "单机设计；非历史原服产量、价格或冷却。"
+        },
+        "allow_practice": {
+          "type": "bool",
+          "label": "缺原草药区时允许单机明确练习点",
+          "source": "单机设计；非历史原服产量、价格或冷却。"
+        },
+        "fee": {
+          "type": "int",
+          "label": "每份药材单机银两费用",
+          "source": "单机设计；非历史原服产量、价格或冷却。",
+          "min": 1,
+          "max": 1000000
+        },
+        "cooldown_seconds": {
+          "type": "int",
+          "label": "独立采点恢复秒数",
+          "source": "单机设计；非历史原服产量、价格或冷却。",
+          "min": 30,
+          "max": 86400
+        },
+        "daily_limit": {
+          "type": "int",
+          "label": "每角色滚动24小时外勤次数",
+          "source": "单机设计；非历史原服产量、价格或冷却。",
+          "min": 1,
+          "max": 32
+        }
+      }
+    },
+    "equipment_addition": {
+      "base": "addition_policy.json", "file": "equipment_addition.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"启用低阶装备追加","source":"本机开关；不删除已标记个体。"},
+        "pack_silver": {"type":"int","min":1,"max":1000000,"label":"+1补天石礼包采购银价","source":"本机补给价，不换算原灵石。"},
+        "points_per_stone": {"type":"int","min":1,"max":20,"label":"每枚+1石追加进度","source":"原截图+0到+1为20点；本机默认给20点，每次确定推进。"},
+        "max_rank": {"type":"int","min":1,"max":3,"label":"新追加上限","source":"本机只接已核+1到+3，下降上限不移除已加状态。"}
+      }
+    },
     "break_course": {
       "base": "break_course.json",
       "file": "break_course.local.json",
@@ -908,6 +954,11 @@
           "label": "出征幻兽倒地时副将自动补位",
           "type": "bool"
         },
+        "first_echelon_manual": {
+          "label": "允许第一梯队登记与手动召唤（不自动补位）",
+          "type": "bool",
+          "source": "官网证明第一梯队可主动召唤；本机开关不删除已有名册。"
+        },
         "consume_owner_turn": {
           "label": "手动召唤消耗主人本次行动",
           "type": "bool"
@@ -1531,6 +1582,59 @@
           "source": "单机补足；默认70级门槛有官网、原表证据；其余成长默认值非原服曲线",
           "min": 0,
           "max": 1000
+        }
+      }
+    },
+  "yuanying_growth": {
+      "base": "yuanying_growth.json",
+      "file": "yuanying_growth.local.json",
+      "fields": {
+        "equip_enabled": {
+          "type": "bool",
+          "label": "开放元婴独立普通饰品",
+          "source": "单机补足；实物转移，不复制装备"
+        },
+        "per_level": {
+          "type": "int",
+          "min": 0,
+          "max": 20,
+          "label": "每级新增自由点",
+          "source": "本机开发参数，创建养成账本时锁定；不是确认的原服元婴增长表"
+        },
+        "per_point.hp": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "每自由点增加生命",
+          "source": "单机参数，建账时锁定，与人物点数无关"
+        },
+        "per_point.mp": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "每自由点增加法力",
+          "source": "单机参数，建账时锁定，与人物点数无关"
+        },
+        "per_point.atk": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "每自由点增加攻击",
+          "source": "单机参数，建账时锁定，与人物点数无关"
+        },
+        "per_point.def": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "每自由点增加防御",
+          "source": "单机参数，建账时锁定，与人物点数无关"
+        },
+        "per_point.spd": {
+          "type": "int",
+          "min": 1,
+          "max": 1000,
+          "label": "每自由点增加敏捷",
+          "source": "单机参数，建账时锁定，与人物点数无关"
         }
       }
     }

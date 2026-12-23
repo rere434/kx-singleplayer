@@ -510,6 +510,7 @@ func enter_world(exact_resume:bool=false)->void:
 				var arrival=preload("res://app/arrival_guide.gd").new()
 				world_view.add_child(arrival)
 				arrival.setup(self,world_view,j)
+				if j.has_method("attach_task_overview"):j.attach_task_overview(self)
 	if not ok:tell("所选地图未完整加载，查看来源报告或选择其他地图。")
 	elif not hand_view.is_empty() and not hand_view.ok:tell(str(hand_view.message)+" 未更改装备；探索可继续。")
 
@@ -708,6 +709,16 @@ func sparring_start(ids:Array,pet_trial:bool=false)->void:
 	sim=chosen.sim;avatar_ids=chosen.avatars
 	shell("battle");battle_layout();tell(str(chosen.get("label","自选演武"))+" · 不计任务、胜场或装备奖励。")
 func _points_valid_for_battle()->bool:
+	var additions=preload("res://game/addition_state.gd")
+	if not training and profile.has(additions.KEY):
+		var state=additions.inspect(profile)
+		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false
+		var gear=preload("res://game/accessory_catalog.gd")
+		for slot in gear.SLOTS:
+			var id=gear.worn(profile,slot)
+			if not state.pieces.has(id):continue
+			if not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not book.catalog.items.get(id,{}).has("addition_rows"):
+				tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
 	# Refresh the active hand for ordinary, practice and quest copies. Merely owning an item is not wearing it.
 	book.iron_weapon_facts.clear()
 	if not training:
@@ -735,11 +746,11 @@ func open_custom_field()->void:
 	var prior=world_view.get_node_or_null("CustomFieldGate")
 	if prior!=null and not prior.is_queued_for_deletion():return
 	var panel_=preload("res://app/custom_field_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view)
-func open_wild_drill()->void:
+func open_wild_drill(herb:bool=false)->void:
 	if training or block_save or screen!="world" or not is_instance_valid(world_view) or world_view.state().get("tour",true) or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var prior=world_view.get_node_or_null("WildDrillGate")
 	if prior!=null:return
-	var panel_=preload("res://app/wild_drill_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view)
+	var panel_=preload("res://app/wild_drill_gate.gd").new();world_view.add_child(panel_);panel_.setup(self,world_view,herb)
 func start_wild_drill(plan)->bool:
 	return _start_configured_field(plan,true)
 func start_custom_field(plan)->bool:
@@ -754,6 +765,8 @@ func _start_configured_field(plan,drill:bool)->bool:
 	if drill and not gate.can_start():return false
 	if drill and (gate.slot_sha!=_wild_slot_sha() or not _wild_slot_current()):
 		plan.stop("角色档已变动或不可写，请重新打开本图练功。");return false
+	var herb=drill and gate.is_herb
+	if herb and not plan.authorize(profile):tell(plan.why);return false
 	var old_book=sim.book
 	var result=plan.make_battle(book,profile,sim,int(Time.get_unix_time_from_system())%2147483000,source,supplement,str(here.map))
 	if not result.ok:tell(str(result.message));return false
@@ -761,9 +774,10 @@ func _start_configured_field(plan,drill:bool)->bool:
 	field_previous={"book":old_book,"avatars":avatar_ids,"custom":true,"drill":drill}
 	if drill:
 		field_previous.slot_sha=gate.slot_sha;field_previous.source=source;field_previous.slot=SLOT
+	if herb:field_previous.herb_plan=plan
 	avatar_ids=result.avatars;field_label=result.label
-	if drill:sim.enable_yuanying(profile,source)
-	shell("battle");battle_layout();header_tag.text=("本机练功" if drill else "玩家自编遭遇")+"  /  "+battle_map_id;tell(field_label+" · 普通战奖励，不是原服配置。")
+	if drill and not herb:sim.enable_yuanying(profile,source)
+	shell("battle");battle_layout();header_tag.text=("采药外勤" if herb else "本机练功" if drill else "玩家自编遭遇")+"  /  "+battle_map_id;tell(field_label+(" · 胜后付银取药，不发普通奖。" if herb else " · 普通战奖励，不是原服配置。"))
 	return true
 # Ignore walk coordinates: the initial formal save predates the default empty journey being attached in memory.
 func _wild_slot_sha()->String:
@@ -869,6 +883,13 @@ func battle_layout()->void:
 		if rotation.prepare(sim,profile,field_catalog.registry):
 			sim.relief=rotation
 			var selector=preload("res://app/pet_relief_picker.gd").new();selector.name="PetReliefPicker";hud.add_child(selector);selector.setup(self,hud)
+	if not training and not block_save and field_previous.get("drill",false) and not field_previous.has("herb_plan") and hunt_session.is_empty() and sparring_backup.is_empty() and bamboo_trial_session.is_empty() and not journey.summary().battle_bound and preload("res://game/pet_relief.gd").has_reserves(profile):
+		# Verified walk-to-point drills (two or three enemies) support only the same owned pets as ordinary battle.
+		var drill_registry=preload("res://game/source_encounters.gd").new();drill_registry.load_local(source)
+		var drill_rotation=preload("res://game/pet_relief.gd").new()
+		if drill_rotation.prepare(sim,profile,drill_registry):
+			sim.relief=drill_rotation
+			var drill_picker=preload("res://app/pet_relief_picker.gd").new();drill_picker.name="PetReliefPicker";hud.add_child(drill_picker);drill_picker.setup(self,hud)
 	if not bamboo_trial_session.is_empty():
 		var trial_rotation=preload("res://game/pet_relief.gd").new()
 		if trial_rotation.prepare(sim,profile,bamboo_trial_session.plan.pool):
@@ -926,6 +947,8 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if training or screen!="battle" or not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty():return
 	if snap.get("result")!="win" or str(snap.get("battle_id","")).is_empty():return
 	var retry=hud.ftr.get_node_or_null("RetryOrdinaryReward")
+	if field_previous.has("herb_plan"):
+		_finish_herb_win(snap,hud);return
 	if snap.battle_id in profile.claimed:
 		if retry!=null:retry.hide()
 		tell("本场胜利已结算，不会重复发放。");return
@@ -956,6 +979,20 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
 		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
 	tell("战斗胜利，已保存："+str(loot.get("message","")))
+func _finish_herb_win(snap:Dictionary,hud:Control)->void:
+	var plan=field_previous.herb_plan
+	if plan.settled:tell("本场采药已保存，不重复领取。");return
+	var r=plan.stage_harvest(profile,snap)
+	var retry=hud.ftr.get_node_or_null("RetryHerbReward")
+	if not r.ok:tell(str(r.message));return
+	var saved=_commit_mode_candidate(r.profile,"battle",source)
+	if not saved.ok:
+		if retry==null:
+			retry=btn("重试保存药材",func():refresh_battle());retry.name="RetryHerbReward";hud.ftr.add_child(retry)
+		retry.show();tell("药材尚未存盘，银、物、次数不变，可重试。"+str(saved.get("message","")));return
+	profile.clear();profile.merge(r.profile,true);plan.settled=true
+	if retry!=null:retry.hide()
+	tell(str(r.message))
 func update_targets()->void:
 	target_list.clear()
 	if action_list.selected<0:return
@@ -1036,6 +1073,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 低级装备",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 饰品",quality_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("服装商 · 门派衣服",robe_page))
 
 	if not training and not block_save and ResourceLoader.exists("res://app/hero_points_page.gd"):
@@ -1093,6 +1131,12 @@ func hero_points_page()->void:
 	pg.setup(book.hero_training,profile,func(candidate:Dictionary)->Dictionary:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return Disk.write_json(SLOT,Disk.pack_slot(candidate,world_record,str(scan_result.get("version","")))),source)
+func addition_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("addition");header_tag.text="装备追加"
+	var pg=preload("res://app/addition_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("addition",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+
 func quality_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("quality");header_tag.text="装备品质改良"

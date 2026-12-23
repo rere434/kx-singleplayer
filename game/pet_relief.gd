@@ -1,11 +1,13 @@
 extends RefCounted
-## Two designated deputies for the first pet field seat. All tactical state dies with the battle.
+## Numbered deputies auto-relieve; first-echelon reserves are summon-only. Battle state stays per individual.
 const Role=preload("res://game/role_creation.gd")
 const Party=preload("res://game/capture_system.gd")
 const KEY="relief_deputy"
+const FIRST="relief_first_echelon"
+const FIRST_CAP=9
 const CFG="res://rules/pet_relief.json"
 const OVERRIDE="user://pet_relief.local.json"
-var policy={};var bank={};var keys=[];var affiliation={};var origin="";var last_manual=-1
+var policy={};var bank={};var keys=[];var auto_keys=[];var labels={};var affiliation={};var origin="";var last_manual=-1
 var entered=[];var change_round=-1;var owner_level=0;var error=""
 static func bad(message:String)->Dictionary:return {"ok":false,"message":message}
 static func policy_data()->Dictionary:
@@ -15,27 +17,46 @@ static func policy_data()->Dictionary:
 		var f=FileAccess.open(OVERRIDE,FileAccess.READ);if f==null or f.get_length()>16384:return {}
 		var o=JSON.parse_string(f.get_as_text());if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["manual","auto_on_ko","consume_owner_turn"] or not o[k] is bool:return {}
+			if k not in ["manual","auto_on_ko","consume_owner_turn","first_echelon_manual"] or not o[k] is bool:return {}
 		p.merge(o,true)
-	if p.size()!=4 or p.get("schema")!="kx.pet-relief/1":return {}
-	for k in ["manual","auto_on_ko","consume_owner_turn"]:
+	if p.size()!=5 or p.get("schema")!="kx.pet-relief/1":return {}
+	for k in ["manual","auto_on_ko","consume_owner_turn","first_echelon_manual"]:
 		if not p.get(k) is bool:return {}
 	return p
 static func ranked(p:Dictionary)->Array:
+	if not p.get("pets") is Dictionary:return []
 	var a=["",""]
 	for k in p.get("pets",{}):
 		var pet=p.pets[k]
 		if not pet is Dictionary or not pet.has(KEY):continue
-		if not k is String or not Role._exact_int(pet[KEY],1,2):return []
+		if not k is String or k.is_empty() or not Role._exact_int(pet[KEY],1,2):return []
 		var at=int(pet[KEY])-1;if a[at]!="":return []
 		a[at]=k
 	return a
+static func first(p:Dictionary)->Array:
+	var out=[];out.resize(FIRST_CAP);out.fill("")
+	if not p.get("pets") is Dictionary or ranked(p).size()!=2:return []
+	for k in p.pets:
+		var pet=p.pets[k]
+		if not pet is Dictionary or not pet.has(FIRST):continue
+		if not k is String or k.is_empty() or pet.has(KEY) or pet.get("deployed")!=false or not Role._exact_int(pet[FIRST],1,FIRST_CAP):return []
+		var at=int(pet[FIRST])-1
+		if out[at]!="":return []
+		out[at]=k
+	return out
+static func has_reserves(p:Dictionary)->bool:
+	var a=ranked(p);var b=first(p);var cfg=policy_data()
+	if a.size()!=2 or b.size()!=FIRST_CAP or cfg.is_empty():return false
+	return a.any(func(k):return k!="") or (cfg.first_echelon_manual and b.any(func(k):return k!=""))
 static func eligible(p:Dictionary,pet:Dictionary)->bool:
 	var lv=p.get("level");var pl=pet.get("level");var loy=pet.get("loyalty",70)
 	return Role._exact_int(lv,1,100000) and Role._exact_int(pl,1,100000) and int(pl)<=int(lv)+10 and Role._exact_int(loy,60,100)
 static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null)->String:
 	if pet.get("origin")=="local_egg_hatch":
-		return "" if egg_catalog==null else str(egg_catalog.combat_pet(pet,"pet1").get("source_appearance",""))
+		if egg_catalog==null:return ""
+		var body=egg_catalog.combat_pet(pet,"pet1")
+		if body.is_empty() or not egg_catalog.source_current(str(pet.get("type_id",""))):return ""
+		return str(body.get("source_appearance",""))
 	if registry==null:return ""
 	var type=pet.get("type_id");var avatar=""
 	var native=Role.unit_pet(pet)
@@ -46,24 +67,45 @@ static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null
 	if not avatar.begins_with("monster_") or pet.get("avatar",avatar)!=avatar or not registry._check_model(avatar.trim_prefix("monster_")).ok:return ""
 	return avatar
 static func register(p:Dictionary,key:String,writer:Callable)->Dictionary:
+	if not p.get("pets") is Dictionary:return bad("名册异常或不可写；没有更改。")
 	var pet=p.get("pets",{}).get(key);var a=ranked(p)
-	if not pet is Dictionary or not writer.is_valid() or a.size()!=2:return bad("名册异常或不可写；没有更改。")
+	if not pet is Dictionary or not writer.is_valid() or a.size()!=2 or first(p).size()!=FIRST_CAP:return bad("名册异常或不可写；没有更改。")
 	var copy=p.duplicate(true);var msg=""
 	if pet.has(KEY):
 		copy.pets[key].erase(KEY);msg="已撤下这只候补；常驻出阵不变。"
 	else:
+		if pet.has(FIRST):return bad("先撤下第一梯队，再登记副将。")
 		if pet.get("deployed")!=false or not eligible(p,pet):return bad("须为储备活宠；等级不高于主人10级、忠诚至少60。")
-		var first=a.find("");if first<0:return bad("两个候补已满，请先撤下一只。")
-		copy.pets[key][KEY]=first+1;msg="已登记第%d副将：%s。"%[first+1,pet.get("name",key)]
+		var free_slot=a.find("");if free_slot<0:return bad("两个候补已满，请先撤下一只。")
+		copy.pets[key][KEY]=free_slot+1;msg="已登记第%d副将：%s。"%[free_slot+1,pet.get("name",key)]
 	var r=writer.call(copy.duplicate(true));if not r is Dictionary or not r.get("ok",false):return bad("未能保存候补设置，没有改动。")
 	p.clear();p.merge(copy,true);return {"ok":true,"message":msg,"persisted":true}
+static func register_first(p:Dictionary,key:String,writer:Callable,seat:int=0)->Dictionary:
+	# seat=0 toggles removal or the first vacant slot. Explicit vacant slot moves an already registered pet.
+	if not p.get("pets") is Dictionary:return bad("第一梯队名册异常或不可写；没有改动。")
+	var pet=p.get("pets",{}).get(key);var order=first(p);var cfg=policy_data()
+	if not pet is Dictionary or order.size()!=FIRST_CAP or not writer.is_valid() or seat<0 or seat>FIRST_CAP:return bad("第一梯队名册异常或不可写；没有改动。")
+	var copy=p.duplicate(true);var msg=""
+	if pet.has(FIRST) and seat==0:
+		copy.pets[key].erase(FIRST);msg="已撤下第一梯队幻兽；个体仍在储备。"
+	else:
+		if not cfg.get("first_echelon_manual",false):return bad("本机已关闭第一梯队召唤。")
+		if pet.has(KEY) or pet.get("deployed")!=false or not eligible(p,pet):return bad("仅本人合格储备宠；先撤下副将或常驻出阵。")
+		var at=order.find("") if seat==0 else seat-1
+		if at<0 or order[at]!="":return bad("该格非空或九格已满，不能覆盖其他个体。")
+		copy.pets[key][FIRST]=at+1;msg="已登记第一梯队第%d格：%s。"%[at+1,pet.get("name",key)]
+	var r=writer.call(copy.duplicate(true))
+	if not r is Dictionary or not r.get("ok",false):return bad("未能保存第一梯队设置，没有改动。")
+	p.clear();p.merge(copy,true);return {"ok":true,"message":msg,"persisted":true}
 func prepare(sim,p:Dictionary,registry)->bool:
-	policy=policy_data();bank={};keys=[];entered=[];affiliation={};error="";last_manual=-1;change_round=-1
+	policy=policy_data();bank={};keys=[];auto_keys=[];labels={};entered=[];affiliation={};error="";last_manual=-1;change_round=-1
 	if policy.is_empty() or not p.get("pets") is Dictionary or not sim.units.has("pet1") or registry==null or not sim.units.has("hero1"):return false
-	var ranked_keys=ranked(p);if ranked_keys.is_empty():return false
+	var ranked_keys=ranked(p);var first_keys=first(p)
+	if ranked_keys.size()!=2 or first_keys.size()!=FIRST_CAP:return false
 	origin=sim.units.pet1.source_pet_id;if not p.pets.has(origin):return false
-	owner_level=int(p.get("level",0));entered.append(origin);affiliation[origin]=eligible(p,p.pets[origin])
-	for k in ranked_keys:
+	owner_level=int(p.get("level",0));entered.append(origin);affiliation[origin]=eligible(p,p.pets[origin]);labels[origin]="原主将"
+	var all_keys=ranked_keys+first_keys if policy.first_echelon_manual else ranked_keys
+	for k in all_keys:
 		if k=="" or k==origin or not p.pets.has(k) or p.pets[k].get("deployed")!=false or not eligible(p,p.pets[k]):continue
 		var pet:Dictionary=p.pets[k];var type=pet.get("type_id");var avatar=checked_avatar(p,pet,registry,sim.book.egg_catalog)
 		if avatar=="":continue
@@ -75,12 +117,15 @@ func prepare(sim,p:Dictionary,registry)->bool:
 		var built=dummy.units.get("pet1",{});if built.get("source_pet_id")!=k or built.get("source_appearance")!=avatar or built.get("source_type")!=type:continue
 		for sid in dummy._pet_rows:sim._pet_rows[sid]=dummy._pet_rows[sid]
 		keys.append(k);affiliation[k]=true;bank[k]=built.duplicate(true)
+		var deputy=ranked_keys.find(k)
+		if deputy>=0:auto_keys.append(k);labels[k]="第%d副将"%(deputy+1)
+		else:labels[k]="第一梯队 %d"%(first_keys.find(k)+1)
 	return not keys.is_empty()
 func options(sim)->Array:
 	var out=[];var pool=keys.duplicate()
 	if not origin in pool:pool.append(origin)
 	for k in pool:
-		if bank.has(k) and bank[k].hp>0 and affiliation.get(k,false):out.append({"key":k,"name":bank[k].name,"hp":int(bank[k].hp),"max_hp":int(bank[k].max_hp),"mp":int(bank[k].mp),"active":false})
+		if bank.has(k) and bank[k].hp>0 and affiliation.get(k,false):out.append({"key":k,"name":bank[k].name,"hp":int(bank[k].hp),"max_hp":int(bank[k].max_hp),"mp":int(bank[k].mp),"active":false,"group":labels.get(k,"原主将")})
 	return out
 func ready(sim)->bool:
 	return not policy.is_empty() and policy.manual and sim.result=="" and sim.actor=="hero1" and sim.units.hero1.hp>0 and int(sim.round_no)!=last_manual and not options(sim).is_empty()
@@ -105,7 +150,7 @@ func promote(sim,e:Array)->void:
 		if u.side=="enemy" and u.hp>0:anyfoe=true;break
 	if not anyfoe:return
 	# Only numbered deputies auto-promote; a removed main can be manually recalled when alive.
-	for k in keys:
+	for k in auto_keys:
 		if bank.has(k) and bank[k].hp>0 and affiliation.get(k,false):
 			e.append(_replace(sim,k,"defeat"));return
 func xp_keys(sim)->Array:
@@ -118,18 +163,20 @@ func xp_keys(sim)->Array:
 ## A forged or stale participant list must not cause a duplicated award.
 static func experience(p:Dictionary,participants:Array,pool:int,stop_lead:int=5)->Dictionary:
 	if stop_lead<1 or stop_lead>10:return {}
-	var field=Party.formation(p);var ranks=ranked(p)
-	if participants.size()<2 or participants.size()>3 or not field.has("pet1") or ranks.size()!=2 or participants[0]!=field.pet1.id:return {}
+	var field=Party.formation(p);var ranks=ranked(p);var first_keys=first(p)
+	if participants.size()<2 or participants.size()>FIRST_CAP+3 or not field.has("pet1") or ranks.size()!=2 or first_keys.size()!=FIRST_CAP or participants[0]!=field.pet1.id:return {}
+	var legal=ranks+first_keys
 	var seen={};var receivers=[]
 	for i in participants.size():
 		var k=participants[i]
-		if not k is String or seen.has(k) or not p.pets.has(k) or (i>0 and not k in ranks):return {}
+		if not k is String or seen.has(k) or not p.pets.has(k) or (i>0 and (not k in legal or p.pets[k].get("deployed")!=false or not eligible(p,p.pets[k]))):return {}
 		seen[k]=true
 		var pet:Dictionary=p.pets[k]
 		if int(pet.level)-int(p.level)<stop_lead:receivers.append(k)
 	var result={}
 	for k in participants:result[k]=0
 	if not receivers.is_empty():
+		@warning_ignore("integer_division")
 		var share=pool/receivers.size();var rem=pool%receivers.size()
 		for i in receivers.size():result[receivers[i]]=share+(1 if i<rem else 0)
 	return result

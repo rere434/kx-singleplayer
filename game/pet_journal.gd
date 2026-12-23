@@ -159,7 +159,7 @@ static func project(p:Dictionary,ledger)->Dictionary:
 				var first=out[used[uid]]
 				first.verified=false;first.entered=false;first.wins=0;first.earned=0;first.acq={}
 				r.entered=false;r.wins=0;r.earned=0;r.acq={};ok=false;uid="duplicate:"+sid+":"+str(k)
-			used[uid]=out.size();r.key=str(k);r.uid=uid;r.verified=ok;r.location=sid;r.level=int(q.get("level",0));r.xp=int(q.get("xp",0));r.deployed=q.get("deployed",false);r.deputy=int(q.get("relief_deputy",0));out.append(r)
+			used[uid]=out.size();r.key=str(k);r.uid=uid;r.verified=ok;r.location=sid;r.level=int(q.get("level",0));r.xp=int(q.get("xp",0));r.deployed=q.get("deployed",false);r.deputy=int(q.get("relief_deputy")) if Role._exact_int(q.get("relief_deputy"),1,2) else 0;r.first_echelon=int(q.get("relief_first_echelon",0)) if Role._exact_int(q.get("relief_first_echelon"),1,9) else 0;out.append(r)
 	for uid in j.individuals:
 		if used.has(uid):continue
 		var r=j.individuals[uid].duplicate(true);r.uid=uid;r.verified=authority(r,ledger);r.location="archive";r.deployed=false;r.deputy=0;out.append(r)
@@ -174,6 +174,7 @@ static func tag(r:Dictionary)->String:
 	if r.location=="archive":return "已不在当前名册" if r.released else "曾入笼"
 	if r.deployed:return "当前出征"
 	if r.deputy>0:return "第%d候补"%r.deputy
+	if r.get("first_echelon",0)>0:return "第一梯队 %d"%r.first_echelon
 	return "储备"
 static func route_text(r:Dictionary)->String:
 	if not r.verified:return "来源待核验（旧档或资料缺失／冲突）"

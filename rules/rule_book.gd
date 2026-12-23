@@ -3,6 +3,7 @@ extends RefCounted
 const DefaultRules = preload("res://rules/default_rules.tres")
 const Accessories=preload("res://game/accessory_catalog.gd")
 var quality_source=preload("res://game/quality_source.gd").new()
+var addition_source=preload("res://game/addition_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
@@ -30,6 +31,7 @@ func snapshot_for_battle(target)->void:
 	target.schema=schema.duplicate(true)
 	target.legacy_items=legacy_items.duplicate(true)
 	target.quality_source=quality_source
+	target.addition_source=addition_source
 	target.accessory_status=accessory_status.duplicate(true)
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
 	target.armor=armor
@@ -70,6 +72,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
 		quality_source=preload("res://game/quality_source.gd").new()
+		addition_source=preload("res://game/addition_source.gd").new()
 		combat_school_advanced={}
 		armor=preload("res://game/local_loadout.gd").new()
 		school_training=preload("res://game/penglai_ranks.gd").new()
@@ -115,7 +118,16 @@ func load_quality(source:String)->Dictionary:
 		if id not in Accessories.IDS:catalog.items[id]=quality_source.items[id].duplicate()
 	return {"ok":true,"count":quality_source.edges.size(),"message":"同等级四次升品，无按同名跨物品穿戴。"}
 
+func load_additions(root:String)->bool:
+	for id in catalog.get("items",{}):catalog.items[id].erase("addition_rows")
+	addition_source=preload("res://game/addition_source.gd").new()
+	if not addition_source.load_local(root):return false
+	for id in addition_source.rows:
+		if catalog.items.has(id):catalog.items[id].addition_rows=addition_source.rows[id].bonus.duplicate(true)
+	return true
+
 func load_accessories(source:String)->Dictionary:
+	addition_source=preload("res://game/addition_source.gd").new()
 	quality_source=preload("res://game/quality_source.gd").new()
 	if catalog.is_empty():return {"ok":false,"count":0,"message":"基础规则尚未载入。"}
 	catalog.items=legacy_items.duplicate(true)

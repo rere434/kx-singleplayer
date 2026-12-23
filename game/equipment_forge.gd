@@ -5,6 +5,8 @@ const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Armor=preload("res://game/local_armor.gd")
 const Quality=preload("res://game/quality_source.gd")
+const Addition=preload("res://game/addition_state.gd")
+const AddSource=preload("res://game/addition_source.gd")
 const BASE="res://rules/equipment_forge_policy.json"
 const LOCAL="user://equipment_forge.local.json"
 const RELS=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","shop.dat"],["ini","EquipImprove.dat"]]
@@ -133,6 +135,8 @@ func preview(p:Dictionary,id:String)->Dictionary:
 	if dest=="":
 		return bad("该物品不是已核实的低级同品次装备。","route")
 	if graded_routes.has(id) and not grades.current():return bad("品质来源已改变；无法保品升级。","source")
+	var issue=AddSource.check_transfer(p,id,dest,root)
+	if issue!="":return bad(issue,"addition")
 	if not current():return bad("原表或本机费用已改变，请退出重新打开。","source")
 	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not uint(p.get("gold"),1000000000) or not Role._exact_int(p.get("level"),1,100000):return bad("须正式人物及有效余额、背包。","profile")
 	var a=goods[id];var b=goods[dest];var have=p.inventory.get(id,0);var owns_dest=p.inventory.get(dest,0)
@@ -149,7 +153,7 @@ func preview(p:Dictionary,id:String)->Dictionary:
 	if int(p.level)<int(b.level):return bad("需人物 Lv.%d（当前%d）。本机不提前锻造成无法穿的装备。"%[b.level,int(p.level)],"level")
 	var cost=fee(id)
 	if int(p.gold)<cost:return bad("银两不足：需%d，当前%d。"%[cost,int(p.gold)],"funds")
-	return {"ok":true,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]}
+	return {"ok":true,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+Addition.display(p,id)}
 func quote(p:Dictionary,id:String)->Dictionary:
 	cancel();var q=preview(p,id)
 	if not q.ok:return q
@@ -163,6 +167,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	var fresh=preview(p,q.id);var original=q.duplicate(true);original.erase("token")
 	if not fresh.ok or fresh!=original:return bad("等级、钱包、库存或穿戴改变，请重新核对。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)-q.fee
+	if not Addition.transfer_marker(candidate,q.id,q.dest):return bad("追加个体冲突，未保存。","addition")
 	if q.old_count==1:candidate.inventory.erase(q.id)
 	else:candidate.inventory[q.id]=q.old_count-1
 	candidate.inventory[q.dest]=q.dest_count+1
@@ -173,6 +178,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 		else:
 			var slots=candidate.get(Armor.KEY,{}).duplicate();slots[row.slot]=q.dest;candidate[Armor.KEY]=slots
 	if q.wear_replaced and worn(candidate,q.dest)!=q.dest:return bad("目标未通过已有装备有效性校验，未保存。")
+	if candidate.has(Addition.KEY) and Addition.inspect(candidate).is_empty():return bad("追加个体账本无效，未保存。","addition")
 	var saved=writer.call(candidate.duplicate(true))
 	if not saved is Dictionary or saved.get("ok")!=true:return bad("本机存档失败：银两、源装备、穿戴全部保留。","disk")
 	p.clear();p.merge(candidate,true)

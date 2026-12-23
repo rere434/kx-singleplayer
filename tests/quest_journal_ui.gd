@@ -12,6 +12,13 @@ func picture(n:String,v:Viewport=null)->void:
 	await RenderingServer.frame_post_draw
 	var im:Image=screen.get_texture().get_image()
 	if ck(im!=null and im.get_width()>400 and im.get_height()>250 and im.save_png(shots.path_join(n+".png"))==OK,"saved raster "+n):ns+=1
+func clues_from_overview(j)->bool:
+	var h=j.overview
+	if not is_instance_valid(h) or not h.visible or not h.objects.has("clues"):return false
+	h.objects["clues"].select(0);h.tree.item_selected.emit()
+	if h.selected!="clues" or h.open_btn.disabled:return false
+	h.open_btn.pressed.emit()
+	return j.page.visible and not h.visible
 func run()->void:
 	root.size=Vector2i(1120,730)
 	var iso=OS.get_environment("KX_JOURNAL_UI_HOME").simplify_path()
@@ -28,6 +35,7 @@ func run()->void:
 	var e=InputEventKey.new();e.pressed=true;e.alt_pressed=true;e.keycode=KEY_Q
 	j._unhandled_key_input(e);await process_frame
 	var p=j.page
+	if not ck(clues_from_overview(j),"Alt+Q overview to explicit old no-reward clue"):finish();return
 	if not ck(p.visible and p.tab=="available" and p.selected.id=="3548" and p.go.disabled,"Alt+Q reads local availability; cross-map denied"):finish();return
 	if not ck(p.skin.count>=7,"real skin multiple DDS loaded"):finish();return
 	p.select_tab("archive")
@@ -42,6 +50,7 @@ func run()->void:
 		if b.tooltip_text.begins_with("打开任务手册"):hudbutton=b;break
 	if not ck(hudbutton!=null,"original task HUD button"):finish();return
 	hudbutton.pressed.emit();await process_frame
+	if not ck(clues_from_overview(j),"original HUD to no-reward clue"):finish();return
 	if not ck(p.visible and not p.go.disabled,"native task button opens/navigates on correct map"):finish();return
 	await picture("journal-available",p);await picture("journal-world")
 	for i in 4:
@@ -50,6 +59,7 @@ func run()->void:
 			if i==1:j.step_btn.pressed.emit()
 			else:
 				hudbutton.pressed.emit();await process_frame
+				if not ck(clues_from_overview(j),"next original HUD to old no-reward clue"):finish();return
 				if not ck(p.visible and not p.go.disabled,"journal in next state "+str(i)):finish();return
 		if i!=1:p.go.pressed.emit()
 		var npc=["4176","4175","4175","4177"][i]
@@ -73,6 +83,7 @@ func run()->void:
 		if i==1:
 			if not ck(active==[] and ids==["3548"] and j.model.rows_for("available")[0].id=="3549","second not accepted by first completing"):finish();return
 	hudbutton.pressed.emit();await process_frame
+	if not ck(clues_from_overview(j),"reopen completed no-reward clue"):finish();return
 	if not ck(p.tab=="done" and p.listing.item_count==2 and p.go.disabled and j.step_btn.disabled,"two finished rehearsals; navigation and rewards disabled"):finish();return
 	await picture("journal-done",p)
 	var after=JSON.parse_string(JSON.stringify(disk().profile));after.erase("source_clue_earring");ck(after==orig,"No online or authored quest, money, XP, inventory, pet changes")

@@ -4,11 +4,14 @@ const Drill=preload("res://game/wild_drill.gd")
 const Role=preload("res://game/role_creation.gd")
 var host;var world;var plan
 var id:String;var role:Dictionary;var slot_sha:String
+var is_herb:=false
+var ingredient:OptionButton
 var order_walk:=false
 var ready_caption:=""
 var formation:=OptionButton.new()
 var status:=Label.new();var where:=Label.new();var walk:=Button.new();var fight:=Button.new()
-func setup(h,w):
+func setup(h,w,gather:bool=false):
+	is_herb=gather
 	name="WildDrillGate";host=h;world=w;id=w.state().map;role=Role.get_role(h.profile).duplicate(true);slot_sha=h._wild_slot_sha()
 	w.map_changed.connect(func(next_id):
 		if next_id!=id:close()
@@ -19,25 +22,42 @@ func setup(h,w):
 	add_theme_stylebox_override("panel",bg)
 	var box=VBoxContainer.new();add_child(box)
 	var top=HBoxContainer.new();box.add_child(top)
-	var title=Label.new();title.text="山河图 · 本图练功";title.add_theme_color_override("font_color",Color("#f6d98c"));title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
+	var title=Label.new();title.text="山河图 · 采药外勤" if is_herb else "山河图 · 本图练功";title.add_theme_color_override("font_color",Color("#f6d98c"));title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
 	var x=Button.new();x.text="×";x.tooltip_text="收起练功地点";x.pressed.connect(close);top.add_child(x)
 	where.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;where.custom_minimum_size.x=218;box.add_child(where)
-	formation.add_item("普通练功 · 双敌",2);formation.add_item("进阶挑战 · 三敌",3);box.add_child(formation)
-	formation.tooltip_text="三种不同原身体，沿用普通战单份奖励。并非原服刷怪配置。"
-	formation.set_item_disabled(1,not Drill.rules().get("allow_three_enemies",false));formation.item_selected.connect(_select_formation)
+	if not is_herb:
+		formation.add_item("普通练功 · 双敌",2);formation.add_item("进阶挑战 · 三敌",3);box.add_child(formation)
+		formation.tooltip_text="三种不同原身体，沿用普通战单份奖励。并非原服刷怪配置。"
+		formation.set_item_disabled(1,not Drill.rules().get("allow_three_enemies",false));formation.item_selected.connect(_select_formation)
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.add_theme_font_size_override("font_size",13);box.add_child(status)
-	walk.text="走到练功点";walk.pressed.connect(_go);box.add_child(walk)
-	fight.text="开始本图斗法";fight.pressed.connect(_fight);box.add_child(fight)
+	if is_herb:
+		formation.free();formation=null
+		ingredient=OptionButton.new();box.add_child(ingredient);ingredient.name="ForageMaterial"
+		for item in preload("res://game/alchemy.gd").HERBS:
+			ingredient.add_item("%s (%s)"%[preload("res://game/alchemy.gd").HERBS[item],item]);ingredient.set_item_metadata(ingredient.item_count-1,item)
+		ingredient.item_selected.connect(func(_i):_begin_plan())
+	walk.text="走到采药点" if is_herb else "走到练功点";walk.pressed.connect(_go);box.add_child(walk)
+	fight.text="开始采药战" if is_herb else "开始本图斗法";fight.pressed.connect(_fight);box.add_child(fight)
 	position=Vector2(maxf(4,w.size.x-245),maxf(12,w.size.y*.32));custom_minimum_size.x=234
-	_prepare(2)
-func _select_formation(i:int):
-	if plan==null or not _alive() or i<0 or i>=formation.item_count or formation.is_item_disabled(i):return
-	_prepare(formation.get_item_id(i))
-func _prepare(count:int):
-	set_process(true);order_walk=false;ready_caption=""
+	if is_herb:
+		resized.connect(_place_herb);w.resized.connect(_place_herb);_place_herb.call_deferred()
 	walk.disabled=true;fight.disabled=true;where.text="查找本图可达地点…";status.text="正在读取本机资源。"
-	plan=Drill.new()
-	if not plan.begin_walk(host.source,host.supplement,world,int(host.profile.get("level",1)),int(host.profile.get("wins",0)),count):_failed();return
+	_begin_plan()
+func _place_herb():
+	if not is_instance_valid(world):return
+	var good=world.size.y-65.0-size.y>=278.0
+	position=Vector2(maxf(4.0,world.size.x-maxf(234.0,size.x)-(12.0 if good else 204.0)),278.0 if good else maxf(6.0,world.size.y-67.0-size.y))
+func _select_formation(i:int):
+	if is_herb or plan==null or not _alive() or i<0 or i>=formation.item_count or formation.is_item_disabled(i):return
+	_begin_plan()
+func _begin_plan():
+	set_process(true);order_walk=false;ready_caption="";walk.disabled=true;fight.disabled=true
+	if is_herb:
+		plan=preload("res://game/herb_forage.gd").new()
+		if not plan.begin_harvest(host.source,host.supplement,world,host.profile,str(ingredient.get_item_metadata(ingredient.selected))):_failed();return
+	else:
+		plan=Drill.new()
+		if not plan.begin_walk(host.source,host.supplement,world,int(host.profile.get("level",1)),int(host.profile.get("wins",0)),formation.get_selected_id()):_failed();return
 	var p:Dictionary=plan.site;var c:Vector2i=p.cell
 	where.text="%s　(%d, %d)"%[p.name,c.x,c.y]
 	status.text="正在核对原图与可出场的幻兽。"
@@ -48,7 +68,7 @@ func _alive()->bool:
 func can_start()->bool:
 	if plan==null or not _alive() or not is_visible_in_tree() or not order_walk or plan.phase!="ready":return false
 	var st=world.state();var cell:Vector2i=plan.site.cell
-	return st.steps_left==0 and st.cell==[cell.x,cell.y]
+	return st.steps_left==0 and st.cell==[cell.x,cell.y] and (not is_herb or plan.check_harvest(host.profile).ok)
 func _process(_dt):
 	if plan==null:return
 	if not _alive():close();return
@@ -61,10 +81,13 @@ func _process(_dt):
 		var row=plan.site
 		var origin="原路标；推荐 %s–%s 级"%[row.low,row.high] if row.has("low") else "单机地点，非原服刷怪点"
 		var names=[];for k in plan.ids:names.append(plan.pool.rows[k].name)
-		ready_caption="%s\n本机对手：%s\n"%[origin,"、".join(names)]
+		ready_caption="%s\n本机对手：%s\n"%[origin,"、".join(names)] if not is_herb else "对手：%s\n"%"、".join(names)
 	var note="到点后可主动开战。" if order_walk else "先步行到地点。"
 	if not fight.disabled:note="已到达，可开战。"
-	status.text=ready_caption+note+" 每胜按普通战结算。"
+	if is_herb:
+		var offer=plan.check_harvest(host.profile)
+		status.text=("原区原草药怪" if plan.native_site else "单机练习点，非原服产地")+"\n"+ready_caption+note+"\n"+str(offer.message)+" 仅发药材，无普通战奖励。"
+	else:status.text=ready_caption+note+" 每胜按普通战结算。"
 func _go():
 	if not _alive() or plan.phase!="ready":return
 	order_walk=world.move_to_cell(plan.site.cell,false,false)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The root/record/receipt are checked separately. Default growth economy is local;
 ## only activation, form choice, XP split, and the battle switch come from the guide/source.
+const Development=preload("res://game/yuanying_growth.gd")
 const KEY="local_yuanying"
 const SCHEMA="kx.yuanying/1"
 const FACE="yuanying_face_92"
@@ -26,9 +27,9 @@ static func policy()->Dictionary:
 	return p
 static func read(root_path:String,relative:String,limit:int=1024*1024)->PackedByteArray:
 	if not root_path.is_absolute_path():return PackedByteArray()
-	var path=preload("res://runtime/local_path.gd").file(root_path,relative)
-	if path.is_empty():return PackedByteArray()
-	var f=FileAccess.open(path,FileAccess.READ)
+	var safe=preload("res://runtime/local_path.gd").file(root_path,relative)
+	if safe.is_empty():return PackedByteArray()
+	var f=FileAccess.open(safe,FileAccess.READ)
 	if f==null or f.get_length()>limit:return PackedByteArray()
 	return f.get_buffer(f.get_length())
 static func texture(root_path:String,relative:String,crop:bool=false)->Texture2D:
@@ -58,11 +59,14 @@ static func owner_matches(a,b)->bool:
 static func status(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return {"exists":false,"ok":true}
 	var r=p[KEY]
-	if not r is Dictionary or r.size()!=6 or r.get("schema")!=SCHEMA or not owner_matches(r.get("owner"),owner(p)) or owner(p).is_empty() or r.get("look")!=FACE or not Role._exact_int(r.get("level"),1,130) or not Role._exact_int(r.get("xp"),0,1000000) or not Role._exact_int(r.get("basis"),1,1000000):return bad("元婴记录无法核验；不删除、不覆盖。")
+	if not r is Dictionary or r.size()!=(7 if r.has(Development.KEY) else 6) or r.get("schema")!=SCHEMA or not owner_matches(r.get("owner"),owner(p)) or owner(p).is_empty() or r.get("look")!=FACE or not Role._exact_int(r.get("level"),1,130) or not Role._exact_int(r.get("xp"),0,1000000) or not Role._exact_int(r.get("basis"),1,1000000):return bad("元婴记录无法核验；不删除、不覆盖。")
 	if int(r.xp)>=int(r.basis):return bad("元婴经验余额与等级记录不符；不覆盖。")
 	var normalized=r.duplicate(true)
 	normalized.owner=owner(p)
 	for k in ["level","xp","basis"]:normalized[k]=int(r[k])
+	var development=Development.validate(normalized)
+	if not development.ok:return development
+	if development.present:normalized[Development.KEY]=development.data
 	return {"exists":true,"ok":true,"data":normalized}
 static func quote(p:Dictionary,source:String)->Dictionary:
 	var cfg=policy();var existing=status(p)
@@ -72,6 +76,8 @@ static func quote(p:Dictionary,source:String)->Dictionary:
 	if owner(p).is_empty() or not Role._exact_int(p.get("level"),1,1000000) or int(p.level)<int(cfg.unlock_level):return bad("需要正式人物达到%d级。"%int(cfg.unlock_level))
 	if not source_ok(source):return bad("未找到已核元婴表与本体原头像；不借模型。")
 	var item={"schema":SCHEMA,"owner":owner(p),"look":FACE,"level":int(cfg.initial_level),"xp":0,"basis":int(cfg.level_xp)}
+	var d=Development.fresh(int(item.level),Development.settings())
+	if not d.is_empty():item[Development.KEY]=d
 	return {"ok":true,"record":item,"level":int(p.level),"policy":cfg,"message":"凝结独立元婴（原头像92，3D体型未核实）。等级%d，初始经验0。"%int(cfg.initial_level)}
 static func commit(p:Dictionary,source:String,q:Dictionary,writer:Callable)->Dictionary:
 	var now=quote(p,source)
@@ -84,13 +90,15 @@ static func commit(p:Dictionary,source:String,q:Dictionary,writer:Callable)->Dic
 static func combat_record(p:Dictionary,source:String)->Dictionary:
 	var st=status(p);var cfg=policy()
 	if not st.ok or not st.get("exists",false) or cfg.is_empty() or not cfg.enabled or not Role._exact_int(p.get("level"),1,1000000) or not source_ok(source):return {}
-	return {"record":st.data,"cfg":cfg,"hero_level":int(p.level)}
-static func stats(r:Dictionary,cfg:Dictionary)->Dictionary:
+	var gear={}
+	if not st.data.get(Development.KEY,{}).get("slots",{}).is_empty():gear=Development.source_facts(source)
+	return {"record":st.data,"cfg":cfg,"hero_level":int(p.level),"gear":gear}
+static func stats(r:Dictionary,cfg:Dictionary,facts:Dictionary={})->Dictionary:
 	var s={};var lv=int(r.level)-1
 	for k in ["hp","mp","atk","def","spd"]:s[k]=int(cfg[k])+int(cfg[k+"_growth"])*lv
-	return s
+	return Development.stats(s,r,facts)
 static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
-	var new=hero.duplicate(true);var st=stats(auth.record,auth.cfg)
+	var new=hero.duplicate(true);var st=stats(auth.record,auth.cfg,auth.get("gear",{}))
 	new.name="元婴（原头像）";new.source_appearance=FACE;new.source_type="yuan"
 	new.right_hand="";new.auto_template="hero1"
 	for k in st:new[k]=st[k]
@@ -119,7 +127,23 @@ static func apply(p:Dictionary,r:Dictionary,hero_step:int)->void:
 	while p.xp>=hero_step and (not r.bound or int(p.level)<130):p.xp-=hero_step;p.level+=1
 	if not r.bound:return
 	var rec=p[KEY]
+	# Existing M30 records don't contain proof of their original creation level.
+	# Start their allocation ledger at the current level before their next actual win.
+	if not rec.has(Development.KEY):
+		var d=Development.fresh(int(rec.level),Development.settings())
+		if not d.is_empty():rec[Development.KEY]=d
 	rec.xp+=int(r.yuan)
 	while rec.xp>=rec.basis and int(rec.level)<130:rec.xp-=rec.basis;rec.level+=1
 	# Hold a valid capped remainder without silently erasing any old progress.
 	if rec.level>=130:rec.xp=mini(rec.xp,int(rec.basis)-1)
+
+static func development_request(p:Dictionary,source:String,kind:String,request:Dictionary)->Dictionary:
+	var st=status(p);var cfg=policy()
+	if not st.ok or not st.get("exists",false) or cfg.is_empty() or not cfg.enabled or not source_ok(source):return bad("元婴或当前来源不可核验。")
+	if kind=="points":return Development.allocate_preview(st.data,request)
+	if kind=="gear":return Development.transfer_preview(p,st.data,str(request.get("slot","")),str(request.get("id","")),Development.source_facts(source))
+	return bad("未知元婴养成操作。")
+static func development_commit(p:Dictionary,source:String,q:Dictionary,writer:Callable)->Dictionary:
+	var st=status(p);var cfg=policy()
+	if not st.ok or not st.get("exists",false) or cfg.is_empty() or not cfg.enabled or not source_ok(source):return bad("元婴或当前来源不可核验。")
+	return Development.transact(p,st.data,q,source,writer)

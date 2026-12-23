@@ -136,6 +136,7 @@ func unit_price(id:String)->int:
 	# Round DOWN: even a one-coin legitimate purchase cannot be a profitable resale.
 	return (forge_floor(id)*int(policy.return_percent))/100
 static func wearing_issue(p:Dictionary,id:String)->String:
+	if preload("res://game/addition_state.gd").protected_id(p,id):return "该ID有追加标记个体或材料；不把它作为普通装备回收。"
 	for k in ["equipped","singleplayer_right_hand"]:
 		var v=p.get(k,"")
 		if not v is String:return "佩戴记录异常。"
