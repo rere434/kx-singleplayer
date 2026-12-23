@@ -9,6 +9,7 @@ const Family=preload("res://game/school_family_passives.gd")
 const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
+const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
 const PassiveRanks=preload("res://game/wangyue_passive_ranks.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
@@ -37,6 +38,7 @@ var control=SchoolControl.new()
 var family=Family.new()
 var poison=Poison.new()
 var passive_ranks=PassiveRanks.new()
+var coop_ranks=CoopRanks.new()
 var sid:int
 func setup_school(i:int):
 	sid=i;return self
@@ -103,7 +105,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();passive_ranks=PassiveRanks.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -195,6 +197,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in control.load_control(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in family.load_family(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in poison.load_poison(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	coop_ranks.parse_coop(self)
 	status="%s的%d项一级法术与实际本机资料相符。"%[SCHOOL_NAMES[sid],rows.size()];return {"ok":true,"count":rows.size(),"message":status}
 func ready()->bool:
 	if rows.is_empty() or BASE_COURSES.get(sid,[]).any(func(id):return not rows.has(id)) or files.size()!=(4 if sid==3 else 3) or files.size()!=stamps.size() or not branches.unchanged(self):return false
@@ -205,8 +208,9 @@ func ready()->bool:
 		if stamp(files[j])!=stamps[j]:return false
 	return true
 func supports_rank(id:String)->bool:
+	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -259,7 +263,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if identity(p)=="other" or not ready():return fail("门派或源资料不符。")
 	var tier=int(r.known[id])+1;var row=rank_row(id,tier);var fee=rank_for(id).fee(id,tier)
 	if row.is_empty():
-		var reason=str(rank_for(id).gap.get(id,"")) if sid in [3,4,5] else ""
+		var reason=str(rank_for(id).gap.get(id,"")) if sid in [3,4,5] or id in CoopRanks.SCHOOL.get(sid,[]) else ""
 		return fail("已到本机可核实的最高阶，没有扣银。"+reason)
 	if fee<0:return fail("升阶费用未启用。")
 	if int(p.level)<row.level:return fail("升至%d阶需人物%d级，当前%d级。"%[tier,row.level,p.level])

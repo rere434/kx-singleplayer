@@ -25,6 +25,7 @@ func go():
 		if i<6:
 			var rec=pg.system.items[pg.chosen];found.append([rec.id,rec.name,rec.stat,rec.amount,rec.stack,pg.system.price(rec.id)])
 			ck(rec.reason=="" and pg.system.price(rec.id)==[18,45,90,9,24,45][i],"correct shop price / verified potion "+rec.id)
+		elif i==9 and pg.system.items[pg.chosen].reason=="":ck(pg.buy.disabled and pg.system.price(pg.chosen)==50 and pg.system.quote(app.profile,pg.chosen).get("code") in ["funds","role"],"verified incense listed, fresh funds/role gate")
 		else:ck(pg.buy.disabled and pg.system.quote(app.profile,pg.chosen).get("code")=="display_only","browse only "+pg.chosen)
 	evidence.stock=found;evidence.icons=pg.diagnostics.get("stock_icons",{});evidence.panels=[pg.diagnostics.get("Shop_BG"),pg.diagnostics.get("Pack_BG")]
 	ck(pg.diagnostics.Shop_BG.loaded and pg.diagnostics.Pack_BG.loaded and pg.diagnostics.stock_icons.loaded_ids.size()>=6,"genuine shop and bag art/item icons")

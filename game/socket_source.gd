@@ -166,6 +166,15 @@ func material_current(id:String,deep:=false)->bool:
 	if kind=="life":return (not belt_items.is_empty() and belt_source.current(deep)) or (not robe_items.is_empty() and robe_source.current(deep))
 	if kind=="damage" or id in [State.BLOOD,State.BLOOD3,State.BLOOD10]:return not weapon_items.is_empty() and weapon_source.current(deep)
 	return true
+## Original official gem fusion: exact same type and adjacent quality. Material availability
+## still means an implemented, verified consumer, not mere existence of a catalog row.
+func fusion_recipe(id:String,deep:=false)->Dictionary:
+	if not current(deep) or not State.gem_id(id) or not material_current(id,deep):return {}
+	var low=gem_catalog.get(id,{})
+	if not low.get("live",false) or int(low.get("rank",0)) not in [1,2]:return {}
+	var dest=str(int(id)+1);var high=gem_catalog.get(dest,{})
+	if not high.get("live",false) or high.get("kind")!=low.kind or int(high.get("rank",0))!=int(low.rank)+1 or not material_current(dest,deep):return {}
+	return {"input":id,"output":dest,"rank":int(low.rank),"quantity":10 if int(low.rank)==1 else 30,"kind":low.kind}
 func compatible(id:String,gem:String)->bool:return has(id) and row(id).gems.has(gem)
 func piece_ok(id:String,piece:Dictionary)->bool:
 	if not has(id):return false

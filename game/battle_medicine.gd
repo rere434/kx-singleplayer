@@ -122,6 +122,7 @@ func preview(p:Dictionary,sim,id:String,target:String,token:String,root:String,o
 	if not available(root,ordinary):return err(why if why!="" else "原料已变更或不是可用药的普通实战。")
 	if not items.has(id) or not _valid(p):return err("药品或真实背包状态无效。")
 	if token.is_empty() or token!=turn_key(sim) or token==_ledger(p).last_turn:return err("不是当前人物的手动回合，或该行动已经结算。")
+	if sim.has_method("expire_vitals"):sim.expire_vitals()
 	if target!=sim.actor:return err("单机保守规则：只允许当前人物自用，不给幻兽、队友或敌人代用。")
 	var u:Dictionary=sim.units[target];var item:Dictionary=items[id];var key:String=item.stat
 	if u.get("side")!="ally" or int(u.get("hp",0))<=0 or int(u.get("sleep",0))>0 or int(u.get("bind",0))>0:return err("阵亡/受控、非己方或无行动权限，不能用药。")

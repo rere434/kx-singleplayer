@@ -15,6 +15,7 @@ const Injury=preload("res://game/school_injury.gd")
 const Assist=preload("res://game/school_assistance.gd")
 const Opening=preload("res://game/wangyue_opening.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
+const Vital=preload("res://game/vital_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -43,6 +44,7 @@ var formation_used:=false
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
+var vital_snapshot:Dictionary={}
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
@@ -56,6 +58,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 	var roster:Array=book.encounter.units
 	var field:Dictionary=Capture.formation(profile)
 	var identity=RoleCreation.get_role(profile)
+	vital_snapshot=book.vital_effects.battle_snapshot(profile)
+	var vital_time=book.vital_effects.now()
 	if not identity.is_empty():
 		var extra=book.combat_school_advanced.get(int(identity.school_id))
 		if extra!=null:
@@ -143,6 +147,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
+		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
+		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
 		units[id]=u;order.append(id)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
 	round_no=1;pos=0;actor=order[0]
@@ -165,7 +171,18 @@ func _apply_opening(profile:Dictionary):
 	actor=order[pos]
 func take_opening_events()->Array:
 	var e=opening_events.duplicate(true);opening_events.clear();return e
+func expire_vitals()->bool:
+	if vital_snapshot.is_empty():return false
+	var t=book.vital_effects.now();var changed=false
+	for u in units.values():
+		if Vital.expire_unit(u,t):changed=true
+	if Vital.expire_unit(yuan_reserve,t):changed=true
+	if relief!=null:
+		for u in relief.bank.values():
+			if Vital.expire_unit(u,t):changed=true
+	return changed
 func snapshot()->Dictionary:
+	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
@@ -187,6 +204,7 @@ func _skill(id:String)->Dictionary:
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
 func actions()->Array:
+	expire_vitals()
 	var a=[]
 	if result!="" or not units.has(actor):return a
 	for id in ["attack"]+units[actor].skills+["defend"]:
@@ -281,8 +299,12 @@ func enable_yuanying(profile:Dictionary,source:String)->bool:
 	var q=Yuan.combat_record(profile,source)
 	if q.is_empty():return false
 	yuan_context=q;yuan_reserve=Yuan.hero_body(units.hero1,q)
+	# hero_body has reset maxima; preserve only that distinct body’s own active records.
+	yuan_reserve.erase(Vital.UNIT)
+	Vital.apply_unit(yuan_reserve,vital_snapshot.get("yuan",{}),book.vital_effects.now())
 	return true
 func _swap_yuan()->bool:
+	expire_vitals()
 	if yuan_context.is_empty() or int(yuan_reserve.get("hp",0))<=0:return false
 	var recalled=units.hero1
 	var had_early=thunder_sorted_round and Followup.ready_release(recalled,round_no)
@@ -331,6 +353,7 @@ func _check_end():
 	elif not alive_e:result="win"
 	if result!="":actor=""
 func _advance(e:Array):
+	expire_vitals()
 	while result=="":
 		pos+=1
 		if pos>=order.size():
@@ -402,6 +425,7 @@ func _age(u):
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
 func act(id:String,target:String)->Dictionary:
+	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
 	var legal:=targets(id)
 	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
@@ -537,6 +561,7 @@ func act(id:String,target:String)->Dictionary:
 	if result!="":_ev(e,"end","","","",0)
 	return {"ok":true,"message":last_message,"events":e,"result":result}
 func auto_step()->Dictionary:
+	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("当前不可行动。")
 	var u:Dictionary=units[actor]
 	var templ:=str(u.get("auto_template",actor))

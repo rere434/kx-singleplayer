@@ -1,5 +1,6 @@
 extends Node
 ## One persistent session controller. All fights and rewards are the existing ordinary host.
+const Incense=preload("res://game/avoid_incense.gd")
 const Model=preload("res://game/local_autopatrol.gd")
 const Role=preload("res://game/role_creation.gd")
 var app
@@ -87,6 +88,8 @@ func flip():
 	plan=Model.new()
 	if not plan.prepare(app,w):
 		why=plan.why;app.tell(why);refresh();return
+	var protection=Incense.guard(app.profile,app.source,plan.row.types)
+	if protection.blocked:why=protection.message;app.tell(why);refresh();return
 	if not plan.bag_ok(app.profile) or not app._wild_slot_current():
 		why="本机背包达到停止上限或档位变化。";app.tell(why);refresh();return
 	identity_stamp=identity();active=true;mode="walking";visited={w._cell:true};leg=Vector2i(-1,-1);completed=0;total_steps=0;step_delay=0.;why="";refresh();app.tell("已开启本机跑位；正常斗法及真实保存后继续，随时停止。")
@@ -102,6 +105,8 @@ func stop(message:String):
 	if is_instance_valid(battle_stop):battle_stop.disabled=true
 	app.tell("自动跑位停止："+message);refresh()
 func _enter():
+	var protection=Incense.guard(app.profile,app.source,plan.row.types)
+	if protection.blocked:stop(protection.message);return
 	if not formal_world() or _window_busy() or not plan.fresh(app,w) or not plan.bag_ok(app.profile) or not app._wild_slot_current():stop("原资料、档位、任务或背包发生变化");return
 	if w.state().steps_left!=0 or not Model.Patrol.clear_site(w,w._cell,plan.reserved):stop("当前脚格不适合自动遇敌");return
 	win_before=int(app.profile.wins);mode="starting";app.enter_battle(false)

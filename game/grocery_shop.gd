@@ -11,7 +11,7 @@ func configure(overrides:Dictionary={})->Dictionary:
 		p[k]=overrides[k]
 	if not _uint(p.local_price_percent,200) or p.local_price_percent<1 or not p.local_prices is Dictionary:return _bad("本机价比例应为1至200的整数百分比。")
 	for id in p.local_prices:
-		if not Catalog.POTIONS.has(id) or not _uint(p.local_prices[id],1000000) or p.local_prices[id]<1:return _bad("自定义价格或允许药品ID无效。")
+		if not (Catalog.POTIONS.has(id) or id==Catalog.Incense.ID) or not _uint(p.local_prices[id],1000000) or p.local_prices[id]<1:return _bad("自定义价格或允许药品ID无效。")
 	policy=p.duplicate(true);cancel();return ret(true,"ready","")
 func load_local(root_dir:String,overrides:Dictionary={})->Dictionary:
 	loaded=false;error="";ids=[];items={};cancel()
@@ -24,6 +24,8 @@ func _can_buy(p:Dictionary,id:String)->Dictionary:
 	if id==Catalog.ReturnScroll.SHOP_ID and items.get(id,{}).get("reason","x")=="":
 		if preload("res://game/role_creation.gd").get_role(p).is_empty():return ret(false,"role","回城卷只售正式人物。")
 		if catalog.scroll==null or not catalog.scroll.fresh():return ret(false,"source","目的仙隐城或落点已变化；重新核验，暂不出售。")
+	if id==Catalog.Incense.ID and items.get(id,{}).get("reason","x")=="":
+		if preload("res://game/role_creation.gd").get_role(p).is_empty() or catalog.incense==null or not catalog.incense.fresh():return ret(false,"source","正式人物或原避魔香资料不符。")
 	var r=super._can_buy(p,id)
 	if r.ok and p.inventory.get(id,0)>=items[id].stack:return ret(false,"stack","本机只保留每种一叠，已经装满。")
 	return r
@@ -40,5 +42,6 @@ func wear(_p:Dictionary,_id:String,_cb:Callable)->Dictionary:return ret(false,"m
 func display_stats(id:String)->String:
 	var r:Dictionary=items.get(id,{})
 	if r.is_empty():return ""
+	if r.get("stat","")=="avoid":return "原避魔香：%d秒境外保护，等级条件另核；背包右键使用。"%r.amount
 	if r.get("stat","")=="map":return "原回城卷：回仙隐城1000 · 本机安全落点，背包右键使用。"
 	return ("本机表：%s +%d · 每叠 %d" % ["生命" if r.stat=="hp" else "法力",r.amount,r.stack]) if r.reason=="" else r.reason

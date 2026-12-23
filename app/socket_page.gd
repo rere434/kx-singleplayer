@@ -1,5 +1,6 @@
 extends VBoxContainer
 signal back_requested
+signal fusion_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
 const Service=preload("res://game/socket_smith.gd")
 const State=preload("res://game/addition_state.gd")
@@ -64,6 +65,7 @@ func setup(p:Dictionary,source:String)->void:
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var header=HBoxContainer.new();add_child(header);art.txt(header,"宝石开孔与镶嵌",23).size_flags_horizontal=SIZE_EXPAND_FILL
+	art.action(header,"宝石融合",func():system.cancel();fusion_requested.emit())
 	art.action(header,"返回人物背包",close)
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var col=VBoxContainer.new();scroll.add_child(col);col.size_flags_horizontal=SIZE_EXPAND_FILL

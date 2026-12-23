@@ -91,7 +91,7 @@ func refresh():
 			source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
 		else:
 			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
-			if faction in [3,4,5]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
+			if faction in [3,4,5] or pick in ["100007","600007","600003"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0

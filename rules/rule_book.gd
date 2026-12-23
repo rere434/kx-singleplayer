@@ -10,6 +10,7 @@ var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var pet_core=preload("res://game/pet_core.gd").new()
 var native_traits=preload("res://game/native_pet_traits.gd").new()
+var vital_effects=preload("res://game/vital_draughts.gd").new()
 var legacy_items: Dictionary={}
 var combat_school_advanced:Dictionary={}
 var school_training=preload("res://game/penglai_ranks.gd").new()
@@ -42,6 +43,7 @@ func snapshot_for_battle(target)->void:
 	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
 	target.armor=armor
 	target.native_traits=native_traits
+	target.vital_effects=vital_effects
 	target.pet_arts=pet_arts
 	target.pet_core=pet_core
 	target.school_training=school_training
@@ -78,6 +80,7 @@ func setup(overrides: Dictionary = {}, preset: Resource = DefaultRules) -> Dicti
 		else: errors.append("非法参数 "+k+" = "+str(v))
 	if errors.is_empty() and next.hp_wave_min>next.hp_wave_max: errors.append("剑气千秋伤害下限不能高于上限")
 	if errors.is_empty():
+		vital_effects=preload("res://game/vital_draughts.gd").new()
 		quality_source=preload("res://game/quality_source.gd").new()
 		addition_source=preload("res://game/addition_source.gd").new()
 		socket_source=preload("res://game/socket_source.gd").new()

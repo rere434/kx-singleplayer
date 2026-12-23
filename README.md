@@ -258,4 +258,8 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 
 **普通装备物品追加扩展：**[89族低阶+1/+2/+3](docs/equipment-full-gear-addition.md)，真实鞋衣腰带主手与饰品加成、同实物UID/品质/宝石与耐久，未核匕首限制不给假系数。
 
-**进一步原玩法：**[原14方炼丹](docs/alchemy.md)和真实药品、[原回城卷](docs/return-scroll.md)须具备正确原域与可走落点、[原风格自动跑位](docs/local-autopatrol.md)、[海洋/野鬼独立种族被动](docs/school-family.md)、[修罗群魔袭与血毒](docs/school-poison.md)。[合法原门派阶/原表视听覆盖审计](docs/school-native-visual-coverage-m40.md)分开已核机制、实际原资源和缺件。
+**进一步原玩法：**[原14方炼丹](docs/alchemy.md)和真实药品、[原回城卷](docs/return-scroll.md)须具备正确原域与可走落点、[原风格自动跑位](docs/local-autopatrol.md)、[海洋/野鬼独立种族被动](docs/school-family.md)、[修罗群魔袭与血毒](docs/school-poison.md)。[合法原门派阶/原表视听覆盖审计](docs/school-native-visual-coverage-m41.md)分开已核机制、实际原资源和缺件。
+
+**原宝石同种融合：**[10初级→1中级、30中级→1高级](docs/equipment-gem-fusion.md)，未镶嵌实物消耗与独立孔位保持原身份。
+
+**原上限丹、避魔香和高阶法术：**[24方炼丹与临时HP/MP绝对量](docs/vital-draughts.md)、[原避魔香与自动暗雷限制](docs/avoid-incense.md)、[驭兽、百影、饮血合法逐阶 XII](docs/school-coop-ranks.md)，明确个体、持续时间和实际源模型，不借其他技能或身体资源。

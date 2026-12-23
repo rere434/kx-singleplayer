@@ -1,0 +1,7 @@
+{
+  "schema": "kx.avoid-incense/1",
+  "enabled": true,
+  "duration_seconds": 900,
+  "level_gap": 10,
+  "offline_monster_levels": {}
+}

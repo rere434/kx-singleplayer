@@ -2,6 +2,7 @@ extends "res://tests/herb_forage_host.gd"
 const Alchemy=preload("res://game/alchemy.gd")
 const Med=preload("res://game/battle_medicine.gd")
 const Compare=preload("res://quests/bamboo_trial/trial.gd")
+const M40_IDS=["10001","10002","10003","10004","10005","10006","10101","10102","10103","10104","10105","10301","10302","10303"]
 var rounds=[]
 var crafts=[]
 var effects=[]
@@ -110,7 +111,7 @@ func run():
 	if not ck(home.get_file().begins_with("kx-alchemy-extended-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"actual fresh isolated account"):finish();return
 	if not ck(await new_adventure() and ui.profile.gold==0 and ui.profile.wins==0 and ui.profile.pets.size()==1,"no gift or edited profile"):finish();return
 	var pg=alchemy_page()
-	if not ck(pg!=null and pg.model.recipes.size()==14 and pg.model.verified_herbs.size()==34 and pg.model.current_grade(ui.profile)==2,"old two grades and 14 verified source recipes visible"):finish();return
+	if not ck(pg!=null and pg.model.recipes.size()==24 and pg.model.verified_herbs.size()==65 and pg.model.current_grade(ui.profile)==2,"old two grades and 14 verified source recipes visible"):finish();return
 	pg.choices["10006"].pressed.emit();var initial=FileAccess.get_file_as_bytes(SLOT)
 	if not ck(click("委托采药") and pg.token==0 and pg.status.text.contains("还需6") and FileAccess.get_file_as_bytes(SLOT)==initial and close_alchemy(),"no free highest tier before real six wins"):finish();return
 	# 13 ordinary receipts fund 13 exact commissions; the third HP recipe is physically gathered.
@@ -133,7 +134,7 @@ func run():
 	var loot=ui.profile.inventory.duplicate(true)
 	for key in Alchemy.HERBS:loot.erase(key)
 	var fees=0
-	for id in Alchemy.IDS:
+	for id in M40_IDS:
 		if id!="10003":fees+=pg.model.fee(id)
 		if not await one_recipe(pg,id,id=="10003"):finish();return
 	if not ck(pg.model.remaining(ui.profile)==0 and int(ui.profile.singleplayer_alchemy.commissions)==13 and ui.profile.gold==start_gold-fees and ui.profile.inventory.size()==loot.size()+3 and ui.profile.inventory.get("1100005",0)==1 and ui.profile.inventory.get("1100010",0)==1 and ui.profile.inventory.get("1100016",0)==1,"complete all 14 recipes in real backpack, only three final product leaves"):finish();return

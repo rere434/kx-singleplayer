@@ -45,6 +45,8 @@ func run(path:String,generation:int,rule_values:Dictionary,prepare_rules:bool,co
 	r["native_pet_traits"]={"ok":bool(traits.get("ok",false)),"message":str(traits.get("message",""))}
 	if not _step("幻兽出生范围",.73):return _stop(generation,path)
 	var births=Births.new();var birth=births.open(root,codex_path)
+	next.vital_effects.load_source(root,births)
+	r["vital_draughts"]={"verified":next.vital_effects.items.size(),"message":next.vital_effects.why}
 	r["pet_birth_ranges"]={"ok":bool(birth.get("ok",false)),"rows":int(birth.get("rows",0)),"bridges":int(birth.get("bridges",0)),"message":str(birth.get("message",""))}
 	if not _step("本门修习资料",.84):return _stop(generation,path)
 	var school:Dictionary=next.load_school_training(root,cancelled)

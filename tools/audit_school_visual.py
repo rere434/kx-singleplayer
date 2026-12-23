@@ -8,7 +8,7 @@ S={"strIntoneSound":"intone","strAtkSound":"attack","strHitSound":"hit","strBack
 A=["bHasIntone","uIntoneAction","uIntoneDelay","bHasAtk","uAtkAction","uAtkDelay","bHasFly","uFlyIndex","bHasHit","uHitAction","uHitCount","uHitInterval","bHasBack","uBackAction","uTimeDelayBeforeStart","uNextDelay"]
 GATE={"intone":"bHasIntone","attack":"bHasAtk","hit":"bHasHit","back":"bHasBack"}
 SCHOOL={1:"蜀山",2:"蓬莱",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
-STATE={"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
+STATE={"200083":("buff_624","magic_200024","2"),"200000":("magic600_2","NULL","2"),"200001":("magic601_2","NULL","2"),"300000":("magic500_2","NULL","2"),"300001":("magic501_2","NULL","2"),"200024":("buff_624","magic_200024","2"),"400001":("buff_542","beat_300","3"),"300027":("magic_300027_sta","NULL","2"),"300028":("magic_300028_sta","NULL","2"),"300072":("eud_skill_sy_2","NULL","3"),"300042":("buff_542","NULL","3")}
 def route(r):
     return {"groups":[{"phase":ph,"anchor":at,"name":r[k].casefold(),"field":k} for k,(ph,at) in G.items() if r[k] not in ("","NULL","0")],
             "sounds":{ph:r[k].replace("\\","/").lower() for k,ph in S.items() if r[k] not in ("","NULL","0")},
@@ -126,7 +126,7 @@ def main():
 
     text.extend(["","## 缓存可发现的原技能飞行索引（轨迹尚未恢复）"])
     text.extend("- "+idx+" → "+(detail({g:gstate(g) for g in refs}) if refs else "原直接组未证") for idx,refs in sorted(flight_rows.items()))
-    text.extend(["","## 下批优先、目前未开放的原高阶（仅源路由）","| 术式 | 当前合法最高阶 | 原高阶字段 | 原真实资源 |","|---|---|---|---|",*future,"","由真实本机已解包样本/原补充在本地分析，不附原材质、音频、用户存档或网络资源。"])
+    text.extend(["","## 三术真实原 I–XII 路线核验（同时列出当前准入最高阶）","| 术式 | 当前合法最高阶 | 原高阶字段 | 原真实资源 |","|---|---|---|---|",*future,"","由真实本机已解包样本/原补充在本地分析，不附原材质、音频、用户存档或网络资源。"])
     out.parent.mkdir(parents=True,exist_ok=True);out.write_text("\n".join(text)+"\n",encoding="utf-8")
     print(json.dumps({"stage":a.stage,"roots":active+passive,"active_roots":active,"passive_roots":passive,"legal_grades":grade,"grade_counts":dict(total),"groups":dict(Counter(group_union.values())),"sounds":dict(Counter(sound_union.values()))},ensure_ascii=False))
 if __name__=="__main__":main()

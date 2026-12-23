@@ -1,5 +1,6 @@
 extends Control
 ## Session-only voluntary patrol. Actual source enemy and existing rewarded ordinary battle.
+const Incense=preload("res://game/avoid_incense.gd")
 const Plan=preload("res://game/local_patrol.gd")
 const Fields=preload("res://game/field_encounters.gd")
 const Maps=preload("res://world/map_labels.gd")
@@ -106,6 +107,8 @@ func prepare(token:int,key:String)->void:
 	if index.domains(w)!=[domain] or not w.has_viewable_source_terrain():latch_failure("原图域或可见地形不符合巡猎清单");return
 	reserved=[]
 	for p in index.list(w,domain):reserved.append(p.cell)
+	var protection=Incense.guard(app.profile,app.source,r.types)
+	if protection.blocked:latch_failure(protection.message);return
 	row=r.duplicate(true)
 	stamps={Fields.PATCH:_digest(Fields.PATCH),Plan.PATCH:_digest(Plan.PATCH)}
 	stamps.merge(art.stamps)

@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "vital_draughts": {"base":"vital_draughts.json","file":"vital_draughts.local.json","fields":{"enabled":{"type":"bool","label":"开启临时上限丹"},"duration_seconds":{"type":"int","min":1,"max":1800,"label":"新服用药效时长（秒），不重算旧药效","source":"官网及原丹方30分钟，物品说明另写次晨7点；本机可短于1800。"}}},
     "body_expball": {
       "base": "body_expball.json", "file": "body_expball.local.json",
       "fields": {
@@ -167,7 +168,9 @@
         "reduction_cap":{"type":"int","min":1,"max":80,"label":"减伤上限百分比","source":"本机叠加保护，不改原石面值。"},
         "reduction_stack":{"type":"enum","choices":["sum_percent","multiply_remaining"],"label":"减伤宝石叠加","source":"本机直接承伤计算方式，非已证原服顺序。"},
         "blood_pack3_silver":{"type":"int","min":1,"max":1000000,"label":"三宝血脂石礼包本机银价","source":"本机取得方式，原礼包3枚、武器第一孔3石。"},
-        "blood_pack10_silver":{"type":"int","min":1,"max":1000000,"label":"至尊血脂石包本机银价","source":"本机取得方式，原礼包10枚、武器第二孔10石。"}
+        "blood_pack10_silver":{"type":"int","min":1,"max":1000000,"label":"至尊血脂石包本机银价","source":"本机取得方式，原礼包10枚、武器第二孔10石。"},
+        "fusion_silver":{"type":"int","min":0,"max":1000000,"label":"宝石每次融合本机工费","source":"原官网10初、30中确定；无明确额外费，默认0本机银。"},
+        "allow_direct_high_tiers":{"type":"bool","label":"保留本机中高级宝石直购","source":"默认保留历史本机货架，也可关闭直购而仍保留已经取得的实物及融合。"}
       }
     },
     "herb_forage": {
@@ -2275,6 +2278,16 @@
         "reward_rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"灵兽心诀普通经验取整","source":"本机取整选择，固定原2%"},
         "fees.200640":{"type":"int","min":0,"max":1000000,"label":"星焰焚魔本机传习银"},
         "fees.200082":{"type":"int","min":0,"max":1000000,"label":"灵兽心诀本机传习银"}
+      }
+    },
+    "school_coop_ranks": {
+      "base":"school_coop_ranks_policy.json","file":"school_coop_ranks.local.json",
+      "complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放已核驭兽、百影、饮血连续升阶"},
+        "pricing.100007":{"type":"int_pair","min":0,"max":50000,"label":"驭兽II阶本机银及逐阶加价"},
+        "pricing.600007":{"type":"int_pair","min":0,"max":50000,"label":"百影II阶本机银及逐阶加价"},
+        "pricing.600003":{"type":"int_pair","min":0,"max":50000,"label":"饮血II阶本机银及逐阶加价"}
       }
     },
     "school_poison": {
