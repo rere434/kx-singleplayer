@@ -31,6 +31,9 @@ class Ring extends Control:
 			for i in 61:points.append(mid+Vector2(cos(i*TAU/60.)*radius,sin(i*TAU/60.)*radius*.20))
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var traits
+var birth_ledger
+var issuer=preload("res://game/pet_acquisition.gd").new()
+var persist_profile:Callable
 var native_card
 var system
 var user_profile:Dictionary
@@ -272,6 +275,7 @@ func position_actor():
 func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
 	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
+	issuer.setup(asset_root,birth_ledger);system.birth_issuer=issuer
 	var result=system.attach_profile(p)
 	attached=result.ok;response={};tab_idx=0;picked_pet="";picked_cage="";confirm_recall=""
 	model_evidence={};avatar.hide();model_note.text=""
@@ -300,7 +304,7 @@ func on_result(result:Dictionary,show:bool=true):
 	if show:
 		status.text=result.get("message","")
 		status.add_theme_color_override("font_color",WARN if not result.ok or result.get("code")=="miss" else JADE)
-	if result.get("changed",false):profile_changed.emit()
+	if result.get("changed",false) and not result.get("persisted",false):profile_changed.emit()
 func begin():
 	if not attached:return
 	var r:Dictionary=system.begin_training(user_profile)
@@ -315,7 +319,7 @@ func pulse(action:String):
 		if _anim_epoch==stamp and avatar.visible:avatar.set_action("idle"))
 func turn(action:String):
 	if not attached:return
-	var r:Dictionary=system.training_turn(user_profile,action)
+	var r:Dictionary=system.transact(user_profile,"training_turn",[action],persist_profile)
 	if r.get("code")=="caught":picked_cage=str(r.cage_id)
 	on_result(r)
 	if r.ok:
@@ -324,18 +328,18 @@ func turn(action:String):
 	refresh()
 func open_cage():
 	if not attached or picked_cage.is_empty():return
-	var r:Dictionary=system.release_cage(user_profile,picked_cage)
+	var r:Dictionary=system.transact(user_profile,"release_cage",[picked_cage],persist_profile)
 	if r.ok:picked_pet=str(r.pet_id);picked_cage=""
 	on_result(r);refresh()
 func deploy_selected():
 	if not attached:return
-	on_result(system.deploy(user_profile,picked_pet));confirm_recall="";refresh()
+	on_result(system.transact(user_profile,"deploy",[picked_pet],persist_profile));confirm_recall="";refresh()
 func recall_selected():
 	if not attached:return
 	var p=selected(roster_rows,picked_pet)
 	if confirm_recall!=picked_pet and redeploy_blocked(p):
 		confirm_recall=picked_pet;status.text="召回后，这只幻兽暂时不能再次出征。再次点“仍要召回”确认。";render_details();return
-	on_result(system.recall(user_profile,picked_pet));confirm_recall="";refresh()
+	on_result(system.transact(user_profile,"recall",[picked_pet],persist_profile));confirm_recall="";refresh()
 func redeploy_blocked(p:Dictionary)->bool:
 	return not p.is_empty() and (int(p.level)>int(user_profile.level)+int(system.cfg.guide.deploy_level_lead_max) or int(p.loyalty)<int(system.cfg.guide.loyalty_min))
 func selected(rows:Array,id:String)->Dictionary:
@@ -383,11 +387,16 @@ func render_details():
 	var c=selected(cage_rows,picked_cage);var p=selected(roster_rows,picked_pet)
 	native_card.update_pet(traits,p)
 	cage_stats.text="牢笼里还没有幻兽。回演练页捕捉一只。" if c.is_empty() else summary(c)+"\n笼编号："+str(c.id)
+	var desc=issuer.describe(c)
+	if not desc.is_empty():cage_stats.text+="\n"+desc
 	var full=roster_rows.size()>=int(system.cfg.local.pet_capacity)
 	btn_open.disabled=c.is_empty() or full
 	cage_button_skin()
 	if full and not c.is_empty():cage_stats.text+="\n名册已满，本笼保留。"
 	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n编号："+str(p.id)
+	var cur=issuer.describe(p)
+	if not cur.is_empty():pet_stats.tooltip_text=cur
+	if not p.is_empty() and not cur.is_empty():pet_stats.text+="\n"+cur.get_slice("\n",1)
 	btn_recall.disabled=p.is_empty() or not p.get("deployed",false)
 	btn_recall.text="仍要召回" if confirm_recall==picked_pet and confirm_recall!="" else "召回到储备"
 	if p.is_empty():btn_deploy.disabled=true;pet_reason.text="";return

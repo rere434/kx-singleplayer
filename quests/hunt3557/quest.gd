@@ -97,7 +97,7 @@ func talk(p:Dictionary,w:Dictionary,expected:String,save:Callable)->Dictionary:
 func begin(book,p:Dictionary,w:Dictionary,seed_value:int)->Dictionary:
 	var s=status(p);if not s.ok:return s
 	if s.mode!="hunt" or _active!=null or not at_target(w) or book==null or book.encounter.is_empty():return _err("须先受领，在原目标脚格停稳；不能重复开战。")
-	var c=Book.new();c.values=book.values.duplicate(true);c.encounter=book.encounter.duplicate(true);c.catalog=book.catalog.duplicate(true);c.hero_training=book.hero_training
+	var c=Book.new();book.snapshot_for_battle(c)
 	if c.encounter.units.size()!=6:return _err("基础对局编队与适配不符。")
 	var d:Dictionary=src.data;var visual=("monster_" if d.presentation=="model" else "face_")+str(d.look)
 	for i in [4,5]:

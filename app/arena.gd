@@ -99,7 +99,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		var starter_tag=str(u.get("starter_portrait_look",""))
 		var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
 		var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
-		var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle")
+		var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle",str(u.get("right_hand","demo")))
 		if real and native_starter:
 			for need in ["walk","run","attack","hit","ko","cast"]:
 				if not av.set_action(need):real=false;break

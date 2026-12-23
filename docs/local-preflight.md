@@ -62,3 +62,5 @@ Prepare-Local.cmd --doctor --root "D:\开心 OL\已展开资源" --fx-cache "E:\
 - **Dropbox、空格、中文**：夹名本身不代表联网，但在线占位符、Windows 重解析点、映射网络盘不等于本地完整文件。按需同步的素材先由你自行保存为本地普通副本。只测试过带“Dropbox”、中文、方括号和空格的普通本机路径，没把它写成真实网盘或Win11实测。
 - **命令启动**：解压完整源码后运行 `Start-Windows.cmd -AssetRoot "D:\开心 OL\资源" -Godot "D:\工具\Godot 4.6\Godot.exe" -NoPicker`。参数方式失败会给非零退出码，不停在 pause。双击无参数仍可选引擎。如果运行的是已导出版本，必须有同一构建的 EXE 和 PCK。若系统不允许运行下载的未签名脚本，不要关闭安全策略；可用本人信任的 Godot 4.6 编辑器导入仓库根的 `project.godot` 后按 F5 运行项目。
 - **回归**：`python -B tests/packaging/test_player_start.py` 用原创夹具检查诊断及 CMD / PowerShell 的静态契约。在 Linux 用 `python -B tests/packaging/clean_player_start.py --ref <完整本机提交SHA> --godot <4.6可执行文件> --asset-root "<资源根>"`，自动本地克隆至临时中文路径、清空测试存档和缓存，直进工程并跑实际开局→人物养成→战利品→冷读档；不等同鼠标点按、GPU画面、听感或Windows真机。
+
+若文件头看似齐全却未能进战：见[从所选原图实际走到普通战、定位缺件](local-playcheck.md)。

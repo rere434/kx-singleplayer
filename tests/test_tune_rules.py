@@ -21,6 +21,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(r['overlay'],{'rate_weight_percent':{'luck':0},'combat_per_point':{'mp':2}})
         for bad in ('rate_weight_percent.agi=105','combat_per_point.hp=-1','combat_per_point.luck=1','fusion_rate=75'):
             with self.assertRaises(ValueError):mod.main(["preview","--section","pet_birth","--set",bad])
+    def test_field_difficulty_only(self):
+        r=mod.main(["preview","--section","ordinary_field","--set","maps.hou-pk01.stat_percent=130"])
+        self.assertEqual(r["overlay"],{"maps":{"hou-pk01":{"stat_percent":130}}})
+        for x in ("maps.bamboo.stat_percent=151","maps.bamboo.stat_percent=true","maps.bamboo.gold=2","maps.else.stat_percent=100"):
+            with self.assertRaises(ValueError):mod.main(["preview","--section","ordinary_field","--set",x])
     def test_grocery_price(self):
         self.assertEqual(mod.main(["preview","--section","grocery","--set","local_price_percent=2"])["overlay"],{"local_price_percent":2})
         for val in ("0","201","0.1","true"):

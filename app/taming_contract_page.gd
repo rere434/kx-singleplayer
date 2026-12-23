@@ -3,6 +3,8 @@ extends VBoxContainer
 signal back_requested
 signal open_cages
 signal profile_changed
+var birth_ledger
+var issuer=preload("res://game/pet_acquisition.gd").new()
 const Service=preload("res://game/taming_contracts.gd")
 const Quick=preload("res://game/source_encounters.gd")
 const Arena=preload("res://app/arena.gd")
@@ -21,6 +23,7 @@ func setup(root:String,catalog,book,profile:Dictionary,commit_candidate:Callable
 	source=root;var c=catalog
 	if c==null or str(c.root_path).simplify_path()!=source.simplify_path():
 		c=Quick.new();c.load_local(source)
+	issuer.setup(root,birth_ledger);logic.birth_issuer=issuer
 	var r=logic.setup(root,c,book,profile,commit_candidate);attached=true;message=r.message
 	if is_inside_tree():_home()
 	return r

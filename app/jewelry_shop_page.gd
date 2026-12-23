@@ -3,6 +3,7 @@ extends VBoxContainer
 signal changed
 signal back_requested
 var persist_profile:=Callable()
+var site_note:=""
 const Gear=preload("res://game/accessory_catalog.gd")
 const Shop=preload("res://game/jewelry_shop.gd")
 const Resolver=preload("res://runtime/content_db.gd")
@@ -121,8 +122,9 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	art_text=_file(["ani","Control.Ani"],4194304,true);item_text=_file(["ani","ItemMinIcon.Ani"],8388608,true)
 	var heading=HBoxContainer.new();add_child(heading);heading.add_theme_constant_override("separation",14)
 	txt(heading,labels.title,23).size_flags_horizontal=SIZE_EXPAND_FILL
-	back=action(heading,"返回人物背包",close)
-	var note=txt(self,labels.note,14,Color("#a4dfcd"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var exit_label="返回人物背包" if site_note.is_empty() else "返回原地"
+	back=action(heading,exit_label,close)
+	var note=txt(self,labels.note if site_note.is_empty() else site_note,14,Color("#a4dfcd"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();scroll.add_child(center);center.size_flags_horizontal=SIZE_EXPAND_FILL;center.size_flags_vertical=SIZE_EXPAND_FILL
 	var column=VBoxContainer.new();center.add_child(column);column.add_theme_constant_override("separation",4)
@@ -130,7 +132,7 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	var left=Control.new();row.add_child(left);left.custom_minimum_size=Vector2(261,324);picture(left,"Shop_BG",Vector2(261,322),"商店  /  本机重排");add_grid(left,true)
 	var help=action(left,"?",func():status.text=labels.help)
 	pos(help,14,11,29,26);help.tooltip_text=labels.shop_tip
-	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text="返回人物背包"
+	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text=exit_label
 	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
 	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
 	gold=txt(right,"",13,Color("#3e2419"));pos(gold,51,224,80,19)

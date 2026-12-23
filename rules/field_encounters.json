@@ -1,0 +1,9 @@
+{
+  "schema":"kx.ordinary-field/1",
+  "maps":{
+    "bamboo":{"types":["300800","412600"],"stat_percent":100},
+    "southgate":{"types":["100110","401800"],"stat_percent":100},
+    "hou-pk01":{"types":["211300","200110"],"stat_percent":100},
+    "5topure05-01":{"types":["300110","422900"],"stat_percent":100}
+  }
+}

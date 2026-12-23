@@ -1,6 +1,38 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "iron_weapon": {
+      "base": "iron_weapon_policy.json",
+      "file": "iron_weapon.local.json",
+      "fields": {
+        "initial_sword_skill": {
+          "type": "int",
+          "min": 0,
+          "max": 1,
+          "label": "入门剑术熟练：0未掌握，1可佩剑",
+          "source": "单机起始熟练假设；不是覆盖铁剑的原熟练门槛。改动影响现有角色的下次核验，不改存档。"
+        },
+        "apply_order": {
+          "type": "enum",
+          "choices": [
+            "percent_then_flat",
+            "flat_then_percent"
+          ],
+          "label": "百分比按加固定值前或后计算",
+          "source": "官网和本地表证实百分比与固定值各是多少，不记乘加顺序。此处是单机解释。"
+        },
+        "rounding": {
+          "type": "enum",
+          "choices": [
+            "nearest",
+            "floor",
+            "ceil"
+          ],
+          "label": "百分比产生的小数怎样折为整数",
+          "source": "无原服务器取整公式证据。nearest保留原单机表现；其余为可选本机规则。"
+        }
+      }
+    },
     "battle": {
       "base": "defaults.json",
       "schema": "schema.json",
@@ -509,6 +541,40 @@
           "max": 10,
           "label": "敏捷每新增1点折成战斗点数",
           "source": "单机换算；幸运不映射暴击。"
+        }
+      }
+    },
+    "ordinary_field": {
+      "file": "field_encounters.local.json",
+      "base": "field_encounters.json",
+      "fields": {
+        "maps.bamboo.stat_percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "竹林的普通双敌数值百分比",
+          "source": "单机设计；只调普通敌方基础数值，不改原物种表、委托与奖励。"
+        },
+        "maps.southgate.stat_percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "南门的普通双敌数值百分比",
+          "source": "单机设计；只调普通敌方基础数值，不改原物种表、委托与奖励。"
+        },
+        "maps.hou-pk01.stat_percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "演武场的普通双敌数值百分比",
+          "source": "单机设计；只调普通敌方基础数值，不改原物种表、委托与奖励。"
+        },
+        "maps.5topure05-01.stat_percent": {
+          "type": "int",
+          "min": 75,
+          "max": 150,
+          "label": "洞窟的普通双敌数值百分比",
+          "source": "单机设计；只调普通敌方基础数值，不改原物种表、委托与奖励。"
         }
       }
     }

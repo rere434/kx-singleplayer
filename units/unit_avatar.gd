@@ -46,7 +46,7 @@ func _setup()->void:
 func _fail(reason:String)->bool:
 	last_error=reason;return false
 
-func configure(root_path:String,id:String,initial_action:String="idle")->bool:
+func configure(root_path:String,id:String,initial_action:String="idle",right_hand:String="demo")->bool:
 	if not is_instance_valid(_vp):_setup()
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
@@ -61,7 +61,10 @@ func configure(root_path:String,id:String,initial_action:String="idle")->bool:
 		files=[
 			["c3/body/100"+("1" if female else "3")+"000100","v_body"],
 			["c3/head/"+arm+("117100" if female else "117000"),"v_body"],
-			["c3/hair/"+arm+"119000","v_body"],["c3/weapon/420000","v_r_weapon"]]
+			["c3/hair/"+arm+"119000","v_body"]]
+		if right_hand=="demo" or (right_hand=="420000" and id=="player_0001"):files.append(["c3/weapon/420000","v_r_weapon"])
+		elif right_hand!="":return _fail("No verified right hand for this look")
+
 		_anim_dir="c3/"+sex_code+"/420"
 	elif id.begins_with("monster_"):
 		var pet_id:=id.trim_prefix("monster_")

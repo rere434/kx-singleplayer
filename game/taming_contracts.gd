@@ -5,6 +5,7 @@ const BOOK_KEY="local_taming_contracts"
 const POLICY="res://rules/taming_contracts.json"
 const TYPE_LOOK={"100110":"400","401800":"480"}
 const SKILL="6101360"
+var birth_issuer
 var cfg:Dictionary={}
 var table:Dictionary={}
 var unavailable:Dictionary={}
@@ -115,6 +116,7 @@ func claim(id:String)->Dictionary:
 		if not next.capture.cages.has(kid) and not next.pets.has(kid):break
 	var rec:Dictionary=next[BOOK_KEY].records[id]
 	var pet={"name":a.name,"type_id":id,"avatar":"monster_"+a.look,"origin":"local_taming_contract","taming_contract":id,"level":int(local.level),"loyalty":int(local.loyalty),"total_stars":0,"contract_mp":int(local.base_mp),"attrs":{"hp":int(local.hp),"atk":int(local.atk),"def":int(local.def),"spd":int(local.spd)}}
+	if birth_issuer!=null:birth_issuer.issue(next,pet,kid,"contract",str(rec.receipt))
 	next.capture.cages[kid]={"pet":pet,"battle_id":rec.receipt};next.capture.serial=serial;rec.phase="claimed";rec.pet_id=kid
 	if not _commit(next):return _r(false,"disk","入笼尚未写入；保留待领，未发宠。")
 	var out=_r(true,"claimed",str(a.name)+"已保存到牢笼。去「牢笼」取出，再到「出征」选择空席。");out.pet_id=kid;return out

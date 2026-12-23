@@ -1,0 +1,136 @@
+extends RefCounted
+## Read-only map/flag/NPC/quest/shop joins. Only allow known ordinary storefronts. Never execute source actions.
+const Reader=preload("res://world/source_reader.gd")
+const Codec=preload("res://runtime/content_db.gd")
+const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
+const WITNESS={"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"4":["3757","finishnpcid"]}
+const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
+const DOMAIN="1000"
+var reader=Reader.new()
+var codec=Codec.new()
+var root:=""
+var physical:=""
+var domains:Array=[]
+var installed:=false
+var records:Dictionary={}
+var issues:Dictionary={}
+var clocks:Dictionary={}
+var extra_files:Dictionary={}
+func _stamp(rel:String,cap:int)->void:
+	var path=reader.locate(rel)
+	if path=="":return
+	var f=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<1 or f.get_length()>cap:return
+	extra_files[rel]=[path,f.get_length(),FileAccess.get_modified_time(path),FileAccess.get_sha256(path)];f.close()
+func _load(name:String)->PackedByteArray:
+	var path=reader.locate("ini/"+name)
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	if f==null or f.get_length()<=0 or f.get_length()>8388608:return PackedByteArray()
+	var b=f.get_buffer(f.get_length());f.close()
+	if b.find(0)>=0:return PackedByteArray()
+	clocks[name]=[path,b.size(),FileAccess.get_modified_time(path),FileAccess.get_sha256(path)]
+	return b
+func _text(b:PackedByteArray)->String:
+	if b.is_empty():return ""
+	return codec._decode(b,codec._utf8_probe(b)).trim_prefix("\uFEFF")
+func _rows(text:String)->Array:
+	var out=[];var cur={}
+	for raw in text.split("\n",false):
+		var s=raw.strip_edges();if s.is_empty() or s.begins_with(";"):continue
+		if s.begins_with("[") and s.ends_with("]"):
+			cur={"sect":s.substr(1,s.length()-2),"_clash":false};out.append(cur)
+		elif not cur.is_empty():
+			var ix=s.find("=");if ix<1:continue
+			var k=s.left(ix).strip_edges().to_lower()
+			if cur.has(k):cur["_clash"]=true
+			else:cur[k]=s.substr(ix+1).strip_edges()
+	return out
+func _uint(s:String)->bool:return s.is_valid_int() and s.length()<=10 and s==str(int(s)) and int(s)>=0
+func _cell(s:String)->Array:
+	var a=s.split(",");if a.size()!=2 or not _uint(a[0]) or not _uint(a[1]) or int(a[0])>8191 or int(a[1])>8191:return []
+	return [int(a[0]),int(a[1])]
+func _map(r:Dictionary)->String:
+	var rel=str(r.get("file","")).to_lower().replace("\\","/")
+	if r.get("_clash",true) or not rel.begins_with("map/map/") or not rel.ends_with(".dmap") or rel.count("/")!=2:return ""
+	var f=rel.get_file().get_basename();return f if reader.valid_stem(f) else ""
+func source_map(base:String)->String:
+	root=base;reader.open(base);physical="";domains.clear();records.clear();clocks.clear();extra_files.clear();issues.clear();installed=false
+	codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	var a=_rows(_text(_load(TABLES[0])));var keyed={}
+	for r in a:
+		if not _uint(r.sect):continue
+		if keyed.has(r.sect):keyed[r.sect]=""
+		else:keyed[r.sect]=_map(r)
+	physical=keyed.get(DOMAIN,"")
+	if physical!="":
+		for id in keyed:
+			if keyed[id]==physical:domains.append(id)
+		installed=reader.locate("map/map/"+physical+".dmap")!=""
+	return physical
+func _one(rows:Array,key:String,value:String)->Dictionary:
+	var one={}
+	for r in rows:
+		if str(r.get(key,""))!=value:continue
+		if not one.is_empty() or r.get("_clash",true):return {}
+		one=r
+	return one
+func _quest_rows(b:PackedByteArray)->Array:
+	# Isolate only 3 small sections as bytes; the remainder of each normal text book is not parsed or executed.
+	var out=[];if b.is_empty():return out
+	var p:=0;var cur="";var count={}
+	var utf=codec._utf8_probe(b)
+	while p<b.size():
+		var e=b.find(10,p);if e<0:e=b.size()
+		var a=p;p=e+1
+		if a==0 and b.size()>3 and b[0]==239 and b[1]==187 and b[2]==191:a+=3
+		if e<=a:continue
+		if b[a]==91:
+			var h=b.slice(a,mini(a+38,e)).get_string_from_ascii().strip_edges().to_lower();cur=""
+			for id in WITNESS:
+				if h=="[quest_id:"+str(WITNESS[id][0])+"]":cur=id;count[id]=int(count.get(id,0))+1;break
+		elif not cur.is_empty():
+			var pre=b.slice(a,mini(a+15,e)).get_string_from_ascii().to_lower()
+			var tag=str(WITNESS[cur][1])+"="
+			if pre.begins_with(tag) and e-a<=500:
+				var v=codec._decode(b.slice(a+tag.length(),e),utf).strip_edges();out.append({"id":cur,"v":v})
+	for i in range(out.size()-1,-1,-1):
+		if int(count.get(out[i].id,0))!=1:out.remove_at(i)
+	return out
+func load_facts(base:String)->void:
+	if source_map(base)=="":return
+	_stamp("map/map/"+physical+".dmap",268435456)
+	_stamp("ini/sdb_tsv/ItemType.tsv",134217728)
+	_stamp("ini/EquipmentName.ini",2097152)
+	var n=_rows(_text(_load("NpcID.dat")));var flags=_rows(_text(_load("MapFlagNPC.ini")));var shops=_rows(_text(_load("shop.dat")));var quests=_quest_rows(_load("Questinfo.dat"))
+	var nshops={};for r in shops:nshops[r.sect]=int(nshops.get(r.sect,0))+1
+	for id in SPECS:
+		var sp:Array=SPECS[id];var nick=_one(n,"sect",id);var flag=_one(flags,"sect",id);var sh=_one(shops,"id",id);var pos=_cell(str(flag.get("pos","")))
+		if nick.is_empty() or str(nick.get("nickname","")).strip_edges()=="" or pos.is_empty() or flag.get("mapid")!=DOMAIN or flag.get("ani")!=sp[2] or flag.get("tips")!=sp[3]:
+			issues[id]="缺同ID的原NPC名、地图、原格或商店用途";continue
+		var endpoint="[%s %s %s %d %d]"%[sp[4],id,DOMAIN,pos[0],pos[1]];var bindings=[]
+		for q in quests:
+			if q.id==id:bindings.append(q.v)
+		if bindings!=[endpoint]:issues[id]="原任务对象和地图路标未闭合";continue
+		var count_:int=sp[5]
+		if sh.get("sect")!=sp[0] or nshops.get(sp[0],0)!=1 or sh.get("name")!=sp[1] or sh.get("type")!="1" or sh.get("itemamount")!=str(count_):
+			issues[id]="同ID普通货架的名称、类别或数量不一致";continue
+		var ids={};var ok=true
+		for i in count_:
+			var sku=str(sh.get("item"+str(i),""))
+			if not _uint(sku) or sku=="0" or ids.has(sku):ok=false;break
+			ids[sku]=true
+		if not ok:issues[id]="货物行为空、重复或不是物品号";continue
+		records[id]={"id":id,"nickname":nick.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":sp[4],"shop":sp[0],"kind":sp[6],"stock_count":count_,"quest":WITNESS[id][0],"label":sp[1]}
+func current(deep:=false)->bool:
+	if clocks.size()!=TABLES.size():return false
+	# New reader also detects a symlink or ambiguous casing introduced after the initial scan.
+	var now=Reader.new();now.open(root)
+	var files=extra_files.duplicate()
+	for n in clocks:files["ini/"+n]=clocks[n]
+	for n in files:
+		var c=files[n];var p=now.locate(n)
+		if p.is_empty() or p!=c[0] or FileAccess.get_modified_time(p)!=c[2]:return false
+		var f=FileAccess.open(p,FileAccess.READ);if f==null or f.get_length()!=c[1]:return false
+		f.close()
+		if deep and FileAccess.get_sha256(p)!=c[3]:return false
+	return true

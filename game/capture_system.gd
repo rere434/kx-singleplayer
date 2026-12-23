@@ -1,6 +1,7 @@
 extends RefCounted
 ## Guide-based capture/cage/deployment loop; only the explicit local training encounter is authorized here.
 const PATH="res://rules/capture_policy.json"
+var birth_issuer
 var cfg:Dictionary={}
 var error:=""
 var _session:Dictionary={}
@@ -103,6 +104,7 @@ func attempt(p:Dictionary,snapshot:Dictionary,target_id:String,roll:int=-1)->Dic
 		n+=1;id="captured_%d"%n
 		if not p.capture.cages.has(id) and not p.pets.has(id):break
 	var sample_pet:Dictionary=cfg.local.pet.duplicate(true)
+	if birth_issuer!=null:birth_issuer.issue(p,sample_pet,id,"training",_session.battle_id)
 	p.capture.cages[id]={"pet":sample_pet,"battle_id":_session.battle_id}
 	p.capture.serial=n;_session.result="caught"
 	var yes:=_r(true,"caught","捕捉成功，"+str(sample_pet.name)+"已入牢笼；使用牢笼后才加入幻兽名单。",true)
@@ -188,3 +190,19 @@ func recall(p:Dictionary,id:String)->Dictionary:
 	if not p.pets.has(id) or not p.pets[id].deployed:return _r(false,"not_deployed","此幻兽没有出征。")
 	p.pets[id].deployed=false;p.pets[id].erase("field_slot")
 	return _r(true,"recalled","已召回："+str(p.pets[id].get("name",id)),true)
+
+# Persist a candidate before publishing the changed profile. Retry after a write failure keeps
+# the same session, roll and receipt. Use the original bound profile in standalone/legacy harnesses.
+func transact(p:Dictionary,op:String,args:Array,writer:Callable)->Dictionary:
+	if not _ok(p):return _not_ready()
+	if not op in ["training_turn","release_cage","deploy","recall"]:return _r(false,"action","不支持的捕兽操作。")
+	if not writer.is_valid():return callv(op,[p]+args)
+	var candidate=p.duplicate(true);var prior=_session.duplicate(true);var rand_before=_rng.state
+	_bound=candidate;var r:Dictionary=callv(op,[candidate]+args);_bound=p
+	if not r.get("changed",false):return r
+	var written=writer.call(candidate)
+	if not written is Dictionary or not written.get("ok",false):
+		_session=prior;_rng.state=rand_before
+		return _r(false,"disk","保存失败，牢笼、幻兽、银两及本回合均未变；可以重试。")
+	p.clear();p.merge(candidate,true);r.persisted=true
+	return r

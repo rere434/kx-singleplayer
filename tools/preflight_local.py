@@ -121,7 +121,10 @@ def local_disk(root):
 def root_hint(r,top,domains):
     if r.root.name.casefold() in DOMAINS and len(domains)<2:
         return 'inside_resource_subfolder',['你选的是资源根里面的 '+r.root.name+'，请退回能同时看见 map、ani、c3、data、ini 的上一层。']
-    if domains:return None
+    # A launcher/wrapper can itself have a top-level data/ holding only logs.
+    # Do not let that one name mask an otherwise complete Client below it.
+    # A usable map or other concrete primary branch takes precedence over children.
+    if len(domains)>=2 or any(r.path(n) is not None for n in ('map/map','ani/Control.Ani','c3/3dbattle','ini/sdb_tsv','data/map/puzzle')):return None
     # Look only for the familiar names or a single wrapper directly under the selected folder.
     # Never traverse an arbitrary collection of siblings, or infer a root from one map/cache directory.
     names=[r.root.name,'input','Client','KXClient','开心OL','开心OL_DEMO资源包']

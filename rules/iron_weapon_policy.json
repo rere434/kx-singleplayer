@@ -1,0 +1,5 @@
+{
+  "initial_sword_skill": 1,
+  "apply_order": "percent_then_flat",
+  "rounding": "nearest"
+}

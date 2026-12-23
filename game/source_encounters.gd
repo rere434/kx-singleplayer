@@ -98,8 +98,7 @@ func options()->Array:
 func make_battle(base,profile:Dictionary,ids:Array,seed_value:int=1)->Dictionary:
 	if base==null or base.encounter.is_empty() or not profile.get("pets") is Dictionary:return _bad("原角色或普通规则未就绪。")
 	if ids.size()!=2 or not ids[0] is String or not ids[1] is String or ids[0]==ids[1] or not rows.has(ids[0]) or not rows.has(ids[1]):return _bad("请选择两个不同的可用原物种。")
-	var copy=Book.new();copy.values=base.values.duplicate(true);copy.encounter=base.encounter.duplicate(true);copy.catalog=base.catalog.duplicate(true);copy.schema=base.schema.duplicate(true);copy.hero_training=base.hero_training;copy.school_training=base.school_training;copy.combat_school_advanced=base.combat_school_advanced
-	if "native_traits" in base:copy.native_traits=base.native_traits
+	var copy=Book.new();base.snapshot_for_battle(copy)
 	var avatars:Dictionary={};var names:Array=[]
 	for i in 2:
 		var t:Dictionary=rows[ids[i]];var enemy:Dictionary=copy.encounter.units[4+i]

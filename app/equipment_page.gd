@@ -40,11 +40,19 @@ var clear_wear:Button
 var back:Button
 var names_switch:Button
 var model_evidence:Dictionary={}
+const Iron=preload("res://game/iron_weapon.gd")
+var iron=Iron.new()
+var iron_save:Callable
+var iron_counter
+var weapon_slot:Button
 var equip_native:=false
 var bag_native:=false
 
 func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	profile=p;growth=system;source=root_path;leader=clampi(world_lead,0,1)
+	if Iron.eligible(profile):
+		growth.book.iron_weapon_facts={}
+		if not source.is_empty() and iron.load_source(source):growth.book.iron_weapon_facts=iron.record.duplicate()
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var content:=_read("ani/Control.Ani")
 	var pattern_map={"equip":"Equip_BG","bag":"Pack_BG","title":"Equip_CharEquipTitle"}
@@ -65,7 +73,14 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 			if med.load_source(source):medicine_rows.merge(med.items,true)
 			break
 	selected=str(owned[0]) if not owned.is_empty() else ""
-	_build();refresh();_set_model()
+	_build()
+	if Iron.eligible(profile):
+		iron_counter=preload("res://app/iron_counter.gd").new();add_child(iron_counter);iron_counter.setup(profile,iron,iron_save)
+		iron_counter.committed.connect(_iron_changed)
+	refresh();_set_model()
+func _iron_changed():
+	selected=Iron.ID;_set_model();refresh()
+
 
 func _read(rel:String)->String:
 	if source.is_empty() or not FileAccess.file_exists(source.path_join(rel)):return ""
@@ -155,7 +170,13 @@ func _build()->void:
 		var x:float=[40.,242.,289.,335.][c]
 		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
 		var site: String={6:"charm",7:"wrist",8:"ring",9:"ear"}.get(i,"")
-		if site!="":
+		if i==5 and Iron.eligible(profile) and not iron.record.is_empty():
+			# First inner column, second cell: native sword silhouette on Equip_BG.
+			weapon_slot=b;b.name="RightHandWeaponSlot";b.expand_icon=true
+			b.pressed.connect(func():
+				if Iron.available_item(profile):selected=Iron.ID;refresh()
+			)
+		elif site!="":
 			if site=="charm":worn=b;b.name="CharmSlot"
 			else:b.name=str(site)+"Slot"
 			slots[site]=b;b.pressed.connect(_show_slot.bind(site));_slot(b,true,equip_native)
@@ -201,18 +222,26 @@ func _switch_model()->void:
 	leader=1-leader;_set_model();refresh()
 func _set_model()->void:
 	var id:="player_0001" if leader==0 else "player_0003"
-	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle")
+	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.mode(profile,growth.book.iron_weapon_facts) if (id=="player_0001" and Iron.eligible(profile)) else "demo")
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
-func _name(id:String)->String:return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
+func _name(id:String)->String:
+	if id==Iron.ID and not iron.record.is_empty():return str(iron.record.name)
+	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
+	if id==Iron.ID and not iron.record.is_empty():
+		if leader!=0:return "武器只配置第一主角；请切回体形1。"
+		if not iron_save.is_valid():return "当前不可修改武器。"
+		var ready=iron.check(profile,"wear");return "" if ready.ok else str(ready.message)
 	if medicine_rows.has(id):return "战斗药不可佩戴。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
 	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
 	return ""
 func apply_wear()->void:
+	if selected==Iron.ID and iron_counter!=null and leader==0 and Iron.hand(profile)=="":
+		iron_counter.switch();return
 	owned=_inventory()
 	var reason:=_eligible(selected)
 	if not reason.is_empty():state_note.text=reason;refresh();return
@@ -220,6 +249,7 @@ func apply_wear()->void:
 	if r.ok:profile_changed.emit()
 	state_note.text=str(r.message);refresh()
 func unwear()->void:
+	if selected==Iron.ID and iron_counter!=null and leader==0 and Iron.hand(profile)==Iron.ID:iron_counter.switch();return
 	var slot:=Gear.slot_for(selected);var id:=Gear.worn(profile,slot)
 	if id=="" or selected!=id or id not in _inventory():return
 	var r:Dictionary=growth.unequip(profile,slot)
@@ -232,10 +262,10 @@ func refresh()->void:
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or medicine_rows.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or medicine_rows.has(id) or (id==Iron.ID and not iron.record.is_empty()) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
-		flags[i].text="佩" if not id.is_empty() and Gear.worn(profile,Gear.slot_for(id))==id else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
+		flags[i].text="佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (id==Iron.ID and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "";_slot(cell,not id.is_empty() and id==selected,bag_native)
 	for slot in slots:
 		var id:=Gear.worn(profile,slot);var sb:Button=slots[slot]
 		sb.icon=null if id.is_empty() else _icon(id);sb.text=Gear.SLOTS[slot].left(1) if sb.icon==null else ""
@@ -244,6 +274,13 @@ func refresh()->void:
 	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
 	var created=preload("res://game/role_creation.gd").get_role(profile)
 	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
+	if is_instance_valid(iron_counter):iron_counter.visible=main_hero
+	if is_instance_valid(weapon_slot):
+		var armed=main_hero and Iron.mode(profile,growth.book.iron_weapon_facts)==Iron.ID
+		weapon_slot.disabled=not armed;weapon_slot.icon=_icon(Iron.ID) if armed else null
+		weapon_slot.text="剑" if armed and weapon_slot.icon==null else ""
+		weapon_slot.tooltip_text="右手 · 铁剑（点击查看属性）" if armed else "右手 · 未佩戴此剑"
+		_slot(weapon_slot,armed and selected==Iron.ID,equip_native)
 	var who:="第一主角" if main_hero else "第二主角"
 	if main_hero and not created.is_empty():who=created.name
 	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),int(growth.book.values.level_xp)]
@@ -252,7 +289,10 @@ func refresh()->void:
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if selected.is_empty():
+	if selected==Iron.ID and not iron.record.is_empty():
+		clear_wear.disabled=leader!=0 or Iron.hand(profile)!=Iron.ID or not iron_save.is_valid()
+		detail.text="铁剑 · 已购 ×%d · 主角右手%s。原铁剑：攻击 +2%%、固定 +6；单机：%s，%s。" % [int(profile.inventory.get(Iron.ID,0)),"已佩戴" if Iron.hand(profile)==Iron.ID else "未佩戴","先固定后百分比" if iron.record.local_rules.apply_order=="flat_then_percent" else "先百分比后固定",{"nearest":"最近整数","floor":"向下取整","ceil":"向上取整"}[iron.record.local_rules.rounding]]
+	elif selected.is_empty():
 		detail.text="背包是空的。赢得一场战斗后，可在这里查看战利品。"
 	elif growth.book.catalog.items.has(selected):
 		var t:Dictionary=growth.book.catalog.items[selected]

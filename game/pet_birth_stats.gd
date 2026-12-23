@@ -113,12 +113,13 @@ func load_codex(path:String)->int:
 		row.fingerprint=(row.fingerprint+"|"+JSON.stringify([use,row.bridge], "",true)).sha256_text()
 		linked+=1
 	return linked
-func assign_new(pet:Dictionary,seat:String)->bool:
+func assign_new(pet:Dictionary,seat:String,independent_rng=null,receipt_uid:String="")->bool:
 	var id=str(pet.get("type_id",""))
 	if not rows.has(id) or pet.has("birth6"):return false
 	var meta:Dictionary=rows[id];var stats={}
-	for key in Keys:stats[key]=rolls.randi_range(int(meta.bounds[key][0]),int(meta.bounds[key][1]))
-	pet.birth6={"schema":SCHEMA,"type_id":id,"client":version,"row_sha256":meta.fingerprint,"method":"local_uniform_in_species_range","uid":seat+"-"+str(Time.get_ticks_usec())+"-"+str(rolls.randi()),"born":stats.duplicate(),"current":stats.duplicate(),"source":{"client_bounds":meta.local_bounds.duplicate(true),"used_bounds":meta.bounds.duplicate(true),"authority":meta.authority,"bridge":meta.bridge.duplicate(true),"conflicts":meta.conflicts.duplicate(true)}}
+	var rng=rolls if independent_rng==null else independent_rng
+	for key in Keys:stats[key]=rng.randi_range(int(meta.bounds[key][0]),int(meta.bounds[key][1]))
+	pet.birth6={"schema":SCHEMA,"type_id":id,"client":version,"row_sha256":meta.fingerprint,"method":"local_uniform_in_species_range","uid":receipt_uid if not receipt_uid.is_empty() else seat+"-"+str(Time.get_ticks_usec())+"-"+str(rolls.randi()),"born":stats.duplicate(),"current":stats.duplicate(),"source":{"client_bounds":meta.local_bounds.duplicate(true),"used_bounds":meta.bounds.duplicate(true),"authority":meta.authority,"bridge":meta.bridge.duplicate(true),"conflicts":meta.conflicts.duplicate(true)}}
 	return true
 func inspect(pet:Dictionary)->Dictionary:
 	var rec=pet.get("birth6");var id=pet.get("type_id")

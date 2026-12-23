@@ -165,6 +165,12 @@ def bake(root,extra,cache,signature,skills,portable):
         except FileNotFoundError:pass
 
 def main(argv=None):
+    args=list(sys.argv[1:] if argv is None else argv)
+    # Use argparse of the independent read-only route, never fall through to the writer.
+    if '--playcheck' in args:
+        import playcheck
+        args.remove('--playcheck')
+        return playcheck.main(args)
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('source',nargs='?',help='已展开的原资源根')
     ap.add_argument('extra',nargs='?',help='第二份资源或旧竹林/特效样本的共同目录')
@@ -173,6 +179,7 @@ def main(argv=None):
     ap.add_argument('--pick',action='store_true',help='图形选择原资源文件夹')
     ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
     ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
+    ap.add_argument('--playcheck',action='store_true',help='可选原生读图到战斗体检；用 --playcheck --help 查看独立的只读参数')
     ap.add_argument('--check-only',action='store_true',help='只生成盘点报告，不更改游戏设置/特效缓存')
     ap.add_argument('--data-dir',help='独立测试数据目录；正式使用勿设')
     ap.add_argument('--fx-cache','--cache',dest='fx_cache',help='自定义本地独立特效缓存；默认 KX_FX_CACHE 或 user://kx_fx')

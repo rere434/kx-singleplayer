@@ -56,7 +56,11 @@ var _epoch:=0.0
 var _route_end:=Vector2i(-1,-1)
 var _occupied:=false
 var _travel_key:=""
+var _arrival_domain:="" # Set only when landing, never by choosing a source gate or map pointer.
 var _travel_domain:=""
+var _merchant:Node
+func set_merchant_host(h:Node)->void:_merchant=h
+func _merchant_open()->bool:return is_instance_valid(_merchant) and bool(_merchant.blocked())
 var _travel_gate:Callable
 var _ready_play:=false
 var _tour:=false
@@ -195,7 +199,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 			var n=landing+step
 			if n.x>=0 and n.y>=0 and n.x<result.cols and n.y<result.rows and result.grid[n.y*int(result.cols)+n.x]!=0:neighbor=true
 		if not neighbor:return false
-	_travel_domain=domain;_travel_key=""
+	_travel_domain=domain;_arrival_domain=domain;_travel_key=""
 	_quest=Vector2i(-1,-1)
 	_quest_note=""
 	_poi_cell=Vector2i(-1,-1)
@@ -326,6 +330,7 @@ func _can_step(a:Vector2i,b:Vector2i)->bool:
 	return true
 
 func move_to_cell(goal:Vector2i, battle:bool=false)->bool:
+	if _merchant_open():return false
 	if battle and not has_local_encounter():return false
 	if _m.is_empty() or not _valid(goal):return false
 	var start:=_cell
@@ -453,6 +458,7 @@ func _update_view()->void:
 	queue_redraw()
 
 func _process(delta:float)->void:
+	if _merchant_open():return
 	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
 	_epoch+=delta
 	if not _occupied:
@@ -491,6 +497,7 @@ func _process(delta:float)->void:
 	_update_view()
 
 func _gui_input(ev:InputEvent)->void:
+	if _merchant_open():return
 	if _m.is_empty() or _occupied:return
 	if ev is InputEventMouseButton and ev.pressed:
 		var p:Vector2=ev.position
@@ -509,6 +516,7 @@ func _gui_input(ev:InputEvent)->void:
 		_update_view()
 
 func _unhandled_key_input(ev:InputEvent)->void:
+	if _merchant_open():return
 	if not is_visible_in_tree() or _m.is_empty() or _occupied or not ev is InputEventKey or not ev.pressed or ev.echo:return
 	match ev.keycode:
 		KEY_E:approach_encounter()
@@ -595,6 +603,7 @@ func use_source_gate()->bool:
 	return true
 
 func can_talk_source_quest()->bool:
+	if _arrival_domain!="" and _arrival_domain!=_poi_domain:return false
 	if _occupied or not _route.is_empty() or _poi_npc.is_empty() or _poi_domain.is_empty():return false
 	if not _m.get("external",false) or not is_instance_valid(_poi_dialog) or not _poi_dialog.db.maps.has(_poi_domain):return false
 	if _poi_dialog.db.maps[_poi_domain].physical!=_current_id or not is_reachable_cell(_poi_cell):return false
@@ -603,6 +612,20 @@ func can_talk_source_quest()->bool:
 	return _poi_cell==_cell or _can_step(_cell,_poi_cell)
 
 func request_source_quest()->bool:
+	if _tour:return false
+	if is_instance_valid(_merchant) and _merchant.offer():return true
+	return _request_original_dialogue()
+func source_shop_dialogue(logical:String,npc_id:String,cell:Vector2i)->bool:
+	if _occupied or _tour or (_arrival_domain!="" and _arrival_domain!=logical):return false
+	_ensure_poi_dialog()
+	if _poi_dialog._worker!=null:return false
+	if not _poi_dialog._loaded or _poi_dialog._root!=_root:
+		_poi_dialog.db.load_local(_root);_poi_dialog._root=_root;_poi_dialog._loaded=true
+	for r in _poi_dialog.db.cards(self,logical):
+		if str(r.kind)=="原NPC图标" and str(r.get("npc_id",""))==npc_id and not r.get("quests",[]).is_empty() and r.reachable and r.cell==[cell.x,cell.y]:
+			_apply_poi(logical,cell,str(r.label),npc_id);return _request_original_dialogue()
+	return false
+func _request_original_dialogue()->bool:
 	if _tour:return false
 	if not can_talk_source_quest():
 		notice.emit("请先在原图路标中选择有原任务记录的 NPC，并走到该 NPC 身边。")
@@ -703,12 +726,14 @@ func _draw_fixture()->void:
 	draw_string(ThemeDB.fallback_font,Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"steps_left":_route.size(),"engaged":_occupied,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:
 	# Deliberately contains no local filesystem paths or unsaved travel target.
-	return {"map":_current_id,"cell":[_cell.x,_cell.y],"leader":_avatar_index,"zoom":_zoom}
+	var data={"map":_current_id,"cell":[_cell.x,_cell.y],"leader":_avatar_index,"zoom":_zoom}
+	if _arrival_domain!="":data["logical_arrival"]=_arrival_domain
+	return data
 
 func restore_state(data:Dictionary)->bool:
 	var id:String=str(data.get("map",""))
@@ -724,6 +749,16 @@ func restore_state(data:Dictionary)->bool:
 	var saved_leader=data.get("leader",0)
 	if not (saved_leader is int or saved_leader is float):return false
 	if not (float(saved_leader)==0.0 or float(saved_leader)==1.0):return false
+	var arrived=data.get("logical_arrival","")
+	if not arrived is String:return false
+	if arrived!="":
+		if arrived.length()>10 or not arrived.is_valid_int() or int(arrived)<=0 or str(int(arrived))!=arrived:return false
+		var lib=preload("res://world/map_library.gd").new();lib.build(_root)
+		var valid=false
+		for d in lib.rows.get(_current_id,{}).get("domains",[]):
+			if str(d.id)==arrived:valid=true;break
+		if not valid:return false
+	_arrival_domain=arrived
 	if int(saved_leader)!=_avatar_index:leader_next()
 	_zoom=clampf(float(data.get("zoom",1.1)),0.55,2.8)
 	_cell=restored

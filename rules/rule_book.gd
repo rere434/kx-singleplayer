@@ -9,9 +9,24 @@ var combat_school_advanced:Dictionary={}
 var school_training=preload("res://game/school_training.gd").new()
 var hero_training=preload("res://game/hero_growth.gd").new()
 var values: Dictionary = {}
+var iron_weapon_facts:Dictionary={} # Checked source facts only; not saved with the character.
 var catalog: Dictionary = {}
 var encounter: Dictionary = {}
 var schema: Dictionary = {}
+## Private battle variants customize only encounter slots; readonly source-backed training services
+## keep their actual loaded tables, while mutable encounter and item/weapon facts stay local.
+func snapshot_for_battle(target)->void:
+	target.values=values.duplicate(true)
+	target.encounter=encounter.duplicate(true)
+	target.catalog=catalog.duplicate(true)
+	target.schema=schema.duplicate(true)
+	target.legacy_items=legacy_items.duplicate(true)
+	target.accessory_status=accessory_status.duplicate(true)
+	target.iron_weapon_facts=iron_weapon_facts.duplicate(true)
+	target.native_traits=native_traits
+	target.school_training=school_training
+	target.hero_training=hero_training
+	target.combat_school_advanced=combat_school_advanced.duplicate()
 func _json(path: String) -> Variant:
 	if not FileAccess.file_exists(path): return null
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
