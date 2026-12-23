@@ -1,0 +1,117 @@
+{
+  "schema": "kx.reviewed-ocean-facts/1",
+  "client": "5670",
+  "authority": "unique exact six-range reviewed candidates, not official PID foreign-key",
+  "rows": {
+    "101400": {
+      "pid": 11,
+      "look": "411",
+      "row_sha256": "8dd21b92f43f336ee91843598cac46ffba5e4758592d65b965326c535bb895e9"
+    },
+    "100200": {
+      "pid": 12,
+      "look": "408",
+      "row_sha256": "452e8eaf5a9ac2afd96271019a8fc50b6097e4421aa13234dbe6886f7870abd2"
+    },
+    "101300": {
+      "pid": 18,
+      "look": "444",
+      "row_sha256": "8a407b1930382dbbc3d6359d209cc3fbc3681dcd8cc78954cc8c41d5935060f5"
+    },
+    "100800": {
+      "pid": 20,
+      "look": "465",
+      "row_sha256": "01b8d708473f210ba66dcd31c44bdd8d4a07d05ab44cf246ffba8cbac425ea67"
+    },
+    "101000": {
+      "pid": 23,
+      "look": "478",
+      "row_sha256": "093082a7e3e6bec8816b75af235ff95e44fa0cd562ede904dd98bc9b7f41668d"
+    },
+    "100110": {
+      "pid": 27,
+      "look": "400",
+      "row_sha256": "7efcbaed5d427f43289c0b655aa6514bdc8039147d7ec5a21416f5d597b9540d"
+    },
+    "111300": {
+      "pid": 39,
+      "look": "440",
+      "row_sha256": "c60631fe02119de175b9f4ab7130735e76e059ba1f682a107d7339774791672c"
+    },
+    "100300": {
+      "pid": 41,
+      "look": "431",
+      "row_sha256": "8cf4e803fac7a33c40b0633274dafdba962a9a8bf3d0c75adff6da53f4b5f56f"
+    },
+    "101500": {
+      "pid": 42,
+      "look": "493",
+      "row_sha256": "bbf0906e5c841012a039c243f9cf3f47596d2e4643e26f76aa2fff58ecfda457"
+    },
+    "109900": {
+      "pid": 48,
+      "look": "418",
+      "row_sha256": "66c6b65cae8f0a499ee13e1ffe1f443d7397191d951f49946eeea1f9e235d19f"
+    },
+    "101800": {
+      "pid": 78,
+      "look": "419",
+      "row_sha256": "715b1fcb2eb2c05978c452c72ca435047a7a3189ca76dd22f18d7eb1f1a005bc"
+    },
+    "101900": {
+      "pid": 83,
+      "look": "152",
+      "row_sha256": "5b55d70999b17ecb91c17f8fa2288077e89d7773f320ecc453b1210ceb71c251"
+    },
+    "102000": {
+      "pid": 85,
+      "look": "252",
+      "row_sha256": "134f341e1009bc9dba878886cab615d4bb42a7154c86836dac9d44c9c1b88160"
+    },
+    "102100": {
+      "pid": 91,
+      "look": "610",
+      "row_sha256": "f56e9d115107dfcd72990098c69988020a34d7e8b0bd453bf544d908f12c0c5e"
+    },
+    "102200": {
+      "pid": 102,
+      "look": "272",
+      "row_sha256": "d2307d728ff349ba754fd970df0f5de73fb0080a205ba52dd9d4cc497dbb6562"
+    },
+    "102400": {
+      "pid": 106,
+      "look": "276",
+      "row_sha256": "8f501332b3f8f7a66ce70ca2127f5ea74bfaa0f8505970cde8ef0255838e6c4e"
+    },
+    "102500": {
+      "pid": 109,
+      "look": "279",
+      "row_sha256": "4041e8349f3f19a21f4f998fb6ed54da1007d3a33fb0552e1af6ed4aed4301e2"
+    },
+    "102600": {
+      "pid": 117,
+      "look": "291",
+      "row_sha256": "823dc6d42d4e96942a828caceb6a3f855f3fd530756a4378c0c94b2385a62cb6"
+    },
+    "102700": {
+      "pid": 122,
+      "look": "295",
+      "row_sha256": "39320fa02fb5d2c21c095fbced515648cce5e18f5c55669599a55b2499417fed"
+    },
+    "102800": {
+      "pid": 124,
+      "look": "296",
+      "row_sha256": "d382685ee40a39e246c0add82d648a762b2007a1ba1328f523bb783f35b3cd1f"
+    },
+    "100910": {
+      "pid": 125,
+      "look": "456",
+      "row_sha256": "d83e0c37ed301df897cde1179775de9dc98c4e59c54ed3b47ca69698825714ee"
+    },
+    "102900": {
+      "pid": 129,
+      "look": "299",
+      "row_sha256": "da463fb697b3bc21ac00773da7caaa020b319e953ec528ed4cffb93320883f2b"
+    }
+  }
+}

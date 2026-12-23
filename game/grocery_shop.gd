@@ -21,6 +21,9 @@ func load_local(root_dir:String,overrides:Dictionary={})->Dictionary:
 	return ret(true,"ready","已读原杂货商16项。")
 func _can_buy(p:Dictionary,id:String)->Dictionary:
 	if not catalog.current(catalog.root):return ret(false,"source","商店或物品原表缺失/更改；重开后再核。")
+	if id==Catalog.ReturnScroll.SHOP_ID and items.get(id,{}).get("reason","x")=="":
+		if preload("res://game/role_creation.gd").get_role(p).is_empty():return ret(false,"role","回城卷只售正式人物。")
+		if catalog.scroll==null or not catalog.scroll.fresh():return ret(false,"source","目的仙隐城或落点已变化；重新核验，暂不出售。")
 	var r=super._can_buy(p,id)
 	if r.ok and p.inventory.get(id,0)>=items[id].stack:return ret(false,"stack","本机只保留每种一叠，已经装满。")
 	return r
@@ -37,4 +40,5 @@ func wear(_p:Dictionary,_id:String,_cb:Callable)->Dictionary:return ret(false,"m
 func display_stats(id:String)->String:
 	var r:Dictionary=items.get(id,{})
 	if r.is_empty():return ""
+	if r.get("stat","")=="map":return "原回城卷：回仙隐城1000 · 本机安全落点，背包右键使用。"
 	return ("本机表：%s +%d · 每叠 %d" % ["生命" if r.stat=="hp" else "法力",r.amount,r.stack]) if r.reason=="" else r.reason

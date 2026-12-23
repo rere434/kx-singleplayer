@@ -1,0 +1,9 @@
+{
+  "schema":"kx.local-autopatrol/1",
+  "enabled":true,
+  "walk_steps":8,
+  "max_battles":10,
+  "max_distinct_items":40,
+  "max_item_count":99,
+  "win_display_seconds":1.5
+}

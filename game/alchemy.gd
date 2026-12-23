@@ -4,18 +4,37 @@ const Db=preload("res://runtime/content_db.gd")
 const Medicine=preload("res://game/battle_medicine.gd")
 const KEY="singleplayer_alchemy"
 const LOCAL="user://alchemy.local.json"
-const IDS=["10001","10002","10101","10102"]
+const Care=preload("res://game/pet_care.gd")
+const LEGACY_IDS=["10001","10002","10101","10102"]
+const IDS=["10001","10002","10003","10004","10005","10006","10101","10102","10103","10104","10105","10301","10302","10303"]
 # Product, native boiler grade, raw Time field, ordered native ingredients (each ×1).
 const INDEX={
 	"10001":["1100000",1,60,["4130001","4131301"]],
 	"10002":["1100001",2,120,["4140202","1100000","4131702"]],
+	"10003":["1100002",3,300,["4135103","1100001","4136303"]],
+	"10004":["1100003",4,600,["4130004","1100002","4131304","4135704"]],
+	"10005":["1100004",6,1800,["4140206","4133106","1100003","4135206","4135106"]],
+	"10006":["1100005",8,4500,["4131708","4133908","1100004","4132108","4132208","4132708"]],
 	"10101":["1100006",1,60,["4130001","4138601"]],
-	"10102":["1100007",2,120,["4130302","1100006","4132702"]]}
-const HERBS={"4130001":"蒙玛象齿","4131301":"麝香","4140202":"雄黄","4131702":"灵蛇胆","4138601":"硫磺","4130302":"天鹅蛋","4132702":"睡莲"}
+	"10102":["1100007",2,120,["4130302","1100006","4132702"]],
+	"10103":["1100008",3,300,["4130303","1100007","4135103"]],
+	"10104":["1100009",4,600,["4133104","4130004","1100008","4134404"]],
+	"10105":["1100010",6,1800,["4132706","4130006","4139306","4140206","1100009"]],
+	"10301":["1100014",1,30,["4136300","4133600"]],
+	"10302":["1100015",2,120,["4131102","1100014","4134802"]],
+	"10303":["1100016",4,600,["4136804","4133904","1100015","4137304"]]
+}
+# Preserve the existing practice field's first seven stable locations and IDs.
+const LEGACY_HERBS=["4130001","4131301","4140202","4131702","4138601","4130302","4132702"]
+const HERBS={"4130001":"蒙玛象齿","4131301":"麝香","4140202":"雄黄","4131702":"灵蛇胆","4138601":"硫磺","4130302":"天鹅蛋","4132702":"睡莲","4135103":"三桑","4136303":"空青","4130004":"蒙玛象齿","4131304":"麝香","4135704":"枣肉","4140206":"雄黄","4133106":"蟠桃核","4135206":"吉云草","4135106":"三桑","4131708":"灵蛇胆","4133908":"湘妃李","4132108":"燕窝","4132208":"玄蜂翼","4132708":"睡莲","4130303":"天鹅蛋","4133104":"蟠桃核","4134404":"风声木","4132706":"睡莲","4130006":"蒙玛象齿","4139306":"玉屑","4136300":"空青","4133600":"曾青","4131102":"凤髓","4134802":"紫梨","4136804":"甘露","4133904":"湘妃李","4137304":"空桑"}
 const CAP=999999
 var recipes={}
 var cfg={}
 var med=Medicine.new()
+var care=Care.new()
+var verified_herbs={}
+var unavailable={}
+var hashes={}
 var db=Db.new()
 var base=""
 var reason=""
@@ -33,7 +52,7 @@ func stamp(p:String)->Array:
 	if not f:return []
 	return [p,FileAccess.get_modified_time(p),f.get_length()]
 func load_local(root_dir:String,override_path:String=LOCAL,medicine_override:String=Medicine.LOCAL)->Dictionary:
-	loaded=false;reason="";recipes={};cfg={};stamps={};pending={};base=root_dir;db.root_path=base
+	loaded=false;reason="";recipes={};cfg={};stamps={};hashes={};verified_herbs={};unavailable={};pending={};base=root_dir;db.root_path=base
 	var data=JSON.parse_string(FileAccess.get_file_as_string("res://rules/alchemy_policy.json"))
 	if not data is Dictionary or data.get("schema")!="kx.offline.field_alchemy/1":return bad("单机炼丹配置不可用。")
 	if override_path!="" and FileAccess.file_exists(override_path):
@@ -42,11 +61,13 @@ func load_local(root_dir:String,override_path:String=LOCAL,medicine_override:Str
 		var j=JSON.new()
 		if j.parse(f.get_as_text())!=OK or not j.data is Dictionary:return bad("炼丹覆盖必须是JSON对象。")
 		for k in j.data:
-			if not k in ["enabled","first_tier_fee","second_tier_fee","boiler_grade"]:return bad("未知炼丹规则："+str(k))
+			if not k in ["enabled","first_tier_fee","second_tier_fee","boiler_grade","wins_per_extra_grade","higher_tier_surcharge"]:return bad("未知炼丹规则："+str(k))
 			data[k]=j.data[k]
-	if not data.get("enabled") is bool or not data.enabled or not ckint(data.get("first_tier_fee"),1,1000000) or not ckint(data.get("second_tier_fee"),1,1000000) or not ckint(data.get("boiler_grade"),1,2):return bad("炼丹已关闭，或品级/费用参数非法。")
+	if not data.get("enabled") is bool or not data.enabled or not ckint(data.get("first_tier_fee"),1,1000000) or not ckint(data.get("second_tier_fee"),1,1000000) or not ckint(data.get("boiler_grade"),1,8) or not ckint(data.get("wins_per_extra_grade"),1,100) or not ckint(data.get("higher_tier_surcharge"),0,1000000):return bad("炼丹已关闭，或品级/费用参数非法。")
 	cfg=data
 	if not med.load_source(base,medicine_override):return bad("战斗丹药未校验："+med.why)
+	# A disabled or incomplete loyalty source does not disable the established HP/MP chain.
+	care.load_source(base)
 	var pp=db._safe_file(["ini","PrescriptionType.ini"])
 	var tab=db._safe_file(["ini","sdb_tsv","ItemType.tsv"])
 	var fp=FileAccess.open(pp,FileAccess.READ) if pp!="" else null
@@ -66,54 +87,110 @@ func load_local(root_dir:String,override_path:String=LOCAL,medicine_override:Str
 			sections[cur][key]=value
 	for id in IDS:
 		var x=INDEX[id];var prod:String=x[0];var d:Dictionary=sections.get(id,{})
-		if d.get("Name")!=Medicine.FACTS[prod][0] or d.get("Newitem")!=prod or d.get("Newnum")!="1" or d.get("Boiler_lev")!=str(x[1]) or d.get("Time")!=str(x[2]) or d.get("Baby_num")!="0" or d.get("Prescription_Lev")!="0":
-			return bad("原丹方缺项或本版本未审核："+id)
+		var fact=product_fact(prod)
+		var expected_name=str(Medicine.FACTS[prod][0]) if Medicine.FACTS.has(prod) else str(Care.FACTS[prod][0])
+		var valid_recipe=d.get("Name")==expected_name and d.get("Newitem")==prod and d.get("Newnum")=="1" and d.get("Boiler_lev")==str(x[1]) and d.get("Time")==str(x[2]) and d.get("Baby_num")=="0" and d.get("Prescription_Lev")=="0"
 		for i in 9:
 			var material=str(x[3][i]) if i<x[3].size() else "0"
-			if d.get("Item"+str(i+1))!=material or d.get("Num"+str(i+1))!=("0" if material=="0" else "1"):return bad("原方原料不符："+id)
-		if med.items.has(prod):recipes[id]={"product":prod,"name":str(d.Name),"grade":int(d.Boiler_lev),"time_field":int(d.Time),"ingredients":x[3].duplicate(),"stat":med.items[prod].stat,"amount":med.items[prod].amount}
-	if recipes.is_empty():return bad("当前外部包不含已核战斗药。")
+			valid_recipe=valid_recipe and d.get("Item"+str(i+1))==material and d.get("Num"+str(i+1))==("0" if material=="0" else "1")
+		if not valid_recipe:
+			# Legacy malformed rows still fail closed; optional missing source only disables its chain.
+			if id in LEGACY_IDS:return bad("原丹方缺项或本版本未审核："+id)
+			unavailable[id]="原方或成药未核："+id;continue
+		if fact.is_empty():unavailable[id]="成药记录或可用配置未核："+prod;continue
+		recipes[id]={"product":prod,"name":str(d.Name),"grade":int(d.Boiler_lev),"time_field":int(d.Time),"ingredients":x[3].duplicate(),"stat":fact.stat,"amount":fact.amount,"medicine_level":medicine_level(id)}
 	var t=FileAccess.open(tab,FileAccess.READ)
 	if not t or t.get_length()>64*1024*1024:return bad("物品表缺失或超限。")
 	var h=t.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var keys=["uID","szName","strTypeDesc"];var cols=[]
 	for k in keys:
 		if h.count(k)!=1:return bad("药材表头不兼容："+k)
 		cols.append(h.find(k))
-	var found={}
-	while t.get_position()<t.get_length():
-		var line=t.get_line()
-		if line.length()>32000:return bad("物品表行超长。")
+	var found={};var invalid={}
+	var input=t.get_buffer(t.get_length()-t.get_position())
+	if input.has(0):return bad("物品表不是明文。")
+	for line in input.get_string_from_utf8().split("\n"):
+		line=line.trim_suffix("\r")
 		if cols[0]==0 and not HERBS.has(line.get_slice("\t",0)):continue
+		if line.length()>32000:return bad("物品表行超长。")
 		var row=line.split("\t")
 		if row.size()<=cols[0] or not HERBS.has(row[cols[0]]):continue
 		var id=row[cols[0]]
-		if found.has(id) or row.size()!=h.size() or row[cols[1]]!=HERBS[id] or row[cols[2]]!="草药":return bad("药材记录不符："+id)
-		found[id]=true
-	if found.size()!=HERBS.size():return bad("七种投料草药未全部匹配。")
-	stamps={"recipe":stamp(pp),"item":stamp(tab)};loaded=true;return res(true,"可查看本机原丹方。")
-func ready()->bool:
-	return loaded and med.available(base,true) and stamp(db._safe_file(["ini","PrescriptionType.ini"]))==stamps["recipe"] and stamp(db._safe_file(["ini","sdb_tsv","ItemType.tsv"]))==stamps["item"]
+		if found.has(id) or row.size()!=h.size() or row[cols[1]]!=HERBS[id] or row[cols[2]]!="草药":invalid[id]=true
+		else:found[id]=true
+	for id in invalid:found.erase(id)
+	for id in LEGACY_HERBS:
+		if not found.has(id):return bad("既有七种投料草药未全部匹配："+id)
+	verified_herbs=found
+	# Recipe order is already topological within each branch.
+	var products={}
+	for id in IDS:
+		if not recipes.has(id):continue
+		for mat in recipes[id].ingredients:
+			if not found.has(mat) and not products.has(mat):
+				unavailable[id]="缺已核原料或前置方："+mat;recipes.erase(id);break
+		if recipes.has(id):products[recipes[id].product]=true
+	if recipes.is_empty():return bad("当前资源没有可核原方。")
+	stamps={"recipe":stamp(pp),"item":stamp(tab)}
+	hashes={"recipe":FileAccess.get_sha256(pp),"item":FileAccess.get_sha256(tab)}
+	loaded=true;return res(true,"可查看本机原丹方。")
+func ready(full:bool=false)->bool:
+	var pp=db._safe_file(["ini","PrescriptionType.ini"]);var it=db._safe_file(["ini","sdb_tsv","ItemType.tsv"])
+	return loaded and med.available(base,true) and stamp(pp)==stamps["recipe"] and stamp(it)==stamps["item"] and (not full or FileAccess.get_sha256(pp)==hashes.recipe and FileAccess.get_sha256(it)==hashes.item)
+func product_fact(id:String)->Dictionary:
+	if med.items.has(id):return med.items[id]
+	if care.items.has(id):return {"name":care.items[id].name,"amount":care.items[id].amount,"stat":"loyalty"}
+	return {}
+func medicine_level(id:String)->int:
+	return 1 if id=="10301" else int(INDEX[id][1])+1
+static func herb_name(id:String)->String:
+	# Show the exact original ID suffix; don't substitute same-name variants.
+	return str(HERBS.get(id,""))+"（尾号 "+id.right(1)+"）" if HERBS.has(id) else ""
 func item_name(id:String)->String:
-	return str(HERBS.get(id,"")) if HERBS.has(id) else str(Medicine.FACTS.get(id,["未知"])[0])
-func fee(id:String)->int:return int(cfg.first_tier_fee if recipes[id].grade==1 else cfg.second_tier_fee)
+	if HERBS.has(id):return herb_name(id)
+	if Care.FACTS.has(id):return str(Care.FACTS[id][0])
+	return str(Medicine.FACTS.get(id,["未知"])[0])
+func fee(id:String)->int:
+	var grade=int(recipes[id].grade)
+	return int(cfg.first_tier_fee if grade==1 else cfg.second_tier_fee+(grade-2)*cfg.higher_tier_surcharge)
+func earned(p:Dictionary)->int:
+	var u={}
+	for r in p.get("claimed",[]):
+		if r is String and not r.is_empty():u[r]=true
+	return mini(int(p.get("wins",0)),u.size())
+func current_grade(p:Dictionary)->int:
+	if not valid(p):return 0
+	return mini(int(cfg.boiler_grade),2+earned(p)/int(cfg.wins_per_extra_grade))
+func needed_wins(id:String)->int:
+	return maxi(0,int(INDEX[id][1])-2)*int(cfg.wins_per_extra_grade)
+func grade_gate(p:Dictionary,id:String)->Dictionary:
+	var grade=int(INDEX[id][1])
+	if grade>int(cfg.boiler_grade):return res(false,"此方需%d级鼎；本机借鼎上限设为%d级。"%[grade,cfg.boiler_grade])
+	if grade>current_grade(p):return res(false,"此方需%d级鼎；本机已领奖普通胜场累计还需%d（单机借鼎条件）。"%[grade,maxi(0,needed_wins(id)-earned(p))])
+	return res(true,"借鼎已就绪。")
+func herb_gate(p:Dictionary,id:String,verify:bool=true)->Dictionary:
+	if not loaded or (verify and not ready()) or not valid(p) or not verified_herbs.has(id):return res(false,"该药材原记录未核，或原表已变更。")
+	var gate=res(false,"该药材没有当前可核的丹方。")
+	for r in IDS:
+		if recipes.has(r) and id in recipes[r].ingredients:
+			gate=grade_gate(p,r)
+			if gate.ok:return gate
+	return gate
 func valid(p:Dictionary)->bool:
 	if not p.get("inventory") is Dictionary or not p.get("claimed") is Array or not ckint(p.get("gold"),0,1000000000) or not ckint(p.get("wins"),0,100000000):return false
-	for id in HERBS.keys()+Medicine.FACTS.keys():
+	for id in HERBS.keys()+Medicine.FACTS.keys()+Care.FACTS.keys():
 		if p.inventory.has(id) and not ckint(p.inventory[id],0,CAP):return false
 	if not p.has(KEY):return true
 	var l=p[KEY]
 	return l is Dictionary and l.size()==2 and ckint(l.get("version"),1,1) and ckint(l.get("commissions"),0,100000000)
 func remaining(p:Dictionary)->int:
 	if not valid(p):return 0
-	var u={}
-	for r in p.claimed:
-		if r is String and not r.is_empty():u[r]=true
-	return maxi(0,mini(int(p.wins),u.size())-int(p.get(KEY,{}).get("commissions",0)))
+	return maxi(0,earned(p)-int(p.get(KEY,{}).get("commissions",0)))
 func check(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 	if not ordinary or not ready():return res(false,"练手档、资料不齐或已更换时，不可委托或炼丹。请重新载入原资料。")
 	if not recipes.has(id) or kind not in ["collect","craft"] or not valid(p):return res(false,"丹方、操作或背包状态无效。")
 	var rec:Dictionary=recipes[id];var inv:Dictionary=p.inventory
-	if rec.grade>cfg.boiler_grade:return res(false,"此方需%d级鼎，当前练习鼎%d级。"%[rec.grade,cfg.boiler_grade])
+	var gate=grade_gate(p,id)
+	if not gate.ok:return gate
 	if kind=="collect":
 		if remaining(p)<1:return res(false,"还没有可用的采药委托次数：打一场普通斗法并领取奖励。")
 		if p.gold<fee(id):return res(false,"本机采药委托运费%d两，余额不足。"%fee(id))
@@ -135,7 +212,9 @@ func quote(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 func cancel()->void:pending={}
 func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 	if pending.get("token",-1)!=token or pending.is_empty():return res(false,"确认已取消、过期或已交付。")
-	var q=pending.duplicate(true);pending={};var out=check(p,q.id,q.kind,ordinary)
+	var q=pending.duplicate(true);pending={}
+	if not ready(true):return res(false,"原表内容已改变，未执行。")
+	var out=check(p,q.id,q.kind,ordinary)
 	if not out.ok:return out
 	if remaining(p)!=q.remaining or q.gold!=p.gold or fee(q.id)!=q.price:return res(false,"余额、委托次数或费用已改变，请重新查看。")
 	for id in q.counts:
@@ -156,4 +235,4 @@ func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 	if not persisted is Dictionary or persisted.get("ok")!=true:return res(false,"存档失败：银两、次数、原料、成药均未改变。")
 	p.inventory=inv;p.gold=after.gold
 	if after.has(KEY):p[KEY]=after[KEY]
-	return res(true,"已付%d两，收到所选草药各1份。"%q.price if q.kind=="collect" else "「%s」×1 已放入随身背包；普通斗法→辅助→道具可用。"%rec.name)
+	return res(true,"已付%d两，收到所选草药各1份。"%q.price if q.kind=="collect" else "「%s」×1 已放入随身背包；%s。"%[rec.name,"捕兽与出征→幻兽照料可用" if rec.stat=="loyalty" else "普通斗法→辅助→道具可用"])

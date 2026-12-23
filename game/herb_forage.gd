@@ -79,14 +79,22 @@ func _practice_point(w)->Vector2i:
 		for d in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
 			var v=pt+d
 			if not seen.has(v) and w.is_reachable_cell(v):seen[v]=seen[pt]+1;q.append(v)
-	if cells.size()<Alchemy.HERBS.size():return Vector2i(-1,-1)
-	return cells[Alchemy.HERBS.keys().find(material)*int(cells.size()/Alchemy.HERBS.size())]
+	if cells.size()<Alchemy.LEGACY_HERBS.size():return Vector2i(-1,-1)
+	var used=[]
+	for i in Alchemy.LEGACY_HERBS.size():used.append(cells[i*int(cells.size()/Alchemy.LEGACY_HERBS.size())])
+	if material in Alchemy.LEGACY_HERBS:return used[Alchemy.LEGACY_HERBS.find(material)]
+	var extras=Alchemy.HERBS.keys().filter(func(k):return k not in Alchemy.LEGACY_HERBS)
+	var free=cells.filter(func(c):return c not in used)
+	var index=extras.find(material)
+	return free[index] if index>=0 and index<free.size() else Vector2i(-1,-1)
 func begin_harvest(src:String,extra:String,w,profile:Dictionary,ingredient:String)->bool:
 	map_id=w.state().map;root_path=src;extra_path=extra;bound_domain=w.state().get("known_travel_domain","");serial=int(profile.get("wins",0))
 	material=ingredient;gather_rules=config()
 	if gather_rules.is_empty() or not gather_rules.enabled or not Alchemy.HERBS.has(material):return stop("采药外勤已关闭、规则无效，或非已校验药材。")
 	var verify=alchemy.load_local(src)
 	if not verify.ok:return stop(str(verify.message))
+	var gate=alchemy.herb_gate(profile,ingredient)
+	if not gate.ok:return stop(gate.message)
 	policy={"local_walk_steps":5,"candidate_limit":96}
 	var r=Reader.new();r.open(src,extra)
 	if not r.valid_stem(map_id) or map_id not in r.ids() or not w.state().external or w.state().tour:return stop("采药仅在资源完整的正式地图开放。")
@@ -104,7 +112,7 @@ func begin_harvest(src:String,extra:String,w,profile:Dictionary,ingredient:Strin
 	else:
 		if not gather_rules.allow_practice:return stop("此图没有可证原草药区；单机补足已关闭。")
 		var pt=_practice_point(w)
-		if pt.x<0:return stop("本机采药练习需要七个独立可达采点；当前区域空间不足。")
+		if pt.x<0:return stop("本机采药练习缺该原料独立可达采点；可在丹房委托。")
 		site={"name":"本机外勤采点","cell":pt,"domain":""}
 		spot="practice/"+map_id+"/"+material
 	phase="terrain";return true
@@ -134,7 +142,7 @@ func step():
 	if not pool.rows.has(HERB_MONSTER):stop("草药怪贴图或动作不齐；不拿他种怪冒充。");return
 	ids=[HERB_MONSTER,HERB_MONSTER];looks=[order[0].look];phase="ready"
 func sealed_source()->bool:
-	if not alchemy.ready() or config()!=gather_rules or not sites.unchanged(root_path) or not probe.unchanged():return false
+	if not alchemy.ready(true) or config()!=gather_rules or not sites.unchanged(root_path) or not probe.unchanged():return false
 	var r=Reader.new();r.open(root_path,extra_path)
 	for k in verified_tables:
 		var p=r.locate("ini/"+k)
@@ -149,6 +157,8 @@ func _no(msg:String)->Dictionary:return {"ok":false,"message":msg}
 func check_harvest(p:Dictionary,now:int=-1)->Dictionary:
 	if now<0:now=int(Time.get_unix_time_from_system())
 	if gather_rules.is_empty() or not gather_rules.enabled or spot.is_empty() or not alchemy.valid(p) or ROLE.get_role(p).is_empty() or not Alchemy.HERBS.has(material):return _no("正式人物、采药规则或背包状态不齐。")
+	var gate=alchemy.herb_gate(p,material,false)
+	if not gate.ok:return gate
 	if int(p.gold)<gather_rules.fee:return _no("胜后支付%d两；请先准备银两。"%gather_rules.fee)
 	if int(p.inventory.get(material,0))>=99:return _no("该种药材已达99份外勤上限。")
 	var ledger=p.get(KEY,{"version":1,"sites":{},"recent":[],"last_receipt":""})

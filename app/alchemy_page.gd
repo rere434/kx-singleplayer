@@ -28,6 +28,8 @@ var source_dir:String
 var root_dir=""
 var verdict={}
 var sdk_note:Label
+var recipe_scroll:ScrollContainer
+var bag_scroll:ScrollContainer
 func _box(style:Color,border:Color,margin_:int=12)->StyleBoxFlat:
 	var s=StyleBoxFlat.new();s.bg_color=style;s.border_color=border;s.set_border_width_all(1);s.set_corner_radius_all(8);s.set_content_margin_all(margin_);return s
 func _label(parent:Node,t:String,sz:int,c:Color,wrap:bool=false)->Label:
@@ -42,49 +44,57 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	p=profile;root_dir=asset_root;verdict=model.load_local(asset_root)
 	for node in get_children():remove_child(node);node.queue_free()
 	choices={};bag_labels={};token=0;hold_kind="";selected="10001";add_theme_constant_override("separation",7)
-	var tb=HBoxContainer.new();add_child(tb);_label(tb,"丹  房",26,Color("#f4d8ac"));_label(tb," 炼丹手记  /  四张原丹方",15,Color("#dfb5a7"))
+	var tb=HBoxContainer.new();add_child(tb);_label(tb,"丹  房",26,Color("#f4d8ac"));_label(tb," 炼丹手记  /  原方与单机借鼎",15,Color("#dfb5a7"))
 	var fill=Control.new();fill.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tb.add_child(fill);_button(tb,"返回背包",func():model.cancel();back_requested.emit())
 	if not verdict.ok:_label(self,"暂不可炼："+str(verdict.message),18,Color("#f0bb9c"),true);return verdict
 	if not model.recipes.has(selected):selected=model.recipes.keys()[0]
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=Control.SIZE_EXPAND_FILL;sc.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var body=VBoxContainer.new();sc.add_child(body);body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8)
 	balance=_label(body,"",17,Color("#ffda9d"),true)
-	var row=HBoxContainer.new();body.add_child(row);row.add_theme_constant_override("separation",10)
-	var left=_margin(row,Color("#53343d"));left.get_parent().custom_minimum_size.x=172
-	_label(left,"药　谱",18,Color("#f8dbb8"));_label(left,"四方   /   各炼一枚",12,Color("#d7b4a2"))
+	var row=HBoxContainer.new();body.add_child(row);row.size_flags_vertical=Control.SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",8)
+	var left=_margin(row,Color("#53343d"));left.get_parent().custom_minimum_size.x=212
+	_label(left,"药　谱",18,Color("#f8dbb8"));_label(left,"%d方已核 / 每方一枚"%model.recipes.size(),12,Color("#d7b4a2"))
+	recipe_scroll=ScrollContainer.new();recipe_scroll.custom_minimum_size=Vector2(0,200);recipe_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;recipe_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;left.add_child(recipe_scroll)
+	var list=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;recipe_scroll.add_child(list)
 	for id in model.IDS:
+		if id in ["10001","10101","10301"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽"}[id],13,Color("#f4c891"))
 		if model.recipes.has(id):
-			var b=_button(left,model.recipes[id].name,func():choose(id));b.custom_minimum_size.y=36;choices[id]=b
+			var b=_button(list,model.recipes[id].name,func():choose(id));b.custom_minimum_size.y=30;choices[id]=b
+		else:
+			var missing=model.item_name(model.INDEX[id][0]);var l=_label(list,missing+"（未核）",12,Color("#c79c8c"),true);l.tooltip_text=str(model.unavailable.get(id,"当前资源未核"))
 	var mid=_margin(row,Color("#65424c"));mid.get_parent().size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title=_label(mid,"",21,Color("#ffead5"));desc=_label(mid,"",15,Color("#e6cebf"),true)
 	var art=new_pot();mid.add_child(art);count=_label(mid,"",13,Color("#f7d4a2"),true)
-	var side=_margin(row,Color("#694852"));side.get_parent().custom_minimum_size.x=190;_label(side,"药材包",17,Color("#f7dfc1"));_label(side,"实有草药  /  7 种",13,Color("#debdad"))
-	bag=GridContainer.new();side.add_child(bag);bag.columns=1
-	for id in model.HERBS:bag_labels[id]=_label(bag,"",15,Color("#f0d3be"))
-	_label(side,"缺原图标，以药名显示",11,Color("#d4ac9f"))
-	var lower=_margin(body,Color("#523b3c"));formula=_label(lower,"",15,Color("#f5dac0"),true);price_info=_label(lower,"",14,Color("#d9c09e"),true)
+	var side=_margin(row,Color("#694852"));side.get_parent().custom_minimum_size.x=175;_label(side,"药材包",17,Color("#f7dfc1"));_label(side,"原料记录  /  %d 种"%model.verified_herbs.size(),13,Color("#debdad"))
+	bag_scroll=ScrollContainer.new();side.add_child(bag_scroll);bag_scroll.custom_minimum_size.y=200;bag_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;bag_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	bag=GridContainer.new();bag_scroll.add_child(bag);bag.columns=1
+	for id in model.verified_herbs:bag_labels[id]=_label(bag,"",12,Color("#f0d3be"))
+	_label(side,"药名与原ID尾号区分，不借图",11,Color("#d4ac9f"))
+	var lower=_margin(self,Color("#523b3c"));formula=_label(lower,"",15,Color("#f5dac0"),true);price_info=_label(lower,"",14,Color("#d9c09e"),true)
 	var actions=HBoxContainer.new();lower.add_child(actions);request_btn=_button(actions,"委托采药",func():propose("collect"));brew_btn=_button(actions,"开炉炼制",func():propose("craft"));confirm=_button(actions,"确认",finish);cancel=_button(actions,"取消",abort)
 	status=_label(lower,"选一张药方，先看已有材料。",14,Color("#ffdda5"),true)
-	sdk_note=_label(body,"单机借鼎、保成即取；草药委托消耗普通胜场和银两，不是原服药店或掉率。成丹后：普通斗法 → 辅助 → 道具。",13,Color("#dbbca8"),true)
+	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药走辅助道具；忠诚丹走幻兽照料。",11,Color("#dbbca8"),true)
 	refresh();return verdict
 func new_pot()->TextureRect:
 	var v=TextureRect.new();var img=Image.new();if img.load_svg_from_string(Pot.SVG)==OK:v.texture=ImageTexture.create_from_image(img)
-	v.custom_minimum_size=Vector2(150,122);v.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;v.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;v.tooltip_text="据官网实图布局重绘的练习鼎示意，不是原丹炉";return v
+	v.custom_minimum_size=Vector2(112,96);v.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;v.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;v.tooltip_text="据官网实图布局重绘的练习鼎示意，不是原丹炉";return v
 func choose(id:String):
 	if not model.recipes.has(id):return
 	model.cancel();token=0;hold_kind="";selected=id;status.text="已查看「"+str(model.recipes[id].name)+"」";refresh()
 func refresh():
 	var r:Dictionary=model.recipes[selected]
-	balance.text="银两 %d　│　可委托 %d 次　│　单机练习鼎 %d 级"%[int(p.get("gold",0)),model.remaining(p),int(model.cfg.boiler_grade)]
-	for id in choices:choices[id].text=("◆ " if selected==id else "  ")+str(model.recipes[id].name)
-	title.text=r.name;desc.text="战斗内恢复 %s %d"%["生命" if r.stat=="hp" else "法力",int(r.amount)]
-	count.text="方需 %d 级鼎  ·  已有 %d 枚  ·  出炉 1 枚"%[r.grade,int(p.inventory.get(r.product,0))]
+	balance.text="银两 %d　│　可委托 %d 次　│　借鼎 %d / %d 级"%[int(p.get("gold",0)),model.remaining(p),model.current_grade(p),int(model.cfg.boiler_grade)]
+	for id in choices:
+		choices[id].text=("◆ " if selected==id else "  ")+str(model.recipes[id].name)
+		choices[id].tooltip_text=model.grade_gate(p,id).message+("；官网丹药%d级"%model.recipes[id].medicine_level)
+	title.text=r.name;desc.text="照料本人幻兽，忠诚 +%d"%r.amount if r.stat=="loyalty" else "战斗内恢复 %s %d"%["生命" if r.stat=="hp" else "法力",int(r.amount)]
+	count.text="原方需 %d 级鼎 / 官网丹药 %d 级\n已有 %d 枚 · 出炉 1 枚\n%s"%[r.grade,r.medicine_level,int(p.inventory.get(r.product,0)),model.grade_gate(p,selected).message]
 	var req=[];var parts=[]
 	for k in r.ingredients:
 		req.append("%s（%d/1）"%[model.item_name(k),int(p.inventory.get(k,0))])
 		if model.HERBS.has(k):parts.append(model.item_name(k))
 	formula.text="原方投料   "+(" ＋ ".join(req));price_info.text="外勤委托   "+("、".join(parts))+" 各一份；消耗 1 次普通胜场资格、%d 两运费。"%model.fee(selected)
-	for k in bag_labels:bag_labels[k].text="%s   ×%d"%[model.item_name(k),int(p.inventory.get(k,0))]
+	for k in bag_labels:bag_labels[k].text="%s%s  ×%d"%["► " if k in r.ingredients else "",model.item_name(k),int(p.inventory.get(k,0))]
 	confirm.visible=token!=0;cancel.visible=token!=0;request_btn.disabled=token!=0;brew_btn.disabled=token!=0
 func propose(kind:String):
 	var r=model.quote(p,selected,kind,true);token=r.get("token",0);hold_kind=kind;status.text=r.message

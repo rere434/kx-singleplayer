@@ -255,3 +255,7 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 **原场景跳跃与另外两类养成/控制：** [原Ctrl点击跳跃](docs/native-jump.md)（以原地表和原跳跃动作验证，禁止在未核图区强行开放）、[经验球与魔晶共享日限](docs/pet-expball.md)、[修罗原石化/混乱](docs/shura-control.md)及实战内丹抗性；原状态、施法、免控、身亡与回合顺序均独立核验。
 
 **本机日常与来源检查：**[人物／保育员共10次与独立元婴10次经验球](docs/body-expball.md)、[原休息入口和普通人物经验恢复](docs/native-rest.md)、[蓬莱星焰、灵兽心诀与望月暗影真实主将协攻](docs/penglai-shadow.md)、[本机来源准入诊断/命令行](docs/local-source-admission.md)。
+
+**普通装备物品追加扩展：**[89族低阶+1/+2/+3](docs/equipment-full-gear-addition.md)，真实鞋衣腰带主手与饰品加成、同实物UID/品质/宝石与耐久，未核匕首限制不给假系数。
+
+**进一步原玩法：**[原14方炼丹](docs/alchemy.md)和真实药品、[原回城卷](docs/return-scroll.md)须具备正确原域与可走落点、[原风格自动跑位](docs/local-autopatrol.md)、[海洋/野鬼独立种族被动](docs/school-family.md)、[修罗群魔袭与血毒](docs/school-poison.md)。[合法原门派阶/原表视听覆盖审计](docs/school-native-visual-coverage-m40.md)分开已核机制、实际原资源和缺件。

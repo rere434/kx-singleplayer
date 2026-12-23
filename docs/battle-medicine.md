@@ -35,3 +35,7 @@ godot --headless --path . -s tests/test_battle_medicine.gd -- --asset-root=/abso
 GODOT=/path/to/godot sh tests/battle_medicine_ui.sh --asset-root=/absolute/legitimate-client
 ```
 第一条自建临时目录写合成小表，再只读真实外部表；第二条使用另一个全新临时 HOME，不接触已有存档。用 Godot 4.6 Standard。无头接口试玩不代表 Win11、图形或扬声器已验收。
+
+## M40 原丹药扩展
+
+原 HP 六种、MP 五种全部按原物品核验，旧药囊仍只产四基础种。额外七种恢复量见 [丹房](alchemy.md)，从真实草药及前置成丹递进炼出；已持有才列入战斗道具选择。未承诺将老版战斗药给幻兽或其他角色代用（继续原本机当前人物自用、占一次行动、满值/阵亡/受控时拒绝）。原2013另版益血丹虽官网明确所有目标，却不能当作旧1100000系列目标证据。忠诚丹三种不进战斗药菜单，用现有照料窗口。

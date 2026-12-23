@@ -94,7 +94,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	sim._ev(e,"debuff",u.id,v.id,TIGER,int(now.turns));e[-1].stat="internal_injury";e[-1].damage_per_turn=int(now.power);e[-1].refreshed=added
 static func tick(sim,e:Array,v:Dictionary)->bool:
 	# Original fixed 5% of actual first HP loss, capped50. Each later real
-	# loss applies only the victim's independent Dao damage reduction.
+	# loss applies only the victim's independent Dao and family damage reductions.
 	# No repeated outgoing, physical, gem, guard or vulnerability calculation.
 	if int(v.hp)<=0:return false
 	var r=Support.state(v,TIGER)

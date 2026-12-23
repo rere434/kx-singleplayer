@@ -16,6 +16,8 @@ def main():
   assert status_dependencies(root,{'400001'})=={'400001':['buff_542','beat_300']}
   assert status_dependencies(root,{'300027','300028'})=={'300027':['magic_300027_sta'],'300028':['magic_300028_sta']}
   assert len(status_dependencies(root,set()))==4
+  put(ROWS+['30007201\teud_skill_sy_2\tNULL\t3\n','30004201\tbuff_542\tNULL\t3\n'])
+  assert status_dependencies(root,{'300072','300042'})=={'300072':['eud_skill_sy_2'],'300042':['buff_542']}
   put(ROWS+[ROWS[1]])
   assert '400001' not in status_dependencies(root,set()) and len(status_dependencies(root,set()))==3
   put(ROWS[:1]+[ROWS[1].replace('beat_300','beat_301')]+ROWS[2:])

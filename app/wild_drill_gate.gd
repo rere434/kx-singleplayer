@@ -34,7 +34,7 @@ func setup(h,w,gather:bool=false):
 		formation.free();formation=null
 		ingredient=OptionButton.new();box.add_child(ingredient);ingredient.name="ForageMaterial"
 		for item in preload("res://game/alchemy.gd").HERBS:
-			ingredient.add_item("%s (%s)"%[preload("res://game/alchemy.gd").HERBS[item],item]);ingredient.set_item_metadata(ingredient.item_count-1,item)
+			ingredient.add_item("%s (%s)"%[preload("res://game/alchemy.gd").herb_name(item),item]);ingredient.set_item_metadata(ingredient.item_count-1,item)
 		ingredient.item_selected.connect(func(_i):_begin_plan())
 	walk.text="走到采药点" if is_herb else "走到练功点";walk.pressed.connect(_go);box.add_child(walk)
 	fight.text="开始采药战" if is_herb else "开始本图斗法";fight.pressed.connect(_fight);box.add_child(fight)

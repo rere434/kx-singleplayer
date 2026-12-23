@@ -1,13 +1,15 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂"}
-const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂"}
-const PET_CONTRIBUTION=["100007","500052"]
+const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术"}
+const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭"}
+const PET_CONTRIBUTION=["100007","500052","300072"]
+const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison"}
 
 static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->bool:
 	if not STAR_SKILLS.has(str(c.get("skill",""))) or c.get("actor")!="hero1" or c.get("main_pet_id")!="pet1":return false
 	var key=str(c.get("main_pet_key",""));var uid=str(c.get("main_pet_uid",""));var look=str(c.get("main_pet_appearance",""));var stars=int(c.get("main_pet_stars",-1));var target_count=int(c.get("target_count",-1))
-	if str(c.get("skill"))=="500052" and c.get("assist_actor")!="pet1":return false
+	if str(c.get("skill")) in ["500052","300072"] and c.get("assist_actor")!="pet1":return false
+	if str(c.get("skill"))=="300072" and target_count>3:return false
 	if key.is_empty() or look.is_empty() or stars<0 or target_count<1 or target_count>7 or appearances.get("pet1")!=look:return false
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
@@ -35,17 +37,30 @@ static func support_label(e:Dictionary)->String:
 	var sign="−" if id=="200007" else "+"
 	return "%s %s%d%% · %s%d回合"%[stat,sign,int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
 
+# Real family bonus belongs to the actual living roster individual.
+# Original noconfirm074 status has zero turns; it is not a cast/particle.
+static func family_label(u:Dictionary)->String:
+	var p=u.get("school_family_passive",{})
+	if not p is Dictionary or int(u.get("hp",0))<=0 or u.get("side")!="ally" or str(p.get("key","")).is_empty() or p.get("key")!=u.get("source_pet_id") or str(p.get("appearance","")).is_empty() or p.get("appearance")!=u.get("source_appearance") or int(p.get("percent",0))<=0:return ""
+	var uid=str(p.get("uid",""));var known=str(u.get("assist_uid",""))
+	if not uid.is_empty() and not known.is_empty() and uid!=known:return ""
+	var skill=str(p.get("skill",""));var mode=str(p.get("mode",""))
+	if skill=="200041" and mode in ["damage_reduction","defense_pct"]:return ("海护%d%%" if mode=="damage_reduction" else "海防%d%%")%int(p.percent)
+	if skill=="300053" and mode=="direct_damage_bonus":return "鬼伤%d%%"%int(p.percent)
+	return ""
+
 static func support_status(unit:Dictionary)->Array:
 	var out:Array=[];var values=unit.get("school_support_status",{})
 	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in ["200007","300067","200024","400001"]:
+	for id in ["200007","300067","200024","400001","300072","300042"]:
 		var status=values.get(id,{})
-		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d"}[id]%int(status.turns))
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d"}[id]%int(status.turns))
 	return out
 
 # SkillStatus, not MagicType's cast recipe, names the actual periodic event group.
 const CONTROL={"300027":["30002701","magic_300027_sta","NULL","2"],"300028":["30002801","magic_300028_sta","NULL","2"]}
 const CONTROL_KINDS={"300027":"stone","300028":"confusion"}
+const DOT_STATUS={"300072":["30007201","eud_skill_sy_2","NULL","3"],"300042":["30004201","buff_542","NULL","3"]}
 const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"400001":["40000101","buff_542","beat_300","3"]}
 static func hot_tick_ref(source:String)->Dictionary:return periodic_tick_ref(source,"200024")
 static func periodic_tick_ref(source:String,id:String)->Dictionary:
@@ -55,6 +70,7 @@ static func periodic_tick_ref(source:String,id:String)->Dictionary:
 static func control_status_ref(source:String,id:String)->Dictionary:
 	if CONTROL.has(id):return _status_ref(source,CONTROL[id],true)
 	if PERIODIC.has(id):return _status_ref(source,PERIODIC[id],true)
+	if DOT_STATUS.has(id):return _status_ref(source,DOT_STATUS[id],true)
 	return {}
 
 static func _status_ref(source:String,spec:Array,lasting:bool)->Dictionary:
@@ -130,13 +146,13 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in PERIODIC:
+	for id in PERIODIC.keys()+DOT_STATUS.keys():
 		var r=values.get(id,{})
 		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0:out[id]=int(r.turns)
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
-	return control_result(e) or injury_status(e) or (str(e.get("skill",""))=="200024" and support_result("200024",e))
+	return control_result(e) or dot_status(e) or (str(e.get("skill",""))=="200024" and support_result("200024",e))
 
 # A real forced action is accompanied by the simulator's actual attack
 # result, not another cast. The explicit marker may not borrow a second
@@ -155,10 +171,13 @@ static func confusion_forced(events:Array,i:int)->bool:
 static func hot_tick(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="200024" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
 
-static func injury_tick(e:Dictionary)->bool:
-	return e.get("kind")=="damage" and str(e.get("skill",""))=="400001" and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
-static func injury_status(e:Dictionary)->bool:
-	return e.get("kind")=="debuff" and str(e.get("skill",""))=="400001" and e.get("stat")=="internal_injury" and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0
+static func dot_tick(e:Dictionary)->bool:
+	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0
+static func dot_status(e:Dictionary)->bool:
+	var id=str(e.get("skill",""))
+	return DOT_KINDS.has(id) and e.get("kind")=="debuff" and e.get("stat")==DOT_KINDS[id] and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0
+static func injury_tick(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_tick(e)
+static func injury_status(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_status(e)
 static func drain_result(e:Dictionary)->bool:
 	return e.get("kind")=="heal" and str(e.get("skill",""))=="600003" and e.get("phase")=="drain" and e.get("target")==e.get("actor") and int(e.get("amount",-1))>=0
 
@@ -166,10 +185,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if idx<0 or idx>=events.size() or not chest.is_valid() or not foot.is_valid():return {}
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
-	var result_actor=who;var limit=2 if id=="200640" else 100
+	var result_actor=who;var limit=2 if id=="200640" else (1 if id=="300042" else 100)
 	if STAR_SKILLS.has(id):
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
-		limit=clampi(int(cast.get("target_count",0)),0,7)
+		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 7)
 		if id in PET_CONTRIBUTION:result_actor="pet1"
 	# 400020's verified original row is self-target charge only, not release.
 	if id=="400020" and (cast.get("phase","")!="charge" or cast.get("target","")!=who):return {}
@@ -188,8 +207,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
 		var dst:=str(e.get("target",""));if dst=="":continue
-		if id=="400001" and injury_tick(e):continue # later victim-turn tick has its own original status route
-		if id=="400001" and injury_status(e):extra_status[dst]=i;continue
+		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
+		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue
 		if id=="600003" and drain_result(e):
 			if drain<0:drain=i
 			continue

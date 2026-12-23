@@ -7,6 +7,8 @@ const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
+const Poison=preload("res://game/school_poison.gd")
+const Family=preload("res://game/school_family_passives.gd")
 const PenglaiOffense=preload("res://game/school_penglai_offense.gd")
 const SchoolControl=preload("res://game/school_control.gd")
 const Injury=preload("res://game/school_injury.gd")
@@ -107,12 +109,12 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
-			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts)
-			var protected=book.armor.stats(profile,d,s);d=protected[0];s=protected[1]
+			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts,book.addition_source)
+			var protected=book.armor.stats(profile,d,s,book.addition_source);d=protected[0];s=protected[1]
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
 			var armor_fx=book.armor.socket_effects(profile,book.socket_source);h+=int(armor_fx.life);mp+=int(armor_fx.mana);s+=int(armor_fx.speed);gem_fx.power+=int(armor_fx.power)
 			var hand=Iron.hand(profile);var mark=preload("res://game/addition_state.gd")
@@ -130,6 +132,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0)->Diction
 					if not code in u.skills:u.skills.append(code)
 			u.assist_stars=Assist.record_stars(active,u)
 			if u.assist_stars>=0:u.assist_uid=Assist.record_uid(active)
+			for family_id in Family.FAMILY_IDS:
+				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
 			var art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
@@ -170,7 +174,7 @@ func snapshot()->Dictionary:
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
-	if id in Assist.PASSIVE:return {}
+	if id in Assist.PASSIVE or id in Family.FAMILY_IDS:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
@@ -178,6 +182,7 @@ func _skill(id:String)->Dictionary:
 	if _school_rows.has(id) and id!=Opening.ID:
 		var row=_school_rows[id]
 		if id in Assist.ACTIVE:return Assist.variant(self,row)
+		if id==Poison.GROUP:return Poison.variant(self,row)
 		return Followup.variant(row,units.get(actor,{}),round_no) if id=="400020" else row.duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
@@ -190,7 +195,7 @@ func actions()->Array:
 		a.append(row)
 	return a
 func targets(id:String)->Array:
-	if id==Opening.ID or id in Assist.PASSIVE:return []
+	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS:return []
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
@@ -207,7 +212,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
-	if id in Assist.ACTIVE and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
+	if (id in Assist.ACTIVE or id==Poison.GROUP) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
 	if id=="100701" and int(u.get("formation",0))<=0:return "需先布下己方剑阵。"
 	if id=="600008" and life_cost(u,sk)>=int(u.hp):return "生命不足以安全施放。"
 	if id=="6197191" and u.get("core_active_revived",false):return "本宠本场已经主动复生一次。"
@@ -216,9 +221,11 @@ func _ev(e:Array,kind:String,a:String,t:String,id:String,amount:int=0):
 	e.append({"kind":kind,"actor":a,"target":t,"skill":id,"amount":amount})
 func wood_guard_active()->bool:
 	return local_boss_armor_pct>0 and units.has("enemy1") and units.has("enemy2") and units.enemy1.hp>0 and units.enemy2.hp>0
-func core_reduce_damage(v:Dictionary,damage:int)->int:return Core.reduce_damage(v,damage)
+func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v,damage)
+# Periodic damage and guard diversion use both independently verified reductions once.
+func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);SchoolControl.clear(v)
+	Injury.clear(v);Poison.clear(v);SchoolControl.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -230,6 +237,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	if total>0 and u.get("side")!=v.get("side"):total+=int(u.get("socket_weapon_damage",0))
 	if int(u.get("huabing",0))>0:total=roundi(total*(1.-.01*int(u.get("huabing_pct",10))))
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
+	total=Family.outgoing(u,total)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
 	total=Core.reduce_damage(v,Support.incoming(v,id,total))
 	# Original reduction values are explicitly verified. Local ordering: sum the owner's
@@ -241,6 +249,8 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 		var reduced=maxi(1,roundi(total*(1.-local_boss_armor_pct*.01)))
 		if reduced<total:_ev(e,"local_wood_guard","enemy1","enemy1","local_wood_guard",total-reduced)
 		total=reduced
+	if id==Poison.BLOOD and _school_rows.has(id):total=mini(total,int(_school_rows[id].cap))
+	total=Family.incoming(v,total)
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -341,7 +351,7 @@ func _advance(e:Array):
 		u.guard=false
 		if u.bleed>0:
 			u.bleed-=1
-			var loss:=mini(u.hp,Core.reduce_damage(u,PetArt.incoming(u,int(u.bleed_power))));u.hp-=loss
+			var loss:=mini(u.hp,core_reduce_damage(u,PetArt.incoming(u,int(u.bleed_power))));u.hp-=loss
 			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
 			if u.hp<=0:
 				_defeat(e,str(u.get("bleed_from","")),u,"6101360")
@@ -350,6 +360,9 @@ func _advance(e:Array):
 		if Injury.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal periodic wound ends this actor turn, even on immediate revival
+		if Poison.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue # lethal toxins cannot grant a bonus turn to an immediately revived body
 		Core.tick(self,e,u)
 		Recovery.tick(self,e,u)
 		var new_control=SchoolControl.advance_control(self,e,u)
@@ -439,6 +452,7 @@ func act(id:String,target:String)->Dictionary:
 		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
+		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)
 			else:Followup.begin(self,e,u,sk)

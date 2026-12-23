@@ -17,12 +17,13 @@ func catalog(id:String):return robe if robe.rows.has(id) else armor
 func can_wear(p:Dictionary,id:String)->String:return catalog(id).can_wear(p,id)
 func change(p:Dictionary,id:String,remove:bool,store:Callable)->Dictionary:return catalog(id).change(p,id,remove,store)
 func display(id:String)->String:return catalog(id).display(id)
-func stats(p:Dictionary,defense:int,speed:int)->Array:
+func stats(p:Dictionary,defense:int,speed:int,addition=null)->Array:
 	var pc={"def":0,"spd":0};var flat={"def":0,"spd":0}
 	for slot in LABEL:
 		var id=worn(p,slot)
 		if not id.is_empty() and Mark.usable(p,id,rows[id]):
-			var i=rows[id];pc[i.stat]+=i.pct;flat[i.stat]+=i.fixed
+			var i=rows[id];var extra=addition.extra(p,id,i.stat) if addition!=null else [0,0]
+			pc[i.stat]+=i.pct+int(extra[0]);flat[i.stat]+=i.fixed+int(extra[1])
 	return [defense+roundi(defense*pc.def*.01)+flat.def,speed+roundi(speed*pc.spd*.01)+flat.spd]
 
 ## Independent physical pieces, only the actually equipped original slot. Shoes cannot add life.

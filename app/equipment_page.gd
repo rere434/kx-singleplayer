@@ -55,6 +55,8 @@ const School=preload("res://game/school_weapon.gd")
 const Addition=preload("res://game/addition_state.gd")
 var iron=Iron.new()
 var iron_save:Callable
+var return_scroll_open:Callable
+const Scroll=preload("res://game/return_scroll.gd")
 var iron_counter
 var weapon_slot:Button
 var breeder_allowed:=false
@@ -297,6 +299,7 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if id in Scroll.IDS:return "回城卷（待源核）"
 	if feed_row.get("id","")==id and id!="":return str(feed_row.name)
 	if ball_row.get("id","")==id and id!="":return str(ball_row.name)
 	if care_rows.has(id):return str(care_rows[id].name)
@@ -354,6 +357,9 @@ func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
 func apply_wear()->void:
+	if selected in Scroll.IDS:
+		if return_scroll_open.is_valid() and selected in _inventory():return_scroll_open.call(selected)
+		return
 	if growth.book.armor.rows.has(selected):change_armor(false);return
 	if Iron.recognized(profile,selected) and iron_counter!=null:
 		if leader==int(Iron.Role.get_role(profile).get("leader",-1)) and Iron.hand(profile)!=selected and iron.members.has(selected):iron_counter.choose(selected);iron_counter.switch()
@@ -374,6 +380,12 @@ func unwear()->void:
 	var r:Dictionary=growth.unequip(profile,slot)
 	if r.ok:profile_changed.emit()
 	state_note.text=str(r.message);refresh()
+func own_addition_text(id:String)->String:
+	var facts=growth.book.addition_source;var item=facts.row(id);var stat=str(item.get("stat",""));var mark=Addition.record(profile,id)
+	if stat not in ["atk","def","spd"] or mark.is_empty() or int(mark.rank)==0:return ""
+	var extra=facts.extra(profile,id,stat)
+	if extra==[0,0]:return ""
+	return "追加属性：%s +%d%%、固定 +%d（仅本件正常佩戴时生效）"%[{"atk":"攻击","def":"防御","spd":"敏捷"}[stat],extra[0],extra[1]]
 func refresh()->void:
 	owned=_inventory()
 	# A successfully consumed last stack can remove the selected bag ID. Normalize
@@ -438,8 +450,12 @@ func refresh()->void:
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
+	wear.text="使用" if selected in Scroll.IDS else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if Iron.recognized(profile,selected):
+	if selected in Scroll.IDS:
+		wear.disabled=not return_scroll_open.is_valid();wear.tooltip_text="在地图上核验并确认目的地，不提前扣卷。";clear_wear.disabled=true
+		detail.text="回城卷（ID %s） ×%d\n使用后核验原仙隐城1000及本机落点，缺图不消耗。"%[selected,int(profile.inventory.get(selected,0))]
+	elif Iron.recognized(profile,selected):
 		var r=iron.facts_for(selected)
 		clear_wear.disabled=not main_hero or Iron.hand(profile)!=selected or r.is_empty() or not iron_save.is_valid()
 		if r.is_empty():detail.text="%s ×%d · 原武器资料尚未核实。已存记录及背包保留。"%[_name(selected),int(profile.inventory.get(selected,0))]
@@ -448,6 +464,8 @@ func refresh()->void:
 			detail.text+="\n"+("仅实战属性："+str(r.visual_reason) if r.visual=="" else "原模型/本类动作已验证。")
 		if not r.is_empty() and growth.book.wear_source.has(selected):
 			var mark=Addition.record(profile,selected);detail.text+="\n"+Addition.durability_text(profile,selected,r)+Addition.display(profile,selected)
+			var added=own_addition_text(selected)
+			if added!="":detail.text+="\n"+added
 			if mark.has("socket"):
 				var ds=[]
 				for stone in Addition.socket_gems(mark):
@@ -459,8 +477,10 @@ func refresh()->void:
 		detail.text="%s ×%d · %s · 需Lv.%d · %s\n%s。%s"%[_name(selected),int(profile.inventory.get(selected,0)),growth.book.armor.LABEL[ar.slot],ar.usRequiredLevel,growth.book.armor.display(selected),msg if msg!="" else ("可替换"+_name(old_id) if old_id!="" else "可佩戴"),(str(ar.school_name)+"门派衣接原防御及实际宝石；人物原造型不换。" if ar.slot=="robe" else "鞋带仅接战斗数值，无已核实穿戴外观。")]
 		if growth.book.wear_source.has(selected):
 			detail.text+="\n"+Addition.durability_text(profile,selected,ar)
+			var added=own_addition_text(selected)
+			if added!="":detail.text+="\n"+added
 			var marked=Addition.record(profile,selected)
-			if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d开孔/耐久独立。"%[int(profile.inventory[selected]),int(marked.uid)]
+			if not marked.is_empty():detail.text+="\n同ID共%d件，只有标记件#%d追加/开孔/耐久独立。"%[int(profile.inventory[selected]),int(marked.uid)]
 			var stones=[]
 			for id in Addition.socket_gems(marked):
 				var spec=growth.book.socket_source.gem_catalog.get(id,{})

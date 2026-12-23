@@ -185,7 +185,7 @@ func clear_fx() -> void:
 func status_layer(id:String,key:String,ref:Dictionary,pos:Vector2)->bool:
 	for slot in active:
 		if slot.get("status_key")==key:
-			slot.pos=pos;return true
+			slot.pos=pos;slot.skill_id=id;return true
 	if not _push_layer(id,ref,pos):return false
 	active[-1].status_key=key
 	return true

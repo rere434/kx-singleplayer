@@ -7,12 +7,16 @@ const Paths=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemT
 var root=""
 var files=[]
 var thresholds:Dictionary={}
-var rows:Dictionary={}
+var rows:Dictionary={} # Original accessory vectors remain separately compatible.
+var armor_rows:Dictionary={}
+var weapon_rows:Dictionary={}
+var armor=preload("res://game/local_loadout.gd").new()
+var weapons=preload("res://game/weapon_socket_source.gd").new()
 var materials:Dictionary={}
 var quality=Quality.new()
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};materials={};thresholds={};return false
+	error=s;files=[];rows={};armor_rows={};weapon_rows={};materials={};thresholds={};return false
 func uint(s:String,cap:int)->bool:return Quality.uint_text(s,cap)
 func current(deep:=false)->bool:
 	if files.size()!=Paths.size():return false
@@ -22,8 +26,8 @@ func current(deep:=false)->bool:
 		var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
-func load_local(path:String)->bool:
-	root=path;files=[];rows={};materials={};thresholds={};quality=Quality.new();error=""
+func load_local(path:String,proof=null)->bool:
+	root=path;files=[];rows={};armor_rows={};weapon_rows={};materials={};thresholds={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
 	if not path.is_absolute_path():return fail("缺少展开原资料。")
 	var db=DB.new();db.root_path=path
 	for i in Paths.size():
@@ -33,7 +37,28 @@ func load_local(path:String)->bool:
 	if FileAccess.get_file_as_string(files[0].path).strip_edges()!="5670":return fail("仅核5670。")
 	var base=Gear.read_external(path)
 	if not base.ok:return fail("原普通饰品目录无效。")
-	var grades=quality.load_local(path,base.items,false,false)
+	var grades=false
+	if proof!=null and proof.source==path and proof.current():
+		quality=proof;grades=true
+	else:grades=quality.load_local(path,base.items)
+	# Reuse the genuine grade facts if available; the ordinary sources remain distinct.
+	armor.load_local(path,quality.armor_grade);weapons.load_local(path,true,quality.weapon_grade)
+	var new_base={};var variants={}
+	for id in armor.rows:
+		var a=armor.rows[id]
+		if a.get("reason","")!="":continue
+		var kind=int(a.get("quality_rank",0))
+		if kind==0:
+			# In ItemAdd the fifth fixed stat (agility) is physically the last of the
+			# eight flat columns, not immediately after the fourth (defense).
+			new_base[id]={"type":"armor","stat":a.stat,"pct_ix":3 if a.stat=="def" else 4,"flat_ix":8 if a.stat=="def" else 12}
+		variants[id]=a
+	for id in weapons.rows:
+		new_base[id]={"type":"weapon","stat":"atk","pct_ix":2,"flat_ix":7};variants[id]=weapons.rows[id]
+	for id in weapons.grade_rows:variants[id]=weapons.grade_rows[id]
+	var candidates={}
+	for id in Gear.IDS:candidates[id]=true
+	for id in new_base:candidates[id]=true
 	var raw=FileAccess.get_file_as_bytes(files[2].path);var decoded=raw.get_string_from_utf8()
 	if raw.has(0) or (decoded.to_utf8_buffer()!=raw and not (raw.slice(0,3)==PackedByteArray([239,187,191]) and decoded.to_utf8_buffer()==raw.slice(3))):return fail("物表编码不完整。")
 	var lines=decoded.split("\n",false);if lines.is_empty():return fail("缺物表。")
@@ -46,9 +71,11 @@ func load_local(path:String)->bool:
 	var wanted=[State.PACK,State.STONE];var found={}
 	for i in range(1,lines.size()):
 		var l=lines[i].trim_suffix("\r");var id=l.get_slice("\t",idx.uID)
-		if id not in wanted and id not in Gear.IDS:continue
+		if id not in wanted and id not in Gear.IDS and not variants.has(id):continue
 		var a=l.split("\t");var r={}
-		if a.size()!=head.size() or found.has(id):return fail("原材料或普通装备条目重号/残缺。")
+		if a.size()!=head.size() or found.has(id):
+			if id in wanted or id in Gear.IDS:return fail("原材料或普通饰品条目重号/残缺。")
+			found[id]={};continue
 		for k in idx:r[k]=a[idx[k]]
 		found[id]=r
 	var pack=found.get(State.PACK,{});var stone=found.get(State.STONE,{})
@@ -66,21 +93,23 @@ func load_local(path:String)->bool:
 	var limits={};var reg={}
 	for ln in FileAccess.get_file_as_string(files[5].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
-		if a.is_empty() or a[0] not in Gear.IDS:continue
+		if a.is_empty() or not candidates.has(a[0]):continue
 		limits[a[0]]=not limits.has(a[0]) and a.size()==2 and uint(a[1],100) and int(a[1])>=3
 	for ln in FileAccess.get_file_as_string(files[3].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
-		if a.size()<2 or a[0] not in Gear.IDS or a[1] not in ["1","2","3"]:continue
+		if a.size()<2 or not candidates.has(a[0]) or a[1] not in ["1","2","3"]:continue
 		var key=a[0]+"/"+a[1]
 		if reg.has(key):reg[key]=[];continue
 		var k=0 if a[0].left(3) in ["111","120","150"] else (1 if a[0].left(3)=="110" else 2)
 		var v=[0,0,0,0,0,0];var valid=a.size()==15
+		var meta=new_base.get(a[0],{});var pc=2+k if meta.is_empty() else 2+int(meta.pct_ix);var flat=7+k if meta.is_empty() else 2+int(meta.flat_ix)
 		if valid:
 			for j in range(2,15):
-				if not uint(a[j],10000) or (j not in [2+k,7+k] and a[j]!="0"):valid=false;break
+				if not uint(a[j],10000) or (j not in [pc,flat] and a[j]!="0"):valid=false;break
 		if valid:
-			v[k]=int(a[2+k]);v[3+k]=int(a[7+k])
-			valid=v[k]>0 and v[k]<=100 and v[3+k]>0
+			if meta.is_empty():v[k]=int(a[pc]);v[3+k]=int(a[flat])
+			else:v=[int(a[pc]),int(a[flat])]
+			valid=int(a[pc])>0 and int(a[pc])<=100 and int(a[flat])>0
 		reg[key]=v if valid else []
 	if base.items.is_empty():return fail("普通物品版本不符。")
 	for id in Gear.IDS:
@@ -102,15 +131,53 @@ func load_local(path:String)->bool:
 				var member=str(int(id)+rank);var r=quality.items.get(member,{})
 				if r.get("ucAddLevelLimit","")=="12":
 					rows[member]={"id":member,"name":r.szName,"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"bonus":hist}
+	# Additional classes only use their own verified base ID and actual known variants.
+	for id in new_base:
+		var m=new_base[id];var a=found.get(id,{})
+		if not limits.get(id,false) or not allowed_item(a):continue
+		var hist={}
+		for rank in range(1,4):
+			var v=reg.get(id+"/"+str(rank),[])
+			if v.size()!=2:break
+			if rank>1:
+				var old=hist.get(str(rank-1),[])
+				if old.size()!=2 or v[0]<old[0] or v[1]<old[1] or v==old:break
+			hist[str(rank)]=v
+		if hist.size()!=3:continue
+		for grade in 5:
+			var item=str(int(id)+grade);var r=variants.get(item,{});var info=found.get(item,{})
+			if r.is_empty() or not allowed_item(info) or info.szName!=r.name or info.uAmountLimit!=r.uAmountLimit:continue
+			var entry={"id":item,"name":r.name,"level":int(r.get("usRequiredLevel",r.get("level",0))),"uAmountLimit":r.uAmountLimit,"bonus":hist,"stat":m.stat,"kind":m.type,"quality_rank":grade}
+			if m.type=="armor":armor_rows[item]=entry
+			else:weapon_rows[item]=entry
 	if rows.is_empty() or not current(true):return fail("没有完整低追加谱。")
 	return true
-func has(id:String)->bool:
-	return rows.has(id) and (id in Gear.IDS or quality.current())
+func allowed_item(r:Dictionary)->bool:
+	return r.get("ucAddLevelLimit")=="12" and r.get("ucGem1")=="0" and r.get("ucGem2")=="0"
+func row(id:String)->Dictionary:return rows.get(id,armor_rows.get(id,weapon_rows.get(id,{})))
+func has(id:String)->bool:return item_current(id,false)
+func item_current(id:String,deep:=false)->bool:
+	if not current(deep):return false
+	if rows.has(id):return id in Gear.IDS or quality.current(deep)
+	if armor_rows.has(id):return armor.catalog(id).row_current(id,deep)
+	if weapon_rows.has(id):return weapons.item_current(id,deep)
+	return false
+func role_issue(p:Dictionary,id:String,deep:=false)->String:
+	if armor_rows.has(id):return armor.catalog(id).role_issue(p,id)
+	if weapon_rows.has(id) and not weapons.equipped(p,id,deep):return "仅能追加实际本人已核主手武器；当前来源、身份、熟练或外观模式不足。"
+	return ""
+## Battle snapshots use only the checked data already loaded; no filesystem IO in a combat action.
+func extra(p:Dictionary,id:String,stat:String)->Array:
+	var r=armor_rows.get(id,weapon_rows.get(id,{}));var rec=State.record(p,id)
+	if r.get("stat","")!=stat or rec.is_empty() or int(rec.rank)==0:return [0,0]
+	var a=r.bonus.get(str(int(rec.rank)),[])
+	return a if a.size()==2 else [0,0]
 func transfer_issue(p:Dictionary,src:String,dest:String)->String:
 	var issue=State.move_issue(p,src,dest)
 	if issue!="":return issue
 	if State.record(p,src).is_empty():return ""
-	if not current(true) or not has(src) or not has(dest) or ((src not in Gear.IDS or dest not in Gear.IDS) and not quality.current(true)):return "追加状态原谱未核，不能迁移此标记个体。"
+	if not item_current(src,true) or not item_current(dest,true):return "追加状态原谱未核，不能迁移此标记个体。"
+	if row(src).get("kind","accessory")!=row(dest).get("kind","accessory") or row(src).get("stat","")!=row(dest).get("stat",""):return "追加属性种类不一致，不能转入另一部位。"
 	return ""
 ## Source snapshots are scoped to the current transaction window. Each transfer_issue still
 ## checks the full deep source stamp before allowing a quote or confirmation.

@@ -24,3 +24,5 @@ MagicType只描述一次施法的演出；SkillStatus另指明已证状态及个
 
 ## M39 原技能飞行索引
 原MagicType的bHasFly/uFlyIndex指向flyeffect.ini。只读实际唯一节、Amount及九字段记录，验证名字与数字格式，取得原直接引用的组；不猜飞行/轨迹参数含义。所选技能使用的真实组自动烘入本机缓存，并独立记录flightDependencies，不改MagicType路线或伪作已还原飞行。当前[1]为fly_kulou、[2]为charharb_arrow、[3]为magicpet_shot_ball、[4]为seal_symbol；当前素材均无相应组。
+
+M40新增经原表独立证实30007201(eud_skill_sy_2，3回合)及30004201(buff_542，3回合)，两者周期事件名NULL，因此不请求/触发任意周期替代组；当前原持续组缺。

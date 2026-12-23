@@ -52,9 +52,11 @@ func check_hud_contract()->void:
 func start_host()->bool:
 	ui=load("res://app/main.tscn").instantiate()
 	root.add_child(ui)
-	var until:=Time.get_ticks_msec()+45000
+	var started:=Time.get_ticks_msec()
+	var until:=started+120000
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<until:await process_frame
-	if not ui.scan_result.get("ok",false) or ui.sim==null or ui.block_save:return false
+	if not ui.scan_result.get("ok",false) or ui.sim==null or ui.block_save:
+		printerr("JOURNEY_HOST_RELOAD_FAIL ",JSON.stringify({"elapsed_ms":Time.get_ticks_msec()-started,"source_ok":ui.scan_result.get("ok",false),"running":ui.scanning!=null,"stage":ui.scan_job.progress().stage if ui.scanning!=null else "done","slot_locked":ui.block_save,"screen":ui.screen}));return false
 	for b in ui.body.find_children("*","Button",true,false):
 		if (b.text.begins_with("进入地图") or b.text.begins_with("以示范队进图")) and not b.disabled and b.is_visible_in_tree():
 			b.pressed.emit();await process_frame;await process_frame

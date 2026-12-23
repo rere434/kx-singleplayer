@@ -448,9 +448,11 @@
         "boiler_grade": {
           "type": "int",
           "min": 1,
-          "max": 2,
-          "label": "本机可用鼎等级"
-        }
+          "max": 8,
+          "label": "本机借鼎可达最高级（原鼎等级）"
+        },
+        "wins_per_extra_grade": {"type":"int","min":1,"max":100,"label":"二级以上每升级累计已领奖普通胜场"},
+        "higher_tier_surcharge": {"type":"int","min":0,"max":1000000,"label":"二级以上每级追加委托运费（银）"}
       }
     },
     "hunt": {
@@ -2273,6 +2275,27 @@
         "reward_rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"灵兽心诀普通经验取整","source":"本机取整选择，固定原2%"},
         "fees.200640":{"type":"int","min":0,"max":1000000,"label":"星焰焚魔本机传习银"},
         "fees.200082":{"type":"int","min":0,"max":1000000,"label":"灵兽心诀本机传习银"}
+      }
+    },
+    "school_poison": {
+      "base":"school_poison_policy.json","file":"school_poison.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放群魔袭、血毒术"},
+        "base_targets":{"type":"int","min":1,"max":2,"label":"群魔低于10星目标数","source":"低星原目标数未证，单机默认1"},
+        "refresh":{"type":"bool","label":"重施刷新原状态"},
+        "rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"持续损伤取整"},
+        "blood_basis":{"type":"enum","choices":["cast_max_hp","actual_loss"],"label":"血毒后续基数","source":"官网总生命10%；单机可改实际初伤"},
+        "fees.300072":{"type":"int","min":0,"max":1000000,"label":"群魔袭本机传习银"},
+        "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
+      }
+    },
+    "school_family": {
+      "base":"school_family_policy.json","file":"school_family.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放真实已审种族被动"},
+        "sea_mode":{"type":"enum","choices":["damage_reduction","defense_pct"],"label":"海纳百川减伤或防御值增幅","source":"原效果说明的减伤、原状态表防御加成冲突，单机选择"},
+        "fees.200041":{"type":"int","min":0,"max":1000000,"label":"海纳百川本机传习银"},
+        "fees.300053":{"type":"int","min":0,"max":1000000,"label":"阴风惨惨本机传习银"}
       }
     }
   }

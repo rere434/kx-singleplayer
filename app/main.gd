@@ -75,6 +75,7 @@ var action_list:OptionButton
 var target_list:OptionButton
 var auto_t:Timer
 var automated=false
+var local_auto_patrol
 var autoplay_test=false
 var test_result={}
 var job_kind=""
@@ -475,6 +476,10 @@ func enter_world(exact_resume:bool=false)->void:
 	var hud=preload("res://world/exploration_hud.gd").new()
 	world_view.add_child(hud);world_view.set_fullscreen_hud(true);hud.setup(self,world_view)
 	if not training and not block_save:
+		if not is_instance_valid(local_auto_patrol):
+			local_auto_patrol=preload("res://world/auto_patrol_controller.gd").new();add_child(local_auto_patrol);local_auto_patrol.setup(self)
+		local_auto_patrol.attach(hud,world_view)
+	if not training and not block_save:
 		var ranger=preload("res://app/field_taming_node.gd").new()
 		world_view.add_child(ranger)
 		ranger.setup(world_view,source,profile,growth.initials,_commit_field_cage.bind(ranger,world_view,profile,source,SLOT))
@@ -772,7 +777,7 @@ func _points_valid_for_battle()->bool:
 			var piece=state.pieces[id];var is_armor=id in armor_ids;var is_weapon=id==main_hand
 			var row=book.wear_source.row(id) if is_weapon else (book.armor.rows.get(id,{}) if is_armor else book.catalog.items.get(id,{}))
 			if int(piece.rank)>0 or int(piece.points)>0:
-				if is_armor or is_weapon or not book.addition_source.current(true) or not book.addition_source.has(id) or (id not in gear.IDS and not book.addition_source.quality.current(true)) or not row.has("addition_rows"):
+				if not book.addition_source.item_current(id,true) or (is_armor and not book.addition_source.armor_rows.has(id)) or (is_weapon and not book.addition_source.weapon_rows.has(id)) or (not is_armor and not is_weapon and not row.has("addition_rows")) or book.addition_source.role_issue(profile,id,true)!="":
 					tell("当前已佩戴的追加个体缺原谱，不静默取消属性。");return false
 			if piece.has("socket"):
 				if preload("res://game/socket_smith.gd").settings().is_empty():tell("宝石本机配置异常，未改档或开战。");return false
@@ -1144,7 +1149,7 @@ func equipment_page(purchased_id:String="")->void:
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source)
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -1177,6 +1182,14 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func _return_scroll(id:String)->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	# Enter the actual saved exploration without substituting an invalid origin. All use happens there.
+	enter_world(true)
+	if screen!="world" or not is_instance_valid(world_view):return
+	var h=world_view.get_node_or_null("ExplorationHUD")
+	if h==null:return
+	var k=preload("res://world/return_scroll_host.gd").new();h.add_child(k);k.setup(h,world_view,self,id)
 func profession_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("profession");header_tag.text="OFFLINE  /  副职业"
@@ -1256,7 +1269,7 @@ func addition_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("addition");header_tag.text="装备追加"
 	var pg=preload("res://app/addition_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("addition",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("addition",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.addition_source)
 
 func quality_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return

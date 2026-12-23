@@ -14,6 +14,8 @@ STATUS_SPECS={
  '400001':('40000101','buff_542','beat_300','3'),
  '300027':('30002701','magic_300027_sta','NULL','2'),
  '300028':('30002801','magic_300028_sta','NULL','2'),
+ '300072':('30007201','eud_skill_sy_2','NULL','3'),
+ '300042':('30004201','buff_542','NULL','3'),
 }
 
 def status_dependencies(root, idset):

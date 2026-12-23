@@ -54,6 +54,8 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if faction==5 and not model.opening.error.is_empty():label(stack,model.opening.error,12)
 	if faction==3 and not model.support.error.is_empty():label(stack,model.support.error,12)
 	if faction==3 and not model.control.error.is_empty():label(stack,model.control.error,12)
+	if faction==3 and not model.family.error.is_empty():label(stack,model.family.error,12)
+	if faction==3 and not model.poison.error.is_empty():label(stack,model.poison.error,12)
 	if faction in [1,5,6] and not model.assistance.error.is_empty():label(stack,model.assistance.error,12)
 	if faction in [4,6] and not model.injury.error.is_empty():label(stack,model.injury.error,12)
 	lesson(pick);return ok

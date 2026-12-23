@@ -2,7 +2,7 @@ extends "res://app/jewelry_shop_page.gd"
 ## Uses the actual ordinary Shop_BG, Pack_BG, 5×4 rack, icon registry and the same quote controls.
 const GroceryShop=preload("res://game/grocery_shop.gd")
 func _init():system=GroceryShop.new()
-func vendor_text()->Dictionary:return {"policy":"user://grocery_shop.local.json","title":"杂货商","note":"原普通商店货架 · 本机从人物背包进入，不是站在原商人身旁。","help":"左边是原16件货物；选可购药品并二次确认，银两才会换成一件药。右边是实际行囊。","status":"战斗补给：选货架里的药品看药效和价格。只在普通斗法的人物回合自用。","caption":"依据官网普通杂货商实图重排；后10格只陈列。","shop_tip":"本机杂货商说明"}
+func vendor_text()->Dictionary:return {"policy":"user://grocery_shop.local.json","title":"杂货商","note":"原普通商店货架 · 本机从人物背包进入，不是站在原商人身旁。","help":"左边是原16件货物；选已核药品或回城卷并二次确认，银两才会换成一件药。右边是实际行囊。","status":"战斗补给：选货架里的药品或回城卷看用途和价格；缺真实仙隐城图时不出售卷。","caption":"依据官网普通杂货商实图重排；未核原用途的货格只陈列。","shop_tip":"本机杂货商说明"}
 func refresh():
 	bag_ids=[]
 	if profile.get("inventory") is Dictionary:

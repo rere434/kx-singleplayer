@@ -39,8 +39,8 @@ func words(host:Control,txt:String,x,y,w,h,sz:=14)->Label:
 	var l=art.txt(host,txt,sz,Color("#5b321b"));place(l,x,y,w,h);l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return l
 func button(host:Control,txt:String,cb:Callable,x,y,w,h)->Button:
 	var b=art.action(host,txt,cb);place(b,x,y,w,h);return b
-func setup(p:Dictionary,source:String)->void:
-	name="AdditionSmith";profile=p;system.setup(source)
+func setup(p:Dictionary,source:String,proof=null)->void:
+	name="AdditionSmith";profile=p;system.setup(source,proof)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);art.txt(top,"装备追加 · 普通低阶",23).size_flags_horizontal=SIZE_EXPAND_FILL
@@ -86,7 +86,8 @@ func pick(i:int):
 	system.cancel();token=0;chosen=ids[page*40+i];status.text="";refresh()
 func item(b:Button,id:String,label:String):
 	b.icon=art.icon(id) if id!="" else null;b.expand_icon=true;b.text=label if b.icon==null else "";b.tooltip_text=label;art.slotstyle(b,false)
-func describe(v:Array)->String:
+func describe(v:Array,stat:String="")->String:
+	if v.size()==2 and stat in ["atk","def","spd"]:return "%s +%d%%/+%d"%[{"atk":"攻击","def":"防御","spd":"敏捷"}[stat],v[0],v[1]]
 	if v.size()!=6:return "尚无追加属性"
 	var s=[]
 	for i in 3:
@@ -96,10 +97,10 @@ func refresh():
 	var facts=system.facts;var a=State.inspect(profile)
 	ids=profile.get("inventory",{}).keys().filter(func(k):return k is String and Gear.owned(profile,k));ids.sort();page=clampi(page,0,maxi(0,ceili(ids.size()/40.)-1))
 	for i in 40:
-		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=str(facts.rows.get(id,{}).get("name",facts.materials.get(id,id)))
+		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=str(facts.row(id).get("name",facts.materials.get(id,id)))
 		item(b,id,nm.left(2));b.disabled=id=="" or not facts.has(id);art.slotstyle(b,id!="" and id==chosen);b.tooltip_text=nm+State.display(profile,id);badges[i].text=str(profile.inventory[id]) if id!="" else ""
 	wallet.text=str(profile.get("gold",0));prior.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_note.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var old=State.record(profile,chosen);var row=facts.rows.get(chosen,{});var rank=int(old.get("rank",0));var pts=int(old.get("points",0));var need=int(facts.thresholds.get(str(rank),0))
+	var old=State.record(profile,chosen);var row=facts.row(chosen);var rank=int(old.get("rank",0));var pts=int(old.get("points",0));var need=int(facts.thresholds.get(str(rank),0))
 	item(left_slot,chosen,str(row.get("name","放入装备"))+" +"+str(rank) if chosen!="" else "主装备")
 	item(stone_slot,State.STONE if a.get("stones",0)>0 else "","补天石+1")
 	process_bar.max_value=maxi(1,need);process_bar.value=pts
@@ -111,9 +112,9 @@ func refresh():
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if token!=0:confirm.text={"add":"确认追加","buy":"确认采购","open":"确认打开"}[system.pending.quote.op]
 	info.text="主选装备，副为+1石\n持有石：%d\n单机每石 +%s 进度"%[int(a.get("stones",0)),str(system.policy.get("points_per_stone","—"))]
-	var nm=str(row.get("name","请选择原饰品"))
-	var result=ready.get("piece",{});var target=int(result.get("rank",rank));var next_stats=describe(row.get("bonus",{}).get(str(target),[]))
-	detail.text=nm+State.display(profile,chosen)+" · 原品级/等级不变\n当前追加："+describe(row.get("bonus",{}).get(str(rank),[]))+" → "+next_stats+"\n"+(str(system.pending.quote.message) if token!=0 else ready.message)+"\n同ID其余普通件不增加数值，选中及佩戴优先标记件。"
+	var nm=str(row.get("name","请选择原装备"))
+	var result=ready.get("piece",{});var target=int(result.get("rank",rank));var next_stats=describe(row.get("bonus",{}).get(str(target),[]),str(row.get("stat","")))
+	detail.text=nm+State.display(profile,chosen)+" · 原品级/等级不变\n当前追加："+describe(row.get("bonus",{}).get(str(rank),[]),str(row.get("stat","")))+" → "+next_stats+"\n"+(str(system.pending.quote.message) if token!=0 else ready.message)+"\n同ID其余普通件不增加数值，选中及佩戴优先标记件。"
 func request(op:String):
 	if token!=0:return
 	var r=system.quote(profile,op,chosen)

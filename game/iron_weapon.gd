@@ -83,10 +83,11 @@ func checked_appearance(base:String,p:Dictionary)->Dictionary:
 	var modes={}
 	for id in Role.AVATARS:modes[id]=actor_visual(p,facts,id)
 	return {"modes":modes,"ok":state.ok,"message":"" if state.ok else state.message}
-static func attack(a:int,p:Dictionary,facts:Dictionary)->int:
+static func attack(a:int,p:Dictionary,facts:Dictionary,addition=null)->int:
 	var active=mode(p,facts)
 	if active in ["","demo"] or not Mark.usable(p,active,facts):return a
-	return Policy.attack(a,int(facts.pct),int(facts.flat),facts.local_rules)
+	var extra=addition.extra(p,active,"atk") if addition!=null else [0,0]
+	return Policy.attack(a,int(facts.pct)+int(extra[0]),int(facts.flat)+int(extra[1]),facts.local_rules)
 func fault(s:String)->bool:record={};files.clear();quoted={};owner_profile={};why=s;return false
 func load_source(base:String,look:int=1,item:String=ID,cat:Dictionary={},proof=null)->bool:
 	root=base;why="";record={};files=[];quoted={};owner_profile={};policy={};policy_fingerprint="";item_id=item

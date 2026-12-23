@@ -1,6 +1,7 @@
 extends "res://game/trio_branch_lessons.gd"
 ## Actually learned Penglai attack and ordinary reward passive. No invented
 ## officer appointment. Source target mismatch is explicit local policy.
+const Review=preload("res://game/school_family_review.gd")
 const FLAME="200640"
 const XP="200082"
 const LESSONS=[FLAME,XP]
@@ -35,30 +36,9 @@ static func settings()->Dictionary:
 	return p
 func load_ghosts(m):
 	ghost_reviewed={};ghost_file="";ghost_stamp=[]
-	var version_path=m.db._safe_file(["version.dat"])
-	if version_path=="" or FileAccess.get_file_as_string(version_path).strip_edges()!="5670":return
-	var list_=JSON.parse_string(FileAccess.get_file_as_string(REVIEW))
-	if not list_ is Dictionary or list_.get("schema")!="kx.reviewed-ghost-facts/1" or list_.get("client")!="5670" or not list_.get("rows") is Dictionary:return
-	var path=m.db._safe_file(["ini","EudemonType.ini"]);var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
-	if not f or f.get_length()>8*1024*1024:return
-	var data=f.get_buffer(f.get_length());var seen={};var offset=0
-	while offset<data.size():
-		var end=data.find(10,offset);if end<0:end=data.size()
-		var raw=data.slice(offset,end);offset=end+1
-		if raw.size()>65536:return
-		var sep=raw.find(9)
-		if sep<1 or sep>12:continue
-		var id=raw.slice(0,sep).get_string_from_ascii()
-		if not list_.rows.has(id):continue
-		if seen.has(id):ghost_reviewed.erase(id);continue
-		seen[id]=true;var rec=list_.rows[id]
-		if not rec is Dictionary or not id.begins_with("3"):continue
-		var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw)
-		if ctx.finish().hex_encode()!=str(rec.get("row_sha256","")):continue
-		# Only the reviewed exact nonplaceholder row, not an ID prefix on
-		# its own, a same-name placeholder or an inferred official PID.
-		ghost_reviewed[id]=str(rec.look)
-	ghost_file=path;ghost_stamp=m.stamp(path)
+	var got=Review.read(m,"ghost")
+	if got.is_empty():return
+	ghost_file=got.file;ghost_stamp=got.stamp;ghost_reviewed=got.rows
 func current_ghosts(m)->Dictionary:
 	return ghost_reviewed.duplicate() if ghost_file!="" and m.stamp(ghost_file)==ghost_stamp else {}
 func load_offense(m)->Array:

@@ -1,0 +1,77 @@
+# 普通门派原生施法视觉资源实盘点（M40 / 04deadb）
+
+实际规则载入允许的 36 个普通门派根（主动 30、被动 6），合法 145 阶（主动 131、被动 14）。不是原始全表中的所有ID，也不包含宠技能、宝物、训练特例及未经开放的原变量。
+
+- 主动合法阶：全原组完整 26；至少一组有可绘图集 52（包含前者）；有原组引用但全不可绘 79；原表无启用组 0。
+- 实际启用音频引用的主动阶 113，全部原文件存在 40；原表无启用音 18（不是缺件）。
+- 去重原组 104：完整(8)、缺源(95)、有源缺可绘材质(1)；去重原音 24：有原音(6)、缺原音(18)。
+- 每个已准入的源路线均重新从原MagicType解析，严格与缓存对应GRADE一致；实际规则存有route_proof时也逐行一致。“完整”仅表示当前本机烘焙器有图集且没有报告缺层/解析错；不意味着全部纹理绑定已证明同名原件，也不等于恢复所有原生骨骼、相机、轨迹、受击节奏或人耳播放。原音“有”只指真实原文件存在，实际技能演出特例由真宿主测试另证。
+
+## 主动（合法等级相同路线范围已合并）
+| 门派 | 术式 | 已准入阶 | 按阶实际源组 / 原音 |
+|---|---|---|---|
+| 蜀山 | 飞仙剑阵 100001 | 1–12 | 1–12阶：lineupchange(完整) / sound/skill-fxjz.wav(有原音) |
+| 蜀山 | 驭兽术 100007 | 1–1 | 1阶：shhill_raw(缺源)、shhill_scre(完整)、shhill_all(缺源)、shhill_floor(缺源)、shhill_si(完整) / 原表空 |
+| 蜀山 | 万剑诀 100701 | 1–12 | 1–12阶：magic_100003_1(完整)、magic_100003_3(有源缺可绘材质) / sound/skill-ss-t-wjj.wav(缺原音) |
+| 蓬莱 | 神兵护法 200005 | 1–12 | 1–2阶：magic_fz_discharge(缺源)、magic_200005_screen(缺源)、magic_200005(缺源) / sound/skill-pl-sbfh.wav(缺原音)；3–4阶：magic_fz_discharge_2(缺源)、magic_200005_screen_2(缺源)、magic_200005_2(缺源) / sound/skill-pl-sbfh.wav(缺原音)；5–6阶：magic_fz_discharge_3(缺源)、magic_200005_screen_3(缺源)、magic_200005_3(缺源) / sound/skill-pl-sbfh.wav(缺原音)；7–8阶：magic_fz_discharge_4(缺源)、magic_200005_screen_4(缺源)、magic_200005_4(缺源) / sound/skill-pl-sbfh.wav(缺原音)；9–12阶：magic_fz_discharge_5(缺源)、magic_200005_screen_5(缺源)、magic_200005_5(缺源) / sound/skill-pl-sbfh.wav(缺原音) |
+| 蓬莱 | 天风护体 200007 | 1–1 | 1阶：magic_fz_discharge(缺源)、magic_200007_screen(缺源)、magic_200007(缺源) / sound/skill-pl-tfht.wav(缺原音) |
+| 蓬莱 | 祛邪术 200012 | 1–1 | 1阶：magic_fz_discharge(缺源)、magic_200012(缺源) / sound/tskill-magic.wav(有原音) |
+| 蓬莱 | 灵血心诀 200020 | 1–1 | 1阶：magic_zl_discharge(缺源)、magic_200020(缺源) / sound/skill-pl-xlxj.wav(缺原音) |
+| 蓬莱 | 先天愈伤术 200022 | 1–12 | 1–2阶：magic_zl_discharge(缺源)、magic_200022_screen(缺源)、magic_200022(缺源) / sound/skill-pl-xtyss.wav(缺原音)；3–4阶：magic_zl_discharge_2(缺源)、magic_200022_screen_2(缺源)、magic_200022_2(缺源) / sound/skill-pl-xtyss.wav(缺原音)；5–6阶：magic_zl_discharge_3(缺源)、magic_200022_screen_3(缺源)、magic_200022_3(缺源) / sound/skill-pl-xtyss.wav(缺原音)；7–8阶：magic_zl_discharge_4(缺源)、magic_200022_screen_4(缺源)、magic_200022_4(缺源) / sound/skill-pl-xtyss.wav(缺原音)；9–12阶：magic_zl_discharge_5(缺源)、magic_200022_screen_5(缺源)、magic_200022_5(缺源) / sound/skill-pl-xtyss.wav(缺原音) |
+| 蓬莱 | 玉清心诀 200024 | 1–1 | 1阶：magic_zl_discharge(缺源)、magic_200024(缺源) / sound/skill-pl-yqxj.wav(缺原音) |
+| 蓬莱 | 召魂术 200032 | 1–1 | 1阶：magic_200032(缺源) / sound/tskill-magic.wav(有原音) |
+| 蓬莱 | 星焰焚魔 200640 | 1–1 | 1阶：magic_cd_discharge(缺源)、magic_200640_screen(缺源)、magic_200640(缺源) / sound/skill-pl-xyfm.wav(缺原音) |
+| 修罗 | 化兵咒 300005 | 1–3 | 1–2阶：conjure-xiuluo(缺源)、magic_300005_screen(缺源)、magic_300005(缺源) / 原表空；3阶：conjure-xiuluo_2(缺源)、magic_300005_screen_2(缺源)、magic_300005_2(缺源) / 原表空 |
+| 修罗 | 凶兽封灵 300027 | 1–1 | 1阶：conjure-xiuluo(缺源)、magic_300027_screen(缺源)、magic_300027(缺源) / sound/skill-xl-xsfl.wav(缺原音) |
+| 修罗 | 凶兽啸天 300028 | 1–1 | 1阶：conjure-xiuluo(缺源)、magic_300028_screen(缺源)、magic_300028(缺源) / sound/skill-xl-xsxt.wav(缺原音) |
+| 修罗 | 血毒术 300042 | 1–1 | 1阶：conjure-xiuluo(缺源)、magic_300043(缺源) / sound/skill-xds.wav(缺原音) |
+| 修罗 | 烈风蚀骨 300054 | 1–1 | 1阶：magic_300054(缺源)、magic_300054_hit(缺源)、magic_300042_beat(缺源) / sound/skill-xl-lfsg.wav(缺原音) |
+| 修罗 | 魔血化骨 300067 | 1–1 | 1阶：conjure-xiuluo(缺源)、magic_300007_screen(缺源)、magic_300007(缺源) / sound/skill-mxhg.wav(缺原音) |
+| 修罗 | 群魔袭 300072 | 1–1 | 1阶：conjure-dnfg_5(缺源)、xlskill_sc(缺源)、xlskill_at(缺源)、xlskill_be(缺源) / 原表空 |
+| 修罗 | 凶兽离魂 300526 | 1–1 | 1阶：conjure-xiuluo(缺源)、magic_300526_screen(缺源)、magic_300526_hit(缺源) / sound/skill-xl-xslh.wav(缺原音) |
+| 禅宗 | 虎煞袭 400001 | 1–1 | 1阶：beat_301(完整) / sound/skill-mz-hsx.wav(缺原音) |
+| 禅宗 | 天雷返 400020 | 1–1 | 1阶：cardshow01(缺源)、magic_400020_store(缺源) / sound/skill-mz-tlf.wav(缺原音) |
+| 禅宗 | 猛虎破 400027 | 1–1 | 1阶：beat_300_1(缺源) / sound/skill-mhp.wav(缺原音) |
+| 禅宗 | 横扫千军 400028 | 1–12 | 1–2阶：magic_308_1(缺源)、beat_308(缺源) / sound/skill-hsqj.wav(有原音)；3–4阶：magic_308_1_2(缺源)、beat_308_2(缺源) / sound/skill-hsqj.wav(有原音)；5–6阶：magic_308_1_3(缺源)、beat_308_3(缺源) / sound/skill-hsqj.wav(有原音)；7–8阶：magic_308_1_4(缺源)、beat_308_4(缺源) / sound/skill-hsqj.wav(有原音)；9–12阶：magic_308_1_5(缺源)、beat_308_5(缺源) / sound/skill-hsqj.wav(有原音) |
+| 望月 | 暗影噬魂 500052 | 1–1 | 1阶：charharb(缺源)、surfcond_lower(缺源)、surfcond_screen(缺源)、moonattack(缺源)、moon_hit(缺源)、backtrack(缺源) / 原表空 |
+| 望月 | 六合箭 501001 | 1–12 | 1–4阶：magic_501001_3(缺源)、magic_lhj_hit_3(缺源) / sound/skill-wy-lhj.wav(缺原音)；5–8阶：magic_501001_4(缺源)、magic_lhj_hit_4(缺源) / sound/skill-wy-lhj.wav(缺原音)；9–12阶：magic_501001_5(缺源)、magic_lhj_hit_5(缺源) / sound/skill-wy-lhj.wav(缺原音) |
+| 望月 | 万箭穿心 501003 | 1–12 | 1–4阶：magic_wjcx_arrow_3(缺源)、beat_shot(缺源) / sound/skill-wy-t-wjcx.wav(缺原音)；5–8阶：magic_wjcx_arrow_4(缺源)、beat_shot(缺源) / sound/skill-wy-t-wjcx.wav(缺原音)；9–12阶：magic_wjcx_arrow_5(缺源)、beat_shot(缺源) / sound/skill-wy-t-wjcx.wav(缺原音) |
+| 罗刹 | 饮血之刃 600003 | 1–1 | 1阶：bloodknife(完整) / sound/skill-xixue.wav(有原音) |
+| 罗刹 | 幻雷之刃 600005 | 1–12 | 1–12阶：100knife1_conjure(完整)、100knife1_atk(完整) / sound/skill-ltzr.wav(有原音) |
+| 罗刹 | 百影之刃 600007 | 1–1 | 1阶：100knife1_conjure(完整)、shadowkill(缺源) / sound/skill-byzr.wav(有原音) |
+| 罗刹 | 绝命之刃 600008 | 1–12 | 1–12阶：vastlife_conjure(缺源)、bloodknife(完整) / 原表空 |
+
+## 被动：原始未启用主动stub不计入上表、不播放
+| 门派 | 术式 | 已准入阶 | 原始stub字段（仅供辨认） |
+|---|---|---|---|
+| 蜀山 | 天机心法 100708 | 1–1 | 1阶：magic_303(缺源)、beat_303(缺源) / 原表空 |
+| 蓬莱 | 海纳百川 200041 | 1–1 | 1阶：lineupchange(完整) / sound/tskill-magic.wav(有原音) |
+| 蓬莱 | 灵兽心诀 200082 | 1–1 | 1阶：magic_fz_discharge(缺源)、magic_200008_screen(缺源)、eudsty_ro(缺源) / sound/skill-pl-xyfm.wav(缺原音) |
+| 修罗 | 阴风惨惨 300053 | 1–1 | 1阶：conjure-xiuluo(缺源) / 原表空 |
+| 望月 | 含沙射影 500011 | 1–9 | 1–9阶：原表空 / 原表空 |
+| 罗刹 | 探云手 600001 | 1–1 | 1阶：原表空 / 原表空 |
+
+## 独立状态源（仅实际已证、已准入术式）
+| 术式 | 持续原组 | 周期事件原组 |
+|---|---|---|
+| 玉清心诀 200024 | buff_624(缺源) | magic_200024(缺源) |
+| 凶兽封灵 300027 | magic_300027_sta(缺源) | NULL(原表空) |
+| 凶兽啸天 300028 | magic_300028_sta(缺源) | NULL(原表空) |
+| 血毒术 300042 | buff_542(缺源) | NULL(原表空) |
+| 群魔袭 300072 | eud_skill_sy_2(缺源) | NULL(原表空) |
+| 虎煞袭 400001 | buff_542(缺源) | beat_300(缺源) |
+
+实际有原C3且无可绘材质：magic_100003_3（原缓存缺材质层 42）；不能拿其它同名近似贴图填补冒称原生。
+
+## 缓存可发现的原技能飞行索引（轨迹尚未恢复）
+- 1 → fly_kulou(缺源)
+- 2 → charharb_arrow(缺源)
+
+## 下批优先、目前未开放的原高阶（仅源路由）
+| 术式 | 当前合法最高阶 | 原高阶字段 | 原真实资源 |
+|---|---|---|---|
+| 驭兽术 100007 | 1 | 原 I–XII 逐阶路线完全相同 | shhill_raw(缺源)、shhill_scre(完整)、shhill_all(缺源)、shhill_floor(缺源)、shhill_si(完整) / 原表空 |
+| 百影之刃 600007 | 1 | 原 I–XII 逐阶路线完全相同 | 100knife1_conjure(完整)、shadowkill(缺源) / sound/skill-byzr.wav(有原音) |
+| 饮血之刃 600003 | 1 | 原 I–XII 逐阶路线完全相同 | bloodknife(完整) / sound/skill-xixue.wav(有原音) |
+
+由真实本机已解包样本/原补充在本地分析，不附原材质、音频、用户存档或网络资源。

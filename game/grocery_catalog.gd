@@ -1,5 +1,6 @@
 extends RefCounted
 ## Reads two owner-provided plaintext tables. Never loads an item script or substitutes a similar ID.
+const ReturnScroll=preload("res://game/return_scroll.gd")
 const DB=preload("res://runtime/content_db.gd")
 const STOCK=["1000000","1000010","1000020","1001000","1001010","1001020","2010014","8003040","8003041","2001381","8000022","8000023","811010","811020","812010","812020"]
 const POTIONS={"1000000":["跌打药","hp",600,10],"1000010":["金创药","hp",1500,5],"1000020":["续命露","hp",3000,5],"1001000":["回灵药","mp",300,5],"1001010":["还灵水","mp",800,5],"1001020":["凝神露","mp",1500,5]}
@@ -9,9 +10,10 @@ var root:String
 var rows:Dictionary={}
 var sources:Array=[]
 var why:String
+var scroll
 func fail(s:String)->bool:why=s;rows.clear();sources.clear();return false
 func read(path:String)->bool:
-	root=path;why="";rows.clear();sources.clear()
+	root=path;why="";rows.clear();sources.clear();scroll=null
 	if path=="":return fail("未指定资源目录。")
 	var db=DB.new();db.root_path=path
 	var rels=[["ini","shop.dat"],["ini","sdb_tsv","ItemType.tsv"]]
@@ -58,6 +60,12 @@ func read(path:String)->bool:
 			else:row.reason="本机版本的名称、药效、限制或价格未通过校验；不买也不用。"
 		rows[id]=row
 	if rows.size()!=STOCK.size():return fail("本机物品表未提供16项完整记录。")
+	scroll=ReturnScroll.new()
+	var item=rows[ReturnScroll.SHOP_ID]
+	if scroll.discover(root) and scroll.finish_check() and scroll.rows.has(ReturnScroll.SHOP_ID):
+		var proof=scroll.rows[ReturnScroll.SHOP_ID]
+		item.merge({"stat":"map","stack":proof.stack,"uPrice":proof.price,"reason":""},true)
+	else:item.reason=scroll.why if scroll.why!="" else "原回城卷身份未核；只陈列。"
 	if not current(root,true):return fail("加载中原资料有变，请重开。")
 	return true
 func current(base:String,deep:=false)->bool:

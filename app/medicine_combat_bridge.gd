@@ -49,13 +49,13 @@ func open()->void:
 		for id in Grocery.Catalog.POTIONS:
 			if host.profile.inventory.get(id,0)>0:grocery_ready=grocery.load_source(attached_root);break
 	key=logic.turn_key(host.sim)
-	summary.text="普通斗法首胜可领四种丹药各一次；杂货药需另行购买。两者都是本机取得方式。"
+	summary.text="普通斗法首胜仍仅领四种基础丹；进阶丹需炼制，杂货药需购买。"
 	if not has_source and not grocery_ready:summary.text="没有可核对的战斗药原表。"
 	rows.clear()
 	for service in [logic,grocery]:
 		if not service.available(attached_root,true):continue
 		for id in service.items:
-			if service==grocery and int(host.profile.inventory.get(id,0))<1:continue
+			if (service==grocery or id in Med.CRAFTED_IDS) and int(host.profile.inventory.get(id,0))<1:continue
 			var a=service.items[id];rows.add_item("%s  ·  %s +%d"%[a.name,str(a.stat).to_upper(),a.amount]);rows.set_item_metadata(rows.item_count-1,id)
 	if rows.item_count:rows.select(0)
 	render();window.popup_centered_clamped(Vector2i(514,390),.92)

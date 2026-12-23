@@ -132,7 +132,7 @@ func load_quality(source:String)->Dictionary:
 func load_additions(root:String)->bool:
 	for id in catalog.get("items",{}):catalog.items[id].erase("addition_rows")
 	addition_source=preload("res://game/addition_source.gd").new()
-	if not addition_source.load_local(root):return false
+	if not addition_source.load_local(root,quality_source):return false
 	for id in addition_source.rows:
 		if catalog.items.has(id):catalog.items[id].addition_rows=addition_source.rows[id].bonus.duplicate(true)
 	return true

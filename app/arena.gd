@@ -170,14 +170,14 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true})
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	hot_event_ref=SecondarySchool.hot_tick_ref(root_path)
 	injury_event_ref=SecondarySchool.periodic_tick_ref(root_path,"400001")
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	control_refs.clear();control_attempted.clear();control_pending.clear()
-	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys():
+	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys():
 		var ref=SecondarySchool.control_status_ref(root_path,k)
 		if not ref.is_empty():control_refs[k]=ref
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
@@ -360,7 +360,11 @@ func update_state(snap:Dictionary)->void:
 	_sync_control_layers()
 	_repaint()
 
-func _control_key(unit:String,id:String)->String:return unit+":"+id+":"+str(_seat_generation.get(unit,0))
+func _control_key(unit:String,id:String)->String:
+	# Different legitimate statuses can use the exact same source group
+	# (blood poison and tiger injury). One identical layer per seat avoids
+	# decorative duplication; either real remaining state keeps it alive.
+	return unit+":"+str(control_refs.get(id,{}).get("name",id))+":"+str(_seat_generation.get(unit,0))
 func _sync_control_layers()->void:
 	if not is_instance_valid(sk_fx):return
 	var wanted={}
@@ -463,13 +467,13 @@ func play_events(events:Array)->void:
 			if PartyCast.passive_evade(e) and actors.has(dst):
 				var same:String=dst;_after(maxf(.15,elapsed),func():_pop(same,"闪避",JADE),[same])
 			continue
-		if SecondarySchool.injury_tick(e):
+		if SecondarySchool.dot_tick(e):
 			if not actors.has(dst):continue
-			var victim:String=dst;var note="内伤 −%d"%amount;var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
+			var victim:String=dst;var note=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" −%d"%amount;var event_ref=injury_event_ref if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
 			# This periodic effect belongs only to the actual victim, not to
 			# the possibly removed/dead caster or its current replacement.
 			_after(t,func():
-				if not injury_event_ref.is_empty():sk_fx._push_layer("400001",injury_event_ref,_chest(victim))
+				if not event_ref.is_empty():sk_fx._push_layer("400001",event_ref,_chest(victim))
 				_pop(victim,note,Color("#ffde59")),[victim])
 			continue
 		if SecondarySchool.hot_tick(e):
@@ -505,7 +509,7 @@ func play_events(events:Array)->void:
 				elapsed=delay+.55
 			continue
 		if k=="cast":
-			if s=="200082":continue # real reward passive, not a cast despite unused original MagicType stub
+			if s in ["200082","200041","300053"]:continue # actual passive, no cast despite unused source MagicType stub
 			if not actors.has(a) or not actors.has(dst):continue
 			# Only the original self-charge route was recovered. Even if a cached
 			# 400020 entry exists, a release must NEVER replay its charge FX/audio.
@@ -528,7 +532,7 @@ func play_events(events:Array)->void:
 				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
 				if route.is_empty():fx_rank=1;route=sk_fx.describe(s,1)
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
-			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
+			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400001","600003","200640","300042"] or SecondarySchool.CONTROL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
 			var own_core=not PartyCast.CORE_ACTIVE.has(s) or PartyCast.core_owner(source_state,actor_sources,e)
@@ -616,6 +620,9 @@ func play_events(events:Array)->void:
 					if not own_star:details.append("主将原个体、星级或外观不匹配")
 					if s=="200024" and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
 					if SecondarySchool.CONTROL.has(s) and (not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src")):details.append("缺原持续状态组；显示实际状态回合")
+					if s in ["300072","300042"]:
+						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
+						details.append("原周期事件组空；仅实际损血")
 					if s=="400001":
 						if injury_event_ref.is_empty() or not sk_fx.groups.get(injury_event_ref.get("name",""),{}).has("src"):details.append("原内伤周期组缺；周期只显示实际结果")
 						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("持续原组缺；按实际伤势回合显示")
@@ -628,14 +635,14 @@ func play_events(events:Array)->void:
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s=="200024":continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
-			if k=="debuff" and s not in ["300005","300067","400001"]:continue
+			if k=="debuff" and s not in ["300005","300067","400001","300072","300042"]:continue
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.NAMES.has(s) and k in ["damage","debuff","sleep"] and not effect_time.has(event_i):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱"}[k]
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
-			if s=="400001" and SecondarySchool.injury_status(e):label="内伤 · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
+			if SecondarySchool.dot_status(e):label=str({"400001":"内伤","300072":"群魔","300042":"血毒"}[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),"余" if not bool(e.get("refreshed",true)) else "",amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s]:label=PartyCast.core_active_label(s,e)
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s]:label=SecondarySchool.support_label(e)
@@ -752,6 +759,8 @@ func paint(c:Node2D,front:bool):
 		if int(u.get("shura_sleep",0))>0:state_labels.append("眠%d"%int(u.shura_sleep))
 		if u.get("tianlei_charge",{}) is Dictionary and int(u.get("tianlei_charge",{}).get("ready",0))>0:state_labels.append("蓄")
 		state_labels.append_array(SecondarySchool.support_status(u))
+		var family=SecondarySchool.family_label(u)
+		if not family.is_empty():state_labels.append(family)
 		for control_id in SecondarySchool.control_states(u):state_labels.append(("石%d" if control_id=="300027" else "乱%d")%SecondarySchool.control_states(u)[control_id])
 		if u.hp>0 and not state_labels.is_empty():_text(c,Vector2(bar.end.x+4,bar.position.y+5)," ".join(state_labels),11,Color("#ded0ff"))
 		var nm:=str(u.name) if u.hp>0 else str(u.name)+" · 倒"

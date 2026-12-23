@@ -23,8 +23,10 @@ static func config()->Dictionary:
 	if not a.get("enabled") is bool or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,3):return {}
 	return a
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
-func setup(path:String)->bool:
-	cancel();policy=config();return facts.load_local(path)
+func setup(path:String,proof=null)->bool:
+	cancel();policy=config()
+	if proof!=null and proof.root==path and proof.current():facts=proof;return true
+	facts=Source.new();return facts.load_local(path)
 func cancel():
 	pending={};bound={}
 func preview(p:Dictionary,op:String,id:String="")->Dictionary:
@@ -41,8 +43,10 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if a.packs<1 or a.stones>=999999:return no("需真实采购的礼包，或石头库存已满。","pack")
 		msg="消耗一份礼包，取得有+1凭据的补天石一枚，不多发。"
 	elif op=="add":
-		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.rows[id].level):return no("请选择持有且可穿戴的已核普通饰品。","item")
-		if not State.usable(p,id,facts.rows[id]):return no("装备耐久已耗尽；先特殊修理。","durability")
+		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("请选择持有且可穿戴的已核装备。","item")
+		var gate=facts.role_issue(p,id)
+		if gate!="":return no(gate,"role")
+		if not State.usable(p,id,facts.row(id)):return no("装备耐久已耗尽；先特殊修理。","durability")
 		if int(a.stones)<1:return no("先购礼包并开出一枚已核+1补天石。","gem")
 		for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 			if p.has(k):
@@ -69,7 +73,7 @@ func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("此追加确认已作废。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.current(true) or (q.op=="add" and q.id not in preload("res://game/accessory_catalog.gd").IDS and not facts.quality.current(true)):return no("本机档或原表已变化；未支付。","stale")
+	if p!=snap or not facts.current(true) or (q.op=="add" and (not facts.item_current(q.id,true) or facts.role_issue(p,q.id,true)!="")):return no("本机档或原表已变化；未支付。","stale")
 	var again=preview(p,q.op,q.id)
 	if not again.ok or again!=q:return no("条件已变化；请重新核对。","changed")
 	var x=p.duplicate(true);var a=State.inspect(x).duplicate(true)

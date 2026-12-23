@@ -36,8 +36,8 @@ func run_input(src:String,kind:String):
 	ck(m.claim(p,src,true,good).ok and m._valid(p) and p[M.KEY].kit and dur.data[M.KEY].kit,kind+" genuine persisted bundle")
 	var gold=p.gold;var exp=p.xp;var wins=p.wins
 	ck(not m.claim(p,src,true,good).ok and calls[0]==1,kind+" one-time")
-	for id in M.FACTS:ck(int(p.inventory.get(id,0))==1,kind+" real stock "+id)
-	for id in M.FACTS:
+	for id in M.FACTS:ck(int(p.inventory.get(id,0))==(1 if id in M.KIT_IDS else 0),kind+" only old free stock "+id)
+	for id in M.KIT_IDS:
 		sim.start(p,47);var who="hero1" if id in ["1100000","1100007"] else "hero2";sim.actor=who;sim.pos=sim.order.find(who)
 		var fact=M.FACTS[id];var field=fact[1];var tok=m.turn_key(sim);var u=sim.units[who];var max_=int(u["max_"+field])
 		ck(not m.preview(p,sim,id,who,tok,src,true).ok,kind+" full cap wastes none "+id)
