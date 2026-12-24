@@ -97,7 +97,10 @@ func icon(id:String)->Texture2D:
 		thumbs[id]=_tex(rel,false)
 	return thumbs[id]
 func picture(n:Control,k:String,sz:Vector2,fallback:String):
-	var rel=_frame0(art_text,k,"data/interface/");var t=_tex(rel,true)
+	var rel="";var t:Texture2D
+	if k=="Shop_BG":
+		var rack=preload("res://app/art/ordinary_shop_skin.gd").read(source);rel=rack.path;t=rack.texture
+	else:rel=_frame0(art_text,k,"data/interface/");t=_tex(rel,true)
 	diagnostics[k]={"path":rel,"loaded":t!=null}
 	if t!=null:
 		var v=TextureRect.new();n.add_child(v);v.texture=t;v.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;v.mouse_filter=MOUSE_FILTER_IGNORE;v.size=sz

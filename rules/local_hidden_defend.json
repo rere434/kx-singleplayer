@@ -1,0 +1,6 @@
+{
+  "schema":"kx.local-hidden-defend/1",
+  "mode":"strict",
+  "local_learning_fee":2000000,
+  "guard_bypass_pct":100
+}

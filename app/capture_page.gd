@@ -355,7 +355,7 @@ func _commit_core():
 	on_result(pet_core.commit(user_profile,q,persist_profile));refresh()
 func _can_show_rank()->bool:
 	var pet=user_profile.get("pets",{}).get(picked_pet)
-	return pet is Dictionary and pet.has(pet_arts.KEY) and pet.get("type_id")=="200110" and not pet_arts.ranks.uid(pet).is_empty()
+	return pet is Dictionary and pet_arts.can_show_rank(pet)
 func pick_seat(i:int)->void:
 	var id=str(seat_buttons[i].get_meta("pet_id",""))
 	if id=="":return
@@ -627,7 +627,8 @@ func render_details():
 	if art_button.visible:
 		var advance=_can_show_rank()
 		var off=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if advance else pet_arts.offer(user_profile,picked_pet)
-		art_button.disabled=not off.ok;art_button.text=("进修化骨伤筋" if advance else "研习本宠神技") if off.ok else (("化骨伤筋 · 已满阶" if str(off.message).contains("九阶") else "化骨伤筋 · 暂不可进修") if advance else "本宠神技 · "+str(off.message))
+		var art_name=str(pet_arts.rows[pet_arts.by_type[p.type_id]].name)
+		art_button.disabled=not off.ok;art_button.text=("进修"+art_name if advance else "研习本宠神技") if off.ok else ((art_name+" · 已满阶" if str(off.message).contains("九阶") else art_name+" · 暂不可进修") if advance else "本宠神技 · "+str(off.message))
 		if advance:pet_stats.text+="\n"+str(off.message).get_slice("\n",0)
 		art_button.tooltip_text=off.message
 	btn_recall.disabled=p.is_empty() or not p.get("deployed",false)

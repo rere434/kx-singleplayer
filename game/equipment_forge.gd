@@ -243,6 +243,7 @@ func preview_stone(p:Dictionary)->Dictionary:
 func advanced_proof(id:String,dest:String,deep:=false)->bool:
 	return (weapon_source.item_current(id,deep) and weapon_source.item_current(dest,deep)) if goods.get(id,{}).get("kind")=="weapon" else (grades.entry_current(id,deep) and grades.entry_current(dest,deep))
 func preview(p:Dictionary,id:String,regular:=false)->Dictionary:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return bad("需先解除该件第二武器位才可锻造。","worn")
 	if regular and (not needs_stone(id) or not ordinary.ready()):return bad("普通斑斓石仅用于已核高等装备与真实原材料。","source")
 	if id==STONE:return preview_stone(p)
 	var dest=target(id)

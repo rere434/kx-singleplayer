@@ -26,6 +26,10 @@ static func proof(pet:Dictionary)->Dictionary:
 			if not text_ok(a.egg_binding,64) or str(a.egg_binding).length()!=64:return {}
 		elif not (sid=="100110" and egg=="10100110" and avatar=="monster_400"):return {}
 		return {"route":"local_egg_hatch","egg_item":egg,"receipt":a.receipt,"where":""}
+	if a.get("route")=="local_ascension_monkey":
+		var receipt=str(a.get("receipt",""));var token=receipt.trim_prefix("asc-monkey:")
+		if sid!="211300" or a.size()!=4 or a.get("type_id")!=sid or a.get("avatar")!="monster_443" or pet.get("avatar")!="monster_443" or pet.get("origin")!="local_ascension_monkey" or not receipt.begins_with("asc-monkey:") or token.length()!=64 or not token.is_valid_hex_number() or token!=token.to_lower():return {}
+		return {"route":"local_ascension_monkey","receipt":receipt,"where":"本机飞升领取","source":"historical_reward"}
 	if not SPEC.has(sid):return {}
 	var check:Array=SPEC[sid]
 	if a.get("type_id")!=sid or a.get("monster_id")!=check[0] or a.get("avatar")!=check[1] or pet.get("avatar")!=check[1]:return {}
@@ -60,9 +64,12 @@ static func valid(j)->bool:
 		if egg:
 			var rec=str(a.get("receipt",""));var sn=rec.trim_prefix("egg:hatched_")
 			if a.size()!=4 or not egg_digits(r.type,8) or not egg_digits(a.get("egg_item"),9) or a.get("where")!="" or not rec.begins_with("egg:hatched_") or not egg_digits(sn,9) or int(sn)<1:return false
+		elif a.get("route")=="local_ascension_monkey":
+			var fake={"origin":a.route,"type_id":r.type,"avatar":"monster_443","birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":"monster_443","receipt":a.get("receipt","")}}}
+			if r.type!="211300" or uid!="asc-monkey-"+str(a.get("receipt","")).trim_prefix("asc-monkey:") or proof(fake)!=a:return false
 		elif not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
 		if r.created!=a.is_empty():return false
-		if not a.is_empty() and not egg:
+		if not a.is_empty() and not egg and a.get("route")!="local_ascension_monkey":
 			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.get("monster",""),"egg_item_id":a.get("egg_item",""),"receipt":a.receipt}}}
 			if proof(fake)!=a:return false
 	return true
@@ -201,6 +208,7 @@ static func route_text(r:Dictionary)->String:
 		"bamboo_field_contract":return "竹林安抚委托所得"
 		"contract":return "驯兽委托所得"
 		"local_egg_hatch":return "本机原蛋孵化所得 · 非野捕"
+		"local_ascension_monkey":return "本机飞升领取（历史孙悟空奖励的独立0星替代） · 非野捕"
 	return "本机出生；没有捕捉收据"
 static func six(r:Dictionary)->String:
 	if not r.verified:return "出生六维未获核验，不反推"
@@ -214,7 +222,8 @@ static func detail(r:Dictionary)->String:
 	var s=str(r.name)+"　"+tag(r)+"\n"+route_text(r)
 	if r.verified and not r.acq.is_empty():
 		if r.acq.get("route")=="local_egg_hatch":s+="　｜　蛋物品 "+str(r.acq.egg_item)
-		else:s+="　｜　怪物 "+r.acq.monster
+		elif r.acq.get("route")=="local_ascension_monkey":s+="　｜　真实高级地仙三次履历 · 非原40星发放"
+		else:s+="　｜　怪物 "+str(r.acq.get("monster","未核"))
 	s+="\n物种 "+r.type+" · 个体 "+r.key
 	if r.verified:s+=" · "+str(r.uid).sha256_text().left(8)
 	s+="\n"+six(r)

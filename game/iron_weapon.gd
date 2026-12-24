@@ -234,6 +234,7 @@ func equipped_state(p:Dictionary,deep:bool=true)->Dictionary:
 	return _gate(true,"equipped","已核实："+str(record.name)+"可用于这场战斗。")
 func _can_clear(p:Dictionary)->bool:return eligible(p) and hand(p) not in ["","invalid"]
 func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
+	if op=="wear" and preload("res://game/second_weapon_guard.gd").held(p,item_id):return blocked("先解除第二武器位，不能同一件占两槽。")
 	if not eligible(p) or not p.get("inventory") is Dictionary or not number(p.get("gold"),0,1000000000) or not number(p.inventory.get(item_id,0),0,999999) or hand(p)=="invalid":return blocked("需已创建的蜀山人物及有效本机背包。")
 	if not record.is_empty() and record.look!=candidate_look(p):return blocked("核对的是其他体形。")
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)

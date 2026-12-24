@@ -842,7 +842,7 @@ func advanced_immortal_page():
 	view.refresh_requested.connect(advanced_immortal_page)
 	view.heaven_requested.connect(heaven_ascension_page)
 	view.fight_requested.connect(_start_advanced_immortal.bind(view))
-	view.setup(advanced_immortal_logic,profile,_commit_mode_candidate.bind("advanced_immortal",source))
+	view.setup(advanced_immortal_logic,profile,_commit_mode_candidate.bind("advanced_immortal",source),growth.initials,advanced_immortal_logic.source.native_pool)
 func _start_advanced_immortal(kind:String,view):
 	if screen!="advanced_immortal" or not is_instance_valid(view) or view.is_queued_for_deletion() or view.model!=advanced_immortal_logic or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or not _points_valid_for_battle():return
 	var plan=advanced_immortal_logic;var r=plan.start_battle(book,profile,kind,int(Time.get_unix_time_from_system())%2000000000)
@@ -1234,6 +1234,7 @@ func enter_battle(as_quest:bool=false)->void:
 		if not as_quest:
 			sim.enable_yuanying(profile,source);sim.enable_god_power(profile,source)
 			preload("res://game/frontback.gd").enable(sim,profile,source)
+			preload("res://game/weapon_exchange.gd").enable(sim,profile,source)
 	shell("battle");battle_layout()
 	if not field_label.is_empty():header_tag.text=("单机委托试炼" if as_quest else "本机普通遭遇")+"  /  "+str(field_catalog.MAPS.get(battle_map_id,""))
 	tell((field_label+" · " if not field_label.is_empty() else "")+"选择技能，再选择目标。普通结算用本地规则。")
@@ -1416,7 +1417,7 @@ func pick_battle_command(id:String)->void:
 	for i in action_list.item_count:
 		if str(action_list.get_item_metadata(i))==id and not action_list.is_item_disabled(i):
 			action_list.select(i);update_targets()
-			if id in ["defend","switch_pos"]:take_turn();return
+			if id in ["defend","switch_pos","change_weapon"]:take_turn();return
 			if id=="protect":preload("res://game/active_protect.gd").offer(sim)
 			var hud=stage.get_node("BattleHUD");hud.arm(id);stage.show_legal_targets(sim.targets(id));stage.highlight_target("")
 			tell("点击本机亮框中的实际空地格，陷阱仅在敌人近身普攻路径踏入时触发。" if id in ["501224","501225"] else "点击有亮框的合法目标，或取消。");return

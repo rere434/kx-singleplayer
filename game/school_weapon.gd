@@ -90,6 +90,7 @@ func equipped_state(p:Dictionary,deep:=true)->Dictionary:
 	return reply(true,"已核实本门武器："+str(f.name),"equipped")
 func _can_clear(p:Dictionary)->bool:return eligible(p) and hand(p) not in ["","invalid"]
 func check_for(p:Dictionary,id:String,op:String)->Dictionary:
+	if op=="wear" and preload("res://game/second_weapon_guard.gd").held(p,id):return reply(false,"先解除第二武器位，不能同一件同时用于两个槽。")
 	var f=facts_for(id)
 	if not eligible(p) or not p.get("inventory") is Dictionary or not integer(p.get("gold"),0,1000000000) or hand(p)=="invalid" or policy!=settings() or f.is_empty() or facts.school!=int(Role.get_role(p).school_id) or f.look!=Src.shape(p):return reply(false,"来源、人物或已确认身份未就绪。")
 	if hand(p)!="" and not equipped_state(p,false).ok:return reply(false,"请先恢复缺失来源，或核对后卸除无效右手记录。")

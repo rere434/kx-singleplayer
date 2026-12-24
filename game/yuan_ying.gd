@@ -106,7 +106,7 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	new.name="元婴（原头像）";new.source_appearance=FACE;new.source_type="yuan"
 	new.right_hand="";new.auto_template="hero1"
 	# Immortal body and origin of god power are independent; no transfer.
-	new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006");new.skills.erase("200115");new.skills.erase("400040");new.skills.erase("500055");new.skills.erase("400041");new.skills.erase("500056");new.skills.erase("600004")
+	new.erase("local_hidden_guard_break");new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006");new.skills.erase("200115");new.skills.erase("400040");new.skills.erase("500055");new.skills.erase("400041");new.skills.erase("500056");new.skills.erase("600004")
 	for id in ["300101","300102","300103","200113","200114","100705","100706","100740","100741","100022","100023","100024","100025","100027"]:new.skills.erase(id)
 	if new.erase("formation_state"):
 		new.erase("formation_speed_pct");new.erase("formation_speed_rounding");new.erase("formation_rate");new.formation=0

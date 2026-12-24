@@ -213,6 +213,7 @@ func deploy_preview(p:Dictionary,id:String)->Dictionary:
 	if not p.pets.has(id):return _r(false,"no_pet","此幻兽不在名单。")
 	var pet:Dictionary=p.pets[id]
 	if pet.deployed:return _r(false,"already_deployed","此幻兽已经出征。")
+	if pet.get("origin")=="local_ascension_monkey" and (egg_catalog==null or preload("res://game/ascension_monkey_reward.gd").combat_pet(p,pet,egg_catalog.ledger).is_empty()):return _r(false,"source","当前本机真实飞升领取、孙悟空出生或个人源不符；原宠保留，不借身体。")
 	if pet.get("origin")=="local_egg_hatch" and (egg_catalog==null or egg_catalog.combat_pet(pet).is_empty()):return _r(false,"source","新生宠的原物种、绑定或原动作暂无法核验；保留个体，可重新扫描本机资源。")
 	if int(pet.level)-int(p.level)>int(cfg.guide.deploy_level_lead_max):return _r(false,"level","幻兽等级高过主人超过%d级，不能出征。"%int(cfg.guide.deploy_level_lead_max))
 	if int(pet.get("loyalty",cfg.local.legacy_loyalty))<int(cfg.guide.loyalty_min):return _r(false,"loyalty","忠诚不足%d，不能出征。"%int(cfg.guide.loyalty_min))

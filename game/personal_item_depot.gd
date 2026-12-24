@@ -164,6 +164,7 @@ static func owner(p:Dictionary)->Array:
 static func wearable_id(id)->bool:
 	return id is String and id.length()==6 and id.left(3) in WEAR_TYPES and id.right(3) in ["000","010","020","030"]
 static func is_worn(p:Dictionary,id:String)->bool:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return true
 	for key in ["equipment_slots",Armor.KEY]:
 		var slots=p.get(key,{})
 		if not slots is Dictionary or id in slots.values():return true

@@ -28,7 +28,7 @@ static func valid_policy(p)->bool:
 		if not p.get(k) is bool:return false
 	if p.get("payment_mode") not in ["source_spirit","local_contribution"] or not Role._exact_int(p.get("local_contribution_price"),1,1000000):return false
 	if p.get("between_waves") not in ["carry","refill"] or p.get("lightning_basis") not in ["max","current"]:return false
-	for trio in [["hp_base",1,100000],["hp_step",0,10000],["atk_base",1,10000],["atk_step",0,2000],["def_base",0,10000],["def_step",0,2000],["spd",1,1000],["mp",0,10000]]:
+	for trio in [["hp_base",1,100000],["hp_step",0,10000],["atk_base",1,10000],["atk_step",0,2000],["def_base",1,10000],["def_step",0,2000],["spd",1,1000],["mp",1,10000]]:
 		if not Role._exact_int(p.get(trio[0]),trio[1],trio[2]):return false
 	if int(p.hp_base)+8*int(p.hp_step)>100000 or int(p.atk_base)+8*int(p.atk_step)>100000 or int(p.def_base)+8*int(p.def_step)>100000:return false
 	for k in ["counts","lightning"]:

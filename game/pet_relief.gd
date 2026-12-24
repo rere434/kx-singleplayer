@@ -59,6 +59,10 @@ static func eligible(p:Dictionary,pet:Dictionary)->bool:
 	var lv=p.get("level");var pl=pet.get("level");var loy=pet.get("loyalty",70)
 	return Role._exact_int(lv,1,100000) and Role._exact_int(pl,1,100000) and int(pl)<=int(lv)+10 and Role._exact_int(loy,60,100)
 static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null)->String:
+	if pet.get("origin")=="local_ascension_monkey":
+		if egg_catalog==null or registry==null:return ""
+		var own=preload("res://game/ascension_monkey_reward.gd").combat_pet(p,pet,egg_catalog.ledger)
+		return str(own.get("source_appearance","")) if not own.is_empty() and registry._check_model("443").ok else ""
 	if pet.get("origin")=="local_egg_hatch":
 		if egg_catalog==null:return ""
 		var body=egg_catalog.combat_pet(pet,"pet1")

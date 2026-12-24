@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from pathlib import Path
 HERE=Path(__file__).resolve().parents[2];sys.path.insert(0,str(HERE/"tools"))
-from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,LINGXIAO,DEW,SCHEMA,diff_rows,output_guard,counts,run_policy
+from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,LINGXIAO,DEW,HIDDEN_DEFEND,SCHEMA,diff_rows,output_guard,counts,run_policy
 
 def row(passive=False,hash_="a"):
     return {"scope":"ordinary_school","passive":passive,"source_route_sha256":hash_}
@@ -55,6 +55,16 @@ class OptionalAdmissionAudit(unittest.TestCase):
         self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW)
         self.assertEqual(len(e),46)
         self.assertEqual(o["school_healing_ranks.local.json"],{"dew_conflict_mode":"client_table"})
+    def test_hidden_defend_is_one_local_passive_only(self):
+        o,e=POLICIES["hidden-defend-local-basic"]
+        self.assertEqual(o,{"local_hidden_defend.local.json":{"mode":"local_basic_defend"}})
+        self.assertEqual(e,{"400050:1":True})
+        o,e=POLICIES["reviewed-client-modes-with-dew-and-hidden-defend"]
+        self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW|HIDDEN_DEFEND)
+        self.assertEqual(len(e),47)
+        self.assertEqual(o["local_hidden_defend.local.json"],{"mode":"local_basic_defend"})
+        self.assertNotIn("400035:1",e)
+        self.assertFalse(diff_rows({"rows":{}},{"rows":{"400050:1":row(False)}},HIDDEN_DEFEND)["expected_difference_passed"])
     def test_no_passive_promotion_to_active(self):
         base={"rows":{}}
         d=diff_rows(base,{"rows":{k:row(False) for k in PASSIVE_TAIL}},PASSIVE_TAIL)

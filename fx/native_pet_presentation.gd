@@ -59,6 +59,8 @@ static func present(a,events:Array,start:int)->void:
 	var c:Dictionary=events[start];var id=str(c.get("skill",""));var who=str(c.get("actor",""));var target=str(c.get("target",""));var level=rank(c)
 	if not a.actors.has(who) or not a.actors.has(target):return
 	var fx=a.sk_fx;var r:Dictionary=fx.describe(id,level);var act:Dictionary=r.get("actions",{})
+	if id=="6101342" and (level in range(2,10) or c.get("art_scope")=="owned_ascension_monkey") and not preload("res://fx/monkey_ranked_presentation.gd").verified(a.source_state,a.actor_sources,events,start,r):
+		a.toast="力斩千钧 · 本阶/真实个体收据未核，不播放";a.title_time=1.5;return
 	var note:Array=[];var delays=0.;var last_code=-1;var last_t=-1.;var timed=[]
 	a.flags[who].last_order=int(a.flags[who].get("last_order",0))+1
 	var serial=int(a.flags[who].last_order);var owner_ok=a.actor_sources.get(who,"")==MODELS[id]

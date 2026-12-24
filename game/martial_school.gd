@@ -24,6 +24,7 @@ const RewardTiger=preload("res://game/school_reward_tiger_ranks.gd")
 const RowLessons=preload("res://game/school_row_reaction_lessons.gd")
 const AdvancedLessons=preload("res://game/school_advanced_dot_lessons.gd")
 const TrapLessons=preload("res://game/school_trap_lessons.gd")
+const HiddenGuard=preload("res://game/local_hidden_defend.gd")
 const CounterLessons=preload("res://game/school_counter_passives.gd")
 const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
@@ -47,7 +48,7 @@ const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007","100003","100709","100705","100706","100740","100741","100022","100023","100024","100025","100027"],3:["300005","300526","300054","300067","300012","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043","300078","300101","300102","300103"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032","400040","400041"],5:["501001","501003","500011","500052","501224","501225","500006","500021","500055","500056"],6:["600008","600005","600001","600007","600003","600002","400043","600006","600004"]}
+const COURSES={1:["100001","100701","100708","100007","100003","100709","100705","100706","100740","100741","100022","100023","100024","100025","100027"],3:["300005","300526","300054","300067","300012","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043","300078","300101","300102","300103"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032","400040","400041","400050"],5:["501001","501003","500011","500052","501224","501225","500006","500021","500055","500056"],6:["600008","600005","600001","600007","600003","600002","400043","600006","600004"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -93,6 +94,7 @@ var immortal_demon=ImmortalDemon.new()
 var immortal_damage=ImmortalDamage.new()
 var immortal_compound=ImmortalCompound.new()
 var array_ranks=ArrayRanks.new()
+var hidden_guard=HiddenGuard.new()
 var heaven_cut=HeavenCut.new()
 var immortal_arrays=ImmortalArrays.new()
 var sid:int
@@ -102,7 +104,7 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
-	if id==HeavenCut.ID or id in ImmortalArrays.IDS:return ""
+	if id==HiddenGuard.ID or id==HeavenCut.ID or id in ImmortalArrays.IDS:return ""
 	if id in ArrayRanks.IDS:return ArrayRanks.FACT[id].pre
 	if id==GhostCurse.ID:return "300067"
 	if id==Spirit.ID:return ""
@@ -127,6 +129,7 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if id==HiddenGuard.ID:return HiddenGuard.NAME
 	if id==HeavenCut.ID:return "破仙斩"
 	if id in ImmortalArrays.IDS:return ImmortalArrays.FACT[id].name
 	if id in ArrayRanks.IDS:return ArrayRanks.FACT[id].name
@@ -195,7 +198,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	vital_ranks=OriginalVitals.new();branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();family_wind=FamilyWind.new();shura_dot_ranks=ShuraDotRanks.new();zen_condition_ranks=ZenConditionRanks.new();control_ranks=ControlRanks.new();thunder_ranks=ThunderRanks.new();ghost_curse=GhostCurse.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();immortal=Immortal.new();immortal_strikes=ImmortalStrikes.new();immortal_damage=ImmortalDamage.new();immortal_demon=ImmortalDemon.new();immortal_compound=ImmortalCompound.new();array_ranks=ArrayRanks.new();immortal_arrays=ImmortalArrays.new();heaven_cut=HeavenCut.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
+	vital_ranks=OriginalVitals.new();branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();family_wind=FamilyWind.new();shura_dot_ranks=ShuraDotRanks.new();zen_condition_ranks=ZenConditionRanks.new();control_ranks=ControlRanks.new();thunder_ranks=ThunderRanks.new();ghost_curse=GhostCurse.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();immortal=Immortal.new();immortal_strikes=ImmortalStrikes.new();immortal_damage=ImmortalDamage.new();immortal_demon=ImmortalDemon.new();immortal_compound=ImmortalCompound.new();array_ranks=ArrayRanks.new();immortal_arrays=ImmortalArrays.new();heaven_cut=HeavenCut.new();hidden_guard=HiddenGuard.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -304,6 +307,8 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in advanced_lessons.parse_advanced(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in trap_lessons.parse_traps(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in counter_passives.parse_passives(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
+	var hidden=hidden_guard.parse_hidden(self)
+	if not hidden.is_empty():rows[hidden.id]=hidden;cfg.fees[hidden.id]=hidden.branch_fee
 	for addon in row_lessons.parse_all(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	reward_tiger.parse_ranks(self)
 	coop_ranks.parse_coop(self)
@@ -374,6 +379,7 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if id==HiddenGuard.ID:return rows.get(id,{}) if rk==1 and hidden_guard.available(self) else {}
 	if id==HeavenCut.ID and not heaven_cut.unchanged(self):return {}
 	if id in ImmortalArrays.IDS and not immortal_arrays.unchanged(self):return {}
 	if id==ImmortalDemon.ID and not immortal_demon.unchanged(self):return {}
@@ -432,6 +438,7 @@ func granted(p:Dictionary)->Array:
 		if not current_row(p,id).is_empty():out.append(id)
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
+	if id==HiddenGuard.ID and (sid!=4 or Role.opening_mode(p)!="adventure" or not hidden_guard.available(self)):return fail("原隐藏防御破坏未准入；明确本机模式才可付费。"+hidden_guard.gap)
 	if id==HeavenCut.ID and (not heaven_cut.unchanged(self) or sid!=1):return fail("原破仙斩资料或本机规则未放行："+str(heaven_cut.gap.get(id,"")))
 	if id in ImmortalArrays.IDS and (not immortal_arrays.unchanged(self) or (id=="100023" and immortal_arrays.frozen.get("lingxiao_mode")=="strict")):return fail("原仙阵来源或规则未放行。"+str(immortal_arrays.gap.get(id,"")))
 	if id==ImmortalDemon.ID and (not immortal_demon.unchanged(self) or immortal_demon.frozen.get("source_mode")=="strict"):return fail("原天魔冲突或来源未放行。"+str(immortal_demon.gap.get(id,"")))
@@ -490,6 +497,7 @@ func check(p:Dictionary,id:String)->Dictionary:
 	return {"ok":true,"message":"花%d两，将%s升至%d阶？"%[fee,row.name,tier]}
 func quote(p:Dictionary,id:String)->Dictionary:
 	var out=super.quote(p,id)
+	if out.ok and id==HiddenGuard.ID and not hidden_guard.deep_current(self):pending={};return fail("本机隐藏课程实际源内容变化，重新读取，不扣费。")
 	if out.ok and (id in [Immortal.ID,ImmortalDemon.ID,HeavenCut.ID] or id in ImmortalStrikes.IDS or id in ImmortalCompound.IDS or id in ImmortalDamage.IDS or id in ImmortalArrays.IDS):
 		var model=rank_for(id)
 		var tier=int(pending.known.get(id,0))+1
@@ -498,6 +506,7 @@ func quote(p:Dictionary,id:String)->Dictionary:
 		pending.immortal_gate=gate;pending.immortal_policy=model.frozen.duplicate(true)
 	return out
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
+	if not pending.is_empty() and pending.id==HiddenGuard.ID and not hidden_guard.deep_current(self):pending={};return fail("隐藏课程确认期间实际来源改变，未扣费。")
 	if not pending.is_empty() and (pending.id in [Immortal.ID,ImmortalDemon.ID,HeavenCut.ID] or pending.id in ImmortalStrikes.IDS or pending.id in ImmortalCompound.IDS or pending.id in ImmortalDamage.IDS or pending.id in ImmortalArrays.IDS):
 		if pending.token!=token:return fail("仙术确认已失效。")
 		var q=pending;pending={};var id=str(q.id);var model=rank_for(id);var checked=check(p,id)
@@ -521,9 +530,11 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 		var map_passive=pending.id==GhostStep.ID
 		var reward_passive=pending.id in Assist.PASSIVE or pending.id==AdvancedLessons.MONEY
 		var counter_passive=pending.id in CounterLessons.IDS or pending.id==RowLessons.INITIATIVE
+		var local_hidden=pending.id==HiddenGuard.ID
 		var q=super.commit(p,token,writer)
 		if passive and q.ok:q.message="已学会含沙射影；实际开战时自动触发，不需选择法术。目标数按本机原生宠星级参数。"
 		if map_passive and q.ok:q.message="已学会鬼影步；本人返回原图后常驻步行被动生效，不需施法。"
+		if local_hidden and q.ok:q.message="已真实支付本机隐藏课程。仅本人普通攻击的基础防御动作倍率可受此本机规则影响；不作为原服明证或主动法术。"
 		if counter_passive and q.ok:q.message="已学会本人被动；下一战按实际本机规则生效，不在主动技能栏。"
 		if reward_passive and q.ok:q.message="已学会被动；仅实际普通胜利满足技能条件时生效，不在主动法术栏。"
 		return q

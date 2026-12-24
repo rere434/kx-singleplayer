@@ -174,7 +174,7 @@ func _recipe():
 func _open_food_market():
 	if not context() or not loaded or not panel.visible or not is_instance_valid(logic) or not logic.fresh(false) or is_instance_valid(get_node_or_null("CookingMarketGuide")):return
 	var r=logic.current_recipe(host.profile,selected);if r.is_empty():return
-	var guide=preload("res://app/cooking_market_guide.gd").new();add_child(guide);guide.open_for(host.source,r)
+	var guide=preload("res://app/cooking_market_guide.gd").new();add_child(guide);guide.visit_requested.connect(_offer_market_trip);guide.open_for(host.source,r)
 func _foods():
 	food.clear()
 	var l=logic.ledger(host.profile)
@@ -242,3 +242,9 @@ func _process(_dt):
 		var now=int(Time.get_unix_time_from_system())
 		if now!=last_tick:last_tick=now;_buttons()
 func probe_valid()->bool:return proof!=null and proof.phase not in ["failed","ready"]
+
+func _offer_market_trip(shop:String):
+	if not context() or not is_instance_valid(w) or not host._wild_slot_current() or host.get_node_or_null("FoodMarketTrip")!=null:return
+	var role=Role.get_role(host.profile);var who=host.profile;var slot=host.SLOT;var src=host.source;var world=w
+	var verify=func():return is_instance_valid(host) and not host.is_queued_for_deletion() and host.screen=="world" and not host.training and not host.block_save and host.world_view==world and is_same(host.profile,who) and host.SLOT==slot and host.source==src and Role.get_role(who)==role and not role.is_empty() and host.sparring_backup.is_empty() and host.hunt_session.is_empty() and host.field_previous.is_empty() and host.bamboo_trial_session.is_empty() and host.local_boss_session.is_empty() and not host.journey.summary().battle_bound and host._wild_slot_current()
+	var dialog=preload("res://app/food_market_trip_window.gd").new();dialog.visible=false;host.add_child(dialog);dialog.show_for(world,who,src,shop,verify,host._commit_world_shop.bind(world,who,src,slot))

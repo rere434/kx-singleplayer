@@ -263,6 +263,8 @@ static func durability_text(p:Dictionary,id:String,row:Dictionary)->String:
 	var remaining=maxi(0,cap-wear_lost(p,id))
 	return "耐久 %.1f/%.1f%s"%[remaining/10.0,cap/10.0," · 失效，需特修" if remaining==0 else (" · 低耐久，请修理" if remaining*5<=cap else "")]
 static func move_issue(p:Dictionary,src:String,dest:String)->String:
+	var second=preload("res://game/second_weapon_guard.gd")
+	if second.held(p,src) or second.held(p,dest):return "第二武器位正在使用这件装备，不能转移或合成同ID；先解除登记。"
 	if not p.has(KEY):return ""
 	var a=inspect(p)
 	if a.is_empty():return "追加个体账本异常；不消耗装备。"

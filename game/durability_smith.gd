@@ -41,7 +41,8 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		var id=b.armor.worn(p,slot)
 		if id!="" and Gear.owned(p,id):worn.append(id)
 	var hand=Iron.hand(p)
-	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_id(hand):worn.append(hand)
+	var opt=preload("res://game/weapon_exchange.gd");var eff=opt.wear_hand(p,res)
+	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_id(eff):worn.append(eff)
 	if worn.is_empty() and preload("res://game/paired_reserve.gd").active(p).is_empty():return ""
 	if not source.current(true):return " · 耐久原谱暂缺，本次不扣耐久。"
 	var a=State.inspect(p).duplicate(true)
@@ -63,6 +64,11 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 	reports.append_array(preload("res://game/paired_reserve.gd").settle(p,b,step))
 	if reports.is_empty():return ""
 	p[State.KEY]=a
+	# A previously unmarked registered copy earns its actual physical UID only when this legitimate victory
+	# writes real wear. It must not be silently matched/renumbered after an unrelated change of inventory.
+	if eff!=hand and p.has(opt.W.KEY) and int(p[opt.W.KEY].uid)==0 and a.pieces.has(eff):
+		var now=opt.W.piece(p,eff)
+		if not now.is_empty() and now.item==p[opt.W.KEY].item and now.owner==p[opt.W.KEY].owner and int(now.uid)==int(a.pieces[eff].uid):p[opt.W.KEY]=now
 	return " · 耐久："+", ".join(reports)+("；"+" ".join(warnings) if not warnings.is_empty() else "")
 func setup(path:String)->bool:
 	policy=settings();cancel();return facts.load_local(path)

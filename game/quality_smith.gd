@@ -60,6 +60,7 @@ func fail_experience(p:Dictionary)->Dictionary:
 	return XP.hero_preview(p,int(policy.blood_failure_xp),int(book.values.level_xp))
 func cancel()->void:pending={};bound={}
 func preview(p:Dictionary,op:String,id:String="")->Dictionary:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return no("worn","需先解除该件第二武器位才可改良。")
 	if facts==null or facts.edges.is_empty() or not facts.current():return no("source","未核实原装备、白碧石与改良表，不能操作。")
 	if policy.is_empty() or policy!=read_policy() or not policy.enabled:return no("policy","改良配置无效、已关闭或已变更；请重开。")
 	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not Role._exact_int(p.get("gold"),0,1000000000) or not Role._exact_int(p.get("level"),1,100000):return no("profile","需要正式人物、有效的背包和银两。")

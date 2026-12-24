@@ -10,7 +10,9 @@ var arrival=[]
 var save_to:Callable
 var audit=Audit.new()
 var terrain_hashes={}
-var grid=GridContainer.new()
+var rack=preload("res://app/food_market_shelf.gd").new()
+var grid= rack.grid
+var card=Label.new()
 var selection=""
 var message=Label.new()
 var action=Button.new()
@@ -23,10 +25,11 @@ func setup(service,p:Dictionary,world,source:String,r:Dictionary,writer:Callable
 	var margin=MarginContainer.new();add_child(margin);margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+side,10)
 	var v=VBoxContainer.new();margin.add_child(v);var top=Label.new();top.text="%s　（%d,%d）  ·  原柜台 %s"%[r.title,r.cell[0],r.cell[1],r.id];v.add_child(top)
-	var scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;v.add_child(scroll);grid.columns=5;scroll.add_child(grid)
-	for id in r.stock:
-		var b=Button.new();b.text=svc.guide.items[id].name;b.tooltip_text="物品 "+id+" · 原表价 "+str(svc.guide.items[id].price);b.pressed.connect(select.bind(id));grid.add_child(b)
-	v.add_child(message);message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.text="核验本机所处地图的完整地表…"
+	var split=HBoxContainer.new();split.size_flags_vertical=Control.SIZE_EXPAND_FILL;v.add_child(split)
+	split.add_child(rack);rack.setup(source,r.stock,svc.guide.items);rack.item_picked.connect(select);rack.page_turned.connect(_changed_page)
+	var detail=VBoxContainer.new();split.add_child(detail);detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	detail.add_child(card);card.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;card.text="选择一份食材，查看原物品及实付价。"
+	detail.add_child(message);message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;message.text="核验本机所处地图的完整地表…"
 	var row=HBoxContainer.new();v.add_child(row);action.text="购买 1 份";action.pressed.connect(ask);row.add_child(action);action.disabled=true
 	approve.text="确认付款";approve.pressed.connect(pay);row.add_child(approve);approve.hide()
 	abort.text="取消这笔";abort.pressed.connect(clear);row.add_child(abort);abort.hide()
@@ -54,8 +57,13 @@ func live(deep:=false)->bool:
 	return true
 func clear():
 	ticket=0;svc.cancel();approve.hide();abort.hide()
+func _changed_page():
+	clear();selection="";action.disabled=true;card.text="选择本页食材。";message.text="已取消上一页的未付订单。"
 func select(id:String):
-	clear();selection=id;var q=svc.estimate(profile,who.id,id)
+	if id not in who.stock.slice(rack.page*20,(rack.page+1)*20):return
+	clear();selection=id;rack.mark(id)
+	var item=svc.guide.items[id];var icon=rack.images.get(id,{});card.text="%s　×1\n原物品 %s · 货架 %s\n身上 %d 份%s"%[item.name,id,who.id,int(profile.get("inventory",{}).get(id,0)),"" if icon.get("status")=="ready" else "\n未导入对应的原图标，保留原名。"]
+	var q=svc.estimate(profile,who.id,id)
 	action.disabled=not q.ok or not live()
 	message.text=("%s · 原表价%d / 本机价%d / 身上%d银。"%[svc.guide.items[id].name,q.raw,q.price,profile.gold]) if q.ok else q.message
 func ask():

@@ -22,6 +22,7 @@ DEMON={f"600004:{n}":False for n in range(1,13)}
 DEMON_MODES=("actual_5670","current_explain","historical_guide")
 LINGXIAO={f"100023:{n}":False for n in range(1,13)}
 DEW={f"200083:{n}":False for n in range(6,13)}
+HIDDEN_DEFEND={"400050:1":True} # explicit local passive; raw stale action fields never activate
 POLICIES={
     "wangyue-client-star":({"wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},PASSIVE_TAIL),
     "wangyue-historical-base3":({"wangyue_passive_ranks.local.json":{"target_mode":"historical_base3"}},PASSIVE_TAIL),
@@ -63,6 +64,15 @@ POLICIES["reviewed-client-modes-with-dew"]=(
     {**POLICIES["lingxiao-actual-with-demon-rainbow-client-star"][0],
      "school_healing_ranks.local.json":{"dew_conflict_mode":"client_table"}},
     DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW)
+# The hidden original row has an unquantified description. Its local
+# authored basic-defense-only policy stays off by default. One optional
+# passive source row, not an original active or an assertion of native rules.
+POLICIES["hidden-defend-local-basic"]=(
+    {"local_hidden_defend.local.json":{"mode":"local_basic_defend"}},HIDDEN_DEFEND)
+POLICIES["reviewed-client-modes-with-dew-and-hidden-defend"]=(
+    {**POLICIES["reviewed-client-modes-with-dew"][0],
+     "local_hidden_defend.local.json":{"mode":"local_basic_defend"}},
+    DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW|HIDDEN_DEFEND)
 SCHEMA="kx.fx-admitted-optional-policy-audit/2"
 
 def counts(rows):
@@ -94,7 +104,7 @@ def validate_default(base,commit,raw):
         source=raw[k]
         if canonical(route(source))!=v.get("source_route_sha256"):raise ValueError("baseline original route changed: "+k)
         if isinstance(source.get("strNameEffect"),str) and name_hash(source["strNameEffect"])!=v.get("source_name_effect_sha256"):raise ValueError("baseline original name source changed: "+k)
-    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()|LINGXIAO.keys()|DEW.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
+    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()|LINGXIAO.keys()|DEW.keys()|HIDDEN_DEFEND.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
 
 def original_evidence(raw,keys):
     out={}
@@ -179,6 +189,9 @@ def main():
                 d["dew_policy_scope"]={"mode":mode,"expected_ordinary_grade_VI_MP":253 if mode=="client_table" else 235,
                     "expected_ordinary_grade_X_XII_heal_cap":None if mode=="client_table" else 3000,
                     "note":"Source explanation lacks late-rank cap in client_table. Admission coverage verifies exact source rank rows, not the real chosen heal amount."}
+            if "local_hidden_defend.local.json" in override:
+                d["hidden_defend_policy_scope"]={"mode":"local_basic_defend","original_root":"400050","passive":True,
+                    "note":"Only the explicitly authored local ordinary basic-attack guard multiplier policy. Native effect size is unknown; dormant original action groups are source evidence only, not a playable active or FX dependency. Actual fee and guard interaction are independently tested."}
             result["policies"][name]=d
             result["pending_policies"].remove(name)
             path_guard(output);atomic_json(output,result)

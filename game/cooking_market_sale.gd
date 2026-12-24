@@ -19,18 +19,24 @@ static func config()->Dictionary:
 		var a=JSON.parse_string(FileAccess.get_file_as_string(LOCAL))
 		if not a is Dictionary:return {}
 		for k in a:
-			if k not in ["enabled","price_divisor"]:return {}
+			if k not in ["enabled","price_divisor","allow_procurement_trip"]:return {}
 			b[k]=a[k]
-	if not b.get("enabled") is bool or not ROLE._exact_int(b.get("price_divisor"),1,10000):return {}
-	return {"enabled":b.enabled,"price_divisor":int(b.price_divisor)}
+	if not b.get("enabled") is bool or not b.get("allow_procurement_trip") is bool or not ROLE._exact_int(b.get("price_divisor"),1,10000):return {}
+	return {"enabled":b.enabled,"price_divisor":int(b.price_divisor),"allow_procurement_trip":b.allow_procurement_trip}
 static func candidate_map(s:Dictionary)->bool:
 	# Cheap negative for unrelated hub/quest F presses. All fifteen 5670 towns have these physical families;
 	# a matching prefix alone never grants a shop or authorizes an arrival.
 	var m=str(s.get("map",""));return s.get("known_travel_domain","")!="" and (m=="cb-fuzhou" or m.begins_with("city-fj") or m.begins_with("n-citybuild"))
 func merchant_at(w,source:String)->Dictionary:
 	if not is_instance_valid(w) or w.is_queued_for_deletion() or not w.is_visible_in_tree():return {}
-	var s:Dictionary=w.state();if not candidate_map(s) or not s.external or s.tour or s.engaged or int(s.steps_left)!=0 or s.source!=source or not s.cell is Array or s.cell.size()!=2:return {}
-	var d=str(s.known_travel_domain)
+	var s:Dictionary=w.state();var visit=w.has_method("market_visitor_domain");var allowed=""
+	if visit:
+		if s.get("known_travel_domain","")!="" or not w.has_method("market_visitor_shop"):return {}
+		allowed=w.market_visitor_shop()
+		if allowed=="" or w.market_visitor_domain()=="":return {}
+	elif not candidate_map(s):return {}
+	if not s.external or s.tour or s.engaged or int(s.steps_left)!=0 or s.source!=source or not s.cell is Array or s.cell.size()!=2:return {}
+	var d=str(w.market_visitor_domain()) if visit else str(s.known_travel_domain)
 	if guide.root!=source or not guide.current(false):
 		guide=Index.new();if not guide.open(source):return {}
 	var town=guide.towns.get(d,{})
@@ -38,7 +44,7 @@ func merchant_at(w,source:String)->Dictionary:
 	var foot=Vector2i(int(s.cell[0]),int(s.cell[1]));var found=[]
 	for id in guide.sellers:
 		var r=guide.sellers[id]
-		if r.domain!=d:continue
+		if r.domain!=d or (visit and id!=allowed):continue
 		var c=Vector2i(int(r.cell[0]),int(r.cell[1]));var g=(foot-c).abs()
 		if foot!=c and (s.get("poi_npc_id","")!=id or s.get("poi_domain","")!=d or s.get("poi_cell",[])!=r.cell or g.x>1 or g.y>1 or not w._can_step(foot,c)):continue
 		if s.get("poi_npc_id","") not in ["",id] or not w.is_reachable_cell(c):continue

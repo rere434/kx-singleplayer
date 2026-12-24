@@ -48,6 +48,7 @@ func stock(p:Dictionary)->int:
 	if not bag is Dictionary or not State.number(n,0,999) or not State.number(bag.get(Source.ID,0),0,999) or bag.get(Source.ID,0)!=n:return -1
 	return int(n)
 func quote_data(p:Dictionary,op:String,id:String,deep:=false)->Dictionary:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return no("需先解除该件第二武器位才可降级。","worn")
 	if cfg.is_empty() or cfg!=config() or not cfg.enabled or not cfg.local_counter or not src.fresh(deep) or not forge.current(deep):return no("本机代办未启用、源变动或配置无效。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("level"),1,100000) or stock(p)<0:return no("请使用有效人物；材料与既得凭据须相符。","ledger")
 	if op=="buy":

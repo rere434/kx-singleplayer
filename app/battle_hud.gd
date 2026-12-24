@@ -15,6 +15,7 @@ var camera_replay
 var art_root:=""
 var source_summon_hotkey:=false
 var source_protect_hotkey:=false
+var source_weapon_hotkey:=false
 var source_swap_hotkey:=false
 var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
@@ -111,7 +112,7 @@ func setup(root_path:String)->void:
 	var shortcut_file=preload("res://runtime/local_path.gd").file(root_path,"ini/HotKeySetting.ini")
 	var keys=FileAccess.open(shortcut_file,FileAccess.READ) if shortcut_file!="" else null
 	if keys!=null and keys.get_length()<=65536:
-		var text=keys.get_buffer(keys.get_length()).get_string_from_ascii();source_summon_hotkey=summon_default_key(text);source_protect_hotkey=preload("res://game/active_protect.gd").source_key(text)=="ALT,T";source_swap_hotkey=preload("res://game/frontback.gd").key(text)=="ALT,S"
+		var text=keys.get_buffer(keys.get_length()).get_string_from_ascii();source_summon_hotkey=summon_default_key(text);source_protect_hotkey=preload("res://game/active_protect.gd").source_key(text)=="ALT,T";source_weapon_hotkey=preload("res://game/weapon_exchange.gd").key(text)=="ALT,X";source_swap_hotkey=preload("res://game/frontback.gd").key(text)=="ALT,S"
 	name="BattleHUD";art_root=root_path;command_art.setup(root_path);mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board=Control.new();board.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(board)
 	sidebar=Control.new();sidebar.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.add_child(sidebar)
@@ -168,7 +169,7 @@ func open_mode(next:String):
 						hot[ref.id].append("F"+str(n))
 		for a in actions:
 			var k=str(a.id)
-			if k in ["defend","attack","protect","switch_pos"]:continue
+			if k in ["defend","attack","protect","switch_pos","change_weapon"]:continue
 			var caption="%s　·　%d 法力"%[a.name,a.cost]
 			if int(a.get("gp_cost",0))>0:caption+=" / %d 神力"%int(a.gp_cost)
 			var item=menu_button(caption,choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
@@ -187,6 +188,10 @@ func open_mode(next:String):
 		if can_switch():
 			var q=button(row,"换位",func():choose.emit("switch_pos"),"transposition","本人和主将互换站位"+(" · Alt+S" if source_swap_hotkey else ""));q.name="SwitchPosition";q.custom_minimum_size=Vector2(69,27)
 		elif not str(snap.get("frontback_note","")).is_empty():menu_button("换位 · 未启用",func():pass,str(snap.frontback_note),true)
+		if can_weapon():
+			var q=button(menu,"换兵器",func():choose.emit("change_weapon"),"barterweapon","本人两把不同实物；只有持用的一把提供攻击 · Alt+X")
+			q.name="SwapWeapon";q.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;q.custom_minimum_size=Vector2(72,27)
+		elif not str(snap.get("weapon_exchange_note","")).is_empty():menu_button("换兵器 · 未启用",func():pass,str(snap.weapon_exchange_note),true)
 		var usable=relief_available()
 		var relief=button(row,"召唤",open_relief,"replace","主角回合，召唤一只可出战的储备幻兽；先选择、再确认。" if usable else "仅限有可出战储备的普通战、主角手动回合；演武不动真实编队。",not usable)
 		relief.name="SummonPet";relief.custom_minimum_size=Vector2(76,28)
@@ -291,6 +296,8 @@ func _process(_dt:float):
 	if is_instance_valid(presentation_stage):_sync_presentation_lock();return
 	if cast_lock and Time.get_ticks_msec()>=execution_until:
 		cast_lock=false;paint_mode()
+func can_weapon()->bool:
+	return is_visible_in_tree() and snap.get("result","")=="" and not auto_on and not cast_lock and actions.any(func(a):return a.id=="change_weapon" and a.enabled)
 func can_switch()->bool:
 	return is_visible_in_tree() and snap.get("result","")=="" and not auto_on and not cast_lock and actions.any(func(a):return a.id=="switch_pos" and a.enabled)
 func can_protect()->bool:
@@ -298,6 +305,8 @@ func can_protect()->bool:
 func _unhandled_key_input(e:InputEvent):
 	if is_instance_valid(skill_key_owner) and preload("res://game/learned_skill_shortcut.gd").key(skill_key_owner,self,e,preload("res://game/role_emote_shortcuts.gd")):
 		get_viewport().set_input_as_handled();return
+	if source_weapon_hotkey and can_weapon() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_X or e.physical_keycode==KEY_X):
+		choose.emit("change_weapon");get_viewport().set_input_as_handled();return
 	if source_swap_hotkey and can_switch() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_S or e.physical_keycode==KEY_S):
 		choose.emit("switch_pos");get_viewport().set_input_as_handled();return
 	if source_protect_hotkey and can_protect() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_T or (e.keycode==0 and e.physical_keycode==KEY_T)):

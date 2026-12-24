@@ -53,6 +53,7 @@ func selection_uid(p:Dictionary,id:String)->int:
 	if id.length()==6 and int(source.entry(id).get("quality_rank",-1))==4 and int(a.next)<1000000000:return int(a.next)
 	return 0
 func preview(p:Dictionary,id:String,physical_uid:int=0)->Dictionary:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return no("第二武器位仍保管此物，不会提炼。")
 	if source==null or not source.current() or batch.sha=="" or cfg.is_empty() or not cfg.get("enabled",false):return no("本机提炼来源或配置不可用。")
 	if Batch.Check.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not Add.number(p.inventory.get(id),1,999999):return no("须选实际持有的装备。")
 	var row=source.entry(id);var grade=row.get("quality_rank",-1)

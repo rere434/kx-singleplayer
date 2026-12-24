@@ -429,6 +429,13 @@ func update_state(snap:Dictionary)->void:
 	if last_result=="" and snap.get("result","")=="win" and is_instance_valid(sk_fx):sk_fx.audio.play("sound/bor_eas_win.wav",-15)
 	for u in snap.get("units",[]):
 		if not actors.has(u.id):continue
+		if u.id=="hero1" and previous.has(u.id) and u.get("battle_weapon_item","")!=previous[u.id].get("battle_weapon_item","") and _pet_identity(previous[u.id])==_pet_identity(u) and u.get("right_hand","")!=previous[u.id].get("right_hand",""):
+			# Same actual actor/node and physical seat, not a pet rebind. Never attach an unrelated sword for missing art.
+			var av=actors[u.id];var real=av.configure(_appearance_root,str(u.get("source_appearance","")),"idle",str(u.get("right_hand","")))
+			if not real and loaded.get(u.id,false):missing_units+=1
+			if real and not loaded.get(u.id,false):missing_units=maxi(0,missing_units-1)
+			loaded[u.id]=real;av.visible=real
+			if real:av.set_facing(-1);av.set_height_px(_height(u.id))
 		if u.get("side","")=="ally" and previous.has(u.id) and _pet_identity(previous[u.id])!=_pet_identity(u):
 			_rebind_pet(previous[u.id],u,_swap_events.get(u.id,{}))
 		_swap_events.erase(u.id)

@@ -9,7 +9,10 @@ const OVERRIDE="user://pet_art_lessons.local.json"
 const KEY="offline_pet_art_lesson"
 const DEFINITIONS={"6101374":["200110","火云老道","101","化骨伤筋",500,"4"],"6101342":["211300","孙悟空","443","力斩千钧",900,"1"]}
 const HINT="官网为飞升一阶神技。本机教学只授这只宠一级招式，不赋予飞升、星级或其它收益。"
-var ranks=preload("res://game/pet_art_ranks.gd").new()
+const Ranks=preload("res://game/pet_art_ranks.gd")
+var ranks=Ranks.new()
+var monkey_ranks=Ranks.new(Ranks.MONKEY_ID)
+var monkey_species_row=""
 var monster_types={}
 var rank_species_row=""
 var path="";var rows={};var by_type={};var cfg={};var error=""
@@ -25,7 +28,7 @@ func _policy()->Dictionary:
 		c.merge(patch,true)
 	return c if c.size()==4 and c.get("schema")=="kx.pet-art-lesson/1" and c.get("allow_local_lesson") is bool and Role._exact_int(c.get("required_wins"),0,99999) and Role._exact_int(c.get("silver_fee"),0,1000000) else {}
 func load_local(root_path:String)->Dictionary:
-	ranks.grades={};ranks.policy={};rank_species_row=""
+	ranks.grades={};ranks.policy={};rank_species_row="";monkey_ranks.grades={};monkey_ranks.policy={};monkey_species_row=""
 	path=root_path;rows={};by_type={};monster_types={};cfg=_policy();error=""
 	if cfg.is_empty():error="教学配置不合法，未开放购买。"
 	if not root_path.is_absolute_path():return bad("未载入本机客户端。")
@@ -54,8 +57,10 @@ func load_local(root_path:String)->Dictionary:
 			var prefix=(str(ident)+"\t").to_ascii_buffer()
 			if pet_bytes.slice(off,mini(end,off+prefix.size()))==prefix:
 				var raw=pet_bytes.slice(off,end);var a=db._decode(raw,utf).split("\t",true);if a.size()>1:nm=a[1];count+=1
-				if str(ident)==ranks.TYPE:
-					var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw);rank_species_row=ctx.finish().hex_encode()
+				if str(ident) in [ranks.TYPE,monkey_ranks.MONKEY_TYPE]:
+					var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw);var stamp=ctx.finish().hex_encode()
+					if str(ident)==ranks.TYPE:rank_species_row=stamp
+					else:monkey_species_row=stamp
 			off=end+1
 		if count==1:species_names[ident]=nm
 	var desc=helper.sections(helper.blob("ini/MagicExplain.ini"),DEFINITIONS)
@@ -81,6 +86,9 @@ func load_local(root_path:String)->Dictionary:
 		if id=="6101342" and canonical!="消耗900点法力,近身单体攻击造成140%的伤害,并且有20%几率使其眩晕2回合。(对怪眩晕40%几率)":continue
 		rows[id]={"id":id,"level":1,"name":v[3],"description":str(source.Explain1)+" "+HINT,"target_kind":"enemy","targets":2 if id=="6101374" else 1,"hits":1,"cost":int(v[4]),"species_id":sid,"appearance":"monster_"+str(v[2])};by_type[sid]=id
 	ranks.index(rows.get(ranks.ID,{}),desc.get(ranks.ID,{}),lines,st_lines)
+	monkey_ranks.index(rows.get(Ranks.MONKEY_ID,{}),desc.get(Ranks.MONKEY_ID,{}),lines,st_lines)
+	if monkey_ranks.grades.has(1):rows[Ranks.MONKEY_ID]=monkey_ranks.grades[1]
+	else:rows.erase(Ranks.MONKEY_ID);by_type.erase(Ranks.MONKEY_TYPE)
 	return {"ok":not rows.is_empty(),"count":rows.size(),"message":error if error!="" else "本机已核对 "+str(rows.size())+" 种一级飞升神技。"}
 func _base_row(p:Dictionary)->Dictionary:
 	var stamp=p.get(KEY);var sid=p.get("type_id")
@@ -89,15 +97,20 @@ func _base_row(p:Dictionary)->Dictionary:
 	if stamp.size()!=4 or stamp.get("schema")!="kx.pet-art/local1" or stamp.get("type_id")!=sid or stamp.get("skill_id")!=id or not Role._exact_int(stamp.get("level"),1,1):return {}
 	if p.has("avatar") and p.avatar!=rows[id].appearance:return {}
 	return rows[id]
+func rank_context(p:Dictionary):
+	return monkey_ranks if p.get("type_id")==Ranks.MONKEY_TYPE else ranks
 func pet_row(p:Dictionary)->Dictionary:
-	return ranks.trained(_base_row(p),p)
+	return rank_context(p).trained(_base_row(p),p)
+func can_show_rank(p:Dictionary)->bool:
+	return p.has(KEY) and by_type.has(p.get("type_id","")) and not rank_context(p).uid(p).is_empty()
 func next_rank(p:Dictionary,key:String,ledger)->Dictionary:
 	if not p.get("pets") is Dictionary or not p.get("created_role") is Dictionary:return bad("缺失正式角色与个体名册。")
 	var pet=p.pets.get(key,{})
 	if not pet is Dictionary or cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机教学已关闭或名册有误。")
 	if ledger==null or ledger.root_path!=path or not ledger.inspect(pet).get("ok",false):return bad("出生资料与当前本机来源不一致。")
-	var q=ranks.offer(p,key,_base_row(pet))
-	if q.ok:q.source_fingerprint=rank_species_row
+	if pet.get("type_id")==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("本人真实飞升领取收据不符。")
+	var rc=rank_context(pet);var q=rc.offer(p,key,_base_row(pet))
+	if q.ok:q.source_fingerprint=monkey_species_row if rc.art_id==Ranks.MONKEY_ID else rank_species_row
 	return q
 func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
 	if not writer.is_valid() or not q.get("key") is String:return bad("保存不可用。")
@@ -112,13 +125,14 @@ func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
 	var saved=writer.call(candidate.duplicate(true))
 	if not saved is Dictionary or saved.get("ok")!=true:return bad("保存失败，未扣银或升阶。")
 	p.clear();p.merge(candidate,true)
-	return {"ok":true,"persisted":true,"message":"这只火云老道的化骨伤筋已修至%d阶。"%now.rank}
+	return {"ok":true,"persisted":true,"message":"这只%s的%s已修至%d阶。"%[candidate.pets[now.key].name,rows[now.skill].name,now.rank]}
 func offer(p:Dictionary,key:String)->Dictionary:
 	if cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机未开启飞升神技教学。")
 	if not p.get("pets") is Dictionary or not p.pets.get(key) is Dictionary:return bad("未选到已入册幻兽。")
 	var pet:Dictionary=p.pets[key];var sid=pet.get("type_id")
 	if not sid is String or not by_type.has(sid):return bad("没有这只幻兽的已核一级神技。")
 	var row:Dictionary=rows[by_type[sid]]
+	if sid==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("须真实本机飞升领取的这只孙悟空；无奖借宠或同样外观不能进修。")
 	if pet.has("avatar") and pet.avatar!=row.appearance:return bad("物种和外观不匹配。")
 	if pet.has(KEY):return bad("本宠已研习。" if not pet_row(pet).is_empty() else "本宠已有异常研习记录，未收取银两。")
 	if not Role._exact_int(p.get("gold"),0,100000000) or not Role._exact_int(p.get("wins"),0,100000000):return bad("银两或战绩数据无效。")
@@ -127,7 +141,11 @@ func offer(p:Dictionary,key:String)->Dictionary:
 	return {"ok":true,"skill":row.id,"key":key,"species":sid,"fee":int(cfg.silver_fee),"wallet":int(p.gold),"message":str(row.name)+" · "+str(row.cost)+"法力。"+HINT}
 func learn(p:Dictionary,quote:Dictionary,writer:Callable)->Dictionary:
 	if not writer.is_valid() or not quote.get("key") is String:return bad("保存不可用。")
-	var now=offer(p,quote.key);if not now.ok:return now
+	var now={}
+	if quote.get("species")==Ranks.MONKEY_TYPE:
+		var fresh=get_script().new();fresh.load_local(path);now=fresh.offer(p,quote.key)
+	else:now=offer(p,quote.key)
+	if not now.ok:return now
 	if now!=quote:return bad("名册、价格或余额有变，请重新预览。")
 	var candidate=p.duplicate(true);candidate.gold=int(p.gold)-int(now.fee)
 	candidate.pets[now.key][KEY]={"schema":"kx.pet-art/local1","type_id":now.species,"skill_id":now.skill,"level":1}
@@ -148,14 +166,27 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,legal:Array,ski
 			else:victim.erase("hg_pct")
 			sim._ev(e,"debuff",u.id,uid,id,2);e[-1].stat="incoming_damage";e[-1].percent=pct
 		return
-	# Use a normal-hit baseline once. Armor, guard and seeded damage rolls are local battle rules.
-	if not sim._apply(e,u,v,id,maxi(1,roundi(1.40*sim._damage(u,v,1.0)))):return
+	# Use this exact learned rank on a single normal-hit baseline, never one
+	# roll per visual phase. A true native monster marker, not look/name,
+	# selects the separately documented monster stun probability.
+	var rank=int(skill.get("rank",skill.get("level",1)));var pct=int(skill.get("percent",140))
+	var mob=bool(v.get("original_monster_target",false));var chance=int(skill.get("stun_monster_pct",40) if mob else skill.get("stun_player_pct",20))
+	var prior=int(v.hp);var base=int(sim._damage(u,v,1.0));var wanted=maxi(1,roundi(.01*float(pct)*base))
+	var proof={"rank":rank,"source_id":u.id,"source_body":u.source_appearance,"source_appearance":u.source_appearance,"source_type":u.source_type,"source_pet_key":str(u.get("source_pet_id","")),"source_pet_uid":str(u.get("assist_uid","")),"target_body":v.source_appearance,"target_id":v.id,"damage_pct":pct,"target_original_monster":mob,"chance_pct":chance,"hp_before":prior}
+	var own=u.get("auto_template")=="ascension_monkey"
+	if own:proof.art_scope="owned_ascension_monkey"
+	e[-1].merge(proof,true);e[-1].merge({"mp_before":int(u.mp)+int(skill.cost),"mp_after":int(u.mp),"mp_cost":int(skill.cost),"normal_hit_baseline":base,"requested_damage":wanted,"target_count":1},true)
+	var first=e.size();var landed=sim._apply(e,u,v,id,wanted)
+	for ev in e.slice(first):
+		if ev.get("actor")==u.id and ev.get("target")==v.id and (ev.get("skill")==id and ev.get("kind") in ["damage","defeat"] or ev.get("kind")=="evade" and ev.get("incoming_skill")==id):
+			ev.merge(proof,true);ev.hp_after=prior if ev.kind=="evade" else 0 if ev.kind=="defeat" else prior-int(ev.amount)
+	if not landed:return
 	if v.hp<=0 or e.any(func(x):return x.kind=="revive" and x.target==v.id):return
-	var mob=bool(v.get("original_monster_target",false))
-	var chance=40 if mob else 20
 	if sim.rng.randi_range(1,100)<=chance:
 		if preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):
-			e[-1].chance_pct=chance;return
-		v.pet_stun=2;sim._ev(e,"stun",u.id,v.id,id,2)
+			e[-1].merge(proof,true);return
+		v.pet_stun=2
+		v.pet_stun_proof={"rank":rank,"source_id":u.id,"source_body":u.source_appearance,"source_pet_uid":str(u.get("assist_uid",""))}
+		sim._ev(e,"stun",u.id,v.id,id,2)
 	else:sim._ev(e,"resist",u.id,v.id,id)
-	e[-1].chance_pct=chance
+	e[-1].merge(proof,true)

@@ -45,6 +45,7 @@ def val(m,v):
     t=m["type"]
     if t=="bool":ok=type(v) is bool
     elif t=="int_pair":ok=type(v) is list and len(v)==2 and all(type(x) is int and m["min"]<=x<=m["max"] for x in v)
+    elif t=="int_list":ok=type(v) is list and len(v)==m["length"] and all(type(x) is int and m["min"]<=x<=m["max"] for x in v)
     elif t=="species_ids":
         ok=type(v) is list and len(v)<=128 and all(type(x) is str and 0<len(x)<=8 and x.isascii() and x.isdecimal() and x==str(int(x)) for x in v) and len(v)==len(set(v))
     elif t=="enum":ok=type(v) is str and v in m["choices"]
@@ -70,6 +71,9 @@ def make(group,changes):
         total=sum(get(d,k) if k in already else f[k]["default"] for k in constraint["keys"])
         if not constraint["min"]<=total<=constraint["max"]:
             raise ValueError(f'{constraint["label"]}须为{constraint["min"]}–{constraint["max"]}，当前{total}')
+    for constraint in group.get("scaled_bounds",[]):
+        value=sum((get(d,k) if k in already else f[k]["default"])*coeff for k,coeff in constraint["terms"])
+        if not constraint["min"]<=value<=constraint["max"]:raise ValueError(constraint["label"])
     for constraint in group.get("ordered_bounds",[]):
         lo,hi=constraint["lower"],constraint["upper"]
         if (get(d,lo) if lo in already else f[lo]["default"]) > (get(d,hi) if hi in already else f[hi]["default"]):
@@ -84,7 +88,7 @@ def main(argv=None):
     if a.section and a.section not in g:raise ValueError("未知分组："+a.section)
     if a.action=="list":
         if a.changes or a.out_dir:raise ValueError("list 不能带写入选项")
-        return {"schema":"kx.tuning-list/1","sections":{k:{"file":v["file"],"fields":v["fields"],**({"sum_bounds":v["sum_bounds"]} if v.get("sum_bounds") else {}),**({"ordered_bounds":v["ordered_bounds"]} if v.get("ordered_bounds") else {})} for k,v in g.items() if not a.section or k==a.section}}
+        return {"schema":"kx.tuning-list/1","sections":{k:{"file":v["file"],"fields":v["fields"],**({"sum_bounds":v["sum_bounds"]} if v.get("sum_bounds") else {}),**({"ordered_bounds":v["ordered_bounds"]} if v.get("ordered_bounds") else {}),**({"scaled_bounds":v["scaled_bounds"]} if v.get("scaled_bounds") else {})} for k,v in g.items() if not a.section or k==a.section}}
     if not a.section:raise ValueError("指定 --section")
     group=g[a.section];overlay=make(group,a.changes)
     if a.action=="preview" and a.out_dir:raise ValueError("preview 不写文件")

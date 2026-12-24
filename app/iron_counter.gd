@@ -10,6 +10,7 @@ var save_to:Callable
 var order:Button
 var confirm:Button
 var repair:Button
+var reserve:Button
 var change:Button
 var status:Label
 var shelf:OptionButton
@@ -29,6 +30,7 @@ func setup(p:Dictionary,service,cb:Callable):
 	train=button("单机练剑",ask_train)
 
 	repair=button("清除失效的右手记录",ask_repair)
+	reserve=Button.new();reserve.name="SecondWeaponReserve";reserve.pressed.connect(_reserve_change);add_child(reserve)
 	status=Label.new();status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.size_flags_horizontal=SIZE_EXPAND_FILL;status.add_theme_font_size_override("font_size",13);add_child(status)
 	confirm.hide()
 	status.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -71,6 +73,16 @@ func update_view():
 		train.text="提升已佩武器熟练度"
 	train.visible=data.entries.size()>1 and data.eligible(profile)
 	order.tooltip_text=data.check(profile,"buy").message
+	var slot=preload("res://game/second_weapon_slot.gd")
+	var unpin=slot.held(profile,str(data.item_id))
+	var offer=slot.bind_option(profile,str(data.item_id),data,true) if unpin else {}
+	reserve.text=("解除第二武器位 · " if unpin else "登记到第二武器位 · ")+name_
+	reserve.disabled=not save_to.is_valid() or (not offer.get("ok",false) if unpin else not slot.good_id(data.item_id) or data.hand(profile)==data.item_id or slot.piece(profile,str(data.item_id)).is_empty())
+	reserve.tooltip_text="选择本人已持有、不同于主手的一把原白品。第二位不叠加属性；战中辅助→换兵器。"
+func _reserve_change():
+	var slot=preload("res://game/second_weapon_slot.gd");var id=str(data.item_id)
+	var r=slot.store(profile,id,data,slot.held(profile,id),save_to);status.text=r.message;update_view()
+	if r.ok:committed.emit()
 func ask():
 	var r=data.quote(profile,"buy");confirm.text="确认购武器" if school_mode else "确认购剑"
 	status.text=("花%d两买%s？购买后仍须佩戴。"%[data.record.price,data.record.name]) if r.ok else r.message

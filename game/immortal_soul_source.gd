@@ -17,6 +17,7 @@ var signature=""
 var pins={}
 var candidates={}
 var substitutes=[]
+var native_pool
 var report={}
 static func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
 func pin(rel:String)->bool:
@@ -54,7 +55,7 @@ func items()->bool:
 		found[key]=true
 	return found.size()==ITEMS.size()
 func prepare(base:String)->Dictionary:
-	root=base;signature="";pins={};candidates={};substitutes=[];report={"maps":[],"candidates":[],"original_implemented":false}
+	root=base;signature="";pins={};candidates={};substitutes=[];native_pool=null;report={"maps":[],"candidates":[],"original_implemented":false}
 	if Rank.row_grade(base,11).is_empty():return no("需实际5670原地仙级别来源。")
 	for f in ["version.dat","ini/GodLevelType.dat","ini/Questinfo.dat","ini/GameMap.dat","ini/monstertype.ini","ini/EudemonType.ini","ini/sdb_tsv/ItemType.tsv"]:
 		if not pin(f):return no("必要原资料缺失或来源歧义："+f)
@@ -100,6 +101,7 @@ func prepare(base:String)->Dictionary:
 			substitutes.append(row)
 			if substitutes.size()==6:break
 	if substitutes.size()<6:return no("当前本机替代演武至少需要6种完整原模型，本机实际%d。"%substitutes.size())
+	native_pool=pool # reuse the real registry already prepared for this exact source
 	var keys=pins.keys();keys.sort();var proof=[]
 	for k in keys:proof.append(k+":"+pins[k][2])
 	signature="\n".join(proof).sha256_text()

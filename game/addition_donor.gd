@@ -29,6 +29,7 @@ static func no(msg:String,code:="invalid")->Dictionary:return {"ok":false,"messa
 static func ledger_ok(p:Dictionary,a:Dictionary)->bool:
 	return not a.is_empty() and State.valid_material(p,a) and State.valid_socket_material(p,a) and State.valid_repair_material(p,a) and State.valid_refine_material(p,a) and State.valid_dragon_material(p,a) and State.valid_attach_basic(p,a)
 static func worn(p:Dictionary,id:String)->bool:
+	if preload("res://game/second_weapon_guard.gd").held(p,id):return true
 	# Check the raw slot references as well; a broken or unrecognized worn record
 	# must not make a previously selected item silently consumable.
 	if p.get("equipped")==id or Iron.hand(p)==id or p.get(Iron.KEY)==id:return true

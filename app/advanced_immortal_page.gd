@@ -14,11 +14,15 @@ var status:Label
 var confirm:ConfirmationDialog
 var pending={}
 var controls={}
+var births
+var pool
+const Monkey=preload("res://game/ascension_monkey_reward.gd")
 func label_(parent:Node,t:String,sz:int=15)->Label:
 	var l=Label.new();l.text=t;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",sz);parent.add_child(l);return l
 func button_(parent:Node,t:String,cb:Callable)->Button:
 	var b=Button.new();b.text=t;b.custom_minimum_size.y=36;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;b.pressed.connect(cb);parent.add_child(b);return b
-func setup(m,p:Dictionary,save_:Callable):
+func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
+	births=births_;pool=pool_
 	model=m;profile=p;writer=save_;name="AdvancedImmortalPage";add_theme_constant_override("separation",8)
 	var top=HBoxContainer.new();add_child(top);var title=label_(top,"地仙进阶 · 本机妖魂试炼",24);title.size_flags_horizontal=SIZE_EXPAND_FILL
 	button_(top,"返回飞升",func():back_requested.emit())
@@ -52,6 +56,12 @@ func setup(m,p:Dictionary,save_:Callable):
 			ask("points",delta,"确认分配所选次数？不改变元婴属性或原降阶记录。"))
 		button.name="AdvancedImmortalAllocate";button.disabled=point.remaining<=0
 	else:label_(area,point.message)
+	var monkey=Monkey.preview(p,model.source.root,births,pool)
+	if e.rank>=19 or p.has(Monkey.KEY):
+		label_(area,"历史高级地仙奖励 · 太上老君领取（本机独立替代）",18)
+		var gift=button_(area,"我要领取孙悟空（本机0星）",func():ask("monkey",monkey,monkey.message))
+		gift.name="AscensionMonkeyReward";gift.disabled=not monkey.ok;gift.tooltip_text=monkey.message
+		label_(area,monkey.message)
 	if complete:return
 	var original=button_(area,"原版妖魂阵/劫星阵（原服务器与原地图缺证，锁定）",func():pass)
 	original.disabled=true
@@ -116,6 +126,7 @@ func _commit():
 		"points":q=Points.preview(profile,model.source.root,pr.value)
 		"exchange":q=model.exchange(profile,pr.value)
 		"retune":q=model.retry_tune(profile)
+		"monkey":q=Monkey.claim(profile,model.source.root,births,pool,pr.value)
 	if not q.get("ok",false):status.text=str(q.get("message","实际操作未通过。"));return
 	var written=writer.call(q.profile) if writer.is_valid() else {}
 	if not written is Dictionary or not written.get("ok",false):status.text="尚未保存，原状态不变。";return

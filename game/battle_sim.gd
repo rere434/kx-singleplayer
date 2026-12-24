@@ -1,4 +1,5 @@
 extends RefCounted
+const Weapons=preload("res://game/weapon_exchange.gd")
 const FrontBack=preload("res://game/frontback.gd")
 const ActiveProtect=preload("res://game/active_protect.gd")
 const GhostRev=preload("res://game/shura_ghost_revival.gd")
@@ -22,6 +23,7 @@ const Advanced=preload("res://game/school_advanced_dots.gd")
 const AdvancedLessons=preload("res://game/school_advanced_dot_lessons.gd")
 const Traps=preload("res://game/school_traps.gd")
 const Counter=preload("res://game/school_counter.gd")
+const HiddenGuard=preload("res://game/local_hidden_defend.gd")
 const CounterLessons=preload("res://game/school_counter_passives.gd")
 const ResistBridge=preload("res://game/control_resistance_bridge.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
@@ -59,6 +61,9 @@ const Capture=preload("res://game/capture_system.gd")
 const PetJournal=preload("res://game/pet_journal.gd")
 const TemperingBattle=preload("res://game/pet_tempering_battle.gd")
 var book
+var weapon_pair:Dictionary={}
+var weapon_base_attack:int=0
+var weapon_note:String=""
 var frontback_opts:Dictionary={}
 var frontback_owned:Dictionary={}
 var frontback_at:int=-1
@@ -103,6 +108,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+	weapon_pair={};weapon_base_attack=0;weapon_note=""
 	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
@@ -140,7 +146,11 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if not field.has(id):continue
 			active=field[id]
 			ref_id=active.id;disp=str(active.get("name",disp));source_type=str(active.get("type_id",""))
-			if active.get("origin")=="local_egg_hatch":
+			if active.get("origin")=="local_ascension_monkey":
+				var monkey=preload("res://game/ascension_monkey_reward.gd").combat_pet(profile,active,book.pet_core.births)
+				if monkey.is_empty():continue
+				t=t.duplicate(true);t.mp=monkey.mp;auto_id="ascension_monkey";skills=monkey.skills;visual=monkey.source_appearance
+			elif active.get("origin")=="local_egg_hatch":
 				# The new individual gets only its own uploaded-source species facts, never the old example pet's spells.
 				var owned={} if book.egg_catalog==null else book.egg_catalog.combat_pet(active,id)
 				if owned.is_empty():continue # A stale deployed flag does not authorize an invisible/default fighter.
@@ -174,12 +184,13 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and not GP.binds(key,_school_rows[key])))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=HiddenGuard.ID and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and not GP.binds(key,_school_rows[key])))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var immortal=preload("res://game/immortal_points.gd").bonus(profile,book.pet_offices.root_path)
 			h+=int(immortal.hp);mp+=int(immortal.mp);a+=int(immortal.atk);d+=int(immortal.def);s+=int(immortal.spd)
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
+			weapon_base_attack=int(stats[2])
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts,book.addition_source)
 			var protected=book.armor.stats(profile,d,s,book.addition_source,Gear.speed_parts(profile,book.catalog.items));d=protected[0];s=protected[1]
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
@@ -204,6 +215,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			soul_receipt=Souls.receipt(office_bonus,battle_id,book.pet_offices.root_path)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
+			HiddenGuard.initial(u,identity,_school_rows.get(HiddenGuard.ID,{}))
 			u.dragon_recorded_battle_power=int(dragon_fx.get("battle_power",0));u.high_add_set_proof=set_fx.get("sets",{});u.high_add_recorded_battle_power=int(set_fx.get("battle_power",0))
 			if not office_bonus.get("parts",[]).is_empty():u.local_pet_office=office_bonus
 			for key in ["400306","400304"]:
@@ -277,6 +289,8 @@ func expire_vitals()->bool:
 func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if not weapon_note.is_empty():info.weapon_exchange_note=weapon_note
+	if not weapon_pair.is_empty() and int(weapon_pair.serial)>0:info.weapon_exchange={"battle_id":battle_id,"owner":weapon_pair.owner,"initial":weapon_pair.initial,"secondary":weapon_pair.secondary,"active":weapon_pair.active,"serial":weapon_pair.serial}
 	if not frontback_note.is_empty():info.frontback_note=frontback_note
 	if not protect_feedback.is_empty():info.active_protect_note=protect_feedback.reason
 	if not traps.is_empty():info.traps=traps.duplicate(true)
@@ -301,8 +315,9 @@ func snapshot()->Dictionary:
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
-	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return {}
+	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==HiddenGuard.ID or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
+	if id==Weapons.ID:return {"id":id,"name":"换兵器","description":"交换本人已登记的两把实物；仅持用的一把提供攻击。","target_kind":"self","cost":0}
 	if id==FrontBack.ID:return {"id":id,"name":"换位","description":"本人和在场主将互换实际位置，不交换人物或幻兽。","target_kind":"ally","cost":0}
 	if id==ActiveProtect.ID:return {"id":id,"name":"保护","description":"选一位在场同伴，替其抵挡一次普通攻击。","target_kind":"ally","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
@@ -320,13 +335,14 @@ func actions()->Array:
 	expire_vitals()
 	var a=[]
 	if result!="" or not units.has(actor):return a
-	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else [])+([FrontBack.ID] if FrontBack.can(self) else []):
+	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else [])+([FrontBack.ID] if FrontBack.can(self) else [])+([Weapons.ID] if Weapons.can(self) else []):
 		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
 		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
 		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():row.enabled=false
 		a.append(row)
 	return a
 func targets(id:String)->Array:
+	if id==Weapons.ID:return ["hero1"] if Weapons.can(self) else []
 	if id==FrontBack.ID:return ["pet1"] if FrontBack.can(self) else []
 	if id==ActiveProtect.ID:return ActiveProtect.targets(self)
 	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return []
@@ -442,14 +458,14 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		if v.hp==0:
 			_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
 	return true
-func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
+func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={})->int:
 	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
 	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
 	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
 	if u.formation>0 and Arrays.active(u).is_empty():core*=1.+u.get("formation_rate",_v.formation_bonus)
 	if v.weak>0:core*=1.+_v.weak_bonus
 	if v.formation>0 and Arrays.active(v).is_empty():core*=1.+v.get("formation_rate",_v.formation_bonus)
-	if v.guard:core*=_v.guard_factor
+	if v.guard:core*=HiddenGuard.basic_factor(guard_proof,core,_v.guard_factor)
 	return maxi(1,roundi(core))
 # Host enables only on actual ordinary fights; no trial, borrowed roster or quest seed.
 func enable_god_power(profile:Dictionary,source:String)->bool:return GP.enable(self,profile,source)
@@ -575,7 +591,10 @@ func _advance(e:Array):
 		var sleep_skill=TrioBranch.sleep_id(u);var sleep_proof=TrioBranch.sleep_state_proof(u).duplicate(true)
 		var shura_sleeping=TrioBranch.on_turn(self,e,u)
 		var stunned=int(u.get("pet_stun",0))>0
-		if stunned:u.pet_stun=int(u.pet_stun)-1
+		var stun_proof=u.get("pet_stun_proof",{}).duplicate(true)
+		if stunned:
+			u.pet_stun=int(u.pet_stun)-1
+			if int(u.pet_stun)==0:u.erase("pet_stun_proof")
 		if u.get("fatigue_phase",0)>0:
 			if u.fatigue_phase==2:
 				u.fatigue_phase=1;u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
@@ -585,7 +604,9 @@ func _advance(e:Array):
 		if stunned:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
-			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
+			_ev(e,"skip",actor,actor,"6101342")
+			if not stun_proof.is_empty():e[-1].merge({"rank":stun_proof.rank,"active_skill":"6101342","status_source_id":stun_proof.source_id,"status_source_body":stun_proof.source_body,"status_source_pet_uid":stun_proof.source_pet_uid,"target_body":u.source_appearance},true)
+			_age(u);continue
 		if shura_sleeping:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,sleep_skill);e[-1].merge({"rank":int(sleep_proof.get("rank",1)),"active_skill":sleep_skill,"status_source_id":str(sleep_proof.get("source_id","")),"status_source_body":str(sleep_proof.get("source_body",""))},true);_age(u);continue
@@ -624,6 +645,11 @@ func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 func act(id:String,target:String)->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
+	if id==Weapons.ID:
+		if target!="hero1" or not Weapons.can(self):return _err("本人的第二武器位不可切换。")
+		if weapon_pair.cost=="consume_turn" and Followup.ready_release(units.hero1,round_no):
+			var pre:Array=[];Followup.abandon(self,pre,units.hero1,"改用换兵器，蓄气取消");var q=Weapons.perform(self);q.events=pre+q.events;return q
+		return Weapons.perform(self)
 	if id==FrontBack.ID:
 		if target!="pet1" or not FrontBack.can(self):return _err("本人或当前出战主将不能换位。")
 		if frontback_opts.cost=="consume_turn" and Followup.ready_release(units.hero1,round_no):
@@ -792,12 +818,14 @@ func act(id:String,target:String)->Dictionary:
 				"6100320":ratio=_v.clone_power
 				"6101173":ratio=_v.sleep_power
 				"6101360":ratio=_v.bite_power
-			var dmg:=_damage(u,v,ratio)
+			var guard_proof=HiddenGuard.attempt(u,v) if id=="attack" else {}
+			var dmg:=_damage(u,v,ratio,guard_proof)
 			var old_hp:int=v.hp
 			var first_hit=e.size()
 			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)),active_order)
 			ActiveProtect.finish(self,active_order,landed)
 			if id=="attack":
+				if landed:HiddenGuard.tag(e,first_hit,guard_proof)
 				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
 				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
 				if landed:Counter.after_basic(self,e,u,v,first_hit)
@@ -827,6 +855,7 @@ func act(id:String,target:String)->Dictionary:
 		if not status.is_empty():status.turns=int(sk.turns)
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
+		if effect.has("local_guard_break"):last_message+=" · 本机防御破坏（仅基础防御动作倍率）"
 		if effect.kind=="local_wood_guard":last_message+=" · 单机木甲抵消"+str(effect.amount)+"点"
 		if local_boss_armor_pct>0 and effect.kind=="defeat" and effect.target=="enemy2":last_message+=" · 护卫倒下，木甲解除"
 		if effect.kind=="active_interpose" and units.has(effect.actor) and units.has(effect.target):last_message+=" · "+str(units[effect.actor].name)+"为"+str(units[effect.target].name)+"挡下普攻"
