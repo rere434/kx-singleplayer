@@ -55,4 +55,4 @@ static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String=""
 	return ""
 static func full_message(count:int,capacity:int,caged:bool=false)->String:
 	var kept="这只幻兽仍在原笼，不再付费或重新捕捉。" if caged else "这枚成蛋留在原格，不再付费、不重新孵化。"
-	return "随身幻兽已满（%d/%d）。%s可去探索的「地图 → 本机房屋管理 → 幻兽仓库」寄存一只未任职储备宠，腾位后回来领取；未建宠仓须先建设。"%[count,capacity,kept]
+	return "随身幻兽已满（%d/%d）。%s可去探索的「地图 → 本机房屋管理 → 幻兽仓库」寄存一只未任职储备宠，腾位后回来领取；未建宠仓须先建设。也可在幻兽名单查看是否已到等级，可免费开启下一随身格。"%[count,capacity,kept]

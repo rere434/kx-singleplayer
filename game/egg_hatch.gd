@@ -236,7 +236,9 @@ func quote()->Dictionary:
 	if held:
 		if native==null or native.ledger(profile).is_empty() or int(profile.inventory.get(evidence.item,0))<1:return no("持蛋来源或数量未核。","source")
 		var cap=Cap.new();var copy=profile.duplicate(true)
-		if not cap.attach_profile(copy).ok or copy.pets.size()>=int(cap.cfg.local.pet_capacity):return no("随身幻兽已满或档案异常；未消耗蛋。","full")
+		if not cap.attach_profile(copy).ok:return no("档案异常；未消耗蛋。","full")
+		var room_=cap.carry_room(copy)
+		if not room_.ok:return no(str(room_.message)+" 未消耗蛋。","full")
 		return {"ok":true,"message":"确认孵化消耗实物蛋一枚，不再扣银。","price":0,"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256,"payment":"held_egg","count":int(profile.inventory[evidence.item]),"serial":next_serial(profile)-1}
 	if int(profile.gold)<int(cfg.price_silver):return no("银两不足。","gold")
 	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256}
@@ -260,7 +262,8 @@ func can_claim()->Dictionary:
 	if now()<int(j.due):return no("仍在孵化。","wait")
 	var c=Cap.new();var p=profile.duplicate(true)
 	if not c.attach_profile(p).ok:return no("幻兽档异常，未领取。","save")
-	if p.pets.size()>=int(c.cfg.local.pet_capacity):return no(Custody.full_message(p.pets.size(),int(c.cfg.local.pet_capacity)),"full")
+	var room_=c.carry_room(p)
+	if not room_.ok:return no(Custody.full_message(p.pets.size(),int(room_.limit)) if room_.get("full",false) else str(room_.message)+" 原蛋留格。","full")
 	return {"ok":true,"message":"孵化完成，可领取真实个体。"}
 func commit(p:Dictionary)->bool:
 	if not writer.is_valid() or not valid_save(p):return false

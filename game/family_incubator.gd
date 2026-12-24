@@ -126,7 +126,8 @@ func collect(p:Dictionary,slot:String,id:String,uid:String)->Dictionary:
 	var conflict=Custody.conflict(p,id,uid,"family",slot)
 	if conflict!="":return no(conflict)
 	if not cap.attach_profile(c).ok:return no("随身名册未通过校验；原蛋保留，不自动修档。")
-	if c.pets.size()>=int(cap.cfg.local.pet_capacity):return no(Custody.full_message(c.pets.size(),int(cap.cfg.local.pet_capacity)))
+	var room_=cap.carry_room(c)
+	if not room_.ok:return no(Custody.full_message(c.pets.size(),int(room_.limit)) if room_.get("full",false) else str(room_.message)+" 原蛋留格。")
 	c.pets[id]=j.pet.duplicate(true);d.slots.erase(slot);d.rev=int(d.rev)+1;c[KEY]=d;Journal.released(c,id,model.births)
 	if state(c).is_empty() or model.ledger(c).is_empty():return no("领取候选不一致；旧蛋保留。")
 	return {"ok":true,"profile":c,"message":j.pet.name+"已领取，未强制出战。","id":id}

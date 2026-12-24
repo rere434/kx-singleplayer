@@ -10,7 +10,7 @@ const BASE="res://rules/god_power_policy.json"
 const OVER="user://god_power.local.json"
 const SKILL="600006"
 const COST=300
-const COSTS={"600006":300,"200115":500,"300000":500}
+const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300}
 static func binds(id:String,row:Dictionary)->bool:
 	return id in COSTS and row.get("gp_cost")==COSTS[id] and (id!="300000" or row.get("rank")==1)
 

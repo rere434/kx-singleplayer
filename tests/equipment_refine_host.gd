@@ -46,7 +46,7 @@ func run():
 	if not ck(b!=null and pick_bind(b,id) and use_binding(b,"bind") and State.record(ui.profile,id).has("binding") and click("返回人物背包"),"actual previously enhanced weapon bound"):finish();return
 	var base=State.record(ui.profile,id).duplicate(true);var charm_base=State.record(ui.profile,charm).duplicate(true)
 	var pg=refine_open()
-	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==121 and pg.system.source.types.size()==27 and pick_refine(pg,id) and pg.refine.disabled,"native 121 ranks/27 types; no free original stone"):finish();return
+	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==121 and pg.system.source.types.size()>=RefineSource.TYPES.size() and pick_refine(pg,id) and pg.refine.disabled,"native 121 ranks/all required types; no free original stone"):finish();return
 	var s=pg.system.source
 	ck(s.effect(32,"atk",3).value==396 and s.effect(33,"atk",3).value==409 and s.effect(100,"atk",3).value==1500 and s.effect(120,"atk",3).value==2000 and s.effect(121,"atk",3).is_empty() and s.effect(33,"atk",1).is_empty(),"two independent original screenshot anchors and exact cap")
 	var money=int(ui.profile.gold)
@@ -88,5 +88,5 @@ func run():
 	if not ck(await auto_win() and click("返回地图") and int(ui.profile.wins)==20,"actual ordinary battle award persists previous enhancements and refine"):finish();return
 	var end=disk().profile
 	ck(end.wins==20 and State.record(end,dest).refine.value==12 and State.record(end,charm).refine.value==8 and State.record(end,dest).has("binding"),"cold save after real victory")
-	measures={"source_ranks":121,"source_title_rows":12,"source_type_count":27,"chance_bp":6500,"actual_two_successes_and_one_failure":true,"seeded_outcomes_for_test_only":true,"local_three_stone_silver":162,"weapon_from":id,"weapon_to":dest,"weapon_uid":3,"attack_gain":12,"mana_uid":4,"mana_gain":8,"mana_mapping_local_config":true,"real_next_wins":end.wins}
+	measures={"source_ranks":121,"source_title_rows":12,"source_type_count":s.types.size(),"chance_bp":6500,"actual_two_successes_and_one_failure":true,"seeded_outcomes_for_test_only":true,"local_three_stone_silver":162,"weapon_from":id,"weapon_to":dest,"weapon_uid":3,"attack_gain":12,"mana_uid":4,"mana_gain":8,"mana_mapping_local_config":true,"real_next_wins":end.wins}
 	finish()

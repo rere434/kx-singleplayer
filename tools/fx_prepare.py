@@ -7,6 +7,7 @@ from fx_group_cache import Cache, scan_sources, source_record, canonical, fileha
 import atexit
 from plain_config import choose
 from fx_baker import c3, bake
+from native_action_attachment_audit import audit as action_attachment_audit, normalize as action_attachment_queries
 
 
 # Independent SkillStatus rows, recovered from the actual client table. These
@@ -191,10 +192,14 @@ def main():
  p.add_argument('--resume-root',type=Path,help='Use an independent persistent, content-addressed group cache when preparing a staging manifest')
  p.add_argument('--admitted-only',action='store_true',help='Only bake the current verified admission snapshot rank media dependencies')
  p.add_argument('--limit-new-groups',type=int,help='Stop at a safe persisted group checkpoint without publishing a half manifest; repeat to resume')
+ p.add_argument('--action-attachment',action='append',default=[],help='explicit look:weapon:action; prepare only exact original row candidates with same-directory motion into diagnostic cache; never runtime bind')
  p.add_argument('--allow-inferred-materials',action='store_true',help='Opt in to historical same-number material preview; never label inferred as exact')
  a=p.parse_args();root=a.root.resolve();cache=a.cache.resolve();project=Path(__file__).resolve().parents[1]
  if a.limit_new_groups is not None and a.limit_new_groups<1:p.error('limit must be positive')
  if a.skills and a.admitted_only:p.error('--skills and --admitted-only are distinct selections')
+ if a.action_attachment and (not a.skills or a.resume_root):p.error('action attachment diagnostic requires explicit --skills and its own direct --cache')
+ try:queries=action_attachment_queries(a.action_attachment)
+ except ValueError as err:p.error(str(err))
  resume=a.resume_root.resolve() if a.resume_root else cache
  if a.resume_root and (cache==resume or resume not in cache.parents):p.error('staging must be a separate child of the resume cache')
  for q in (cache,resume):
@@ -208,7 +213,7 @@ def main():
   if (a.admitted_only or a.skills) and (resume/'effects.json').is_file():
    old=json.loads((resume/'effects.json').read_text(encoding='utf-8'))
    wanted='admitted_only' if a.admitted_only else 'explicit_skills'
-   if old.get('admission',{}).get('selection')!=wanted:p.error('choose a separate partial cache; will not overwrite a full or different selection')
+   if old.get('admission',{}).get('selection')!=wanted or old.get('actionAttachmentQueries',[])!=queries:p.error('choose a separate partial/attachment cache; will not overwrite a different selection')
   direct_guard=guard(resume);direct_guard.__enter__();atexit.register(direct_guard.__exit__,None,None,None)
   direct_stage=tempfile.TemporaryDirectory(prefix='.fx-stage-',dir=resume);cache=Path(direct_stage.name)
  sources=[root/'c3/effect']+([a.extra_fx.resolve()] if a.extra_fx else [])
@@ -218,6 +223,8 @@ def main():
  cache.mkdir(parents=True,exist_ok=True)
  fields={'strIntoneEffect':('intone','caster'),'strIntoneScreenEffect':('intone','screen'),'strAtkEffect':('attack','caster'),'strAtkScreenEffect':('attack','screen'),'strGroundEffect':('hit','ground'),'strGScreenEffect':('hit','screen'),'strDirEffect':('hit','target'),'strHitEffect':('hit','target'),'strHitScreenEffect':('hit','screen'),'strBackEffect':('back','caster'),'strBackScreenEffect':('back','screen')}
  groups={};dirs=scan_sources(sources)
+ try:attachments=action_attachment_audit(root,queries,a.extra_fx,dirs=dirs) if queries else {}
+ except (OSError,ValueError,UnicodeError) as err:p.error(str(err))
  audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
  routes={};idset=set(a.skills or []);needed=set()
  magic=choose(root,'ini/sdb_tsv/MagicType.tsv')
@@ -284,9 +291,11 @@ def main():
  if a.admitted_only:traps={k:v for k,v in traps.items() if k in active_keys}
  for refs in traps.values():needed.update(v for v in refs if v!="NULL")
 
+ needed.update(attachments.get("private_candidate_bake_groups",[]))
+
  # Existing priority source holes are explicit, never filled by similarly named groups.
  # Prioritize actual admitted cast/status/flight/array/trap dependencies even in full-table mode.
- priority=ranked_needed|{'magic_100003_3','conjure-moon'}
+ priority=ranked_needed|{'magic_100003_3','conjure-moon'}|set(attachments.get('private_candidate_bake_groups',[]))
  for k,refs in status.items():
   if (k if ':' in k else k+':1') in active_keys:priority.update(refs)
  for k,refs in arrays.items():
@@ -366,7 +375,7 @@ def main():
   if direct_stage is not None:
    for g in groups.values():
     if 'src' in g:g['src']='atlases/'+filehash(cache/g['src'])+'.webp'
-  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed')
+  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed')
  atomic_json((resume if direct_stage is not None else cache)/'effects.json',result)
  if direct_stage is not None:
   direct_stage.cleanup();direct_guard.__exit__(None,None,None);atexit.unregister(direct_guard.__exit__)

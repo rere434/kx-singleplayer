@@ -144,10 +144,17 @@ func cages(p:Dictionary)->Array:
 		for id in rows:
 			var a:Dictionary=rows[id].pet.duplicate(true);a.id=id;out.append(a)
 	return out
+func carry_view(p:Dictionary)->Dictionary:
+	if cfg.is_empty():return {"ok":false,"message":"随身容量配置无效。"}
+	return preload("res://game/pet_roster_space.gd").inspect(p,int(cfg.local.pet_capacity))
+func carry_room(p:Dictionary)->Dictionary:
+	if cfg.is_empty():return {"ok":false,"message":"随身容量配置无效。"}
+	return preload("res://game/pet_roster_space.gd").room(p,int(cfg.local.pet_capacity))
 func release_preview(p:Dictionary,id:String)->Dictionary:
 	if not _ok(p):return _not_ready()
 	if not ledger(p).cages.has(id):return _r(false,"no_cage","此牢笼不存在或已经取出。")
-	if p.pets.size()>=cfg.local.pet_capacity:return _r(false,"party_full",Custody.full_message(p.pets.size(),int(cfg.local.pet_capacity),true))
+	var room_=carry_room(p)
+	if not room_.ok:return _r(false,"party_full" if room_.get("full",false) else "space",Custody.full_message(p.pets.size(),int(room_.limit),true) if room_.get("full",false) else str(room_.message)+" 本笼保留。")
 	var c:Dictionary=p.capture.cages[id].pet;var uid=""
 	if c.has("birth6"):
 		var born=c.birth6

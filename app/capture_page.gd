@@ -103,6 +103,7 @@ var btn_deploy:Button
 var btn_recall:Button
 var panels:Array[Control]=[]
 var seat_buttons:Array[Button]=[]
+var roster_space
 var carry_count:Label
 var type_looks:Dictionary={}
 var faces:Dictionary={}
@@ -250,9 +251,9 @@ func build_roster():
 	var cells=GridContainer.new();cells.name="FirstEchelonGrid";cells.columns=3;cells.add_theme_constant_override("h_separation",3);cells.add_theme_constant_override("v_separation",3);formation.add_child(cells)
 	for i in Relief.FIRST_CAP:
 		var b=slot_button(cells);b.pressed.connect(_choose_reserve.bind(true,i));first_slots.append(b)
-	var later=hbox(formation)
-	for label_ in ["第二梯队（未开放）","第三梯队（未开放）"]:
-		var unavailable=button(label_,func():pass,later);unavailable.disabled=true;unavailable.add_theme_font_size_override("font_size",11);unavailable.custom_minimum_size.y=22
+	roster_space=preload("res://app/pet_roster_space_grid.gd").new();formation.add_child(roster_space)
+	roster_space.finished.connect(func(r):
+		on_result(r);refresh())
 	var listbox=card(roster);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
 	pet_picker=make_picker(listbox,3);pet_picker.size_flags_vertical=SIZE_EXPAND_FILL;pet_picker.fixed_column_width=72;pet_picker.fixed_icon_size=Vector2i(44,44);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
 	deputy_button=button("登记为候补副将",_deputy,listbox);first_button=button("登记第一梯队",_first.bind(0),listbox)
@@ -266,7 +267,7 @@ func build_roster():
 	btn_deploy=button("让它出征",deploy_selected,ops);btn_recall=button("召回到储备",recall_selected,ops)
 	pet_reason=prose("",13,WARN);foot.add_child(pet_reason)
 	native_card=preload("res://app/native_trait_card.gd").new();p.add_child(native_card);native_card.hide()
-	p.add_child(prose("保留双出阵位。副将1/2按顺序替补主将；第一梯队九格仅主动召唤。先选储备宠，再点空格登记。二/三梯队不开放。",12))
+	p.add_child(prose("保留双出阵位。副将1/2按顺序替补主将；第一梯队九格仅主动召唤。先选储备宠，再点空格登记。二/三梯队下方逐格开启随身空间，不增加出阵位。",12))
 func slot_button(w:Node)->Button:
 	var b=Button.new();b.custom_minimum_size=Vector2(93,37);b.size_flags_horizontal=SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size",12);b.add_theme_constant_override("icon_max_width",30);b.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -356,7 +357,9 @@ func redraw_seats(party:Array)->void:
 			var shown=preload("res://game/local_star_assessment.gd").effective(q)
 			if shown>int(q.get("total_stars",0)):b.text+=" / 本机%d★"%shown
 		b.tooltip_text="可从下方选择储备幻兽出征" if q.is_empty() else "选定 "+str(q.name)
-	carry_count.text="%d 只"%roster_rows.size()
+	var view_=system.carry_view(user_profile)
+	carry_count.text=("%d / %d 只"%[roster_rows.size(),int(view_.limit)]) if view_.ok else ("%d 只 / 上限待核"%roster_rows.size())
+	roster_space.bind_model(user_profile,int(system.cfg.local.pet_capacity),persist_profile,view_)
 	redraw_reserve()
 func redraw_reserve():
 	var deputies=Relief.ranked(user_profile);var first=Relief.first(user_profile);var valid=deputies.size()==2 and first.size()==Relief.FIRST_CAP

@@ -50,6 +50,9 @@ var worn:Button
 var control_info:Label
 var power_info:Button
 var stat_values:Array=[]
+var compare_button:Button
+var compare_panel:AcceptDialog
+var last_comparison:Dictionary={}
 var silver:Label
 var spirit:Label
 var detail:Label
@@ -318,6 +321,7 @@ func _build()->void:
 	prev=_button("‹",nav,_change.bind(-1));page_info=Label.new();nav.add_child(page_info);next=_button("›",nav,_change.bind(1))
 	experience_status_button=_button("经验药效",nav,func():open_experience_draughts());experience_status_button.name="ExperienceDraughtStatus"
 	detail=Label.new();info.add_child(detail);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(321,66);detail.add_theme_font_size_override("font_size",15)
+	compare_button=_button("穿脱对比",nav,show_wear_comparison);compare_button.tooltip_text="只读比较实际穿脱前后的五维"
 	receipt_note=Label.new();receipt_note.name="PurchaseMarker";nav.add_child(receipt_note)
 	receipt_note.visible=false;receipt_note.custom_minimum_size.x=177;receipt_note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;receipt_note.mouse_filter=MOUSE_FILTER_IGNORE
 	receipt_note.add_theme_color_override("font_color",Color("#f9dc90"));receipt_note.add_theme_font_size_override("font_size",15)
@@ -560,6 +564,7 @@ func refresh()->void:
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
 	var created=preload("res://game/role_creation.gd").get_role(profile)
 	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
+	compare_button.visible=main_hero and not is_recent and (growth.book.catalog.items.has(selected) or growth.book.armor.rows.has(selected))
 	for slot in slots:
 		var id:=Gear.worn(profile,slot) if main_hero else "";var sb:Button=slots[slot]
 		sb.icon=null if id.is_empty() else _icon(id);sb.text=Gear.SLOTS[slot].left(1) if sb.icon==null else ""
@@ -691,7 +696,7 @@ func refresh()->void:
 	elif growth.book.catalog.items.has(selected):
 		var t:Dictionary=growth.book.catalog.items[selected]
 		detail.text="%s　×%d　%s\n%s · 需Lv.%d · %s\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),msg,Gear.SLOTS[Gear.slot_for(selected)],int(t.usRequiredLevel),Gear.statline(t),Gear.compare(profile,growth.book.catalog.items,selected)]
-		var projected:=Gear.preview_delta(profile,growth.book,selected)
+		var projected:=Gear.preview_delta(profile,growth.book,selected).replace("穿后：","仅基础饰品：")
 		if projected!="":detail.text+=" · "+projected
 		if growth.book.wear_source.has(selected):detail.text+="\n"+Addition.durability_text(profile,selected,t)
 		var marked=Addition.record(profile,selected)
@@ -777,3 +782,9 @@ func open_held_egg()->void:
 	var w=preload("res://app/family_hatch_window.gd").new();family_egg_popup=w;add_child(w)
 	w.changed.connect(func(msg):refresh();state_note.text=msg)
 	w.open(profile,source,growth.initials,iron_save);w.use_one_held(picked,mode)
+func show_wear_comparison():
+	if is_instance_valid(compare_panel) or not is_instance_valid(compare_button) or not compare_button.visible:return
+	last_comparison=preload("res://game/physical_wear_comparison.gd").primary(profile,growth.book,growth,selected)
+	compare_panel=AcceptDialog.new();compare_panel.title="本机穿脱对比 · "+_name(selected);add_child(compare_panel)
+	compare_panel.dialog_text=last_comparison.message;compare_panel.confirmed.connect(compare_panel.queue_free);compare_panel.canceled.connect(compare_panel.queue_free)
+	compare_panel.popup_centered_clamped(Vector2i(640,340),.9)

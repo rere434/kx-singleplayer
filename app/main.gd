@@ -1816,6 +1816,14 @@ func jewelry_page()->void:
 	pg.persist_profile=_commit_mode_candidate.bind("market",source)
 	pg.repair_requested.connect(repair_page);pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
+func pet_paradise_page()->void:
+	if screen!="pets" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	shell("pet_paradise");header_tag.text="OFFLINE  /  幻兽乐园"
+	var pg=preload("res://app/pet_paradise_page.gd").new();body.add_child(pg)
+	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
+	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.setup(profile,source)
+
 func pet_page()->void:
 	shell("pets")
 	var altar=preload("res://app/fusion_altar.gd").new();body.add_child(altar);altar.setup(self)

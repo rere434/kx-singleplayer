@@ -63,7 +63,8 @@ func preview(p:Dictionary,op:String,id:String,petkey:="")->Dictionary:
 		return {"ok":true,"op":op,"id":id,"marked_uid":int(old.uid),"seal":sealed,"silver":money,"credit":points,"return_key":"","message":"封入标记装备#%d：%s %d★，佩戴该件增%s%d。此幻兽将离开随身名册，原个体完整保留于装备；扣%d单机银、%d本机师门贡献。确认后办理。"%[old.uid,pet.name,stars,STAT_NAME[effect.stat],effect.value,money,points]}
 	if not old.has("seal") or not facts.piece_ok(id,old.seal) or not known_individual(births,old.seal.pet) or Star.effective(old.seal.pet)!=int(old.seal.stars):return no("此装备没有当前已核原封印幻兽。","record")
 	var cap=preload("res://game/capture_system.gd").new()
-	if cap.cfg.is_empty() or p.pets.size()>=int(cap.cfg.local.pet_capacity):return no("随身幻兽已满；原封印保留，不丢宠。","full")
+	var room_=cap.carry_room(p)
+	if not room_.ok:return no(str(room_.message)+" 原封印保留，不丢宠。","full")
 	var key=str(old.seal.key)
 	if p.pets.has(key):
 		key="seal_return_"+str(old.uid)

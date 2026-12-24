@@ -11,6 +11,8 @@ var result:Label
 var check:ConfirmationDialog
 var pending={}
 var actions:Dictionary={}
+var inspect_btn:Button
+var last_comparison:Dictionary={}
 func setup(person:Dictionary,b,write:Callable,slot:String)->void:
 	p=person;book=b;writer=write;kind=slot;title="指环2 · 单机实物" if kind=="ring" else "耳环2 · 单机实物"
 	min_size=Vector2i(550,350);get_ok_button().text="关闭"
@@ -20,12 +22,15 @@ func setup(person:Dictionary,b,write:Callable,slot:String)->void:
 	list=VBoxContainer.new();scroll.add_child(list);list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	result=Label.new();wrap.add_child(result);result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	check=ConfirmationDialog.new();add_child(check);check.title="确认移动这一件？";check.confirmed.connect(commit);check.canceled.connect(func():pending={};system.cancel())
+	inspect_btn=check.add_button("看战前五维",false,"compare")
+	check.custom_action.connect(compare_candidate)
 	confirmed.connect(queue_free);canceled.connect(queue_free);render()
 func action(key:String,text:String,op:String,id:String,uid:String,tip:String="")->void:
 	var bb=Button.new();list.add_child(bb);bb.text=text;bb.tooltip_text=tip.strip_edges();actions[key]=bb
 	bb.pressed.connect(func():
 		pending=system.quote(p,book,op,id,uid)
 		if not pending.ok:result.text=pending.message;pending={};return
+		last_comparison={};inspect_btn.visible=op in ["wear","rest","take","take_mark"]
 		check.dialog_text=pending.message+("\n"+tip.strip_edges() if not tip.is_empty() else "");check.popup_centered()
 	)
 func render()->void:
@@ -54,3 +59,11 @@ func commit()->void:
 	if pending.is_empty():return
 	var q=pending;pending={};var out=system.confirm(p,book,q.token,writer);render();result.text=out.message
 	if out.ok:changed.emit()
+
+func compare_candidate(action_name:StringName):
+	if action_name!=&"compare" or not pending.get("ok",false) or system.armed.is_empty() or not check.visible or not inspect_btn.visible:return
+	var snapshot=system.armed
+	if snapshot.profile!=p or snapshot.token!=pending.token:
+		check.dialog_text="角色已改变，取消后重选。";return
+	last_comparison=preload("res://game/physical_wear_comparison.gd").diff(p,snapshot.facts.candidate,book)
+	check.dialog_text=pending.message+"\n\n"+str(last_comparison.message)

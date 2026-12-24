@@ -325,6 +325,8 @@ func pet_transfer(p:Dictionary,id:String,inward:bool,now:int,birth)->Dictionary:
 	if seen!=1:return no("发现个体UID冲突，拒绝转移。")
 	if inward and (d.pets.size()>=PET_SLOTS[int(d.buildings["400"])] or n.pets.size()<=1):return no("原级别宠仓容量已满或人物最后一只幻兽。")
 	var cap=Capture.new()
-	if not inward and (cap.cfg.is_empty() or n.pets.size()>=int(cap.cfg.local.pet_capacity)):return no("当前随身名册容量不足，不丢幻兽。")
+	if not inward:
+		var room_=cap.carry_room(n)
+		if not room_.ok:return no(str(room_.message)+" 原宠留在房屋。")
 	dst[id]=q.duplicate(true);src.erase(id)
 	return _save(n,d,now,("存入" if inward else "取出")+"完整个体 "+str(q.name)+"；出生、等级、技能及所有个体字段保持。")

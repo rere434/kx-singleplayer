@@ -33,7 +33,7 @@ func run():
 	if not ck(opened.inventory.get(FISH)==30 and not opened.inventory.has(OFF) and opened.pets==orig.pets and opened[Immortal.KEY]==orig[Immortal.KEY] and opened.gold==orig.gold and not model.opened(ui.profile,q).ok,"open exactly 30 same original eggs with no extra charge, stale confirmation rejected"):done();return
 	ck(opened[Packs.KEY].opened[OFF][FISH]==1 and opened[Packs.KEY].opened[P5][E5]==1 and opened[Packs.KEY].opened[P10][E10]==1,"third actual receipt uses same open ledger without migration")
 	if not ck(click("返回探索") and await reload_world() and click("捕兽与出征") and click("孵化所"),"cold actual bag contents and ordinary incubator"):done();return
-	var roster_cap=int(scan_view(ui.body,"capture_page").system.cfg.local.pet_capacity)
+	var roster_cap=int(scan_view(ui.body,"capture_page").system.carry_view(ui.profile).limit)
 	var need=roster_cap-orig.pets.size();var keys=[];var uids=[]
 	if not ck(need==8,"actual 24-pet roster has 8 remaining slots, stock 30 can exist before actual incubation"):done();return
 	for i in need:

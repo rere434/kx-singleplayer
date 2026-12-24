@@ -8,6 +8,7 @@ const STONE="8003070"
 const CHANCE_BP=6500
 const MAX_RANK=120
 const TYPES={"110":["法力型玉佩类","mp"],"111":["生命型玉佩类","hp"],"120":["生命型手镯类","hp"],"121":["攻击型手镯类","atk"],"140":["攻击型戒指类","atk"],"150":["生命型耳环类","hp"],"131":["蜀山派衣服","def"],"132":["蓬莱派衣服","def"],"133":["修罗派衣服","def"],"134":["禅宗派衣服","def"],"135":["望月派衣服","def"],"160":["防御型腰带类","def"],"161":["敏捷型腰带类","spd"],"180":["敏捷型鞋子类","spd"],"181":["防御型鞋子类","def"],"410":["刀","atk"],"420":["剑","atk"],"431":["轮","atk"],"440":["宝伞","atk"],"500":["弓","atk"],"510":["通用武器刀","atk"],"511":["通用武器枪","atk"],"512":["通用武器斧","atk"],"560":["棍","atk"],"561":["禅杖","atk"],"564":["法杖","atk"],"570":["匕首","atk"]}
+const OPTIONAL_TYPES={"151":["法力型耳环类","mp"],"136":["罗刹派衣服","def"]}
 const UNKNOWN_COLUMNS=["hp","mp","def","spd"]
 var root=""
 var files=[]
@@ -71,15 +72,18 @@ func load_local(path:String)->bool:
 		if f.size()!=5 or not num(f[0],120) or int(f[0])%10!=0 or not f[1].begins_with("KiloSmelt_"):return fail("原精炼星阶图标登记异常。")
 		titles[int(f[0])]=f[1]
 	if titles.size()!=12:return fail("原精炼星阶登记不完整。")
-	var optional_ear=[]
+	var optional_rows={}
 	for ln in data[3].split("\n",false):
 		var f=ln.strip_edges().split(",",false)
-		if f.size()==2 and f[0]=="151":optional_ear.append(f[1])
+		if f.size()>=1 and OPTIONAL_TYPES.has(f[0]):
+			if not optional_rows.has(f[0]):optional_rows[f[0]]=[]
+			optional_rows[f[0]].append(f[1] if f.size()==2 else "")
 		if f.size()!=2 or not TYPES.has(f[0]):continue
 		if types.has(f[0]) or TYPES[f[0]][0]!=f[1]:return fail("原装备类别与已核名录不符。")
 		types[f[0]]=TYPES[f[0]].duplicate()
 	if types.size()!=TYPES.size():return fail("原装备类别身份缺失。")
-	if optional_ear==["法力型耳环类"]:types["151"]=["法力型耳环类","mp"]
+	for key in OPTIONAL_TYPES:
+		if optional_rows.get(key,[])==[OPTIONAL_TYPES[key][0]]:types[key]=OPTIONAL_TYPES[key].duplicate()
 	var f=FileAccess.open(files[6].path,FileAccess.READ);var header=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={}
 	var fields=["uID","szName","strTypeDesc","strDesc","uEmoneyPrice","uPrice","uAmountLimit","ucPackNumLimit","unMonopoly","ucUseRule","uIDAction","uGodBillPrice","unMedalPrice","unArenaTLPrice","unContributionPrice","uIntegralPrice","unExploitPrice"]
 	for k in fields:

@@ -17,6 +17,7 @@ const InitiativeCue=preload("res://fx/initiative_presentation.gd")
 const ImmortalSpring=preload("res://fx/immortal_spring_presentation.gd")
 const GhostRevivalCues=preload("res://fx/ghost_revival_presentation.gd")
 const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
+const ImmortalDirect=preload("res://fx/immortal_direct_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -207,6 +208,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(SecondarySchool.SLEEP_STATUS)
 	source_skills.merge(SecondarySchool.CONDITIONAL)
 	source_skills.merge(TrapCues.NAMES)
+	source_skills.merge(ImmortalDirect.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -603,7 +605,7 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=ImmortalSpring.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=ImmortalDirect.gain_label(source_state,actor_sources,events,event_i)
 				if not gp_note.is_empty():
 					var same_gp:String=dst
 					_after(maxf(.15,elapsed+.12),func():_pop(same_gp,gp_note,Color("#badbff")),[same_gp])
@@ -640,6 +642,32 @@ func play_events(events:Array)->void:
 			continue
 		if k=="cast" and s==ImmortalSpring.CURSE and e.has("gp_cost") and not ImmortalSpring.paid(source_state,actor_sources,e):
 			toast="血煞咒 · 本次神力或本人来源未核";title_time=1.15;continue
+		if k=="cast" and ImmortalDirect.NAMES.has(s):
+			var p=ImmortalDirect.plan(source_state,actor_sources,events,event_i,_chest,_foot)
+			toast=ImmortalDirect.NAMES[s];title_time=1.15
+			if p.is_empty() or not actors.has(a) or not actors.has(dst):
+				toast+=" · 神力/实际目标来源未核，不播放原演出";continue
+			var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+			toast+=" · %d阶 · 神力−%d · 技能表无绑定图音；动作附属另核"%[grade,int(e.gp_cost)]
+			effect_time.merge(p.effect_time,true)
+			flags[a].last_order=int(flags[a].get("last_order",0))+1
+			if ImmortalDirect.original(s,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route):
+				var absent=_secondary_motion(a,p.motions,int(flags[a].last_order))
+				for miss in absent:toast+=" · 缺本人动作%d"%miss
+				sk_fx.play_skill(s,_chest(a),_chest(dst),grade,p.pulses)
+				# No original graphics or audio are bound. If the original
+				# victim body has action 320, schedule its known raw hit beats;
+				# this is presentation only, never additional HP deductions.
+				if not p.effect_time.is_empty():
+					if not loaded.get(dst,false) or not actors[dst].has_source_action(320):toast+=" · 缺目标动作320"
+					else:
+						var target=dst
+						for pulse in p.pulses:
+							if not pulse.contacts.is_empty():_after(float(pulse.at),func():_source_cast(target,320),[a,target])
+				if s=="500055":toast+=" · 原三拍，单次实际结算"
+			else:toast+=" · 缺本阶精确原路线，仅实际损血"
+			elapsed=p.first_impact;continue
+		if k=="damage" and ImmortalDirect.NAMES.has(s) and not effect_time.has(event_i):continue
 		if k=="cast" and s==ImmortalThunder.ID:
 			var lightning=ImmortalThunder.plan(source_state,actor_sources,events,event_i,_chest,_foot)
 			toast="雷霆之刃";title_time=1.15
@@ -1106,7 +1134,7 @@ func play_events(events:Array)->void:
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
-			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var exact_thunder=s==ImmortalThunder.ID or s=="400020";var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
+			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var exact_thunder=s==ImmortalThunder.ID or ImmortalDirect.NAMES.has(s) or s=="400020";var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
 			if SecondarySchool.lasting_result(e):
 				var state_id=SecondarySchool.control_active_id(e) if SecondarySchool.control_result(e) else s
 				_stage_control_result(state_id,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(state_id) else 1)
@@ -1121,6 +1149,7 @@ func play_events(events:Array)->void:
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
 func _skill_name(id:String)->String:
+	if ImmortalDirect.NAMES.has(id):return ImmortalDirect.NAMES[id]
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME

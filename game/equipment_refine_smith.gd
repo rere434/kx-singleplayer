@@ -50,6 +50,9 @@ func setup(path:String,b)->bool:
 func cancel():pending={};bound={}
 static func no(s:String,code:="invalid")->Dictionary:return {"ok":false,"message":s,"code":code}
 func item(id:String)->Dictionary:
+	if book!=null and id.begins_with("136"):
+		var r=book.armor.rows.get(id,{})
+		if r.get("slot","")!="robe" or r.get("stat","")!="def" or int(r.get("school",0))!=6 or r.get("reason","unverified")!="" or not book.armor.robe.row_current(id):return {}
 	return book.wear_source.row(id) if book!=null and book.wear_source.has(id) and source.stat_for(id)!="" else {}
 func eligible_item(p:Dictionary,id:String,deep:=false)->String:
 	var row=item(id)
