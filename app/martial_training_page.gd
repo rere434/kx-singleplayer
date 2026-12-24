@@ -101,7 +101,7 @@ func refresh():
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
 	if pick=="300078":auxiliary_line.text="单机补充的学习等级与银价可调。原收魂将军20星起影响回魂，具体比例原表未给；本机另配，默认不加。不会消耗魂魄或复活第二个单位。"
-	if pick in ["600006","400040","500055"]:
+	if pick in ["600006","400040","500055","300101","300102","300103"]:
 		var GP=preload("res://game/god_power.gd");var Credit=preload("res://game/equipment_seal_credit.gd")
 		var cfg=GP.settings();var a=GP.authority(p,model.root_dir);var l=GP.ledger(p,a)
 		auxiliary_line.text="原需%d法力、%d神力，NeedGod=%d；当前本机仙阶门槛%d。"%[int(r.cost),int(r.gp_cost),int(r.source_needgod),int(r.required_god_rank)]

@@ -1,7 +1,8 @@
 extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
-const SHOPS={"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const WORK="res://world/workshop_counter.gd"
+const SHOPS={"level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -18,10 +19,12 @@ var page
 var shop:Button
 var chat:Button
 var help:Label
+var source_book
 var weapon
 var weapon_repair
 var weapon_prev:Array[Control]=[]
-func setup(w,p:Dictionary,s:String,write:Callable)->void:
+func setup(w,p:Dictionary,s:String,write:Callable,book=null)->void:
+	source_book=book
 	world=w;profile=p;source=s;writer=write;name="LocalMerchantHost"
 	w.set_merchant_host(self)
 	w.map_changed.connect(_changed_map)
@@ -50,6 +53,9 @@ func offer()->bool:
 	if not looked:proof.source_map(source);looked=true
 	if proof.physical=="" or st.map!=proof.physical:return false
 	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"
+	for id in Proof.ARTISANS:
+		if st.poi_npc_id==id or (proof.records.has(id) and _here(proof.records[id])):
+			kind=Proof.ARTISANS[id][4];break
 	if not loaded or not proof.current(false,kind):proof.load_facts(source);loaded=true
 	var matches=[]
 	for r in proof.records.values():
@@ -77,6 +83,7 @@ func _line(p:Control,text_:String)->Label:
 	var l=Label.new();l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.text=text_;p.add_child(l);return l
 func _has_counter()->bool:
 	if not SHOPS.has(current.get("kind","")):return false
+	if current.kind in Proof.SERVICE_KINDS and current.kind!="mender" and source_book==null:return false
 	var path=str(SHOPS[current.kind])
 	return ResourceLoader.exists(path) and (current.kind!="weapon" or ResourceLoader.exists("res://game/iron_weapon.gd"))
 func _show_choice()->void:
@@ -87,6 +94,8 @@ func _show_choice()->void:
 	shop=_button(row,"看货 · "+str(current.label),open_counter.bind(serial));shop.name="InspectStock";shop.disabled=not _has_counter()
 	if current.get("kind","")=="mender":
 		shop.text="请求特修";help.text="归零装备可请求特修；不是一般修理或售矿。与神匠对话不会支付工钱。"
+	if current.kind in ["quality_smith","level_smith","addition_smith"]:
+		shop.text=str(current.label);help.text="交谈和使用锻造服务分开；先核对实物与材料，确认后才交易。本柜不售石。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
 	if shop.disabled:help.text="这位商人的原图点已核对，但当前没有对应货架页面；不会换用另一家店。"
 	picker.popup_centered_clamped(Vector2i(490,210),.9)
@@ -117,6 +126,8 @@ func open_counter(visit:int)->void:
 	page=sc.new();v.add_child(page);page.size_flags_horizontal=Control.SIZE_EXPAND_FILL;page.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	if k=="weapon":
 		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close);_button(v,"修理",_mend_weapon.bind(visit,v))
+	elif k in ["level_smith","quality_smith","addition_smith"]:
+		page.back_requested.connect(close);page.setup(k,profile,source,source_book,_still.bind(visit,true),_commit.bind(visit))
 	elif k=="mender":
 		page.special_site=true;page.counter_name=str(current.nickname);page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
 		page.setup(profile,source)
@@ -156,6 +167,7 @@ func close()->void:
 		weapon_repair.system.cancel();weapon_repair.persist_profile=Callable();weapon_repair.hide()
 	weapon_repair=null;weapon_prev.clear()
 	if is_instance_valid(page):
+		if page.has_method("revoke"):page.revoke()
 		if "persist_profile" in page:page.persist_profile=Callable()
 		if "save_to" in page:page.save_to=Callable()
 		if page.has_method("drop_quote"):page.drop_quote()

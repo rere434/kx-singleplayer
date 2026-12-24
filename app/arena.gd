@@ -18,6 +18,7 @@ const ImmortalSpring=preload("res://fx/immortal_spring_presentation.gd")
 const GhostRevivalCues=preload("res://fx/ghost_revival_presentation.gd")
 const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
 const ImmortalDirect=preload("res://fx/immortal_direct_presentation.gd")
+const ImmortalCompound=preload("res://fx/immortal_compound_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -209,6 +210,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(SecondarySchool.CONDITIONAL)
 	source_skills.merge(TrapCues.NAMES)
 	source_skills.merge(ImmortalDirect.NAMES)
+	source_skills.merge(ImmortalCompound.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -605,7 +607,7 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=ImmortalDirect.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=ImmortalCompound.gain_label(source_state,actor_sources,events,event_i)
 				if not gp_note.is_empty():
 					var same_gp:String=dst
 					_after(maxf(.15,elapsed+.12),func():_pop(same_gp,gp_note,Color("#badbff")),[same_gp])
@@ -639,6 +641,40 @@ func play_events(events:Array)->void:
 				_after(float(effect_time[event_i]),func():
 					if motion==320:_source_cast(who,motion)
 					_pop(who,caption,JADE),[a,who])
+			continue
+		if ImmortalCompound.NAMES.has(s):
+			if k=="cast":
+				toast=ImmortalCompound.NAMES[s];title_time=1.15
+				var cp=ImmortalCompound.plan(source_state,actor_sources,events,event_i,_chest,_foot)
+				if cp.is_empty() or not actors.has(a) or not actors.has(dst):
+					toast+=" · 神力/受体来源未核，不播放原演出";continue
+				var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+				var play_ok=ImmortalCompound.original(s,grade,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route)
+				toast+=" · %d阶 · 神力−500"%grade
+				var delay=1.8 if play_ok else 0.
+				if play_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					var absent=_secondary_motion(a,cp.motions,int(flags[a].last_order))
+					for miss in absent:toast+=" · 缺本人动作%d"%miss
+					sk_fx.play_skill(s,_chest(a),_chest(dst),grade,cp.pulses)
+					var media_note=sk_fx.material_notice(s,grade)
+					if not media_note.is_empty():toast+=" · "+media_note
+					if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺原音"
+				else:toast+=" · 缺本阶精确原路线，仅显示实际状态"
+				var state_ref=_exact_status_ref(s,grade)
+				if state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):toast+=" · 缺原持续状态组"
+				for j in cp.labels:
+					var who=str(events[j].target)
+					if not actors.has(who):continue
+					var caption=str(cp.labels[j]);var fresh=j in cp.fresh
+					if fresh:_stage_control_result(s,who,delay,grade)
+					var motion=play_ok and fresh
+					_after(delay,func():
+						if motion:_source_cast(who,320)
+						_pop(who,caption,Color("#ded0ff")),[a,who])
+				elapsed=delay
+			# One compound state result per actual recipient. No secondary generic
+			# damage popup or repeated spell cue for the second attribute.
 			continue
 		if k=="cast" and s==ImmortalSpring.CURSE and e.has("gp_cost") and not ImmortalSpring.paid(source_state,actor_sources,e):
 			toast="血煞咒 · 本次神力或本人来源未核";title_time=1.15;continue
@@ -1150,6 +1186,7 @@ func play_events(events:Array)->void:
 	_repaint()
 func _skill_name(id:String)->String:
 	if ImmortalDirect.NAMES.has(id):return ImmortalDirect.NAMES[id]
+	if ImmortalCompound.NAMES.has(id):return ImmortalCompound.NAMES[id]
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME

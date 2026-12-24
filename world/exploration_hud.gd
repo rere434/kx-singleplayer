@@ -47,6 +47,9 @@ var daily_guide
 var rest_button:Button
 var rest_host
 var talk_button:Button
+var master_marker:HBoxContainer
+var master_label:Label
+var master_exit:BaseButton
 var breeder_marker:HBoxContainer
 var breeder_label:Label
 var breeder_exit:BaseButton
@@ -205,6 +208,13 @@ func setup(app,world)->void:
 		breeder_label=_label(14,GOLD);breeder_marker.add_child(breeder_label)
 		breeder_exit=art.control(w._root,"Nazarite_ExitFeedPetBtn","data/interface/nazarite/exitfeedpetbtn","退出保育员");breeder_exit.name="BreederExit";breeder_exit.pressed.connect(host.request_breeder_exit);add_child(breeder_exit)
 		breeder_marker.hide();breeder_exit.hide()
+		master_marker=HBoxContainer.new();master_marker.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(master_marker)
+		var mtex=art.frame(w._root,"StatusIcon_FeedPetIco",0,"data/interface/statusicon/feedpetico.dds")
+		if mtex!=null:
+			var icon=TextureRect.new();icon.texture=mtex;icon.custom_minimum_size=Vector2(22,22);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;master_marker.add_child(icon)
+		master_label=_label(14,GOLD);master_marker.add_child(master_label)
+		master_exit=art.control(w._root,"Nazarite_ExitFeedPetBtn","data/interface/nazarite/exitfeedpetbtn","退出养宠大师");master_exit.name="PetMasterExit";master_exit.pressed.connect(host.request_pet_master_exit);add_child(master_exit)
+		master_marker.hide();master_exit.hide()
 	for i in 2:
 		var nm=_label(15 if i==0 else 13);add_child(nm);names.append(nm)
 		var met=_label(12,GOLD);add_child(met);meter_labels.append(met)
@@ -240,6 +250,7 @@ func _layout()->void:
 	if is_instance_valid(atlas):atlas.place_in(size)
 	_bounds(talk_button,size.x-130,size.y-109,115,31)
 	if is_instance_valid(breeder_marker):
+		_bounds(master_marker,size.x-206,58,196,23);_bounds(master_exit,size.x-260,size.y-109,122,31)
 		_bounds(breeder_marker,size.x-206,58,196,23);_bounds(breeder_exit,size.x-260,size.y-109,122,31)
 	_bounds(logs,8,40,maxf(10,dock_width-17),maxf(95,size.y-110));logs.visible=dock_open
 	for i in names.size():
@@ -248,6 +259,10 @@ func _layout()->void:
 		_bounds(names[i],x,y,179,22);_bounds(meter_labels[i],x,y+23,180,19)
 	queue_redraw()
 func _refresh()->void:
+	if is_instance_valid(master_marker):
+		var st=preload("res://game/pet_master.gd").state(host.profile);var active=st.get("active",false)
+		master_marker.visible=active;master_exit.visible=active;master_exit.disabled=w.state().get("engaged",false)
+		if active:master_label.text="养宠大师 Lv.%d"%int(st.level)
 	if is_instance_valid(breeder_marker):
 		var B=preload("res://game/breeder_policy.gd")
 		var show=B.active(host.profile);breeder_marker.visible=show;breeder_exit.visible=show;breeder_exit.disabled=w.state().get("engaged",false)

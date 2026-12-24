@@ -3,6 +3,7 @@ signal back_requested
 const Service=preload("res://game/equipment_downgrade.gd")
 const Art=preload("res://app/jewelry_shop_page.gd")
 const S=1.20
+var onsite:=false
 var art=Art.new();var system=Service.new();var profile={};var persist_profile:=Callable();var chosen="";var token=0;var last={}
 var primary:Button;var preview:Button;var stone:Button;var buy:Button;var use:Button;var confirm:Button;var cancel:Button;var status:Label;var detail:Label;var item_list:OptionButton;var wallet:Label;var ids=[]
 func _exit_tree():
@@ -16,7 +17,7 @@ func lab(host:Control,key:String,cap:String)->Label:
 func setup(p:Dictionary,path:String,book=null):
 	profile=p;name="EquipmentDowngrade";system.setup(path,book)
 	art.resolver.root_path=path;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
-	var head=HBoxContainer.new();add_child(head);art.txt(head,"童小灵 · 装备降级",22).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(head,"返回人物背包",close)
+	var head=HBoxContainer.new();add_child(head);art.txt(head,"童小灵 · 装备降级",22).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(head,"返回师傅" if onsite else "返回人物背包",close)
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var col=VBoxContainer.new();sc.add_child(col);col.size_flags_horizontal=SIZE_EXPAND_FILL
 	var row=HBoxContainer.new();col.add_child(row);row.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -35,7 +36,7 @@ func setup(p:Dictionary,path:String,book=null):
 	use=btn(a,"1844-5378","降级",start.bind("lower"));var original_button=art._tex(art._frame0(art.art_text,"Equip_degradeBtn","data/interface/"),true)
 	if original_button!=null:use.icon=original_button;use.text="";use.expand_icon=true;use.accessibility_name="降级"
 	btn(a,"1844-5379","取回",func():choose(""))
-	var b=Control.new();b.name="StoneWindow";b.custom_minimum_size=Vector2(shop_layout[2],shop_layout[3])*S;canvas.add_child(b);b.position=(Vector2(shop_layout[0],shop_layout[1])-origin)*S;art.picture(b,"Equip_Equipdegrade2BG",b.custom_minimum_size,"")
+	var b=Control.new();b.visible=not onsite;b.name="StoneWindow";b.custom_minimum_size=Vector2(shop_layout[2],shop_layout[3])*S;canvas.add_child(b);b.position=(Vector2(shop_layout[0],shop_layout[1])-origin)*S;art.picture(b,"Equip_Equipdegrade2BG",b.custom_minimum_size,"")
 	lab(b,"1845-5374","五彩石");wallet=lab(b,"1845-5373","")
 	var bpic=btn(b,"1845-5375","五彩石",func():pass);bpic.icon=art.icon(Service.Source.ID);bpic.expand_icon=true;bpic.disabled=true
 	if bpic.icon!=null:bpic.text=""
@@ -44,6 +45,7 @@ func setup(p:Dictionary,path:String,book=null):
 	art.txt(ops,"已有装备",15);item_list=OptionButton.new();ops.add_child(item_list);item_list.item_selected.connect(func(i):choose(str(item_list.get_item_metadata(i))))
 	confirm=art.action(ops,"确认交易",accept);cancel=art.action(ops,"取消确认",discard)
 	status=art.txt(col,"本机离线代办，不等同VIP资格。裸石380已赚灵石，竞技礼包是另一个物品，不扣竞技积分。",15);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if onsite:status.text="只受理已修满的实物和自备五彩石。此柜不出售五彩石，不是VIP商城。"
 	var observed=art.diagnostics.get("Equip_Equipdegrade1BG",{}).get("loaded",false) and art.diagnostics.get("Equip_Equipdegrade2BG",{}).get("loaded",false)
 	art.txt(col,"实际原窗口两张DDS均可见。" if observed else "按原双窗口坐标显示；本地缺失的DDS以文字标注，不借兑换窗贴图。",13)
 	refresh()
@@ -51,11 +53,12 @@ func close():system.cancel();token=0;back_requested.emit()
 func discard():system.cancel();token=0;status.text="已取消，灵石和装备没有变化。";refresh()
 func choose(id:String):system.cancel();token=0;chosen=id;status.text="已选择实物，未扣费。";refresh()
 func start(op:String):
-	if token!=0:return
+	if token!=0 or (onsite and op!="lower"):return
 	var result=system.quote(profile,op,chosen)
 	if result.ok:token=result.token
 	status.text=result.message;refresh()
 func accept():
+	if onsite and system.pending.get("q",{}).get("op","")!="lower":discard();return
 	var t=token;token=0;last=system.commit(profile,t,persist_profile);status.text=last.message
 	if last.ok and last.dest!=Service.Source.ID:chosen=last.dest
 	refresh()

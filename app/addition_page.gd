@@ -6,6 +6,7 @@ const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 var art=Art.new()
 var system=Smith.new()
+var onsite:=false
 var profile:Dictionary
 var persist_profile:=Callable()
 var chosen=""
@@ -47,7 +48,7 @@ func setup(p:Dictionary,source:String,proof=null)->void:
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);art.txt(top,"装备追加 · 普通 +12",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(top,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(top,"返回师傅" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();sc.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();content.add_child(center)
@@ -129,8 +130,8 @@ func refresh():
 	proc_label.text="已达追加上限" if rank>=int(system.policy.get("max_rank",12)) else "%d / %d"%( [pts,need] )
 	var ready=system.preview(profile,"donor" if using_donor else "add",chosen,material_rank,donor);var buyable=system.preview(profile,"buy","",material_rank);var openable=system.preview(profile,"open","",material_rank)
 	material_picker.disabled=token!=0 or material_picker.item_count==0
-	buy_button.visible=not using_donor;buy_button.text="采购+%d礼包 · %d银"%[material_rank,system.price(material_rank)];buy_button.disabled=using_donor or token!=0 or not buyable.ok
-	open_button.visible=not using_donor;open_button.text="打开+%d礼包 ×%d"%[material_rank,packs];open_button.disabled=using_donor or token!=0 or not openable.ok
+	buy_button.visible=not onsite and not using_donor;buy_button.text="采购+%d礼包 · %d银"%[material_rank,system.price(material_rank)];buy_button.disabled=using_donor or token!=0 or not buyable.ok
+	open_button.visible=not onsite and not using_donor;open_button.text="打开+%d礼包 ×%d"%[material_rank,packs];open_button.disabled=using_donor or token!=0 or not openable.ok
 	add_button.disabled=token!=0 or not ready.ok
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if token!=0:confirm.text={"add":"确认追加","buy":"确认采购","open":"确认打开","donor":"确认消耗副件"}[system.pending.quote.op]
@@ -139,12 +140,13 @@ func refresh():
 	var result=ready.get("piece",{});var target=int(result.get("rank",rank));var next_stats=describe(row.get("bonus",{}).get(str(target),[]),str(row.get("stat","")))
 	detail.text=nm+State.display(profile,chosen)+" · 原品级/等级不变\n当前追加："+describe(row.get("bonus",{}).get(str(rank),[]),str(row.get("stat","")))+" → "+next_stats+"\n"+(str(system.pending.quote.message) if token!=0 else ready.message)+"\n同ID其余普通件不增加数值，选中及佩戴优先标记件。"
 func request(op:String):
-	if token!=0:return
+	if token!=0 or (onsite and op!="add"):return
 	var r=system.quote(profile,"donor" if op=="add" and material_rank==0 else op,chosen,material_rank,donor)
 	if r.ok:token=r.token
 	status.text="" if r.ok else r.message
 	refresh()
 func accept():
+	if onsite and system.pending.get("quote",{}).get("op","") not in ["add","donor"]:discard();return
 	var t=token;token=0;var r=system.commit(profile,t,persist_profile);status.text=r.message
 	if r.ok and r.code=="donor":donor=""
 	refresh()

@@ -6,6 +6,7 @@ const Source=preload("res://game/equipment_high_add_source.gd")
 const State=preload("res://game/addition_state.gd")
 var art=Art.new()
 var system=Smith.new()
+var onsite:=false
 var profile={}
 var persist_profile:=Callable()
 var ids=[]
@@ -47,7 +48,7 @@ func setup(p:Dictionary,source:String,book):
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var row=HBoxContainer.new();add_child(row);art.txt(row,"灰熊神工 · 高级追加",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(row,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(row,"返回师傅" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();sc.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
 	art.txt(content,"主件保留，副件同类型、同阶且须无关键独立增强。",16)

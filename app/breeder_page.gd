@@ -3,6 +3,7 @@ extends VBoxContainer
 ## No interactive tabs for unimplemented disciplines, no copied costume/portrait.
 signal back_requested
 signal changed
+signal master_requested
 const B=preload("res://game/breeder_policy.gd")
 const Hatch=preload("res://game/egg_hatch.gd")
 const Art=preload("res://app/breeder_art.gd")
@@ -46,6 +47,8 @@ func setup(p:Dictionary,root:String,level_xp:int,sink:Callable)->void:
 	var shell=PanelContainer.new();shell.custom_minimum_size.x=394;shell.add_theme_stylebox_override("panel",frame(Color("#c59465")));center.add_child(shell)
 	var page=VBoxContainer.new();page.add_theme_constant_override("separation",7);shell.add_child(page)
 	var head=panel(page,Color("#e5b77e"));var title=line(head,"修  行  ·  保育员",21);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var tabs=HBoxContainer.new();head.add_child(tabs);text_btn(tabs,"保育员",func():pass).disabled=true
+	var master=Art.control(source,"Nazarite_FeedPetBtn","data/interface/nazarite/feedpetbtn","养宠大师");tabs.add_child(master);master.name="PetMasterTab";master.custom_minimum_size=Vector2(108,30);master.pressed.connect(func():master_requested.emit())
 	var who=panel(page,Color("#f5ddb3"));var columns=HBoxContainer.new();who.add_child(columns)
 	var tile=panel(columns,Color("#e9bb80"));tile.custom_minimum_size=Vector2(112,86);tile.size_flags_horizontal=SIZE_SHRINK_BEGIN
 	var badge=line(tile,"保育员",22);badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER

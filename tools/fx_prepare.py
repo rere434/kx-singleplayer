@@ -33,8 +33,12 @@ STATUS_SPECS={
 }
 GRADED_STATUS={'200000':('magic600_2','NULL'),'200001':('magic601_2','NULL'),'200115':('NULL','NULL'),'300000':('magic500_2','NULL'),'300001':('magic501_2','NULL'),'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024'),'200009':('magic609_2','NULL'),'200010':('magic610_2','NULL'),'200011':('magic611_2','NULL'),'300009':('magic509_2','NULL'),'300010':('magic510_2','NULL'),'300011':('magic511_2','NULL'),'300043':('magic_300043_sta','NULL'),'300067':('buff507','NULL'),'300042':('buff_542','NULL'),'300072':('eud_skill_sy_2','NULL'),'300005':('magic505_2','NULL'),'300012':('magic512_2','NULL'),'400020':('magic400020_statuslast','NULL'),'500006':('magic_406_ground','NULL'),'400001':('buff_542','beat_300')}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
+# Original three compound Shura immortal curses have all twelve independent
+# lasting rows buff507/NULL, exactly three turns (not the ordinary curse curve).
+IMMORTAL_COMPOUND_IDS=("300101","300102","300103")
+GRADED_STATUS.update({sid:("buff507","NULL") for sid in IMMORTAL_COMPOUND_IDS})
 for sid,(lasting,periodic) in GRADED_STATUS.items():
- for grade,turns in enumerate((0,)*12 if sid=="400020" else (3,)*12 if sid in ("400001","200115","300072") else (2,2,2,2,2,2,2,3,3,3,3,3) if sid=="300067" else (3,3,3,4,4,4,5,5,5,5,5,5) if sid=="300042" else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
+ for grade,turns in enumerate((0,)*12 if sid=="400020" else (3,)*12 if sid in ("400001","200115","300072",*IMMORTAL_COMPOUND_IDS) else (2,2,2,2,2,2,2,3,3,3,3,3) if sid=="300067" else (3,3,3,4,4,4,5,5,5,5,5,5) if sid=="300042" else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 # Exact original Shura control status rows by ordinary grade. Lockstone
@@ -212,6 +216,7 @@ def main():
  resume.mkdir(parents=True,exist_ok=True)
  # Direct fx_prepare also stages atomically; Prepare-Local supplies its own stage.
  direct_stage=None
+ if (resume/'name-effects.json').exists() or (resume/'.name-candidate-cache-v1').exists():p.error('choose a separate runtime/formation cache, not a name-effect candidate cache')
  if (resume/'formation-effects.json').exists() and not a.formation_media_only:p.error('choose a separate runtime cache, not a formation candidate cache')
  if a.formation_media_only and (resume/'effects.json').exists():p.error('choose a separate formation candidate cache, not a runtime cache')
  if a.resume_root is None:

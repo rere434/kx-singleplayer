@@ -554,7 +554,7 @@ func enter_world(exact_resume:bool=false)->void:
 			var merchant_script=load(merchant_path)
 			if merchant_script and merchant_script.can_instantiate():
 				var merchant=merchant_script.new();world_view.add_child(merchant)
-				merchant.setup(world_view,profile,source,_commit_world_shop.bind(world_view,profile,source,SLOT))
+				merchant.setup(world_view,profile,source,_commit_world_shop.bind(world_view,profile,source,SLOT),book)
 		journey_caption=hud.qtext;journey_button=hud.qbutton;sync_journey_ui()
 		# Independent task window indexes only local material; missing optional module never blocks walking.
 		var journal_path="res://app/quest_journal_host.gd"
@@ -1414,7 +1414,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if ordinary_field and not field_previous.has("rest_finished_at"):field_previous.rest_finished_at=preload("res://game/local_rest.gd").now()
 	var candidate=profile.duplicate(true);var loot=growth.claim_reward(candidate,snap,ordinary_field,int(field_previous.get("rest_finished_at",-1)))
 	if not loot.get("ok",false):
-		if ordinary_field and preload("res://game/breeder_policy.gd").active(profile):
+		if ordinary_field and (preload("res://game/breeder_policy.gd").active(profile) or preload("res://game/pet_master.gd").active(profile)):
 			if retry==null:retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
 			retry.show();hud.leave_btn.text="放弃本次未保存奖励"
 		tell(str(loot.get("message","奖励资料无效；没有写档。")));return
@@ -1716,11 +1716,31 @@ func _profession_hall()->void:
 	var k=world_view.get_node_or_null("ExplorationHUD/CookingHallHost")
 	if k!=null:k.show_hall()
 func breeder_page()->void:
-	if screen!="equipment" or training or block_save or book==null or not scan_result.get("ok",false) or not preload("res://game/breeder_policy.gd").eligible(profile):return
+	if screen not in ["equipment","pet_master"] or training or block_save or book==null or not scan_result.get("ok",false) or not preload("res://game/breeder_policy.gd").eligible(profile):return
 	shell("breeder");header_tag.text="OFFLINE  /  修行·保育员"
 	var wrap=vbox(margin(panel(body),4),4);var page=preload("res://app/breeder_page.gd").new();page.name="BreederPage";wrap.add_child(page)
-	page.back_requested.connect(equipment_page);page.changed.connect(func():tell("保育员状态已保存于本机。"))
+	page.back_requested.connect(equipment_page);page.master_requested.connect(pet_master_page);page.changed.connect(func():tell("保育员状态已保存于本机。"))
 	page.setup(profile,source,int(book.values.level_xp),_commit_mode_candidate.bind("breeder",source))
+func pet_master_page()->void:
+	if screen!="breeder" or training or block_save or book==null or not scan_result.get("ok",false):return
+	shell("pet_master");header_tag.text="修行  /  养宠大师"
+	var pg=preload("res://app/pet_master_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(breeder_page);pg.setup(profile,source,int(book.values.level_xp),_commit_mode_candidate.bind("pet_master",source))
+func request_pet_master_exit()->void:
+	var B=preload("res://game/pet_master.gd")
+	if screen!="world" or training or block_save or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("engaged",false) or not B.active(profile):return
+	if world_view.get_node_or_null("PetMasterExitConfirm")!=null:return
+	var w=world_view;var root=source;var saved_slot=SLOT;var p=profile
+	var d=ConfirmationDialog.new();d.name="PetMasterExitConfirm";d.title="退出养宠大师"
+	d.dialog_text="退出后普通斗法恢复人物经验；已取得大师等级和经验保留。"
+	d.ok_button_text="确认退出";d.cancel_button_text="取消";w.add_child(d)
+	d.confirmed.connect(func():
+		if screen=="world" and world_view==w and source==root and SLOT==saved_slot and is_same(p,profile) and not training and not block_save:
+			capture_world();var r=B.change(profile,source,"exit",_commit_mode_candidate.bind("world",root));tell(str(r.message))
+		d.queue_free()
+	)
+	d.canceled.connect(d.queue_free);d.close_requested.connect(d.queue_free)
+	d.popup_centered(Vector2i(410,170))
 func request_breeder_exit()->void:
 	var B=preload("res://game/breeder_policy.gd")
 	if screen!="world" or training or block_save or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("engaged",false) or not B.active(profile):return

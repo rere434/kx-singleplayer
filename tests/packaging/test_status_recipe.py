@@ -29,6 +29,16 @@ def main():
   assert len(accepted)==34 and '300067:4' not in accepted and '300072:12' not in accepted
   put([row.replace('30004212\tbuff_542\tNULL','30004212\tbuff_542\tbeat_301') for row in all_ranks])
   assert len(status_dependencies(root,set(families)))==35 and '300042:12' not in status_dependencies(root,set(families))
+  # Each compound immortal curse independently owns all twelve three-turn.
+  # No status may borrow from the ordinary shared artwork or another rank.
+  compound={sid for sid in ('300101','300102','300103')}
+  compound_rows=[f'{sid}{rank:02d}\tbuff507\tNULL\t3\n' for sid in sorted(compound) for rank in range(1,13)]
+  put(compound_rows+['30010181\tbuff507\tNULL\t3\n'])
+  actual=status_dependencies(root,compound)
+  assert len(actual)==36 and all(v==['buff507'] for v in actual.values()) and '300101:81' not in actual
+  put([r.replace('30010107\tbuff507\tNULL\t3','30010107\tbuff507\tNULL\t2').replace('30010204\tbuff507\tNULL\t3','30010204\tbuff507\tother\t3') for r in compound_rows]+[compound_rows[-1]])
+  actual=status_dependencies(root,compound)
+  assert len(actual)==33 and all(k not in actual for k in ('300101:7','300102:4','300103:12'))
   charge_curse=[f'300005{i:02d}\tmagic505_2\tNULL\t{n}\n' for i,n in enumerate([2,2,2,3,3,4,4,5,5,5,5,5],1)]+[f'400020{i:02d}\tMagic400020_StatusLast\tNULL\t0\n' for i in range(1,13)]
   put(charge_curse+['40002089\tMagic400020_StatusLast\tNULL\t0\n'])
   accepted=status_dependencies(root,{'300005','400020'})

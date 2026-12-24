@@ -1,5 +1,5 @@
 """Refresh the exact admitted-rank selection from the actual current Godot code.
-Writes only ID/grade, policy scope, passive bit and normalized original recipe hashes.
+Writes ID/grade, policy scope, passive bit, original recipe and independent name-field hashes.
 Requires a source checkout with the read-only native_school_visual_coverage test.
 """
 import argparse, csv, json, os, re, subprocess, tempfile
@@ -7,6 +7,7 @@ from pathlib import Path
 from plain_config import choose
 from audit_school_visual import route
 from fx_group_cache import canonical,atomic_json
+from native_name_effect_audit import name_hash
 
 def checked_snapshot(source,report,commit):
     lines=[x[len("ADMITTED_SCHOOL_VISUAL "):] for x in report.splitlines() if x.startswith("ADMITTED_SCHOOL_VISUAL ")]
@@ -20,7 +21,7 @@ def checked_snapshot(source,report,commit):
         for r in csv.DictReader(f,delimiter="\t"):
             k=r["idType"]+":"+r["uLevel"]
             if k in raw:raise ValueError("ambiguous original MagicType "+k)
-            raw[k]=route(r)
+            raw[k]=(route(r),name_hash(r["strNameEffect"]) if isinstance(r.get("strNameEffect"),str) else None)
     rows={};seen=set()
     for q in roots:
         id_=q.get("id");grades=q.get("ranks");proofs=q.get("route_proofs")
@@ -37,8 +38,9 @@ def checked_snapshot(source,report,commit):
             by_grade[g]=proof.get("route")
         for g in grades:
             key=id_+":"+str(g)
-            if key not in raw or (g in by_grade and by_grade[g]!=raw[key]):raise ValueError("original exact route proof mismatch "+key)
-            rows[key]={"scope":"independent_training" if id_=="300078" else "ordinary_school","passive":q["passive"],"source_route_sha256":canonical(raw[key])}
+            if key not in raw or (g in by_grade and by_grade[g]!=raw[key][0]):raise ValueError("original exact route proof mismatch "+key)
+            rows[key]={"scope":"independent_training" if id_=="300078" else "ordinary_school","passive":q["passive"],"source_route_sha256":canonical(raw[key][0])}
+            if raw[key][1] is not None:rows[key]["source_name_effect_sha256"]=raw[key][1]
     version=source/"version.dat"
     v=version.read_bytes().decode("ascii",errors="strict").strip("\0\r\n \t") if version.is_file() and version.stat().st_size<=64 else "unverified"
     return {"schema":"kx.fx-admitted-selection/1","source_version":v,"verified_commit":commit,"rows":dict(sorted(rows.items()))}

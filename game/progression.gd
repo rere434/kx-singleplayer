@@ -5,6 +5,7 @@ const XpDraught=preload("res://game/experience_draughts.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
+const Master=preload("res://game/pet_master.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
 const Wear=preload("res://game/durability_smith.gd")
 const Instance=preload("res://game/addition_state.gd")
@@ -98,36 +99,58 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if not soul.ok:return soul
 	var award=preload("res://game/school_assistance.gd").reward_adjustment(p,res,book,ordinary_breeder)
 	if not award.ok:return award
+	var master_state=Master.state(p) if ordinary_breeder and p.has(Master.KEY) else {"active":false}
+	if master_state.is_empty():return {"ok":false,"message":"养宠大师记录不完整，未发奖励。"}
+	var mastering=master_state.active==true
+	if mastering and Breeder.active(p):return {"ok":false,"message":"保育员与养宠大师不能同时专修。"}
+	var master_gain={"xp":0,"overflow":0};var master_split={"sum":0,"portions":{},"uids":{},"percent":0}
+	if mastering:
+		master_gain=Master.training(p,initials.root_path,int(award.xp),int(v.level_xp))
+		if not master_gain.ok:return master_gain
 	var base_route=Yuan.split(p,res,int(award.xp),initials.root_path)
 	if not base_route.ok:return base_route
-	var apply_pool=(not base_route.bound or potion.yuan) and (not Breeder.active(p) or potion.breeder)
+	var apply_pool=not mastering and (not base_route.bound or potion.yuan) and (not Breeder.active(p) or potion.breeder)
 	var potion_extra=floori(float(award.xp)*int(potion.hero_pct)/100.) if apply_pool else 0
 	var xp_route=Yuan.split(p,res,int(award.xp)+potion_extra,initials.root_path)
 	if not xp_route.ok:return xp_route
-	var hero_draught=XpDraught.extra(int(base_route.hero),int(draught.hero)) if not Breeder.active(p) or draught.breeder else 0
+	var hero_draught=XpDraught.extra(int(base_route.hero),int(draught.hero)) if not mastering and (not Breeder.active(p) or draught.breeder) else 0
 	var yuan_draught=XpDraught.extra(int(base_route.yuan),int(draught.yuan)) if base_route.bound else 0
 	var training_award=Breeder.divert(p,int(award.xp)+potion_extra+(hero_draught if Breeder.active(p) else 0),int(v.level_xp),ordinary_breeder)
 	if not training_award.ok:return training_award
-	if xp_route.bound and training_award.diverted:return {"ok":false,"message":"本场元婴与保育员经验归属冲突，未发奖励。"}
+	if xp_route.bound and (mastering or training_award.diverted):return {"ok":false,"message":"本场元婴与独立修行经验归属冲突，未发奖励。"}
 	if not training_award.diverted:xp_route.hero+=hero_draught
 	xp_route.yuan+=yuan_draught
+	var owner_exclusive=mastering or training_award.diverted
 	# Independent owner's gem and rest bonuses use the non-potion base share:
 	# they never multiply the additional potion pool or each other.
-	var xp_gem=preload("res://game/xp_gem_reward.gd").reward(p,book,res,int(base_route.hero),ordinary_breeder,training_award.diverted)
+	var xp_gem=preload("res://game/xp_gem_reward.gd").reward(p,book,res,int(base_route.hero),ordinary_breeder,owner_exclusive)
 	if not xp_gem.ok:return xp_gem
-	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(base_route.hero),training_award.diverted,xp_route.bound,completed_at)
+	var rest_bonus=preload("res://game/local_rest.gd").stage_bonus(p,initials.root_path,ordinary_breeder,int(base_route.hero),owner_exclusive,xp_route.bound,completed_at)
 	xp_route.hero+=rest_bonus+int(xp_gem.bonus)
-	var bless_xp=preload("res://game/blessing_experience.gd").stage(p,initials.root_path,ordinary_breeder,int(base_route.hero),training_award.diverted,completed_at)
+	var bless_xp=preload("res://game/blessing_experience.gd").stage(p,initials.root_path,ordinary_breeder,int(base_route.hero),owner_exclusive,completed_at)
 	xp_route.hero+=int(bless_xp.bless)+int(bless_xp.daily)
-	var office_xp=book.pet_offices.reward(p,res,ordinary_breeder,int(base_route.hero),training_award.diverted)
+	var office_xp=book.pet_offices.reward(p,res,ordinary_breeder,int(base_route.hero),owner_exclusive)
 	if not office_xp.ok:return office_xp
 	xp_route.hero+=int(office_xp.bonus)
+	if mastering:xp_route.hero=master_gain.overflow
+	elif ordinary_breeder and adventure and p.has(Master.KEY) and not training_award.diverted and not xp_route.bound:
+		var usual={}
+		for k in eligible_actual:
+			if not prior_gates.get(k,{}).get("eligible",false) or not p.pets.has(k):continue
+			var pet=p.pets[k];var earned=int(divided.get(k,pet_pool))
+			if not uses_relief:earned=int(v.pet_xp)+(pet_pool-int(v.pet_xp) if k in actual_pet_ids(p,res) else 0)
+			if earned<=0:continue
+			usual[k]=earned+XpDraught.extra(int(plain_divided.get(k,int(v.pet_xp))),int(draught.pets.get(k,0)))
+		master_split=Master.share(p,initials.root_path,mini(int(base_route.hero),int(xp_route.hero)),eligible_actual,usual,initials,v,Master.verified_participants(res))
+		if not master_split.ok:return master_split
+		xp_route.hero-=int(master_split.sum)
 	if p.has(XPProgress.KEY) and not training_award.diverted:
 		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(Yuan.level_cap(p,initials.root_path),int(p.level)) if xp_route.bound else 250)
 		if not xp_preview.ok:return xp_preview
 		xp_route.hero=int(xp_preview.accepted)
 	if draught.has("ledger"):p[XpDraught.KEY]=draught.ledger
 	if soul.added>0:p[Soul.KEY]=soul.ledger
+	if mastering:p[Master.KEY]=master_gain.state
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp),initials.root_path)
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
@@ -155,7 +178,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 			if not units is Array or not units.any(func(u):return u is Dictionary and u.get("side")=="ally" and u.get("source_pet_id")==key and u.get("source_type")==pet.type_id and u.get("source_appearance")==pet.avatar):continue
 		if earned<=0:continue
 		var pet_extra=XpDraught.extra(int(plain_divided.get(key,int(v.pet_xp))),int(draught.pets.get(key,0)))
-		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned+pet_extra,v,p)
+		var gained=preload("res://game/pet_leveling.gd").gain(pet,earned+pet_extra+int(master_split.portions.get(key,0)),v,p)
 		if gained.ok:
 			journal_awards[key]=int(gained.earned)
 			if pet_extra>0:pet_draught_awards[key]=clampi(int(gained.earned)-earned,0,pet_extra)
@@ -170,6 +193,9 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var hero_xp=0 if training_award.diverted else int(xp_route.hero)
 	var exp_note="保育员经验 +%d（Lv.%d） · 角色经验 +0"%[training_award.xp,training_award.state.level] if training_award.diverted else "角色经验 +%d"%hero_xp
 	var msg="银两 +%d · %s · 出阵位经验池%d · %s ×1"%[award.gold,exp_note,pet_pool,book.catalog.items[item].szName]
+	if mastering:msg+=" · 养宠大师专修 +%d（Lv.%d）"%[master_gain.xp,master_gain.state.level]
+	if master_split.has("warning"):msg+=" · "+str(master_split.warning)
+	if master_split.sum>0:msg+=" · 人物经验中 %d 已分给实际出战幻兽（本机 %d%% 档）"%[master_split.sum,master_split.percent]
 	if potion_extra>0 or int(potion.pet_pct)>0:msg+=" · 双倍药水人物池额外 +%d、幻兽池额外 +%d"%[potion_extra,pet_pool-int(v.pet_xp)]
 	if hero_draught>0 or yuan_draught>0 or not pet_draught_awards.is_empty():
 		var pot_notes=[]
@@ -192,6 +218,8 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		for g in stopped.values():notes.append("%s高于战前主人%d级，经验+0（需主人Lv.%d）"%[g.name,g.lead,g.owner_needed])
 		msg+=" · "+"；".join(notes)
 	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"socket_xp_bonus":xp_gem.bonus,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
+	if mastering:reward.pet_master_xp=master_gain.xp
+	if master_split.sum>0:reward.pet_master_transfer=master_split
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	if office_xp.bonus>0:reward.office_bonus_xp=int(office_xp.bonus)
 	if soul.added>0:reward.shura_souls=int(soul.added)

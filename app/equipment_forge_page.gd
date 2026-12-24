@@ -5,6 +5,7 @@ const Forge=preload("res://game/equipment_forge.gd")
 const Art=preload("res://app/jewelry_shop_page.gd")
 var system=Forge.new()
 var art
+var onsite:=false
 var profile:Dictionary={}
 var persist_profile:=Callable()
 var chosen=""
@@ -49,7 +50,7 @@ func setup(p:Dictionary,source:String,book=null)->Dictionary:
 	var loaded=system.load_local(source,book)
 	var head=HBoxContainer.new();add_child(head)
 	label(head,"等级锻造大师 · 本机",24,Color("#f6e4bd")).size_flags_horizontal=SIZE_EXPAND_FILL
-	button(head,"返回人物背包",close)
+	button(head,"返回师傅" if onsite else "返回人物背包",close)
 	var info=label(self,"低级：金币必成；目标≥70：普通斑斓石概率成功，强化石必成。同品不降级；采购与低段银两费为单机规则。",14,Color("#cce5d7"))
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;add_child(scroll)
@@ -97,17 +98,18 @@ func toggle_material()->void:
 	if token!=0:return
 	regular=not regular;refresh()
 func begin()->void:
-	if token!=0:return
+	if token!=0 or (onsite and chosen==Forge.STONE):return
 	var r=system.quote(profile,chosen,regular and system.needs_stone(chosen));if r.ok:token=r.token
 	status.text=str(r.message);refresh()
 func begin_stone()->void:
-	if token!=0:return
+	if token!=0 or onsite:return
 	var r=system.quote(profile,Forge.STONE)
 	if r.ok:token=r.token
 	status.text=str(r.message);refresh()
 func discard()->void:
 	system.cancel();token=0;status.text="取消确认：没有扣除任何物品。";refresh()
 func pay()->void:
+	if onsite and system.pending.get("op","")=="buy_stone":discard();return
 	var saved=token;token=0;var r=system.commit(profile,saved,persist_profile)
 	if r.ok and r.code!="stone_bought":latest=r.dest;chosen=r.dest
 	status.text=str(r.message);refresh()
@@ -135,7 +137,7 @@ func refresh():
 	regular_button.text="改用强化斑斓石（必成）" if use_regular else "改用普通斑斓石（概率）"
 	var reason=system.preview(profile,chosen,use_regular) if chosen!=Forge.STONE else {"ok":false,"message":"等级锻造用原强化斑斓石。"}
 	upgrade.disabled=token!=0 or not reason.ok;confirm.visible=token!=0;cancel.visible=token!=0
-	buy_stone.visible=system.stone_ready();buy_stone.disabled=token!=0 or not system.preview_stone(profile).ok
+	buy_stone.visible=not onsite and system.stone_ready();buy_stone.disabled=token!=0 or not system.preview_stone(profile).ok
 	buy_stone.text="采购强化斑斓石 ×1 · %d银（现有%d）"%[int(system.policy.get("advanced_stone_silver",0)),maxi(0,system.stone_stock(profile))]
 	name_note.text=("普通斑斓石" if use_regular else "强化斑斓石") if advanced else "本段免石"
 	fee_note.text=("用强化斑斓石×1\n100%必成" if advanced else "免宝石\n%d 银两\n100%%必成"%system.fee(chosen)) if dest!="" else "请选择背包中的装备。"

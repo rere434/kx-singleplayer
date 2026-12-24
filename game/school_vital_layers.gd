@@ -7,8 +7,10 @@ const ABSOLUTE="vital_draughts"
 const SKEY="school_support_status"
 const IDS=["200000","200001","300000","300001"]
 const SPRING="200115"
-const ALL=["200000","200001","300000","300001","200115"]
-const NEGATIVE=["300000","300001"]
+const DUAL_NEG="300103"
+const DUAL=[SPRING,DUAL_NEG]
+const ALL=["200000","200001","300000","300001",SPRING,DUAL_NEG]
+const NEGATIVE=["300000","300001",DUAL_NEG]
 const STAT={"200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp"}
 const STATS=["max_hp","max_mp"]
 static func integer(v,lo:int,hi:int)->bool:
@@ -32,9 +34,9 @@ static func plan(u:Dictionary,stat:String,next:Dictionary)->Dictionary:
 	if basis<1:return {}
 	var percentage=0
 	for id in ALL:
-		if not next.has(id) or (id!=SPRING and STAT[id]!=stat):continue
+		if not next.has(id) or (id not in DUAL and STAT[id]!=stat):continue
 		var r=next[id]
-		if not r is Dictionary or r.get("scope")!=("both" if id==SPRING else stat) or not integer(r.get("turns"),1,99) or not integer(r.get("percent"),-95,95) or (id in NEGATIVE and int(r.percent)>=0) or (id not in NEGATIVE and int(r.percent)<=0):return {}
+		if not r is Dictionary or r.get("scope")!=("both" if id in DUAL else stat) or not integer(r.get("turns"),1,99) or not integer(r.get("percent"),-95,95) or (id in NEGATIVE and int(r.percent)>=0) or (id not in NEGATIVE and int(r.percent)<=0):return {}
 		percentage+=int(r.percent)
 	var candidate=roundi(float(basis)*.01*percentage);var final_max=maxi(1,basis+int(added)+candidate)
 	if final_max>1000000000:return {}
@@ -43,7 +45,7 @@ static func can_apply(u:Dictionary,id:String)->bool:
 	if not id in ALL or u.hp<=0:return false
 	var a=u.get(SKEY,{})
 	if not a is Dictionary:return false
-	if id==SPRING:return not plan(u,"max_hp",a).is_empty() and not plan(u,"max_mp",a).is_empty()
+	if id in DUAL:return not plan(u,"max_hp",a).is_empty() and not plan(u,"max_mp",a).is_empty()
 	return not plan(u,STAT[id],a).is_empty()
 static func recompose(u:Dictionary,next:Dictionary)->Dictionary:
 	# Calculate every affected stat before committing any change; never
@@ -52,7 +54,7 @@ static func recompose(u:Dictionary,next:Dictionary)->Dictionary:
 	if not old is Dictionary:return {}
 	var calculations={};var ledger=old.duplicate()
 	for stat in STATS:
-		if not old.has(stat) and not next.has(SPRING) and not IDS.any(func(id):return STAT[id]==stat and next.has(id)):continue
+		if not old.has(stat) and not DUAL.any(func(id):return next.has(id)) and not IDS.any(func(id):return STAT[id]==stat and next.has(id)):continue
 		var p=plan(u,stat,next)
 		if p.is_empty():return {}
 		calculations[stat]=p
@@ -70,19 +72,21 @@ static func set_status(u:Dictionary,id:String,turns:int,pct:int,refresh:bool,ide
 	if not can_apply(u,id):return {}
 	var next=states(u).duplicate(true);var updated=not next.has(id) or refresh
 	if updated:
-		next[id]={"turns":turns,"percent":pct,"scope":("both" if id==SPRING else STAT[id])}
+		next[id]={"turns":turns,"percent":pct,"scope":("both" if id in DUAL else STAT[id])}
 		if not identity.is_empty():
 			if not integer(identity.get("rank"),1,12) or not identity.get("source_body") is String or not identity.get("target_body") is String:return {}
 			next[id].merge({"rank":int(identity.rank),"source_body":identity.source_body,"target_body":identity.target_body})
 			if identity.has("source_seat") and identity.has("target_seat"):
 				next[id].source_seat=identity.source_seat;next[id].target_seat=identity.target_seat
+			for key in ["skill","source_id","source_appearance","status_group","tick_group","compound_stats"]:
+				if identity.has(key):next[id][key]=identity[key]
 	if not updated:
-		if id==SPRING:return {"ok":true,"refreshed":false,"state":next[id],"plans":{"max_hp":plan(u,"max_hp",next),"max_mp":plan(u,"max_mp",next)}}
+		if id in DUAL:return {"ok":true,"refreshed":false,"state":next[id],"plans":{"max_hp":plan(u,"max_hp",next),"max_mp":plan(u,"max_mp",next)}}
 		var prev=plan(u,STAT[id],next)
 		return {"ok":true,"refreshed":false,"state":next[id],"plan":prev} if not prev.is_empty() else {}
 	var p=recompose(u,next)
 	if not p.get("ok",false):return {}
-	return {"ok":true,"refreshed":true,"state":next[id],"plans":p.plans} if id==SPRING else {"ok":true,"refreshed":true,"state":next[id],"plan":p.plans[STAT[id]]}
+	return {"ok":true,"refreshed":true,"state":next[id],"plans":p.plans} if id in DUAL else {"ok":true,"refreshed":true,"state":next[id],"plan":p.plans[STAT[id]]}
 static func remove(u:Dictionary,id:String)->bool:
 	if id not in ALL or not states(u).has(id):return false
 	var next=states(u).duplicate(true);next.erase(id)

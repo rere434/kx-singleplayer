@@ -6,9 +6,11 @@ const SKEY="school_support_status"
 const UNIT="school_speed_delta"
 const DIRTY="school_speed_dirty"
 const IDS=["200011","200010","200009","300011","300010","300009"]
-const NEGATIVE=["300011","300010","300009"]
+const DUAL="300101"
+const ALL=["200011","200010","200009","300011","300010","300009",DUAL]
+const NEGATIVE=["300011","300010","300009",DUAL]
 const SPEED=["200009","300009"]
-const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct"}
+const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct"}
 # Do not broaden the legacy native core's physical classification.
 const CORE_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005"]
 const SCHOOL_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
@@ -20,7 +22,7 @@ static func states(u:Dictionary)->Dictionary:
 	var all=u.get(SKEY,{})
 	return all if all is Dictionary else {}
 static func valid_state(id:String,r)->bool:
-	if id not in IDS or not r is Dictionary or r.get("scope")!=STAT[id] or not integer(r.get("turns"),1,99) or not integer(r.get("percent"),-95,95) or not integer(r.get("rank"),1,12):return false
+	if id not in ALL or not r is Dictionary or r.get("scope")!=STAT[id] or not integer(r.get("turns"),1,99) or not integer(r.get("percent"),-95,95) or not integer(r.get("rank"),1,12):return false
 	if (id in NEGATIVE and r.percent>=0) or (id not in NEGATIVE and r.percent<=0):return false
 	if id in SPEED:return r.get("rounding") in ["nearest","truncate"]
 	return number(r.get("scale"),0,5) and r.get("hit_scope") in ["all_direct","physical"]
@@ -32,13 +34,13 @@ static func chance_terms(u:Dictionary,v:Dictionary,skill:String)->Dictionary:
 	var conditional=skill in ["400306","400304"] and u.get("conditional_physical",true)
 	if v.get("core_evade_scope","all_direct")=="physical" and skill not in CORE_PHYSICAL and not conditional:core=0
 	var dodge=0.;var accuracy=0.;var used:Array[String]=[]
-	for entry in [[v,"200011"],[v,"300011"],[u,"200010"],[u,"300010"]]:
+	for entry in [[v,"200011","dodge"],[v,"300011","dodge"],[v,DUAL,"dodge"],[u,"200010","accuracy"],[u,"300010","accuracy"],[u,DUAL,"accuracy"]]:
 		var id:String=entry[1];var r=state(entry[0],id)
 		if r.is_empty() or (r.hit_scope=="physical" and skill not in SCHOOL_PHYSICAL and not conditional) or float(r.scale)==0.:continue
 		var points=float(r.percent)*float(r.scale)
-		if STAT[id]=="dodge_pct":dodge+=points
+		if entry[2]=="dodge":dodge+=points
 		else:accuracy+=points
-		used.append(id)
+		if id not in used:used.append(id)
 	return {"core":core,"dodge":dodge,"accuracy":accuracy,"ids":used,"chance":clampf(core+dodge-accuracy,0.,100.)}
 static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
 	if int(v.hp)<=0:return false
@@ -88,7 +90,7 @@ static func recompose(u:Dictionary,next:Dictionary)->Dictionary:
 	else:u[SKEY]=next
 	return {"ok":true,"plan":plan}
 static func can_apply(u:Dictionary,id:String)->bool:
-	if id not in IDS or int(u.hp)<=0 or not u.get(SKEY,{}) is Dictionary:return false
+	if id not in ALL or int(u.hp)<=0 or not u.get(SKEY,{}) is Dictionary:return false
 	return not (id in SPEED or u.has(UNIT) or SPEED.any(func(k):return states(u).has(k))) or not speed_plan(u,states(u)).is_empty()
 static func set_status(u:Dictionary,id:String,r:Dictionary,refresh:bool)->Dictionary:
 	if not can_apply(u,id) or not valid_state(id,r):return {}
@@ -101,19 +103,19 @@ static func set_status(u:Dictionary,id:String,r:Dictionary,refresh:bool)->Dictio
 	# valid speed composition and must carry an actual zero change.
 	return {"ok":true,"state":next[id],"refreshed":changed,"plan":out.plan}
 static func remove(u:Dictionary,id:String)->bool:
-	if id not in IDS or not states(u).has(id):return false
+	if id not in ALL or not states(u).has(id):return false
 	var next=states(u).duplicate(true);next.erase(id)
 	# Final unit may have an active zero-contribution speed status but no
 	# old ledger; no numerical change is needed when removing it.
 	return recompose(u,next).get("ok",false)
 static func clear(u:Dictionary)->void:
 	var next=states(u).duplicate(true);var changed=u.has(UNIT)
-	for id in IDS:
+	for id in ALL:
 		if next.erase(id):changed=true
 	if changed:recompose(u,next)
 static func age(u:Dictionary)->void:
 	var next=states(u).duplicate(true);var changed=false
-	for id in IDS:
+	for id in ALL:
 		if not next.has(id):continue
 		var r=next[id]
 		if not valid_state(id,r):continue
@@ -125,7 +127,7 @@ static func new_body(u:Dictionary)->void:
 	# Never subtract another body's delta from the NEW body's base.
 	u.erase(UNIT);u.erase(DIRTY)
 	var all=states(u)
-	for id in IDS:all.erase(id)
+	for id in ALL:all.erase(id)
 	if all.is_empty():u.erase(SKEY)
 static func note_swap(a:Dictionary,b:Dictionary)->void:
 	# Swap only dirties next-round ordering if this new speed layer is or

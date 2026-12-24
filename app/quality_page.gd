@@ -6,6 +6,7 @@ const Facts=preload("res://game/quality_source.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 var art=Art.new()
 var system=Smith.new()
+var onsite:=false
 var profile:Dictionary
 var persist_profile:=Callable()
 var chosen:=""
@@ -45,7 +46,7 @@ func setup(p:Dictionary,source:String,facts,shared_socket=null)->void:
 	size_flags_vertical=SIZE_EXPAND_FILL;size_flags_horizontal=SIZE_EXPAND_FILL
 	var head=HBoxContainer.new();add_child(head)
 	art.txt(head,"装备品质改良",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(head,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(head,"返回师傅" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	var center=CenterContainer.new();add_child(center);var pair=HBoxContainer.new();center.add_child(pair);pair.add_theme_constant_override("separation",16)
 	var left=Control.new();left.custom_minimum_size=Vector2(298,328);pair.add_child(left)
 	art.picture(left,"Equip_MendBG",left.custom_minimum_size,"装备改良")
@@ -106,7 +107,7 @@ func refresh():
 	if blood:gem_text.text="血脂石 ×%d\n耗1枚，%.2f%%"%[maxi(0,system.blood_stock(profile)),int(system.policy.get("blood_success_bp",0))/100.0]
 	var ready=system.preview(profile,"blood_mend" if blood else "mend",chosen)
 	var buyable=system.preview(profile,"buy")
-	buy_btn.text="单机采购白碧石 · %s两"%str(system.policy.get("stone_silver","—"));buy_btn.disabled=token!=0 or not buyable.ok;buy_btn.tooltip_text=buyable.message
+	buy_btn.visible=not onsite;buy_btn.text="单机采购白碧石 · %s两"%str(system.policy.get("stone_silver","—"));buy_btn.disabled=token!=0 or not buyable.ok;buy_btn.tooltip_text=buyable.message
 	mend_btn.disabled=token!=0 or not ready.ok;source_box.disabled=chosen==""
 	confirm.visible=token!=0;cancel.visible=token!=0;quote_text.visible=token!=0;quote_text.text=str(system.pending.get("message",""))
 	if token!=0:confirm.text="确认采购" if system.pending.op=="buy" else "确认改良"
@@ -115,13 +116,14 @@ func refresh():
 	elif chosen!="":detail.text=f.label(chosen)+"：本机没有此物的下一档品质。"
 	else:detail.text="同等级升一品，不会升装备等级。普通饰品、防具和白品武器可到对应货架购买；主手需已佩戴且有原品质/身份/动作依据。白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
 func request(op:String):
-	if token!=0:return
+	if token!=0 or (onsite and op!="mend"):return
 	var q=system.quote(profile,"blood_mend" if op=="mend" and blood else op,chosen)
 	if q.ok:token=q.token
 	status.text=q.message if not q.ok else "";refresh()
 func discard():
 	system.cancel();token=0;status.text="已取消，未消耗银两或装备。";refresh()
 func accept():
+	if onsite and system.pending.get("op","") not in ["mend","blood_mend"]:discard();return
 	var receipt=token;token=0
 	var q=system.commit(profile,receipt,persist_profile)
 	if q.ok and q.code in ["mend","blood_mend"]:chosen=q.id

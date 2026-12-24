@@ -60,6 +60,8 @@ static func change(p:Dictionary,wanted:bool,writer:Callable)->Dictionary:
 	if s.is_empty():return no("保育员记录无效，未改档。")
 	if s.active==wanted:return no("修行状态没有改变。")
 	if wanted:
+		var master=preload("res://game/pet_master.gd").state(p)
+		if master.is_empty() or master.active:return no("请先退出养宠大师；不覆盖其他专修。")
 		var policy=rules()
 		if policy.is_empty() or not policy.enabled or s.level>=MAX_LEVEL:return no("当前保育员规则不可启用。")
 	var next=p.duplicate(true);s.active=wanted;next[KEY]=s

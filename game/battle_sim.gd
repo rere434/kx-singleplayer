@@ -6,6 +6,8 @@ const GhostRev=preload("res://game/shura_ghost_revival.gd")
 const Office=preload("res://game/pet_offices.gd")
 const GP=preload("res://game/god_power.gd")
 const Immortal=preload("res://game/school_immortal_thunder.gd")
+const ImmortalCompound=preload("res://game/school_immortal_compound.gd")
+const Dual=preload("res://game/school_combat_dual_attributes.gd")
 const ImmortalStrikes=preload("res://game/school_immortal_strikes.gd")
 const Souls=preload("res://game/shura_souls.gd")
 const CivilOffice=preload("res://game/pet_office_civil_effects.gd")
@@ -190,6 +192,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
 			preload("res://game/pet_stat_medals.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,medal_policy)
+			if profile.has(preload("res://game/pet_master.gd").KEY):preload("res://game/pet_master.gd").tag(u,active,book.pet_core.births)
 			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)
 			var source_core=book.pet_core.apply_start(u,profile,ref_id,active)
 			if not source_core.is_empty():
@@ -259,6 +262,8 @@ func snapshot()->Dictionary:
 	if result=="win" and not battle_id.is_empty():
 		if not office_xp_receipt.is_empty():info[Office.XP_RECEIPT]=office_xp_receipt.duplicate(true)
 		if not soul_receipt.is_empty():info[Souls.RECEIPT]=soul_receipt.duplicate(true)
+		var pm=preload("res://game/pet_master.gd").participants(self)
+		if not pm.is_empty():info[preload("res://game/pet_master.gd").RECEIPT]={"battle_id":battle_id,"pets":pm}
 		var xp_pets=XpDraught.participants(self)
 		if not xp_pets.is_empty():info[XpDraught.RECEIPT]={"battle_id":battle_id,"pets":xp_pets}
 		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
@@ -307,8 +312,9 @@ func targets(id:String)->Array:
 	var arr=[]
 	for uid in units:
 		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
-		if id in Accuracy.IDS and not Accuracy.can_apply(units[uid],id):continue
+		if id in Accuracy.ALL and not Accuracy.can_apply(units[uid],id):continue
 		if id in CapLayer.ALL and not CapLayer.can_apply(units[uid],id):continue
+		if id==Dual.ID and not Dual.can_apply(units[uid]):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
@@ -332,7 +338,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -395,7 +401,7 @@ func enable_yuanying(profile:Dictionary,source:String)->bool:
 	if not yuan_context.is_empty() or not units.has("hero1") or not result.is_empty() or battle_id.is_empty():return false
 	# Interface shared with breeder integration: their active mode keeps exclusive XP.
 	var training=preload("res://game/breeder_policy.gd").state(profile)
-	if training.is_empty() or training.get("active",false):return false
+	if training.is_empty() or training.get("active",false) or preload("res://game/pet_master.gd").active(profile):return false
 	var q=Yuan.combat_record(profile,source)
 	if q.is_empty():return false
 	yuan_context=q;yuan_reserve=Yuan.hero_body(units.hero1,q);Counter.strip_alternate(yuan_reserve);RowSkills.strip_alternate(yuan_reserve)
@@ -542,6 +548,7 @@ func _age(u):
 	Support.age(u)
 	CapLayer.age(u)
 	Accuracy.age(u)
+	Dual.age(u)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	Disarm.age(u)
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -630,6 +637,7 @@ func act(id:String,target:String)->Dictionary:
 		"400032":RowSkills.hurricane(self,e,u,target,legal,sk)
 		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"400040","500055":ImmortalStrikes.cast(self,e,u,v,sk)
+		"300101","300102","300103":ImmortalCompound.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
