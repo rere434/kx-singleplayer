@@ -82,12 +82,12 @@ func quote(p:Dictionary,family:String,e:String,amount,route:String)->Dictionary:
 	if model.ledger(p).is_empty():return no("持蛋及付款记录未能对应。")
 	var pay={}
 	if route=="held":
-		if int(p.inventory.get(e,0))<int(amount):return no("真正已付且持有的原蛋不够，未占格。")
+		if int(p.inventory.get(e,0))<int(amount):return no("真正已核持有的原蛋不够，未占格。")
 	else:
 		pay=model.quote_direct(p,e) if int(amount)==1 else model.quote_direct_batch(p,e,int(amount))
 		if not pay.ok:return no(pay.message)
 	var price=int(pay.get("price",0));var total=price*int(amount)
-	return {"ok":true,"family":family,"egg":e,"route":route,"count":int(amount),"slots":spaces.slice(0,int(amount)),"revision":int(d.rev),"owner":d.owner,"top":n,"stock":int(p.inventory.get(e,0)),"binding":model.facts[e].fingerprint,"seconds":int(timing.seconds),"pay":pay,"price":price,"total":total,"message":"%s%s×%d，%s，直接放入%s空位；每枚%s后完成，可离线等待。"%["兑换" if route=="exchange" else "放入",model.facts[e].name,int(amount),"%d灵石"%total if route=="exchange" else "已付实物不再扣费",family,elapsed(int(timing.seconds))]}
+	return {"ok":true,"family":family,"egg":e,"route":route,"count":int(amount),"slots":spaces.slice(0,int(amount)),"revision":int(d.rev),"owner":d.owner,"top":n,"stock":int(p.inventory.get(e,0)),"binding":model.facts[e].fingerprint,"seconds":int(timing.seconds),"pay":pay,"price":price,"total":total,"message":"%s%s×%d，%s，直接放入%s空位；每枚%s后完成，可离线等待。"%["兑换" if route=="exchange" else "放入",model.facts[e].name,int(amount),"%d灵石"%total if route=="exchange" else "持有实物不再扣费",family,elapsed(int(timing.seconds))]}
 static func elapsed(s:int)->String:
 	return "%02d:%02d:%02d"%[int(s/3600),int(s/60)%60,s%60]
 func place(p:Dictionary,request:Dictionary)->Dictionary:

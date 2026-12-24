@@ -54,10 +54,10 @@ static func status(p:Dictionary)->Dictionary:
 ## The effective grade is derived only from the original first-ascent record
 ## and complete advanced local earned receipts, never a free saved rank integer.
 const Progress=preload("res://game/immortal_progress_record.gd")
-const REQUIREMENTS=[130,135,140,145,150,155,160]
-const CAPS=[1000,1100,1210,1331,1464,1611,1772]
-const ATTR=[5,5,5,10,10,10,15]
-const TITLES=["初级地仙下阶","初级地仙中阶","初级地仙高阶","中级地仙下阶","中级地仙中阶","中级地仙高阶","高级地仙下阶"]
+const REQUIREMENTS=[130,135,140,145,150,155,160,165,170]
+const CAPS=[1000,1100,1210,1331,1464,1611,1772,1949,2144]
+const ATTR=[5,5,5,10,10,10,15,15,20]
+const TITLES=["初级地仙下阶","初级地仙中阶","初级地仙高阶","中级地仙下阶","中级地仙中阶","中级地仙高阶","高级地仙下阶","高级地仙中阶","高级地仙高阶"]
 static func row_grade(base:String,r:int)->Dictionary:
 	var begin=row11(base);var i=r-11
 	if begin.is_empty() or i<0 or i>=REQUIREMENTS.size():return {}
@@ -90,7 +90,7 @@ static func training_cap(p:Dictionary,base:String="")->int:
 	var status_=effective_status(p,base)
 	if not status_.ok:return 130
 	var next=int(status_.rank)+1
-	if next>17:return 160
+	if next>19:return 170
 	if base=="" :return REQUIREMENTS[next-11]
 	var a=row_grade(base,next)
 	return int(a.yuan_req) if not a.is_empty() and a.sha==status_.record.source_sha else 130

@@ -1,0 +1,1 @@
+{"schema":"kx.local-pet-expedition/1","enabled":true,"seconds_per_raw":60,"time_divisor":1,"max_active":5,"probability_denominator":10000,"star_bonus_bp_per_star":10,"base_coins":1,"base_stone_grade":0,"base_stone_count":1,"abort_gold_divisor":10000}

@@ -80,7 +80,7 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	var face_row=HBoxContainer.new();left.add_child(face_row);face=TextureRect.new();face.custom_minimum_size=Vector2(35,35);face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face_row.add_child(face)
 	source_line=label(face_row,"");source_line.custom_minimum_size.x=128
 	preview_exchange=button(left,"兑换并入格",prepare.bind("exchange"));preview_exchange.name="FamilyExchange"
-	preview_held=button(left,"放入已付实物",prepare.bind("held"));preview_held.name="FamilyHeld"
+	preview_held=button(left,"放入已持实物",prepare.bind("held"));preview_held.name="FamilyHeld"
 	var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;info.add_child(right)
 	label(right,"已开孵化格　每系 10 格",17)
 	var grid=GridContainer.new();grid.columns=5;grid.name="FamilySlots";right.add_child(grid)

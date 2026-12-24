@@ -1876,12 +1876,12 @@ func jewelry_page()->void:
 	pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_paradise_page()->void:
-	if screen not in ["pets","pet_classroom","pet_barracks"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if screen not in ["pets","pet_classroom","pet_barracks","pet_expedition"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("pet_paradise");header_tag.text="OFFLINE  /  幻兽乐园"
 	var pg=preload("res://app/pet_paradise_page.gd").new();body.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
-	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.setup(profile,source)
+	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.expedition_requested.connect(pet_expedition_page.bind("remote"));pg.setup(profile,source)
 
 func city_pet_keeper_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
@@ -1926,6 +1926,19 @@ func pet_barracks_page(entry:String)->void:
 	shell("pet_barracks");header_tag.text="OFFLINE  /  幻兽兵营"
 	var pg=preload("res://app/pet_barracks_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_barracks",source);pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,allowed)
+
+func pet_expedition_page(entry:String)->void:
+	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	var allowed=false;var back=Callable(self,"pet_page")
+	if screen=="pet_paradise" and entry=="remote":
+		var hub=preload("res://game/pet_paradise.gd").new()
+		if not hub.prepare(source) or not hub.can_open(profile,"7").ok:return
+		allowed=true;back=Callable(self,"pet_paradise_page")
+	elif screen=="pets" and entry=="manage" and profile.has("local_pet_expedition_v1"):pass
+	else:return
+	shell("pet_expedition");header_tag.text="OFFLINE  /  秘境探索"
+	var pg=preload("res://app/pet_expedition_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("pet_expedition",source);pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,allowed)
 
 func pet_page()->void:
 	shell("pets")

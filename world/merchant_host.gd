@@ -1,7 +1,7 @@
 extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
-const SHOPS={"grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -19,6 +19,8 @@ var shop:Button
 var chat:Button
 var help:Label
 var weapon
+var weapon_repair
+var weapon_prev:Array[Control]=[]
 func setup(w,p:Dictionary,s:String,write:Callable)->void:
 	world=w;profile=p;source=s;writer=write;name="LocalMerchantHost"
 	w.set_merchant_host(self)
@@ -47,7 +49,8 @@ func offer()->bool:
 	if not st.external or st.tour or st.source!=source or st.engaged or st.steps_left!=0:return false
 	if not looked:proof.source_map(source);looked=true
 	if proof.physical=="" or st.map!=proof.physical:return false
-	if not loaded or not proof.current(false):proof.load_facts(source);loaded=true
+	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"
+	if not loaded or not proof.current(false,kind):proof.load_facts(source);loaded=true
 	var matches=[]
 	for r in proof.records.values():
 		if _here(r):matches.append(r)
@@ -82,11 +85,13 @@ func _show_choice()->void:
 	help=_line(v,"附近有这家店，也有原任务对话。购买只用本机银两；定位路标本身不会购买。")
 	var row=HBoxContainer.new();v.add_child(row)
 	shop=_button(row,"看货 · "+str(current.label),open_counter.bind(serial));shop.name="InspectStock";shop.disabled=not _has_counter()
+	if current.get("kind","")=="mender":
+		shop.text="请求特修";help.text="归零装备可请求特修；不是一般修理或售矿。与神匠对话不会支付工钱。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
 	if shop.disabled:help.text="这位商人的原图点已核对，但当前没有对应货架页面；不会换用另一家店。"
 	picker.popup_centered_clamped(Vector2i(490,210),.9)
 func _still(visit:int,deep:bool)->bool:
-	if visit!=serial or not _here(current) or not proof.current(deep):return false
+	if visit!=serial or not _here(current) or not proof.current(deep,str(current.get("kind","shop"))):return false
 	var s=world.state();return s.cell==[at.x,at.y]
 func open_dialogue(visit:int)->void:
 	if not is_instance_valid(picker) or not picker.visible or not _still(visit,true):close();return
@@ -111,7 +116,10 @@ func open_counter(visit:int)->void:
 	_line(v,"%s · %s　｜　人物停在原格（%d, %d）；关窗返回探索。"%[r.nickname,r.role,at.x,at.y])
 	page=sc.new();v.add_child(page);page.size_flags_horizontal=Control.SIZE_EXPAND_FILL;page.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	if k=="weapon":
-		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close)
+		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close);_button(v,"修理",_mend_weapon.bind(visit,v))
+	elif k=="mender":
+		page.special_site=true;page.counter_name=str(current.nickname);page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
+		page.setup(profile,source)
 	else:
 		page.site_note="已当面拜访%s（原图点 %d,%d）；普通商店与本机行囊的交易为离线适配。"%[r.nickname,r.cell[0],r.cell[1]]
 		page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
@@ -119,12 +127,34 @@ func open_counter(visit:int)->void:
 		if not result.get("ok",false):
 			var reason=str(result.get("message","货架明文或物品表未通过核验。"));close();world.notice.emit(reason);return
 	counter.popup_centered_clamped(Vector2i(840,610),.94)
+# After a face-to-face visit, a distinct button (not the handler for clearing invalid hand records).
+func _mend_weapon(visit:int,wrap:Control)->void:
+	if not is_instance_valid(counter) or not counter.visible or not _still(visit,true) or not is_instance_valid(page) or not is_instance_valid(wrap) or str(current.get("kind",""))!="weapon" or is_instance_valid(weapon_repair):return
+	weapon.quoted={};page.confirm.hide();weapon_prev.clear()
+	for c in wrap.get_children():
+		if c is Control and c.visible:weapon_prev.append(c);c.hide()
+	var repair=load("res://app/repair_page.gd").new();weapon_repair=repair
+	repair.ordinary_shop=true;repair.counter_name="武器商";wrap.add_child(repair)
+	repair.persist_profile=_write_mend.bind(visit,repair);repair.back_requested.connect(_return_to_weapon.bind(visit,repair));repair.setup(profile,source)
+func _write_mend(candidate:Dictionary,visit:int,repair)->Dictionary:
+	if not is_instance_valid(repair) or not is_same(repair,weapon_repair) or not repair.is_visible_in_tree():return {"ok":false,"message":"武器铺普通修理已关闭。"}
+	return _commit(candidate,visit)
+func _return_to_weapon(visit:int,repair)->void:
+	if not is_instance_valid(repair) or not is_same(repair,weapon_repair):return
+	repair.system.cancel();repair.persist_profile=Callable();repair.hide();repair.queue_free();weapon_repair=null
+	if not _still(visit,true):close();return
+	for c in weapon_prev:
+		if is_instance_valid(c):c.show()
+	weapon_prev.clear();page.update_view()
 func _commit(candidate:Dictionary,visit:int)->Dictionary:
 	if not is_inside_tree() or not writer.is_valid() or not is_instance_valid(counter) or not counter.visible or not _still(visit,true):
 		return {"ok":false,"message":"柜台已关闭、地点或资料有变；没有写入。"}
 	return writer.call(candidate)
 func close()->void:
 	serial+=1;current={};at=Vector2i(-1,-1)
+	if is_instance_valid(weapon_repair):
+		weapon_repair.system.cancel();weapon_repair.persist_profile=Callable();weapon_repair.hide()
+	weapon_repair=null;weapon_prev.clear()
 	if is_instance_valid(page):
 		if "persist_profile" in page:page.persist_profile=Callable()
 		if "save_to" in page:page.save_to=Callable()

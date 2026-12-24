@@ -120,6 +120,7 @@ func rebuild():
 		if icon!=null:b.icon=icon;b.expand_icon=true
 	if not host.training and host.profile.has("local_pet_classroom_v1") and host.has_method("pet_classroom_page"):act(title,"家长管理",host.pet_classroom_page.bind("manage"))
 	if not host.training and host.profile.has("local_pet_barracks_v1") and host.has_method("pet_barracks_page"):act(title,"兵营取回",host.pet_barracks_page.bind("manage"))
+	if not host.training and host.profile.has("local_pet_expedition_v1") and host.has_method("pet_expedition_page"):act(title,"秘境领取",host.pet_expedition_page.bind("manage"))
 	act(title,"返回探索",func():host.enter_world())
 	var under=pad(col,true,6);under.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var lead=pad(panel(under,Color("#20253b")),false,4);lead.size_flags_horizontal=Control.SIZE_EXPAND_FILL

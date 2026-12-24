@@ -325,7 +325,10 @@ static func newborn(p:Dictionary,id:String,fact:Dictionary,ledger,cfg:Dictionary
 	var rng=RandomNumberGenerator.new();rng.seed=digest.left(15).hex_to_int()
 	if not ledger.assign_new(pet,id,rng,"egg-"+digest):return {}
 	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":str(fact.egg),"type_id":str(fact.type_id),"avatar":fact.avatar,"receipt":"egg:"+id,"egg_binding":str(fact.fingerprint)}
-	if held:pet.birth6.acquired.native_held=true
+	if held:
+		pet.birth6.acquired.native_held=true
+		var earned=Packs.secret_nonce(p,str(fact.egg))
+		if earned!="":pet.birth6.acquired.secret_parcel_receipt=earned
 	var b=pet.birth6.born
 	pet.attrs={"hp":int(cfg.base.hp)+int(b.hp),"atk":int(cfg.base.atk)+int(b.atk),"def":int(cfg.base.def)+int(b.def),"spd":int(cfg.base.agi)+int(b.agi)}
 	pet.contract_mp=mini(500,int(cfg.base.mp)+int(b.mp))

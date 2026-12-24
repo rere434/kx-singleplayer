@@ -110,7 +110,7 @@ func rebuild()->void:
 			var b=Button.new();b.text="%s  %d★  %s"%[a.pet.name,Star.effective(a.pet),"原随身" if a.from=="roster" else "房仓"];b.name="CampPet_"+str(a.key);b.tooltip_text=str(a.key);b.icon=face(a.pet);b.expand_icon=true;b.custom_minimum_size.y=39;b.pressed.connect(_choose_pet.bind(a));list.add_child(b)
 		if candidates.is_empty():text(wrap,"没有当前物种可候选的本人储备宠。",635,161,236,65)
 		put=button(wrap,"派驻所选个体",629,327,250,34,_put);put.name="CampPut";put.disabled=not allow_station or selected.is_empty() or selected.pet.type_id!=species or not logic.station_quote(profile,str(selected.get("from","")),str(selected.get("key",""))).ok or not persist_profile.is_valid()
-	text(wrap,"已驻扎 %d · 已核原四系%d种\n秘境奖励未接，不会假发。"%[d.stationed.size(),logic.admitted.size()],627,405,254,67,14)
+	text(wrap,"已驻扎 %d · 已核原四系%d种\n在已建秘境可实际派驻；此处不额外发奖。"%[d.stationed.size(),logic.admitted.size()],627,405,254,67,14)
 	note=text(wrap,message,19,500,866,29,13)
 func _choose_family(f:String)->void:family=f;species="";selected={};page_index=0;message="";rebuild()
 func _choose_species(s:String)->void:species=s;selected={};message="";rebuild()

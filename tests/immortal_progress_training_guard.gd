@@ -16,7 +16,7 @@ func run():
 		if a.begins_with("--asset-root="):source=a.trim_prefix("--asset-root=")
 		if a.begins_with("--profile="):f=a.trim_prefix("--profile=")
 	var bytes=FileAccess.get_file_as_bytes(f);var p=JSON.parse_string(bytes.get_string_from_utf8()).profile
-	for r in range(11,18):
+	for r in range(11,20):
 		var n=Rank.row_grade(source,r)
 		ck(n.get("rank")==r and n.get("yuan_req")==130+5*(r-11) and n.get("gp_limit")==Rank.CAPS[r-11] and n.get("points_limit")==Rank.ATTR[r-11],"source original rank "+str(r))
 	var y=Yuan.status(p);var a=GP.authority(p,source);var old=GP.ledger(p,a)
@@ -43,5 +43,11 @@ func run():
 	ck(Record.battle(controlled,"collect",seen) and not Record.battle(controlled,"collect",seen),"controlled shape and no repeated ticket (not actual battle)")
 	var premature=controlled.duplicate(true);premature.foes[0].final_hp=1
 	ck(not Record.battle(premature,"collect",{}),"non-defeated enemy cannot produce receipt shape")
+	var difficulty=Record.trial_difficulty({"trial_slots_base":2,"hp_base":900,"hp_step":80,"atk_base":160,"atk_step":8,"def_base":80,"def_step":6,"spd":110},17)
+	var foes=[]
+	for _i in int(difficulty.count):foes.append({"type":"100110","body":"monster_400","start_hp":1380,"final_hp":0})
+	ck(Record.difficulty_valid(difficulty,foes),"controlled exact future trial difficulty and actual HP envelope")
+	var wrong=foes.duplicate(true);wrong[0].start_hp=900
+	ck(not Record.difficulty_valid(difficulty,wrong),"reject mismatched frozen upgraded trial HP")
 	ck(FileAccess.get_file_as_bytes(f)==bytes,"actual input file exactly unchanged")
 	print("IMMORTAL_PROGRESS_TRAIN_GUARD ",JSON.stringify({"passed":passed,"errors":errors}));quit(0 if errors.is_empty() else 1)

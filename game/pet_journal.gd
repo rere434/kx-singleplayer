@@ -200,7 +200,7 @@ static func route_text(r:Dictionary)->String:
 		"training":return "捕兽演练所得"
 		"bamboo_field_contract":return "竹林安抚委托所得"
 		"contract":return "驯兽委托所得"
-		"local_egg_hatch":return "本机购蛋孵化所得 · 非野捕"
+		"local_egg_hatch":return "本机原蛋孵化所得 · 非野捕"
 	return "本机出生；没有捕捉收据"
 static func six(r:Dictionary)->String:
 	if not r.verified:return "出生六维未获核验，不反推"

@@ -3,6 +3,8 @@ extends RefCounted
 ## required levels and exchange amounts are source pinned. No original
 ## server instance is claimed; local drop/difficulty and day rule are visible.
 const Source=preload("res://game/immortal_soul_source.gd")
+const Icons=preload("res://runtime/native_item_frame0.gd")
+const TrialCandidates=preload("res://game/immortal_trial_candidates.gd")
 const Record=preload("res://game/immortal_progress_record.gd")
 const Points=preload("res://game/immortal_points.gd")
 const Rank=preload("res://game/ascension_authority.gd")
@@ -21,6 +23,8 @@ const SCHEMA="kx.local-immortal-quest/1"
 const BASE="res://rules/local_immortal_progression.json"
 const OVER="user://local_immortal_progression.local.json"
 var source=Source.new()
+var trial_candidates=TrialCandidates.new()
+var item_icons={}
 var cfg={}
 var live={}
 var settled=false
@@ -46,13 +50,18 @@ static func config()->Dictionary:
 func prepare(base:String)->Dictionary:
 	cfg=config();live={};settled=false
 	if cfg.is_empty() or not cfg.enabled:return no("本机高级仙阶配置未启用或有误。")
-	return source.prepare(base)
-func ready()->bool:return not cfg.is_empty() and cfg==config() and cfg.enabled and source.current()
+	var pre=source.prepare(base)
+	if pre.ok:
+		trial_candidates.prepare(base)
+		source.report.trial_candidates=trial_candidates.report.duplicate(true)
+		item_icons=Icons.read_exact(base,Source.ITEMS.keys())
+	return pre
+func ready()->bool:return not cfg.is_empty() and cfg==config() and cfg.enabled and source.current() and trial_candidates.current()
 static func amount(p:Dictionary,id:String)->int:
 	var a=p.get("inventory")
 	if not a is Dictionary or not Role._exact_int(a.get(id,0),0,999999):return -1
 	return int(a.get(id,0))
-static func ingredient(target:int)->String:return "2012541" if target<=13 else "2012542"
+static func ingredient(target:int)->String:return "2012541" if target<=13 else "2012542" if target<=16 else "2012684"
 static func token(target:int,route:String)->String:return "2001443" if route=="client_token" else Record.BANNERS[target]
 static func collected(r:Dictionary)->int:
 	var n=0
@@ -72,7 +81,7 @@ func state(p:Dictionary,e:Dictionary)->Dictionary:
 	if not e.ok or e.get("complete",false):return no("已到本机此段可验证上限或资格不符。")
 	if not p.has(KEY):return {"ok":true,"exists":false}
 	var r=p[KEY]
-	if not r is Dictionary or r.size()!=14 or r.get("schema")!=SCHEMA or not Yuan.owner_matches(r.get("owner"),e.owner) or r.get("source_sha")!=source.signature or r.get("rank_sha")!=e.source.sha or r.get("target")!=e.target or r.get("faction") not in Record.STONES or r.get("mode")!="practice" or r.get("policy")!=cfg or r.get("phase") not in ["collect","material","token","ready","pending"] or not r.get("collections") is Array or r.collections.size()>30 or not r.get("day") is String or not Feed.valid_day(r.get("day")) or not Role._exact_int(r.get("day_kills"),0,60 if cfg.repeat_same_day else 16) or not r.get("baseline") is Dictionary or r.baseline.size()!=3 or not r.get("trial") is Dictionary:return no("既有本机高级试炼账、来源或参数已变化；保留原档。")
+	if not r is Dictionary or r.size()!=14 or r.get("schema")!=SCHEMA or not Yuan.owner_matches(r.get("owner"),e.owner) or r.get("source_sha")!=source.signature or r.get("rank_sha")!=e.source.sha or r.get("target")!=e.target or r.get("faction") not in Record.STONES or r.get("mode")!="practice" or r.get("policy")!=cfg or r.get("phase") not in ["collect","material","token","ready","pending"] or not r.get("collections") is Array or r.collections.size()>40 or not r.get("day") is String or not Feed.valid_day(r.get("day")) or not Role._exact_int(r.get("day_kills"),0,60 if cfg.repeat_same_day else 16) or not r.get("baseline") is Dictionary or r.baseline.size()!=3 or not r.get("trial") is Dictionary:return no("既有本机高级试炼账、来源或参数已变化；保留原档。")
 	var target=int(r.target);var cost=Record.stone_cost(target);var ids=[Record.STONES[r.faction],ingredient(target),token(target,cfg.exchange_route)]
 	for id in ids:
 		if amount(p,id)<0 or not Role._exact_int(r.baseline.get(id),0,999999):return no("材料库存记录不符。")
@@ -88,6 +97,7 @@ func state(p:Dictionary,e:Dictionary)->Dictionary:
 		if q.day>r.day:return no("材料收据日期超出当前阶段。")
 	if stored_day_kills!=r.day_kills:return no("当日实际敌人数与收据不符。")
 	if total>cost or (r.phase!="collect" and total!=cost) or (r.phase!="pending" and not r.trial.is_empty()) or (r.phase=="pending" and not Record.battle(r.trial,"trial",used)):return no("收石数量、阶段或真实渡劫收据不符。")
+	if r.phase=="pending" and ((target>=17 and not r.trial.has("difficulty")) or (r.trial.has("difficulty") and not Vital.same_data(r.trial.difficulty,Record.trial_difficulty(cfg,target)))):return no("真实试炼的冻结局部难度与已确认的目标阶不符。")
 	var required=[total if r.phase=="collect" else 0,1 if r.phase=="material" else 0,1 if r.phase=="token" else 0]
 	for i in ids.size():
 		if amount(p,ids[i])<int(r.baseline[ids[i]])+required[i]:return no("本阶段已赚取材料/实际信物已缺，禁止从旧库存冒消费。")
@@ -149,6 +159,30 @@ func exchange(p:Dictionary,op:String)->Dictionary:
 	after[KEY]=r
 	var ok=state(after,e)
 	return {"ok":true,"profile":after,"message":"实际原物品库存及本次独立阶段已更新；只扣一次。"} if ok.ok else ok
+# Collection uses scale=0; these four local parameters affect ONLY
+# subsequent uncompleted trial battles. A user can explicitly retune a
+# paid, still-ready trial without discarding the earned 20/30/40 stones.
+func retry_tune(p:Dictionary)->Dictionary:
+	var e=eligibility(p)
+	if not e.ok or not e.get("qualified",false) or not p.get(KEY) is Dictionary:return no("无当前真实待渡劫。")
+	var r=p[KEY];var old=r.get("policy",{})
+	if r.get("phase")!="ready" or not old is Dictionary or old.size()!=cfg.size():return no("只有实际信物已耗、尚未获胜的渡劫可以改局部难度。")
+	var allowed=["trial_slots_base","hp_step","atk_step","def_step"]
+	var changed=[]
+	for k in cfg:
+		if not old.has(k):return no("旧规则不符。")
+		if cfg[k]==old[k]:continue
+		if not k in allowed:return no("以前的原材料、阵营、掉落、路线/基础战斗设置须保持同一配置。")
+		changed.append(k)
+	if changed.is_empty():return no("尚无新的渡劫专用难度调整。")
+	var current=cfg;cfg=old
+	var verified=state(p,e)
+	cfg=current
+	if not verified.ok or not verified.exists:return no("原进度/信物消耗收据不能核验。")
+	var after=p.duplicate(true);after[KEY].policy=cfg.duplicate(true)
+	var result=state(after,e)
+	if not result.ok:return result
+	return {"ok":true,"profile":after,"message":"仅修改未来未胜本机渡劫的敌数/每阶数值；已赚原石、已耗信物、仙阶、点数、GP及真战收据保持。"}
 func start_battle(book,p:Dictionary,kind:String,seed_:int)->Dictionary:
 	if not live.is_empty() and not settled:return no("已有未完成独立斗法。")
 	var e=eligibility(p)
@@ -175,13 +209,14 @@ func start_battle(book,p:Dictionary,kind:String,seed_:int)->Dictionary:
 	var actual=Trial.new()._actual_team(book,p)
 	if actual.is_empty():return no("需要已保存正式角色与真实出征幻兽。")
 	var roster=source.roster(r.faction,n,offset)
+	if kind=="trial":roster=trial_candidates.mix(int(r.target),roster)
 	if roster.size()!=n:return no("无法取得真实原模型替代阵容。")
 	var copy=Book.new();book.snapshot_for_battle(copy)
 	if not Formation.extend_disaster(copy.encounter,n):return no("本机独立敌席创建失败。")
 	var appearances={};var height=int(r.target)-12
 	for i in n:
 		var t=roster[i];var u=copy.encounter.units[i+4]
-		u.name=t.name+"（本机演武）";u.source_type=t.type_id;u.source_appearance=t.avatar;u.skills=[];copy.encounter.enemy_auto[str(u.id)]=["attack"]
+		u.name=t.name+("（原候选·本机）" if t.get("trial_candidate",false) else "（本机演武）");u.source_type=t.type_id;u.source_appearance=t.avatar;u.skills=[];copy.encounter.enemy_auto[str(u.id)]=["attack"]
 		var scale=height+1 if kind=="trial" else 0
 		u.hp=int(cfg.hp_base)+scale*int(cfg.hp_step);u.mp=200;u.atk=int(cfg.atk_base)+scale*int(cfg.atk_step);u.def=int(cfg.def_base)+scale*int(cfg.def_step);u.spd=int(cfg.spd)
 		appearances[u.id]=t.avatar
@@ -191,9 +226,13 @@ func start_battle(book,p:Dictionary,kind:String,seed_:int)->Dictionary:
 	sim.start(team,seed_,0,false)
 	var ticket=sim.battle_id;sim.battle_id=""
 	var opponents={}
+	var difficulty=Record.trial_difficulty(cfg,int(r.target)) if kind=="trial" else {}
 	for id in sim.units:
 		var u=sim.units[id];appearances[id]=u.source_appearance
 		if u.side=="enemy":
+			if kind=="trial":
+				var s_=int(r.target)-11
+				if int(u.hp)!=int(difficulty.hp_base)+s_*int(difficulty.hp_step) or int(u.atk)!=int(difficulty.atk_base)+s_*int(difficulty.atk_step) or int(u.def)!=int(difficulty.def_base)+s_*int(difficulty.def_step) or int(u.spd)!=int(difficulty.spd):return no("真实准备的渡劫属性与已确认本机难度不符。")
 			opponents[id]={"type":str(u.source_type),"body":str(u.source_appearance),"start_hp":int(u.hp)}
 		elif id in ["pet1","pet2"]:
 			var want=actual.pets.get(id,{})
@@ -202,7 +241,7 @@ func start_battle(book,p:Dictionary,kind:String,seed_:int)->Dictionary:
 	for id in actual.pets:
 		if not sim.units.has(id):return no("实际出征主体缺源未进入，不借样例。")
 	sim._apply_opening(team)
-	live={"sim":sim,"before":p.duplicate(true),"ticket":ticket,"kind":kind,"opponents":opponents,"day":today}
+	live={"sim":sim,"before":p.duplicate(true),"ticket":ticket,"kind":kind,"opponents":opponents,"day":today,"difficulty":difficulty}
 	settled=false
 	return {"ok":true,"sim":sim,"avatars":appearances,"kind":kind,"message":"本机独立真实原种演武/渡劫；不是原服队伍，不发普通XP、金钱、GP或任务奖。"}
 func settle(p:Dictionary)->Dictionary:
@@ -229,6 +268,8 @@ func settle(p:Dictionary)->Dictionary:
 		q.earned=n;r.collections.append(q)
 		after.inventory[st.stone]=amount(p,st.stone)+n
 	elif live.kind=="trial" and r.phase=="ready":
+		q.difficulty=live.difficulty.duplicate(true)
+		if not Record.difficulty_valid(q.difficulty,q.foes):return no("真渡劫敌数及原本机冻结难度不符。")
 		r.trial=q;r.phase="pending"
 	else:return no("实际战局与冻结原独立阶段不符。")
 	after[KEY]=r

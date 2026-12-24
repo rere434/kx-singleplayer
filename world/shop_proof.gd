@@ -1,9 +1,9 @@
 extends RefCounted
-## Read-only map/flag/NPC/quest/shop joins. Only allow known ordinary storefronts. Never execute source actions.
+## Read-only map/flag/NPC/quest/shop joins. Allow only evidenced ordinary stores or the separate special-repair provider. Never execute source actions.
 const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
-const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
-const WITNESS={"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"4":["3757","finishnpcid"]}
+const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"3":["Shop2","服装商","NPCIco_DressIco","可购买服装","服装店老板",24,"robe"],"5":["Shop4","防具商","NPCIco_DefendIco","可购买防具","防具店老板",16,"armor"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
+const WITNESS={"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
 var reader=Reader.new()
@@ -75,7 +75,7 @@ func _one(rows:Array,key:String,value:String)->Dictionary:
 		one=r
 	return one
 func _quest_rows(b:PackedByteArray)->Array:
-	# Isolate only 3 small sections as bytes; the remainder of each normal text book is not parsed or executed.
+	# Isolate only the specific witness sections as bytes; the remainder of each normal text book is not parsed or executed.
 	var out=[];if b.is_empty():return out
 	var p:=0;var cur="";var count={}
 	var utf=codec._utf8_probe(b)
@@ -121,12 +121,26 @@ func load_facts(base:String)->void:
 			ids[sku]=true
 		if not ok:issues[id]="货物行为空、重复或不是物品号";continue
 		records[id]={"id":id,"nickname":nick.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":sp[4],"shop":sp[0],"kind":sp[6],"stock_count":count_,"quest":WITNESS[id][0],"label":sp[1]}
-func current(deep:=false)->bool:
-	if clocks.size()!=TABLES.size():return false
-	# New reader also detects a symlink or ambiguous casing introduced after the initial scan.
+	# Not a shop. The native action is an attested quest destination, read as data only.
+	var tag="10800";var m=_one(n,"sect",tag);var mf=_one(flags,"sect",tag);var cell=_cell(str(mf.get("pos","")))
+	if m.get("nickname","")=="补天仙" and mf.get("mapid","")==DOMAIN and mf.get("ani","")=="NPCIco_RepairIco" and mf.get("tips","")=="可进行特殊修理" and cell.size()==2:
+		var expected="与[npc 神匠补天仙 %s %s %d %d]对话[chk_quest 6718 0 4 1]"%[tag,DOMAIN,cell[0],cell[1]];var endpoint="[神匠补天仙 %s %s %d %d]"%[tag,DOMAIN,cell[0],cell[1]];var found=[];var ends=[]
+		for q in quests:
+			if q.id==tag:ends.append(q.v)
+			elif q.id=="mender_witness":found.append(q.v)
+		if found==[expected] and ends==[endpoint]:
+			records[tag]={"id":tag,"nickname":m.nickname,"domain":DOMAIN,"physical":physical,"cell":cell,"role":"神匠","kind":"mender","quest":"6741","other_source_quest":"6718","label":"零耐久特殊修理"}
+	if not records.has(tag):issues[tag]="特修神匠身份、原格、用途或任务同格目标未闭合。"
+func current(deep:=false,kind:String="shop")->bool:
+	var needed=TABLES.duplicate()
+	if kind=="mender":needed.erase("shop.dat") # no sale; never require or invent matching merchandise
+	for key in needed:
+		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)
-	var files=extra_files.duplicate()
-	for n in clocks:files["ini/"+n]=clocks[n]
+	var files:Dictionary={}
+	for rel in extra_files:
+		if kind!="mender" or rel=="map/map/"+physical+".dmap":files[rel]=extra_files[rel]
+	for key in needed:files["ini/"+key]=clocks[key]
 	for n in files:
 		var c=files[n];var p=now.locate(n)
 		if p.is_empty() or p!=c[0] or FileAccess.get_modified_time(p)!=c[2]:return false

@@ -30,11 +30,12 @@ func setup(m,p:Dictionary,save_:Callable):
 	var begin=label_(left,"当前：%s（%d）　原神力上限%d"%[e.source.name,e.rank,e.source.gp_limit],20);begin.size_flags_horizontal=SIZE_EXPAND_FILL
 	var scroll=ScrollContainer.new();scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.size_flags_horizontal=SIZE_EXPAND_FILL;add_child(scroll)
 	var area=VBoxContainer.new();area.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(area);area.add_theme_constant_override("separation",8)
-	if e.get("complete",false):
-		label_(area,"当前本机可完成的第六阶已到。更高仙阶仍未开放；无重复资格。")
-		return
-	label_(area,"下一阶：%s（%d）　人物 %d/%d　元婴 %d/%d"%[e.next.name,e.target,e.hero_level,e.next.hero_req,e.yuan_level,e.next.yuan_req],19)
-	label_(area,"真实普通斗法的元婴经验可自然增长至下一原阶要求。原始级别、原属性次数与本机配点增量分开。")
+	var complete=bool(e.get("complete",false))
+	if complete:
+		label_(area,"当前本机第九地仙阶已到；更高天仙独立晋升未开放，不重复授资格。可继续分配本阶原表允许的独立仙阶次数。",19)
+	else:
+		label_(area,"下一阶：%s（%d）　人物 %d/%d　元婴 %d/%d"%[e.next.name,e.target,e.hero_level,e.next.hero_req,e.yuan_level,e.next.yuan_req],19)
+		label_(area,"真实普通斗法的元婴经验可自然增长至下一原阶要求。原始级别、原属性次数与本机配点增量分开。")
 	var point=Points.status(p,model.source.root)
 	if point.ok:
 		label_(area,"地仙基础属性分配　已用 %d / %d 次，未用 %d（不同于元婴独立点）"%[point.spent,point.limit,point.remaining],18)
@@ -49,6 +50,7 @@ func setup(m,p:Dictionary,save_:Callable):
 			ask("points",delta,"确认分配所选次数？不改变元婴属性或原降阶记录。"))
 		button.name="AdvancedImmortalAllocate";button.disabled=point.remaining<=0
 	else:label_(area,point.message)
+	if complete:return
 	var original=button_(area,"原版妖魂阵/劫星阵（原服务器与原地图缺证，锁定）",func():pass)
 	original.disabled=true
 	var missing=0;var candidate_count=0
@@ -56,13 +58,21 @@ func setup(m,p:Dictionary,save_:Callable):
 		if not row.present:missing+=1
 	for row in model.source.report.get("candidates",[]):
 		if row.model_ok:candidate_count+=1
-	label_(area,"原地图外键已核%d，缺DMap %d；原怪物候选可渲染 %d/18。当前只使用原种替代与本机编队数值。"%[model.source.report.maps.size(),missing,candidate_count])
+	var star_count=0
+	for row in model.source.report.get("trial_candidates",[]):
+		if row.model_ok:star_count+=1
+	label_(area,"原地图外键已核%d，缺DMap %d；妖魂候选可渲染 %d/18，星象候选 %d/%d。真原身体如齐可入本机局，不冒原服阵容。"%[model.source.report.maps.size(),missing,candidate_count,star_count,model.source.report.get("trial_candidates",[]).size()])
 	if not e.get("local_allowed",false):
 		status.text="默认严格原链锁定。若愿意体验独立本机替代，请到开发参数→高级本机地仙试炼，开启「允许真实原种替代」。不会自动改开关。"
 		if p.has(Logic.KEY):label_(area,"已保存进行中的本机试炼原样暂停，恢复此前同一配置即可续；已晋升仙阶和属性不丢失。")
 		return
 	var st=model.state(p,e)
-	if not st.ok:status.text=st.message;return
+	if not st.ok:
+		status.text=st.message
+		var retune=model.retry_tune(p)
+		if retune.ok:
+			button_(area,"确认仅调整未胜渡劫难度",func():ask("retune","retune",retune.message+" 确认保留已耗信物与真实材料，仅更新下一未胜渡劫？"))
+		return
 	if not st.exists:
 		var line=HBoxContainer.new();area.add_child(line)
 		var green=button_(line,"选择绿兽（本机替代）",func():ask("open","green","按原绿魄石一次兑换，当前仅真实原种替代，不是原图/原服怪物。"))
@@ -84,7 +94,14 @@ func setup(m,p:Dictionary,save_:Callable):
 		"ready":b=button_(act,"开始高级本机渡劫",func():fight_requested.emit("trial"))
 		"pending":b=button_(act,"确认高级本机飞升",func():ask("exchange","ascend","根据本机实际已获胜和消耗的真实收据，确认升入%s？不赠神力余额。"%e.next.name))
 	if b!=null:b.disabled=not e.qualified;b.name="AdvancedImmortalPhaseAction"
-	label_(area,"当前库存：%s%d　%s%d　%s%d"%[Source.ITEMS[st.stone][0],model.amount(p,st.stone),Source.ITEMS[st.ingredient][0],model.amount(p,st.ingredient),Source.ITEMS[st.token][0],model.amount(p,st.token)])
+	var inventory=HBoxContainer.new();inventory.add_theme_constant_override("separation",12);area.add_child(inventory)
+	for id in [st.stone,st.ingredient,st.token]:
+		var cell=HBoxContainer.new();inventory.add_child(cell)
+		var icon=model.item_icons.get(id,{})
+		if icon.get("texture")!=null:
+			var art=TextureRect.new();art.texture=icon.texture;art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(36,36);cell.add_child(art)
+		var count_label=label_(cell,"%s × %d"%[Source.ITEMS[id][0],model.amount(p,id)])
+		count_label.tooltip_text="原 ItemMinIcon: "+str(icon.get("rel","未核"))+" / "+str(icon.get("status","原标缺失，文字保留"))
 func ask(kind:String,v,msg:String):
 	pending={"kind":kind,"value":v,"before":profile.duplicate(true)}
 	confirm.title="确认本机独立操作";confirm.dialog_text=msg;confirm.ok_button_text="确认";confirm.popup_centered(Vector2i(400,210))
@@ -96,6 +113,7 @@ func _commit():
 		"open":q=model.open(profile,pr.value,"practice")
 		"points":q=Points.preview(profile,model.source.root,pr.value)
 		"exchange":q=model.exchange(profile,pr.value)
+		"retune":q=model.retry_tune(profile)
 	if not q.get("ok",false):status.text=str(q.get("message","实际操作未通过。"));return
 	var written=writer.call(q.profile) if writer.is_valid() else {}
 	if not written is Dictionary or not written.get("ok",false):status.text="尚未保存，原状态不变。";return

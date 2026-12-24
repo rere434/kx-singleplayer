@@ -122,6 +122,21 @@
         "enabled":{"type":"bool","label":"本机幻兽兵营新驻扎","source":"关闭新驻扎不删除或阻止取回现有原保管个体"}
       }
     },
+    "pet_expedition": {
+      "base":"local_pet_expedition.json","file":"local_pet_expedition.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开启本机秘境新探索","source":"已派探索可领取/终止，原物品仓不删"},
+        "seconds_per_raw":{"type":"int","min":1,"max":600,"label":"任务原时长每单位折算秒","source":"原单位没有明证，默认本机60秒"},
+        "time_divisor":{"type":"int","min":1,"max":100000,"label":"秘境本机时间压缩比","source":"可配本机节奏，原原始数值保留"},
+        "max_active":{"type":"int","min":1,"max":10,"label":"同时探索任务数","source":"本机管理限制，原服规则未核"},
+        "probability_denominator":{"type":"int","min":1,"max":1000000000,"label":"原基础与物种概率量纲分母","source":"本机默认10000推断，非原服公式"},
+        "star_bonus_bp_per_star":{"type":"int","min":0,"max":100,"label":"每只每星本机额外成功基点","source":"指南只证高星提高成功率；默认10为单机解释，原310行编码保留"},
+        "base_coins":{"type":"int","min":1,"max":1000,"label":"每个完成秘境基础乐园币","source":"指南证有基础收获，原数量未知，本机默认1"},
+        "base_stone_grade":{"type":"int","min":0,"max":8,"label":"基础飞升石等级","source":"原等级表0..8，默认本机最低级0"},
+        "base_stone_count":{"type":"int","min":1,"max":100,"label":"每个完成秘境基础石数量","source":"指南证有石，原数量未知，本机默认1"},
+        "abort_gold_divisor":{"type":"int","min":1,"max":1000000,"label":"原终止金币费用折算银两","source":"原终止金币保留，默认本机10000:1"}
+      }
+    },
     "pet_paradise": {
       "base":"local_pet_paradise.json","file":"local_pet_paradise.local.json",
       "fields":{

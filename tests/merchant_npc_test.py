@@ -2,7 +2,7 @@
 import argparse, os, shutil, subprocess, tempfile
 from pathlib import Path
 from local_map_browser import make
-ROWS=[('1','0','杂货商','Grocery','杂货','杂货店老板',16,'3758',4,4),('2','1','武器商','Weapon','武器','武器店老板',56,'3753',8,4),('4','3','饰品商','Jewelry','饰品','饰品店老板',17,'3757',4,7)]
+ROWS=[('1','0','杂货商','Grocery','杂货','杂货店老板',16,'3758',4,4),('2','1','武器商','Weapon','武器','武器店老板',56,'3753',8,4),('4','3','饰品商','Jewelry','饰品','饰品店老板',17,'3757',4,7),('3','2','服装商','Dress','服装','服装店老板',24,'3756',7,1),('5','4','防具商','Defend','防具','防具店老板',16,'3755',8,7)]
 def setup(root,assets):
     make(root)
     i=root/'ini'; (i/'GameMap.dat').write_text('[1000]\nFile=map/map/fifth.dmap\n[9000]\nFile=map/map/fifth.dmap\n')
@@ -23,5 +23,5 @@ def main():
     with tempfile.TemporaryDirectory(prefix='kx-merchants-') as t:
         work=Path(t);r=work/'fixture';setup(r,a.assets)
         env=dict(os.environ,HOME=t,XDG_DATA_HOME=str(work/'local'),XDG_CONFIG_HOME=str(work/'config'),XDG_CACHE_HOME=str(work/'cache'))
-        subprocess.run([a.godot,'--headless','--path',str(Path(__file__).resolve().parents[1]),'-s','tests/merchant_npc_test.gd','--',str(r),str(a.assets.resolve()) if a.assets else ''],env=env,timeout=180,check=True)
+        subprocess.run([a.godot,'--headless','--path',str(Path(__file__).resolve().parents[1]),'-s','tests/merchant_npc_test.gd','--',str(r),str(a.assets.resolve()) if a.assets else ''],env=env,timeout=420,check=True)
 if __name__=='__main__':main()

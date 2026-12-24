@@ -9,6 +9,7 @@ var system=Service.new()
 var profile:Dictionary
 var persist_profile:=Callable()
 var ordinary_shop:=false
+var special_site:=false
 var counter_name:="杂货商"
 var chosen=""
 var page:=0
@@ -46,7 +47,7 @@ func setup(p:Dictionary,source:String)->void:
 	name="RepairSmith";profile=p;system.setup(source)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
-	var header=HBoxContainer.new();add_child(header);art.txt(header,counter_name+"　·　普通修理" if ordinary_shop else "人物背包　·　修理代办",23).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(header,"返回"+counter_name if ordinary_shop else "返回人物背包",close)
+	var header=HBoxContainer.new();add_child(header);art.txt(header,counter_name+"　·　普通修理" if ordinary_shop else (counter_name+"　·　特殊修理" if special_site else "人物背包　·　修理代办"),23).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(header,"返回"+counter_name if ordinary_shop else ("返回原地" if special_site else "返回人物背包"),close)
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var col=VBoxContainer.new();scroll.add_child(col);col.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();col.add_child(center);var row=HBoxContainer.new();center.add_child(row);row.add_theme_constant_override("separation",16)
@@ -66,7 +67,7 @@ func setup(p:Dictionary,source:String)->void:
 	gear_slot=button(left,"放入装备",clear,20,63,101,68)
 	ore_slot=button(left,"未持有",func():pass,161,63,101,68);ore_slot.disabled=true;ore_slot.visible=not ordinary_shop
 	inset=words(left,"",18,133,248,40,13)
-	normal_button=button(left,"普通修理",request.bind("normal"),16,182,119,31)
+	normal_button=button(left,"普通修理",request.bind("normal"),16,182,119,31);normal_button.visible=not special_site
 	special_button=button(left,"特殊修理",request.bind("special"),147,182,121,31);special_button.visible=not ordinary_shop
 	var bag=Control.new();bag.custom_minimum_size=Vector2(344,312)*SCALE;row.add_child(bag);art.picture(bag,"Pack_BG",bag.custom_minimum_size,"背包")
 	for i in 40:
@@ -76,10 +77,12 @@ func setup(p:Dictionary,source:String)->void:
 	var nav=HBoxContainer.new();bag.add_child(nav);place(nav,164,264,172,29)
 	prev=art.action(nav,"‹",turn.bind(-1));page_text=art.txt(nav,"",13,Color("#5e351d"));next=art.action(nav,"›",turn.bind(1))
 	var ops=HFlowContainer.new();col.add_child(ops)
-	ore_button=art.action(ops,"采购品质10金矿",request.bind("buy"));ore_button.visible=not ordinary_shop;confirm=art.action(ops,"确认",accept);cancel=art.action(ops,"取消确认",discard)
+	ore_button=art.action(ops,"采购品质10金矿",request.bind("buy"));ore_button.visible=not ordinary_shop and not special_site;confirm=art.action(ops,"确认",accept);cancel=art.action(ops,"取消确认",discard)
 	detail=art.txt(col,"",15);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	status=art.txt(col,"",14,Color("#c6eccd"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	status.text=("此店只修尚有剩余耐久的装备，按既有本机银价逐件收费。零耐久请另行特修。" if ordinary_shop else "这里是本机代办，不是补天仙的现场柜台。耐久为零请特修：凡品只收工钱；良品以上已接品质10金矿必成。银费和磨损速度为本机可调。");refresh()
+	status.text=("此店只修尚有剩余耐久的装备，按既有本机银价逐件收费。零耐久请另行特修。" if ordinary_shop else "这里是本机代办，不是补天仙的现场柜台。耐久为零请特修：凡品只收工钱；良品以上已接品质10金矿必成。银费和磨损速度为本机可调。")
+	if special_site:status.text="神匠只接零耐久原物：凡品付工钱，良品及以上备好品质10金矿。此处不售矿；工钱为本机可配置。"
+	refresh()
 func close():system.cancel();back_requested.emit()
 func clear():chosen="";discard()
 func discard():
@@ -103,10 +106,10 @@ func refresh():
 	var name_=str(f.row(chosen).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	icon(ore_slot,State.GOLD_ORE if ore>0 else "","持有×%d"%ore if ore>0 else "未持有")
 	var durability=State.durability_text(profile,chosen,f.row(chosen));inset.text=durability if durability!="" else "请选择已核实的饰品、防具或主手武器"
-	var n=system.preview(profile,"normal",chosen);var s={}
+	var n=system.preview(profile,"normal",chosen) if not special_site else {"ok":false,"message":""};var s={}
 	normal_button.disabled=token!=0 or not n.ok;normal_button.tooltip_text=n.message
 	if not ordinary_shop:
-		s=system.preview(profile,"special",chosen);var o=system.preview(profile,"buy",chosen)
+		s=system.preview(profile,"special",chosen);var o=system.preview(profile,"buy",chosen) if not special_site else {"ok":false,"message":""}
 		special_button.disabled=token!=0 or not s.ok;special_button.tooltip_text=s.message
 		ore_button.disabled=token!=0 or not o.ok;ore_button.tooltip_text=o.message
 	else:
@@ -114,12 +117,13 @@ func refresh():
 	ore_button.text="采购品质10金矿 · %s银"%str(system.policy.get("ore_silver","—"))
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if token!=0:confirm.text={"buy":"确认采购金矿","normal":"确认普通修理","special":"确认特殊修理"}[system.pending.quote.op]
-	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (n.message if ordinary_shop else n.message+"\n"+s.message))
+	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (n.message if ordinary_shop else (s.message if special_site else n.message+"\n"+s.message)))
 func request(op:String):
-	if token!=0 or (ordinary_shop and op!="normal"):return
+	if token!=0 or (ordinary_shop and op!="normal") or (special_site and op!="special"):return
 	var q=system.quote(profile,op,chosen)
 	if q.ok:token=q.token
 	status.text="" if q.ok else q.message;refresh()
 func accept():
-	if ordinary_shop and system.pending.get("quote",{}).get("op","")!="normal":discard();return
+	var op=system.pending.get("quote",{}).get("op","")
+	if (ordinary_shop and op!="normal") or (special_site and op!="special"):discard();return
 	var t=token;token=0;var r=system.commit(profile,t,persist_profile);status.text=r.message;refresh()

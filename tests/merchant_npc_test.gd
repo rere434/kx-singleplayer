@@ -21,10 +21,10 @@ func go():
 	if owns:
 		var src=Model.new();src.load_facts(args[1])
 		ck(src.physical=="centercity03" and src.installed==(src.reader.locate("map/map/centercity03.dmap")!="") and "1000" in src.domains and "9000" in src.domains,"real source has cross-domain city registrations; reported presence agrees with an actual file")
-		for v in [["1","老贾",[350,165],16],["2","甘宝宝",[342,228],56],["4","苏小玉",[349,194],17]]:
+		for v in [["1","老贾",[350,165],16],["2","甘宝宝",[342,228],56],["4","苏小玉",[349,194],17],["3","林天衣",[334,279],24],["5","美帆",[342,265],16]]:
 			var s=src.records.get(v[0],{});ck(s.get("nickname","")==v[1] and s.get("cell",[])==v[2] and s.get("stock_count",0)==v[3],"actual source table join "+v[0]+"/"+str(src.issues))
 	var facts=Model.new();facts.load_facts(path)
-	if not ck(facts.records.size()==3 and facts.current(true) and facts.installed,"fixture provenance for 3 shops: "+str(facts.issues)):done();return
+	if not ck(facts.records.size()==5 and facts.current(true) and facts.installed,"fixture provenance for 5 shops: "+str(facts.issues)):done();return
 	w.set_avatar_enabled(false);root.add_child(w);w.size=Vector2(1100,720);await process_frame
 	if not ck(w.setup(path,"fifth") and w.state().external and w.state().map=="fifth","honest synthetic terrain with blocked cells"):done();return
 	w.add_child(h);h.setup(w,pl,path,store)
@@ -60,7 +60,7 @@ func go():
 		ck(h.offer(),"reopen same merchant");h.shop.pressed.emit();ck(not stale.call(pl).ok and writes==1,"old confirmation cannot affect new visit")
 		var changed_page:Callable=h.page.persist_profile;w.switch_map("fifth")
 		ck(not h.blocked() and not changed_page.call(pl).ok and writes==1,"re-entering even the same scene invalidates the old counter")
-		for a in [["4",Vector2i(4,7),"jewelry"],["2",Vector2i(8,4),"weapon"]]:
+		for a in [["4",Vector2i(4,7),"jewelry"],["2",Vector2i(8,4),"weapon"],["3",Vector2i(7,1),"robe"],["5",Vector2i(8,7),"armor"]]:
 			if not ck(w.navigate_source_quest("1000",a[0],a[1]),"walk to "+a[0]):continue
 			walk();w.request_source_quest()
 			if not ck(h.blocked() and str(h.current.kind)==a[2],"same physical names do not choose wrong shop "+a[0]):continue
@@ -77,18 +77,41 @@ func go():
 					ck(is_same(storepage,h.page) and not old_writer.call(pl).ok and writes==1,"return to the same jewelry clerk, retired repair writer cannot charge")
 					storepage.select_shelf(0);var id=str(storepage.chosen);var cost=storepage.system.price(id);var before_gold=pl.gold;storepage.preview();storepage.pay()
 					ck(cost>0 and pl.gold==before_gold-cost and pl.inventory.get(id,0)==1 and w.state().cell==here,"local jewelry counter writes from same cell");actual_cost+=cost
-			else:
+			elif a[2]=="weapon":
 				if ck(is_instance_valid(h.page) and h.page.name=="IronWeaponCounter" and h.page.order.disabled,"iron shelf does not grant uncreated role an entitlement"):
 					var role=preload("res://game/role_creation.gd");pl["created_role"]={"version":role.VERSION,"leader":0,"name":"试剑","starter_type":role.TYPE_BY_SCHOOL[1],"school_id":1,"avatar":"player_0001"}
 					var iron=h.page;var before_gold=pl.gold;iron.update_view();iron.order.pressed.emit();iron.confirm.pressed.emit()
 					ck(pl.gold==before_gold-31 and pl.inventory.get("420000",0)==1 and not iron.change.visible,"eligible Shushan purchase at on-site weapon-only counter");actual_cost+=31
+					var wb=null
+					for c in h.counter.find_children("*","Button",true,false):
+						if c.text=="修理" and c.is_visible_in_tree():wb=c;break
+					if not ck(wb!=null,"weapon trader separates equipment wear from invalid-record clearance"):done();return
+					var foot=w.state().cell;wb.pressed.emit();var wp=h.weapon_repair
+					if not ck(is_instance_valid(wp) and wp.ordinary_shop and wp.counter_name=="武器商" and not wp.special_button.visible and w.state().cell==foot,"ordinary-only on-site weapon repair"):done();return
+					var retired=wp.persist_profile;wp.request("special");wp.close()
+					ck(is_same(iron,h.page) and h.weapon_repair==null and not retired.call(pl).ok and writes==3,"exact original weapon clerk returns; closed writer cannot replay")
+			else:
+				var new_shop=h.page;var expected=24 if a[2]=="robe" else 16
+				if not ck(is_instance_valid(new_shop) and new_shop.system.ids.size()==expected and new_shop.site_note.contains("当面") and new_shop.back.text=="返回原地","matched original stock and its own counter "+a[2]):done();return
+				var initial=pl.gold;var snap=w.save_state();var selected=""
+				if a[2]=="robe":new_shop.select_school(1)
+				for sku in new_shop.shelf_ids():
+					if new_shop.system._can_buy(pl,sku).ok:selected=sku;break
+				if not ck(selected!="" and new_shop.system.price(selected)>0,"a real qualified sale, not a material grant "+a[2]):done();return
+				new_shop.select_shelf(new_shop.shelf_ids().find(selected));var cost=new_shop.system.price(selected);new_shop.preview();new_shop.pay()
+				if not ck(pl.gold==initial-cost and pl.inventory.get(selected,0)==1,"one item paid at this actual shelf "+a[2]):done();return
+				actual_cost+=cost
+				new_shop._enter_ordinary_repair();var rp_=new_shop.repair_view
+				if not ck(is_instance_valid(rp_) and rp_.ordinary_shop and not rp_.ore_button.visible and rp_.counter_name==("服装商" if a[2]=="robe" else "防具商") and w.save_state()==snap,"worker stays at original venue through repair "+a[2]):done();return
+				var expired_r=rp_.persist_profile;rp_.close()
+				ck(is_same(h.page,new_shop) and not expired_r.call(pl).ok and w.save_state()==snap,"repair closed, same exact original visit "+a[2])
 			h.close()
 		ck(w.navigate_source_quest("1000","1",Vector2i(4,4)),"return to grocery for invalidation test");walk();h.offer();h.shop.pressed.emit()
 		if is_instance_valid(h.page):
 			pg=h.page;pg.shelf_buttons[0].pressed.emit();pg.buy.pressed.emit()
 			var sfile=path.path_join("ini/MapFlagNPC.ini");var body=FileAccess.get_file_as_string(sfile);var f=FileAccess.open(sfile,FileAccess.WRITE);f.store_string(body.replace("Pos=4,4","Pos=9,6"));f.close()
-			pg.confirm.pressed.emit();ck(writes==3 and pl.gold==182-actual_cost and pl.inventory["1000000"]==1,"changed evidence between quote and charge prevents any write");h.close()
-			var p=Model.new();p.load_facts(path);ck(not p.records.has("1") and p.records.size()==2,"conflicting quest vs flag refuses only affected merchant")
+			pg.confirm.pressed.emit();ck(writes==5 and pl.gold==182-actual_cost and pl.inventory["1000000"]==1,"changed evidence between quote and charge prevents any write");h.close()
+			var p=Model.new();p.load_facts(path);ck(not p.records.has("1") and p.records.size()==4,"conflicting quest vs flag refuses only affected merchant")
 		else:ck(false,"expected open page for last test")
 	w._tour=true;ck(not w.request_source_quest() and not h.offer(),"visitor mode cannot trigger merchant");done()
 func walk():

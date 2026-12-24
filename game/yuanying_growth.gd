@@ -56,7 +56,7 @@ static func fresh(lv:int,cfg:Dictionary)->Dictionary:
 static func validate(r:Dictionary)->Dictionary:
 	if not r.has(KEY):return {"ok":true,"present":false}
 	var d=r[KEY]
-	if not d is Dictionary or d.size()!=(7 if d.has(Draught.KEY) else 6) or d.get("v")!=V or not Role._exact_int(d.get("start"),1,int(r.level)) or not Role._exact_int(d.get("rate"),0,20) or not valid_vector(d.get("coeff"),1,1000) or not valid_vector(d.get("points"),0,3185) or not d.get("slots") is Dictionary or d.slots.size()>Gear.SLOTS.size():return bad("元婴独立养成记录损坏，不覆盖。")
+	if not d is Dictionary or d.size()!=(7 if d.has(Draught.KEY) else 6) or d.get("v")!=V or not Role._exact_int(d.get("start"),1,int(r.level)) or not Role._exact_int(d.get("rate"),0,20) or not valid_vector(d.get("coeff"),1,1000) or not valid_vector(d.get("points"),0,3385) or not d.get("slots") is Dictionary or d.slots.size()>Gear.SLOTS.size():return bad("元婴独立养成记录损坏，不覆盖。")
 	for k in d.slots:
 		if not d.slots[k] is String or not Gear.SLOTS.has(k) or Gear.slot_for(d.slots[k])!=k:return bad("元婴物品记录部位无效，保留原档。")
 	var norm=d.duplicate(true);norm.start=int(d.start);norm.rate=int(d.rate);norm.points=vector(d.points);norm.coeff=vector(d.coeff)
@@ -123,7 +123,7 @@ static func worn(p:Dictionary,id:String)->int:
 static func allocate_preview(r:Dictionary,pending:Dictionary)->Dictionary:
 	var v=view(r)
 	if not v.ok:return v
-	if settings().is_empty() or not valid_vector(pending,0,3185) or sum(pending)<=0 or sum(pending)>v.remaining:return bad("待分配点数超界或为零。")
+	if settings().is_empty() or not valid_vector(pending,0,3385) or sum(pending)<=0 or sum(pending)>v.remaining:return bad("待分配点数超界或为零。")
 	var d=v.data.duplicate(true)
 	for k in FIELDS:d.points[k]+=int(pending[k])
 	return {"ok":true,"record":r.duplicate(true),"after":d,"request":vector(pending),"kind":"points","message":"确认分配%d点。已投入点不可退回；剩余%d点。"%[sum(pending),v.remaining-sum(pending)]}

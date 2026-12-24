@@ -161,10 +161,20 @@ func station(p:Dictionary,q:Dictionary,t:int,writer:Callable)->Dictionary:
 	var r=writer.call(x)
 	if not r is Dictionary or not r.get("ok",false):return no(str(r.get("message","写档失败。")) if r is Dictionary else "写档失败。")
 	p.assign(x);return {"ok":true,"message":"同一完整个体已派驻；没有产出秘境奖励。"}
+static func expedition_busy(p:Dictionary,key:String,own:String)->bool:
+	var d=p.get("local_pet_expedition_v1",{})
+	if not d is Dictionary or (p.has("local_pet_expedition_v1") and not d.get("active") is Dictionary):return true
+	for a in d.get("active",{}).values():
+		if not a is Dictionary or not a.get("party") is Array:return true
+		for q in a.party:
+			if not q is Dictionary:return true
+			if q.get("id")==key or q.get("uid")==own:return true
+	return false
 func return_quote(p:Dictionary,key:String)->Dictionary:
 	if not fresh():return no("原兵营源已变化，原个体保留。")
 	var d=ledger(p);var a=d.get("stationed",{}).get(key,{})
 	if a.is_empty():return no("没有此派驻记录。")
+	if expedition_busy(p,key,uid(a.pet)):return no("此个体正在秘境任务中；先完成领取或终止。")
 	var why=Custody.conflict(p,key,uid(a.pet),"barracks",key)
 	if why!="":return no(why)
 	var h={}
