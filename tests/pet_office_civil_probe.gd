@@ -11,13 +11,17 @@ func _initialize():
 	var root_path=OS.get_cmdline_user_args()[0];var b=Birth.new();b.open(root_path)
 	var m=Office.new();ck(m.load_original(root_path,b) and m.fresh(),"actual original three files")
 	var cfg=Office.cfg()
-	ck(not cfg.is_empty() and m.admitted.size()==20,"all ten civil and ten general gates with real names and exact table anchors")
+	ck(not cfg.is_empty() and m.admitted.size()==21,"all ten civil and eleven general gates with real names and exact table anchors")
+	ck(not cfg.is_empty() and ["1","2","3","4","5","6","7","8","9","10","112","114","115","116"].all(func(id):return m.admitted.has(id)),"all prior civil and verified general gates")
 	var count=0
 	for id in m.admitted:
 		for species in m.admitted[id]:
 			count+=1;var facts=Civil.DEFINITIONS[id]
 			ck(b.rows[species].name==facts.species[species] and Civil.admitted_rank_table(id,m.rows[id][species]),"native body and table "+species)
-	ck(count==34,"34 actual species links")
+	ck(count==35,"35 actual species links")
+	var required_count=0
+	for id in ["1","2","3","4","5","6","7","8","9","10","112","114","115","116"]:required_count+=m.admitted.get(id,{}).size()
+	ck(required_count==25,"exact prior 24 plus native Feitian links; other integrated roles separate")
 	var hp=m.effect("2",{"type":"100700","stars":97},cfg)
 	ck(hp.hp_bp==1500 and hp.hp_flat==3000,"official progressive high star HP bands")
 	var mp=m.effect("3",{"type":"200110","stars":91},cfg)

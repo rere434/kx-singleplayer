@@ -1,6 +1,7 @@
 extends RefCounted
 ## Actual paid original native packs and held eggs; no direct silver sale.
 const Role=preload("res://game/role_creation.gd")
+const Links=preload("res://game/direct_egg_sources.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
 const OFFICE="2014804"
@@ -55,6 +56,20 @@ var files={}
 var pack_rows={}
 var portraits={}
 var direct_rows={}
+var source_defs={}
+var type_lookup={}
+func egg_for_type(sid:String)->String:return str(type_lookup.get(sid,""))
+func direct_ids()->Array:
+	var out=DIRECT_CHOICES.duplicate();var ids=direct_rows.keys();ids.sort()
+	for e in ids:
+		if not out.has(e):out.append(e)
+	return out
+func disabled_reason(e:String)->String:
+	var mode=Links.policy()
+	if mode=="":return "本机购蛋准入参数无效；原持蛋保留。"
+	if mode=="disabled":return "本机已关闭新的灵石购蛋；原持蛋保留。"
+	if mode=="reviewed_only" and e not in DIRECT_CHOICES:return "本机仅允许此前人工核验的九项，未开放自动购蛋。"
+	return ""
 static func n(v,lo:int=0,hi:int=MAX)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func digest(b:PackedByteArray)->String:
@@ -89,7 +104,7 @@ static func expected_look(sid:String)->String:
 	var e=egg_for(sid)
 	return str(EGGS[e].get("look",Role.NATIVE.get(sid,""))) if e!="" else ""
 static func payment_nonce(p:Dictionary,egg:String)->String:
-	if egg in DIRECT_CHOICES:
+	if egg in DIRECT_CHOICES or p.get(DIRECT_KEY,{}).get("receipts",{}).values().any(func(r):return r is Dictionary and r.get("id")==egg):
 		var pack_key="local_immortal_office_pack_purchases" if egg in OFFICE_CHOICES else "local_immortal_pack_purchases"
 		var issued_by_pack=0
 		for pack in p.get(KEY,{}).get("opened",{}):
@@ -112,10 +127,18 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;facts={};files={};pack_rows={};portraits={};direct_rows={}
+	root=path;births=ledger;facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if read(db,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
+	for e in source_defs:type_lookup[source_defs[e].type]=e
+	var br=read(db,"ini/SynPetEgg.ini",1024*1024);var bu=read(db,"ini/BuyEggType.ini",1024*1024)
+	var checked=Links.parse(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
+	var listing=checked.listing;var explicit=checked.bridge
+	for e in explicit:
+		var r=explicit[e];var sid=str(r[0])
+		if source_defs.has(e) or type_lookup.has(sid) or PACKS.has(e):continue
+		source_defs[e]={"name":listing[e][0],"type":sid,"raw_emoney":listing[e][2]};type_lookup[sid]=e
 	var b=read(db,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
 	if b.is_empty() or b.has(0):return false
 	var lines=b.get_string_from_utf8().split("\n",false)
@@ -127,7 +150,7 @@ func prepare(path:String,ledger)->bool:
 	var rows={};var bad={}
 	for ln in lines:
 		var id=ln.get_slice("\t",0)
-		if not EGGS.has(id) and not PACKS.has(id):continue
+		if not source_defs.has(id) and not PACKS.has(id):continue
 		var a=ln.trim_suffix("\r").split("\t",true)
 		if rows.has(id) or a.size()!=fields.size():bad[id]=true;continue
 		var r={};for k in ix:r[k]=a[ix[k]]
@@ -145,19 +168,21 @@ func prepare(path:String,ledger)->bool:
 		var first=types.find(9,offset)
 		if first>=offset and first<end:
 			var sid=types.slice(offset,first).get_string_from_ascii()
-			if egg_for(sid)!="":
+			if type_lookup.has(sid):
 				if found.has(sid):dup[sid]=true
 				found[sid]={"sha":digest(types.slice(offset,end)),"row":db._decode(types.slice(offset,end),false).trim_suffix("\r").split("\t",true)}
 		offset=end+1
 	var faces=read(db,"ani/EudemonFace.ani",8*1024*1024).get_string_from_ascii()
-	for id in EGGS:
+	for id in source_defs:
 		if bad.has(id) or not rows.has(id):continue
-		var r=rows[id];var f=EGGS[id];var sid=f.type;var look=expected_look(sid);var initial=births.rows.get(sid,{})
+		var r=rows[id];var f=source_defs[id];var sid=f.type;var look=expected_look(sid);var initial=births.rows.get(sid,{})
 		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice=="0" and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" else "0")
 		for k in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
 		if not ok or initial.is_empty() or dup.has(sid) or not found.has(sid):continue
+		if not EGGS.has(id) and initial.local_bounds.get("hp",[0,0])[1]<=0:continue
 		var raw=found[sid];var t=raw.row
-		if raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
+		if not EGGS.has(id) and t.size()>=81 and Links.digits(t[79],4) and t[79]==t[80]:look=t[79]
+		if look=="" or raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
 		var rel=face_path(faces,look);if rel=="":continue
 		var face=read(db,rel,1024*1024);var img=Image.new()
 		if face.size()<128 or face.slice(0,4).get_string_from_ascii()!="DDS " or face.decode_u32(12)>512 or face.decode_u32(16)>512 or img.load_dds_from_buffer(face)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():continue
@@ -165,30 +190,16 @@ func prepare(path:String,ledger)->bool:
 		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
 	# The original dedicated incubator buy list is distinct from EmoneyShop.dat.
 	# Do not admit a price from the generic item table alone, nor fabricate a row.
-	var bridge=read(db,"ini/SynPetEgg.ini",1024*1024);var explicit={};var seen_types={};var seen_eggs={}
-	if not bridge.is_empty() and not bridge.has(0):
-		for ln in db._decode(bridge,db._utf8_probe(bridge)).split("\n",false):
-			var fields1=ln.strip_edges().split("\t",true)
-			if fields1.size()!=4 or not fields1[0].is_valid_int() or not fields1[3].is_valid_int():continue
-			var species=fields1[0];var egg=fields1[3]
-			seen_types[species]=int(seen_types.get(species,0))+1;seen_eggs[egg]=int(seen_eggs.get(egg,0))+1
-			if egg in DIRECT_BRIDGED and species==EGGS[egg].type and fields1[1].is_valid_int() and int(fields1[1])>0 and fields1[2].is_valid_int() and int(fields1[2])>0:explicit[egg]=Array(fields1)
-	var buy=read(db,"ini/BuyEggType.ini",1024*1024);var listing={};var listbad={}
-	if not buy.is_empty() and not buy.has(0):
-		for ln in db._decode(buy,db._utf8_probe(buy)).split("\n",false):
-			var cols=ln.strip_edges().split(" ",false)
-			if cols.size()!=3 or cols[1] not in DIRECT_CHOICES:continue
-			var e=cols[1]
-			if listing.has(e):listbad[e]=true
-			listing[e]=Array(cols)
-		for e in DIRECT_CHOICES:
-			var fact=facts.get(e,{});var row=listing.get(e,[])
-			if listbad.has(e) or fact.is_empty() or row.size()!=3 or row[0]!=fact.name or row[2]!=fact.raw_emoney or not row[2].is_valid_int() or int(row[2])<1:continue
-			var evidence=[row,fact.fingerprint]
-			if e in DIRECT_BRIDGED:
-				if not explicit.has(e) or seen_eggs.get(e,0)!=1 or seen_types.get(fact.type_id,0)!=1:continue
-				evidence.append(explicit[e])
-			direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
+	for e in listing:
+		var fact=facts.get(e,{});var row=listing[e]
+		if fact.is_empty() or row.is_empty() or row[0]!=fact.name or row[2]!=fact.raw_emoney:continue
+		var evidence=[row,fact.fingerprint]
+		# Never change the M54 manually reviewed receipt signature. A new entry
+		# always needs the explicit original external key in the live source.
+		if e not in DIRECT_RESERVE:
+			if not explicit.has(e) or explicit[e][0]!=fact.type_id:continue
+			evidence.append(explicit[e])
+		direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
 	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty())
 static func face_path(text:String,look:String)->String:
 	var active=false;var rel=""
@@ -230,7 +241,7 @@ func ledger(p:Dictionary)->Dictionary:
 	var used={}
 	for serial in d.receipts:
 		var r=d.receipts[serial]
-		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1) or not r is Dictionary or r.size()!=3 or not EGGS.has(r.get("egg","")) or not r.get("uid") is String or r.uid.length()!=68 or not r.uid.begins_with("egg-") or not r.uid.substr(4).is_valid_hex_number() or not r.get("binding") is String or r.binding.length()!=64 or not r.binding.is_valid_hex_number():return {}
+		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1) or not r is Dictionary or r.size()!=3 or not source_defs.has(r.get("egg","")) or not r.get("uid") is String or r.uid.length()!=68 or not r.uid.begins_with("egg-") or not r.uid.substr(4).is_valid_hex_number() or not r.get("binding") is String or r.binding.length()!=64 or not r.binding.is_valid_hex_number():return {}
 		used[r.egg]=int(used.get(r.egg,0))+1
 	# JSON persists whole integers as numeric variants. Validate integer meaning,
 	# not Dictionary variant equality (int vs float), on cold restart.
@@ -238,8 +249,8 @@ func ledger(p:Dictionary)->Dictionary:
 	for e in used:
 		if not n(d.started.get(e),int(used[e]),int(used[e])):return {}
 	for e in d.started:
-		if not EGGS.has(e) or not n(d.started[e],1,int(earned.get(e,0))):return {}
-	for e in EGGS:
+		if not source_defs.has(e) or not n(d.started[e],1,int(earned.get(e,0))):return {}
+	for e in source_defs:
 		var held=int(earned.get(e,0))-int(d.started.get(e,0))
 		if not n(p.inventory.get(e,0),0,STOCK_CAP) or held!=int(p.inventory.get(e,0)):return {}
 	return d.duplicate(true)
@@ -327,6 +338,7 @@ func direct_ledger(p:Dictionary)->Dictionary:
 	if total!=int(state.spent) or total>int(w.spent):return {}
 	return {"record":state.duplicate(true),"counts":counts}
 func quote_direct(p:Dictionary,e:String)->Dictionary:
+	var stopped=disabled_reason(e);if stopped!="":return no(stopped)
 	if not direct_rows.has(e) or not facts.has(e):return no("原购蛋目录、物种或头像未核。")
 	var cfg=load("res://game/egg_hatch.gd").rules()
 	if cfg.is_empty() or not cfg.enabled or not wallet_ready():return no("本机孵化或真实已赚灵石体系未就绪。")

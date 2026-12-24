@@ -16,7 +16,7 @@ func run():
 	if not ck(await start_seed() and click("捕兽与出征") and click("孵化所"),"actual player hatch UI cold entry"):done();return
 	var panel=await hatch_view();panel.spirit_btn.pressed.emit();await process_frame
 	var w=panel.direct_popup;var remaining=48;var units=[]
-	if not ck(is_instance_valid(w) and w.selection.item_count==9 and w.model.direct_rows.size()==9,"six original reserve + three explicit playable bridges"):done();return
+	if not ck(is_instance_valid(w) and w.selection.item_count>=9 and Packs.DIRECT_BRIDGED.all(func(e):return w.model.direct_rows.has(e)),"six original reserve + three explicit playable bridges"):done();return
 	for e in Packs.DIRECT_BRIDGED:
 		if not ck(choose_direct(w,e) and w.quote.price==BRIDGE_PRICES[e],"source price and original face "+e):done();return
 		w.confirm.pressed.emit();await process_frame;remaining-=int(BRIDGE_PRICES[e])

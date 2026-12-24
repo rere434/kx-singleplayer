@@ -34,11 +34,11 @@ func open(p:Dictionary,root:String,births,sink:Callable)->void:
 	balance=Label.new();balance.add_theme_color_override("font_color",INK);base.add_child(balance)
 	selection=ItemList.new();selection.name="DirectEggChoices";selection.size_flags_vertical=Control.SIZE_EXPAND_FILL;selection.fixed_icon_size=Vector2i(48,48);selection.max_columns=2;selection.same_column_width=true
 	selection.add_theme_stylebox_override("panel",box(Color("#fff2d5")));selection.add_theme_color_override("font_color",INK);base.add_child(selection)
-	for e in Packs.DIRECT_CHOICES:
+	for e in model.direct_ids():
 		var r=model.direct_rows.get(e,{});var f=model.facts.get(e,{})
 		var icon=model.portrait(e) if not f.is_empty() else null
-		var i=selection.add_item(str(Packs.EGGS[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件"),icon)
-		selection.set_item_metadata(i,e);selection.set_item_disabled(i,r.is_empty());selection.set_item_tooltip(i,"原BuyEggType 与原物品价吻合；实际原头像。缺原3D仍作储备。")
+		var i=selection.add_item(str(model.source_defs[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件"),icon)
+		selection.set_item_metadata(i,e);var reason=model.disabled_reason(e);selection.set_item_disabled(i,r.is_empty() or reason!="");selection.set_item_tooltip(i,reason if reason!="" else "原专用购蛋名录与物品同价；缺原身体或技能证据不能冒充完整战宠。")
 	selection.item_selected.connect(func(_i):quote={};refresh())
 	feedback=Label.new();feedback.add_theme_color_override("font_color",INK);feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;feedback.custom_minimum_size.y=48;base.add_child(feedback)
 	var actions=HBoxContainer.new();base.add_child(actions)

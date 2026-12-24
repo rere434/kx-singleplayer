@@ -311,8 +311,10 @@ func ensure(sid:String)->Dictionary:
 # admitted only after the same strict nine-file original model verification.
 func held_body(sid:String)->Dictionary:
 	var pack=load("res://game/egg_package.gd")
-	var look=pack.expected_look(sid)
-	if look=="":return {}
+	var source=pack.source(root_path,ledger)
+	var e=source.facts.get(source.egg_for_type(sid),{})
+	if e.is_empty():return {}
+	var look=str(e.look)
 	var source_pool=pool
 	if not _index_ready():
 		if native_pool==null:
@@ -327,9 +329,7 @@ func held_body(sid:String)->Dictionary:
 	while source_pool.phase=="verify" and not source_pool.checked.has(look):source_pool.step(10)
 	var t=source_pool.rows.get(sid,{})
 	if t.is_empty() or t.look!=look or t.second_look!=look or not source_pool.source_current(look):return {}
-	var source=pack.source(root_path,ledger,true)
-	var e=source.facts.get(pack.egg_for(sid),{})
-	return {"fact":e,"avatar":t.avatar} if not e.is_empty() and t.name==e.name else {}
+	return {"fact":e,"avatar":t.avatar} if t.name==e.name and source.fresh(true) else {}
 func combat_pet(p:Dictionary,slot:String="")->Dictionary:
 	if p.get("origin")!="local_egg_hatch" or ledger==null or not ledger.inspect(p).ok:return {}
 	var sid=p.get("type_id")

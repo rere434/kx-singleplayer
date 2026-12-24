@@ -79,6 +79,7 @@ func load_original(path:String,ledger)->bool:
 		var f=VERIFIED[id]
 		if names.get(id)!=f.name or not rows.has(id):continue
 		if id=="130" and not Civil.chef_typeinfo_ok(texts[2]):continue
+		if id=="115" and not Civil.Shadow.valid_typeinfo(texts[2]):continue
 		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.get("gui_hero",f.hero) and x.pet==f.get("gui_pet",f.pet) and x.school==f.get("school",0))
 		if pos.size()!=1:continue
 		var valid_species={}

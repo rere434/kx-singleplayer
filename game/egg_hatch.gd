@@ -100,7 +100,7 @@ func owned_rows()->Array:
 	return native.held(profile) if native!=null else []
 func choice_detail(sid:String)->Dictionary:
 	if native!=null:
-		var j=job();var e=Packs.egg_for(sid)
+		var j=job();var e=native.egg_for_type(sid)
 		if e!="" and (int(profile.get("inventory",{}).get(e,0))>0 or (not j.is_empty() and j.pet.type_id==sid and j.has("held"))):
 			return native.facts.get(e,{}).duplicate(true)
 	return index.detail(sid) if index!=null else {}
@@ -199,7 +199,15 @@ static func valid_save(p:Dictionary)->bool:
 	if j.size() not in [6,7] or not uint(d.serial,100000000,1) or j.get("id")!="hatched_"+str(int(d.serial)) or not uint(j.get("started"),MAX_TIME,1) or not uint(j.get("due"),MAX_TIME,1) or int(j.due)<=int(j.started) or int(j.due)-int(j.started)>86400*30 or not uint(j.get("paid"),1000000,0) or not j.get("fingerprint") is String or str(j.fingerprint).length()!=64 or not j.get("pet") is Dictionary or p.pets.has(j.id):return false
 	if not valid_pet(j.pet,j.id):return false
 	if j.has("held"):
-		return j.size()==7 and j.paid==0 and j.held==true and j.pet.birth6.acquired.get("native_held")==true and Packs.egg_for(str(j.pet.type_id))==j.pet.birth6.acquired.egg_item_id
+		var acq=j.pet.birth6.acquired;var known=Packs.egg_for(str(j.pet.type_id))
+		if j.size()!=7 or j.paid!=0 or j.held!=true or acq.get("native_held")!=true:return false
+		if known!="":return known==acq.egg_item_id
+		# Shape-only cold test for dynamic types. Claim still rechecks all
+		# original fields and current local item/receipt/birth binding via receipt_valid.
+		var owned=p.get(Packs.KEY);var direct=p.get(Packs.DIRECT_KEY)
+		if not owned is Dictionary or not owned.get("receipts") is Dictionary or not direct is Dictionary or not direct.get("receipts") is Dictionary:return false
+		var receipt=owned.receipts.get(str(int(d.serial)),{})
+		return receipt is Dictionary and receipt.get("uid")==j.pet.birth6.uid and receipt.get("egg")==acq.egg_item_id and receipt.get("binding")==acq.egg_binding and direct.receipts.values().any(func(r):return r is Dictionary and r.get("id")==acq.egg_item_id)
 	return j.size()==6 and j.paid>=1 and not j.pet.birth6.acquired.has("native_held")
 static func valid_pet(p:Dictionary,id:String)->bool:
 	if not p.get("name") is String or str(p.name).is_empty() or not Index.digits(p.get("type_id"),8) or not p.get("avatar") is String or not str(p.avatar).begins_with("monster_") or not Index.digits(str(p.avatar).trim_prefix("monster_"),4) or p.get("origin")!="local_egg_hatch" or not uint(p.get("level"),20,1) or not uint(p.get("loyalty"),100,20) or p.get("deployed")!=false or p.get("total_stars")!=0 or p.get("xp")!=0 or not uint(p.get("contract_mp"),500,1) or not p.get("attrs") is Dictionary or p.attrs.size()!=4:return false

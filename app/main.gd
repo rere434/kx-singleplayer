@@ -1762,7 +1762,7 @@ func quality_page()->void:
 func equipment_forge_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("forge");header_tag.text="OFFLINE  /  等级锻造大师";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/equipment_forge_page.gd").new();box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("forge",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("forge",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func armor_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)

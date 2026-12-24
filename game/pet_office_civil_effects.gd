@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only source-backed civilian officers. No gift or server-side claim.
 ## The actual species/GUI qualification and persisted UID checks are in pet_offices.gd.
+const Shadow=preload("res://game/wangyue_office_assist.gd")
 const PERCENT_ANCHORS={0:5,10:15,20:25,30:40,40:60,50:90,60:120,70:150}
 const DEFINITIONS={
 	"1":{"name":"易道军师","species":{"402100":"秘色狐","412000":"阿弟达斯"},"gui_hero":20,"gui_pet":10,"hero":20,"pet":20,"side":"Civil","anchors":{1:5,10:50,20:100,30:150,40:200,50:300,60:400,70:500}},
@@ -15,6 +16,7 @@ const DEFINITIONS={
 	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS},
 	"112":{"name":"回春将军","species":{"402600":"仙人球"},"hero":30,"pet":25,"school":2,"side":"Arm","anchors":{0:2,1:5,10:50,20:150,40:500,60:1050,70:1400}},
 	"114":{"name":"斗战将军","species":{"402500":"罗汉熊"},"hero":30,"pet":25,"school":4,"side":"Arm","anchors":PERCENT_ANCHORS},
+	"115":{"name":"御战将军","species":{"201600":"飞天"},"hero":30,"pet":25,"school":5,"side":"Arm","anchors":{0:50,10:100,20:130,30:160,40:180,50:200,60:220,70:240}},
 	"116":{"name":"督战将军","species":{"312000":"忍者猫"},"hero":30,"pet":25,"school":6,"side":"Arm","anchors":{1:0,10:1,20:2,40:4,50:5,60:5,80:5,90:5}},
 	"100":{"name":"捕兽将军","species":{"402900":"椰子熊","403100":"蝴蝶宠"},"hero":15,"pet":10,"side":"Arm","anchors":{0:1,1:1,10:1,20:1,70:1}},
 	"102":{"name":"辟邪将军","species":{"101000":"鲶鱼卫","201800":"灯神蓝波"},"hero":30,"pet":25,"side":"Arm","anchors":{0:9,10:9,20:9,40:9,70:9}},
@@ -68,6 +70,8 @@ static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 		for n in ranks:
 			if ranks[n].size()!=4:return false
 		if ranks[0]!=[9,30,9,50] or ranks[20]!=[9,70,9,90] or ranks[70]!=[9,300,9,400]:return false
+	elif id=="115":
+		return Shadow.table_valid(ranks)
 	elif id=="116":
 		for n in ranks:
 			if ranks[n].size()!=2:return false
@@ -100,7 +104,7 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0,"alchemy_quality":0,"soul_bp":0,"soul_cap":0}
 	var use_stars=stars
 	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
-	if id in ["112","102","101"] and not settings.general_extended_source:use_stars=mini(stars,70)
+	if id in ["112","102","101","115"] and not settings.general_extended_source:use_stars=mini(stars,70)
 	if id=="105" and not settings.general_extended_source:use_stars=mini(stars,80)
 	if id=="131":use_stars=mini(stars,90)
 	if id=="113" and not settings.general_extended_source:use_stars=mini(stars,70)
@@ -130,6 +134,7 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 			if vals.size()==3:
 				out.heal_flat=1050 if best>=70 and not settings.general_extended_source else vals[0];out.revive_flat=vals[1];out.xp_bp=vals[2]*10
 		"114":out.damage_out_bp=first*10
+		"115":out.merge(Shadow.effect(r,ranks,best),true)
 		"116":
 			if vals.size()==2:out.damage_out_bp=vals[0]*100;out.opposite_bp=vals[1]*100 if settings.opposite_mode=="closest_lane" else 0
 		"100":
@@ -150,6 +155,11 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 	return out
 static func describe(e:Dictionary)->String:
 	if e.is_empty():return "未核加成"
+	if e.has("assist_mode"):
+		if not e.get("assist_config_valid",false):return "御战协攻配置无效，未加伤；协防及降防原机制未核"
+		var label="暗影噬魂协攻伤害 +%.1f%%（%s）"%[float(e.get("assist_out_bp",0))/100.,"本机相对增幅" if e.assist_mode=="relative" else ("本机百分比点" if e.assist_mode=="additive" else "已关闭")]
+		if int(e.stars)<20:label+=" · 20★起生效"
+		return label+"；协防及降防原机制未核，未接入"
 	var s=[]
 	if int(e.get("cook_bp",0))>0:s.append("做菜两类经验 +%.1f%%，保质 +%d秒（不虚算评分）"%[float(e.cook_bp)/100.,int(e.cook_fresh_seconds)])
 	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"],["capture_bp","普通捕兽失败后的辅助概率"],["raw_resist_bp","原不良状态抵抗"],["ball_return_bp","本机普通经验球额外经验"]]:

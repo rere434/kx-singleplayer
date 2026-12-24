@@ -361,6 +361,14 @@ func _set_model()->void:
 	var ok:bool=not source.is_empty() and avatar.configure(source,id,"idle",Iron.actor_visual(profile,growth.book.iron_weapon_facts,id))
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
+func _held_egg_name(id:String)->String:
+	if EggPacks.EGGS.has(id):return str(EggPacks.EGGS[id].name)
+	if growth==null or growth.initials==null or source=="" or not profile.has(EggPacks.DIRECT_KEY) or not profile.get("inventory",{}).has(id):return ""
+	var direct=profile[EggPacks.DIRECT_KEY]
+	if not direct is Dictionary:return ""
+	var purchased=direct.get("receipts",{})
+	if not purchased is Dictionary or not purchased.values().any(func(r):return r is Dictionary and r.get("id")==id):return ""
+	return str(EggPacks.source(source,growth.initials).facts.get(id,{}).get("name",""))
 func _name(id:String)->String:
 	if id==Immortal.GRASS:return "幻化幸运草"
 	if vital_rows.has(id):return str(vital_rows[id].name)
@@ -368,7 +376,7 @@ func _name(id:String)->String:
 	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
 	if EggPacks.PACKS.has(id):return EggPacks.PACKS[id].name
-	if EggPacks.EGGS.has(id):return EggPacks.EGGS[id].name+"蛋"
+	var held_label=_held_egg_name(id);if held_label!="":return held_label+"蛋"
 	if id==Immortal.COOK_BUN:return "厨神包点"
 	if id in [Immortal.BOTTLE,Immortal.CRYSTAL]:return Immortal.NAMES[id]
 	if Practice.FACTS.has(id):return str(Practice.FACTS[id][0])+"（在线练功）"
@@ -455,7 +463,7 @@ func apply_wear()->void:
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
 	if EggPacks.PACKS.has(selected):open_egg_package();return
-	if EggPacks.EGGS.has(selected):return
+	if _held_egg_name(selected)!="":return
 	if selected==Immortal.COOK_BUN:
 		if cook_bun_open.is_valid() and selected in _inventory():cook_bun_open.call("bun",2)
 		return
@@ -585,7 +593,7 @@ func refresh()->void:
 	elif EggPacks.PACKS.has(selected):
 		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择本包指定同一种蛋，确认开启。"
 		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.PACKS[selected].qty]
-	elif EggPacks.EGGS.has(selected):
+	elif _held_egg_name(selected)!="":
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 到捕兽与出征 → 孵化所。持蛋孵化不再扣银，缺原体只作储备。"%[_name(selected),int(profile.inventory.get(selected,0))]
 	elif selected==Immortal.COOK_BUN:
 		wear.disabled=not cook_bun_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="确认所选菜系，再使用实际包点。"

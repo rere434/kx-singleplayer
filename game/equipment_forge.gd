@@ -1,5 +1,6 @@
 extends RefCounted
-## Deterministic original equipment level routes; post-70 stages require the strengthened stone. Source families and current wearable catalogs bound the edges.
+## Original equipment level routes; high stages accept the shared ordinary stone or guaranteed strengthened stone. Only source-verified wearable edges are playable.
+var ordinary=preload("res://game/ordinary_level_forge.gd").new()
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -200,6 +201,8 @@ func fee(id:String)->int:
 	if dest=="" or advanced_routes.has(id):return 0
 	return int(policy.fee_overrides.get(id,maxi(1,ceili(float(goods[dest].price-goods[id].price)*float(policy.fee_percent)/100.0))))
 func label(id:String)->String:
+	if id==ordinary.MATERIAL:return "斑斓石"
+	if id==STONE:return "强化斑斓石"
 	if not goods.has(id):return id
 	var r=goods[id]
 	return "%s · Lv.%d%s"%[r.name,r.level," · 品质"+str(r.quality_rank) if r.has("quality_rank") else ""]
@@ -224,7 +227,8 @@ func preview_stone(p:Dictionary)->Dictionary:
 	return {"ok":true,"op":"buy_stone","id":STONE,"fee":cost,"stone_count":qty,"gold":int(p.gold),"message":"单机采购强化斑斓石一枚，%d银两（非原灵石商城价）。"%cost}
 func advanced_proof(id:String,dest:String,deep:=false)->bool:
 	return (weapon_source.item_current(id,deep) and weapon_source.item_current(dest,deep)) if goods.get(id,{}).get("kind")=="weapon" else (grades.entry_current(id,deep) and grades.entry_current(dest,deep))
-func preview(p:Dictionary,id:String)->Dictionary:
+func preview(p:Dictionary,id:String,regular:=false)->Dictionary:
+	if regular and (not advanced_routes.has(id) or not ordinary.ready()):return bad("普通斑斓石仅用于已核高等装备与真实原材料。","source")
 	if id==STONE:return preview_stone(p)
 	var dest=target(id)
 	if dest=="":
@@ -256,13 +260,22 @@ func preview(p:Dictionary,id:String)->Dictionary:
 	if not old is String or (old!="" and (worn(p,id)!=old or not Gear.owned(p,old))):return bad("当前佩戴记录未核实，需修复后再锻造。","slot")
 	if old==dest and not Addition.record(p,id).is_empty():return bad("目标ID已有普通副本正在佩戴；先卸下，不能暗换为另一件标记装备。","slot")
 	if int(p.level)<int(b.level):return bad("需人物 Lv.%d（当前%d）。本机不提前锻造成无法穿的装备。"%[b.level,int(p.level)],"level")
-	var advanced=advanced_routes.has(id);var qty=stone_stock(p) if advanced else 0
+	var advanced=advanced_routes.has(id);var qty=(ordinary.stock(p) if regular else stone_stock(p)) if advanced else 0
+	var xp={}
+	if regular:
+		if qty<1:return bad("普通斑斓石不足或采购账本不符。可到千锤百炼·附灵采购。","stone")
+		xp=ordinary.compensation(p)
+		if not xp.ok:return bad(xp.message,"xp")
 	if advanced and qty<1:return bad("本段需一枚已有采购凭据的强化斑斓石，100%必成。","stone")
 	var cost=fee(id)
 	if int(p.gold)<cost:return bad("银两不足：需%d，当前%d。"%[cost,int(p.gold)],"funds")
-	return {"ok":true,"op":"forge","advanced":advanced,"stone_count":qty,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"marker":Addition.record(p,id).duplicate(true),"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+("消耗强化斑斓石一枚（100%），无额外金币费。" if advanced else "")+Addition.display(p,id)}
-func quote(p:Dictionary,id:String)->Dictionary:
-	cancel();var q=preview(p,id)
+	var out={"ok":true,"op":"forge","advanced":advanced,"stone_count":qty,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"marker":Addition.record(p,id).duplicate(true),"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+("消耗强化斑斓石一枚（100%），无额外金币费。" if advanced else "")+Addition.display(p,id)}
+	if regular:
+		out.regular=true;out.chance_bp=ordinary.chance(a.kind);out.fail_xp=xp
+		out.message="普通斑斓石 ×1，成功率 %.2f%%。失败：只扣石，原装备与属性不变，本体获%d经验（折算%d，封顶舍弃%d）。不是发经验球。"%[float(out.chance_bp)/100.0,xp.accepted,xp.requested,xp.discarded]
+	return out
+func quote(p:Dictionary,id:String,regular:=false)->Dictionary:
+	cancel();var q=preview(p,id,regular)
 	if not q.ok:return q
 	serial+=1;pending=q.duplicate(true);pending.token=serial;bound=p
 	return pending.duplicate(true)
@@ -271,7 +284,8 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or token!=int(pending.token) or not writer.is_valid():return bad("升级确认已过期或不可写。","stale")
 	var q=pending.duplicate(true);cancel()
 	if not current(true) or ((q.op=="buy_stone" or advanced_routes.has(q.id)) and not stone_ready(true)) or (advanced_routes.has(q.id) and not advanced_proof(q.id,q.dest,true)) or (graded_routes.has(q.id) and not grades.current(true)) or (armor_graded_routes.has(q.id) and not grades.armor_grade.current(true)) or (weapon_graded_routes.has(q.id) and not weapon_source.grade_source.current(true)):return bad("来源、政策或价格已改变，未支付。","source")
-	var fresh=preview(p,q.id);var original=q.duplicate(true);original.erase("token")
+	if q.get("regular",false) and not ordinary.ready(true):return bad("普通斑斓石原身份或概率规则已变。","source")
+	var fresh=preview(p,q.id,q.get("regular",false));var original=q.duplicate(true);original.erase("token")
 	if not fresh.ok or fresh!=original:return bad("等级、钱包、库存或穿戴改变，请重新核对。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)-q.fee
 	if q.op=="buy_stone":
@@ -280,7 +294,15 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 		if not saved is Dictionary or saved.get("ok")!=true:return bad("本机存档失败：未支付，也未采购强化斑斓石。","disk")
 		p.clear();p.merge(candidate,true)
 		return {"ok":true,"code":"stone_bought","fee":q.fee,"dest":STONE,"message":"已采购强化斑斓石1枚。"}
-	if q.advanced:
+	if q.get("regular",false):
+		if not ordinary.take(candidate):return bad("普通斑斓石账本已变。","ledger")
+		if not ordinary.rolled(int(q.chance_bp)):
+			candidate.level=q.fail_xp.level;candidate.xp=q.fail_xp.xp
+			var persisted=writer.call(candidate.duplicate(true))
+			if not persisted is Dictionary or persisted.get("ok")!=true:return bad("存档失败：未扣普通石，经验及原装备不变。","disk")
+			p.clear();p.merge(candidate,true)
+			return {"ok":true,"code":"forge_failed","dest":q.id,"accepted_xp":q.fail_xp.accepted,"message":"锻造失败，已扣1枚普通斑斓石。原装备保留，本体获得%d经验。"%q.fail_xp.accepted}
+	elif q.advanced:
 		if q.stone_count==1:candidate.inventory.erase(STONE)
 		else:candidate.inventory[STONE]=q.stone_count-1
 		candidate[STONE_KEY]=q.stone_count-1

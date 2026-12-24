@@ -73,6 +73,7 @@ func load_local(path:String)->bool:
 		var raw=[]
 		for k in wanted:raw.append(r[k])
 		rows[id]={"id":id,"name":r.szName,"price":int(r.uEmoneyPrice),"guaranteed":id in GUARANTEED,"sha":"|".join(raw).sha256_text()}
+		if id=="8003000":rows[id].ordinary_level_forge=r.strDesc.contains("等级锻造大师") and r.strDesc.contains("装备等级") and r.strDesc.contains("一定几率")
 	if rows.size()!=6:return fail("原附灵道具实际行缺失。")
 	return current(true) or fail("读取期间原资料变化。")
 static func receipt(x:Dictionary)->String:

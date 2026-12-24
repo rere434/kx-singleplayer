@@ -25,6 +25,8 @@ var pager:Label
 var upgrade:Button
 var confirm:Button
 var cancel:Button
+var regular_button:Button
+var regular=false
 var buy_stone:Button
 var prior:Button
 var next:Button
@@ -40,14 +42,15 @@ func centered(host:Node,line:String,x:float,y:float,w:float,h:float,pt:int=13)->
 	var c=label(host,line,pt);c.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;c.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;place(c,x,y,w,h);return c
 func panel_art(host:Control,key:String,dim:Vector2,fallback:String)->void:
 	art.picture(host,key,dim*SCALE,fallback);diagnostics[key]=art.diagnostics[key]
-func setup(p:Dictionary,source:String)->Dictionary:
+func setup(p:Dictionary,source:String,book=null)->Dictionary:
+	system.ordinary.setup(book,source)
 	profile=p;name="EquipmentForge";size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	art=Art.new();art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	var loaded=system.load_local(source)
 	var head=HBoxContainer.new();add_child(head)
 	label(head,"等级锻造大师 · 本机",24,Color("#f6e4bd")).size_flags_horizontal=SIZE_EXPAND_FILL
 	button(head,"返回人物背包",close)
-	var info=label(self,"低级：金币必成；目标≥70：强化斑斓石100%必成。同品不降级；采购与低段银两费为单机规则。",14,Color("#cce5d7"))
+	var info=label(self,"低级：金币必成；目标≥70：普通斑斓石概率成功，强化石必成。同品不降级；采购与低段银两费为单机规则。",14,Color("#cce5d7"))
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll=ScrollContainer.new();scroll.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.size_flags_vertical=SIZE_EXPAND_FILL;add_child(scroll)
 	var col=VBoxContainer.new();col.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(col)
@@ -76,6 +79,7 @@ func setup(p:Dictionary,source:String)->Dictionary:
 	var nav=HBoxContainer.new();nav.alignment=BoxContainer.ALIGNMENT_END;col.add_child(nav);prior=button(nav,"‹",move.bind(-1));pager=label(nav,"",14,Color("#e9ddc3"));next=button(nav,"›",move.bind(1))
 	detail=label(col,"",15,Color("#f4e4be"));detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var controls=HBoxContainer.new();col.add_child(controls)
+	regular_button=button(controls,"改用普通斑斓石",toggle_material)
 	buy_stone=button(controls,"采购强化斑斓石",begin_stone);confirm=button(controls,"确认交易",pay);cancel=button(controls,"取消确认",discard)
 	status=label(col,str(loaded.message),14,Color("#ace6d3"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label(col,"装备升级窗用本机原 Equip_UpgradeBG，背包原 Pack_BG。图标缺失以原品名标注，不借其他装备。",12,Color("#c5cbc1"))
@@ -89,9 +93,12 @@ func select_slot(i:int)->void:
 	var at=page*40+i
 	if at>=ids.size():return
 	system.cancel();token=0;chosen=ids[at];status.text="已选择实际背包装备；尚未支付。";refresh()
+func toggle_material()->void:
+	if token!=0:return
+	regular=not regular;refresh()
 func begin()->void:
 	if token!=0:return
-	var r=system.quote(profile,chosen);if r.ok:token=r.token
+	var r=system.quote(profile,chosen,regular and system.advanced_routes.has(chosen));if r.ok:token=r.token
 	status.text=str(r.message);refresh()
 func begin_stone()->void:
 	if token!=0:return
@@ -108,7 +115,7 @@ func close()->void:
 	system.cancel();token=0;back_requested.emit()
 func equipment_icon(b:Button,id:String)->void:
 	b.icon=art.icon(id) if id!="" else null;b.expand_icon=true
-	b.text=("强化" if id==Forge.STONE else str(system.goods.get(id,{}).get("name",id)).left(2)) if b.icon==null and id!="" else ""
+	b.text=("强化" if id==Forge.STONE else ("斑斓" if id==system.ordinary.MATERIAL else str(system.goods.get(id,{}).get("name",id)).left(2))) if b.icon==null and id!="" else ""
 	art.slotstyle(b,false)
 func refresh():
 	ids=[]
@@ -123,13 +130,17 @@ func refresh():
 	wallet.text=str(int(profile.get("gold",0)));prior.disabled=page==0;next.disabled=(page+1)*40>=ids.size();pager.text="背包 %d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var dest=system.target(chosen);var advanced=system.advanced_routes.has(chosen)
 	equipment_icon(source_item,chosen);source_item.disabled=chosen=="";equipment_icon(dest_item,dest)
-	var reason=system.preview(profile,chosen) if chosen!=Forge.STONE else {"ok":false,"message":"等级锻造用原强化斑斓石。"}
+	var use_regular=regular and advanced
+	regular_button.visible=advanced and system.ordinary.ready();regular_button.disabled=token!=0
+	regular_button.text="改用强化斑斓石（必成）" if use_regular else "改用普通斑斓石（概率）"
+	var reason=system.preview(profile,chosen,use_regular) if chosen!=Forge.STONE else {"ok":false,"message":"等级锻造用原强化斑斓石。"}
 	upgrade.disabled=token!=0 or not reason.ok;confirm.visible=token!=0;cancel.visible=token!=0
 	buy_stone.visible=system.stone_ready();buy_stone.disabled=token!=0 or not system.preview_stone(profile).ok
 	buy_stone.text="采购强化斑斓石 ×1 · %d银（现有%d）"%[int(system.policy.get("advanced_stone_silver",0)),maxi(0,system.stone_stock(profile))]
-	name_note.text="强化斑斓石" if advanced else "本段免石"
+	name_note.text=("普通斑斓石" if use_regular else "强化斑斓石") if advanced else "本段免石"
 	fee_note.text=("用强化斑斓石×1\n100%必成" if advanced else "免宝石\n%d 银两\n100%%必成"%system.fee(chosen)) if dest!="" else "请选择背包中的装备。"
-	if chosen=="":detail.text="从右侧背包选已经持有的装备。"
+	if use_regular:fee_note.text="普通斑斓石×1\n成功率%.2f%%\n现有 %d"%( [system.ordinary.chance(system.goods[chosen].kind)/100.0,maxi(0,system.ordinary.stock(profile))] )
+	if chosen=="":detail.text="从右侧背包选已经持有的装备。普通斑斓石可在千锤百炼·附灵采购，两处共用同一枚石头。"
 	elif dest=="":detail.text=system.label(chosen)+" · 本阶段没有核实的下一件，未开放锻造。"
 	else:
 		detail.text="%s　%s\n升级为 %s　%s\n%s"%[system.label(chosen),system.stats(chosen),system.label(dest),system.stats(dest),str(reason.message)]

@@ -1,6 +1,7 @@
 extends "res://game/trio_branch_lessons.gd"
 ## Original main-pet-assisted attack, own shadow strike, and actual
 ## ordinary victory passives. Never borrow a reserve/unverified pet.
+const ShadowOffice=preload("res://game/wangyue_office_assist.gd")
 const Star=preload("res://game/local_star_assessment.gd")
 const Role=preload("res://game/role_creation.gd")
 const PASSIVE=["100708","600001","200082"]
@@ -81,6 +82,8 @@ static func variant(sim,row:Dictionary)->Dictionary:
 	var r=row.duplicate(true);var pet=main_pet(sim)
 	r.targets=count(int(pet.assist_stars),int(r.base_targets)) if not pet.is_empty() else 0
 	r.description+=" 当前主将%s。" % ("无可核在场活体" if pet.is_empty() else "%s · %d本机星 · 最多%d目标"%[pet.name,pet.assist_stars,r.targets])
+	var officer=ShadowOffice.verified_part(sim.units.get(sim.actor,{}),pet,str(r.get("id","")))
+	if not officer.is_empty():r.description+=" 御战协攻+%.1f%%（%s）。"%[float(officer.assist_out_bp)/100.,"相对增幅" if officer.assist_mode=="relative" else ("百分比点" if officer.assist_mode=="additive" else "已关闭")]
 	return r
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary):
 	var pet=main_pet(sim);if pet.is_empty():return
@@ -92,9 +95,16 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 	# contributing body/contacts rather than any other concurrent damage.
 	e[-1].main_pet_id=pet.id;e[-1].main_pet_key=pet.source_pet_id;e[-1].main_pet_uid=str(pet.get("assist_uid",""));e[-1].main_pet_appearance=str(pet.source_appearance);e[-1].main_pet_stars=int(pet.assist_stars);e[-1].target_count=picks.size()
 	if id in ["100007","500052"]:e[-1].assist_actor=pet.id
+	var officer=ShadowOffice.verified_part(u,pet,id)
+	var cast_event:Dictionary=e[-1]
+	if not officer.is_empty():
+		cast_event.shadow_office={"role":"115","uid":officer.uid,"key":officer.key,"type":officer.type,"stars":officer.stars,"rank":officer.rank,"bp":officer.assist_out_bp,"mode":officer.assist_mode,"hits":[]}
 	for uid in picks:
 		var v=sim.units[uid]
-		sim._apply(e,who,v,id,maxi(1,roundi(sim._damage(who,v,1.)*.01*int(sk.percent))))
+		var raw=sim._damage(who,v,1.)
+		var amount=ShadowOffice.damage(raw,int(sk.percent),officer)
+		if not officer.is_empty():cast_event.shadow_office.hits.append({"target":uid,"raw_attack":raw,"base":maxi(1,roundi(raw*.01*int(sk.percent))),"boosted":amount})
+		sim._apply(e,who,v,id,amount)
 static func add_percent(amount:int,pct:int,mode:String)->int:
 	var delta=float(amount)*pct*.01
 	return floori(delta) if mode=="floor" else ceili(delta) if mode=="ceil" else roundi(delta)
