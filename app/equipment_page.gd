@@ -741,6 +741,12 @@ func refresh()->void:
 
 # A source tab on the actual equipment page. The new pane retains the same 399px old UI scale.
 var yuan_open:Callable
+# Original GUI [258-1391] 55x17 at 127,228, Equip_LookOriBtn.
+func attach_appearance_tab(open:Callable)->void:
+	if not open.is_valid() or not is_instance_valid(equip_view):return
+	var b=preload("res://app/breeder_art.gd").control(source,"Equip_LookOriBtn","data/interface/equip/lookoribtn","形象设计")
+	b.name="AppearanceDesign";b.pressed.connect(open);_place(b,equip_view,Vector2(127,228),Vector2(55,17))
+
 func attach_yuanying_tab()->void:
 	if not yuan_open.is_valid() or not is_instance_valid(equip_view) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var b=Button.new();b.name="YuanYingTab";b.text="元婴";_place(b,equip_view,Vector2(3,94),Vector2(28,58))

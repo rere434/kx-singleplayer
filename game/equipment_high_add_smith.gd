@@ -70,10 +70,29 @@ static func protected_donor(piece:Dictionary)->String:
 	return ""
 static func track(piece:Dictionary)->Dictionary:
 	return piece.get("advanced_add",{"schema":1,"stage":int(piece.rank),"failures":0,"issued":0,"until":0,"promotion":{}})
-func preview(p:Dictionary,op:String,main:String,donor:="")->Dictionary:
+## "stored:UID" is an explicitly selected unworn object; a bag type is the old, separate namespace.
+## No extra inventory row, item-ID alias, or fabricated copy is ever introduced into the candidate save.
+func donor_info(p:Dictionary,ref:String)->Dictionary:
+	if ref.begins_with("stored:"):
+		var k=ref.trim_prefix("stored:");var side=preload("res://game/paired_reserve.gd").inspect(p)
+		if not k.is_valid_int() or str(int(k))!=k or side.is_empty() or not side.pieces.has(k):return {}
+		var v=side.pieces[k]
+		if not v.has("mark"):return {}
+		return {"id":v.id,"uid":int(v.uid),"mark":v.mark,"stored":k,"worn":k in side.slots.values()}
+	var r=State.record(p,ref)
+	return {"id":ref,"uid":int(r.uid),"mark":r,"stored":"","worn":worn(p,ref)} if not r.is_empty() else {}
+func donor_gate(p:Dictionary,data:Dictionary,deep:bool)->String:
+	if data.is_empty():return "未选到确实存在的副装备UID。"
+	if data.stored=="":return gate(p,data.id,deep)
+	if not preload("res://game/paired_reserve.gd").cfg().get("enabled",false):return "独立副件参与高级合成未启用，可卸回后使用原背包流程。"
+	var r=preload("res://game/paired_reserve.gd").facts(book,data.id,deep)
+	if r.is_empty() or int(p.level)<int(r.row.usRequiredLevel) or int(data.mark.get("wear",0))>=int(r.max):return "该独立副件的原行、本人等级或耐久未核。"
+	return preload("res://game/paired_mark_adapter.gd").native_issue(p,book,data.id,data.mark,deep)
+func preview(p:Dictionary,op:String,main:String,donor_ref:="")->Dictionary:
 	if book==null or not source.current() or not book.addition_source.current() or cfg.is_empty() or cfg!=config() or not cfg.enabled:return no("本机原高级追加资料或配置未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000):return no("需要有效正式角色。","profile")
 	var a=State.inspect(p);var at=now()
+	if p.has(preload("res://game/paired_reserve.gd").KEY) and preload("res://game/paired_reserve.gd").inspect(p).is_empty():return no("独立实物账本异常，未消耗。","ledger")
 	if a.is_empty() or not State.number(at,1,4102444800) or not State.valid_material(p,a) or not State.valid_socket_material(p,a) or not State.valid_repair_material(p,a) or not State.valid_dragon_material(p,a) or not State.valid_attach_basic(p,a):return no("原实物或本机时间账本异常。","ledger")
 	var err=gate(p,main)
 	if err!="":return no(err,"main")
@@ -89,11 +108,14 @@ func preview(p:Dictionary,op:String,main:String,donor:="")->Dictionary:
 	if op!="fuse":return no("未知高级追加操作。")
 	if rank>=maximum or rank>=State.HIGH_MAX or not item(main).bonus.has(str(rank+1)):return no("当前5670原实物限制+%d，无下一实际可核阶，不继续合成。"%maximum,"max")
 	if int(x.until)>at:return no("主件在净化，至%s UTC；可等或明确本机付费清除。"%Time.get_datetime_string_from_unix_time(int(x.until),true),"purify")
-	if main==donor or donor=="" or main.left(3)!=donor.left(3):return no("原要求同类型、两个物理ID不同。","type")
-	err=gate(p,donor)
+	var info=donor_info(p,donor_ref)
+	if info.is_empty():return no("请选择另一件确实存在的同类型实物。","type")
+	var donor=str(info.id)
+	if int(m.uid)==int(info.uid) or main.left(3)!=donor.left(3):return no("原要求同类型，不能拿同一个实物号当主件和副件。","type")
+	err=donor_gate(p,info,false)
 	if err!="":return no(err,"donor")
-	if worn(p,donor):return no("本机防误吞：先卸下副件，保留实际背包物件。","worn")
-	var d=a.pieces.get(donor,{})
+	if info.worn:return no("本机防误吞：先卸下副件，保留实际背包物件。","worn")
+	var d=info.mark
 	if d.is_empty() or int(d.rank)!=rank or int(d.points)!=0 or not book.addition_source.supports_piece(donor,d) or source.limit(donor)<rank or (d.has("advanced_add") and not source.piece_ok(donor,d)):return no("副装备原追加等级须相同。","donor_rank")
 	if m.has("binding") or d.has("binding"):return no("原规则：绑定装备不能高级合成。","bound")
 	if m.has("soul_offer"):return no("本机先选完主件现有付费附灵，保护待选记录。","pending")
@@ -109,7 +131,7 @@ func preview(p:Dictionary,op:String,main:String,donor:="")->Dictionary:
 	var seconds=int(cfg.purification_seconds)
 	if at+seconds>4102444800 or int(p.gold)<fee:return no("本机银两不足或时间超限。","funds")
 	var msg="主%s #%d +%d；副%s #%d +%d。成功升+%d并消耗一个副件，失败两件原样、主进入%d秒本机净化、祈祷增加。原祈祷%s：额外%d%%，本机基础%.2f%%，合计%.2f%%。原费登记%d灵石，本机尝试扣%d银（具体原收费逻辑未全部核）。"%[item(main).name,m.uid,rank,item(donor).name,d.uid,rank,rank+1,seconds,row.name,row.bonus_percent,float(cfg.local_base_bp[str(rank)])/100.,chance/100.,row.original_spirit_fee,fee]
-	return {"ok":true,"op":op,"main":main,"donor":donor,"uid":int(m.uid),"donor_uid":int(d.uid),"stage":rank,"chance_bp":chance,"fee":fee,"wait_seconds":seconds,"failures":int(x.failures),"raw_bond":row.duplicate(),"message":msg}
+	return {"ok":true,"op":op,"main":main,"donor":donor,"donor_ref":donor_ref,"stored":info.stored,"uid":int(m.uid),"donor_uid":int(d.uid),"stage":rank,"chance_bp":chance,"fee":fee,"wait_seconds":seconds,"failures":int(x.failures),"raw_bond":row.duplicate(),"message":msg}
 func quote(p:Dictionary,op:String,main:String,donor:="")->Dictionary:
 	cancel();var q=preview(p,op,main,donor)
 	if not q.ok:return q
@@ -117,8 +139,8 @@ func quote(p:Dictionary,op:String,main:String,donor:="")->Dictionary:
 func commit(p:Dictionary,t:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.token!=t or not writer.is_valid():return no("确认已过期。","stale")
 	var q=pending.q;var snap=pending.snap;cancel()
-	if p!=snap or not source.current(true) or not book.addition_source.current(true) or gate(p,q.main,true)!="" or (q.donor!="" and gate(p,q.donor,true)!=""):return no("原装备或角色发生变化，未扣。","stale")
-	var again=preview(p,q.op,q.main,q.donor)
+	if p!=snap or not source.current(true) or not book.addition_source.current(true) or gate(p,q.main,true)!="" or (q.donor!="" and donor_gate(p,donor_info(p,q.donor_ref),true)!=""):return no("原装备或角色发生变化，未扣。","stale")
+	var again=preview(p,q.op,q.main,q.get("donor_ref",q.donor))
 	if not again.ok or again!=q:return no("条件变化，未消耗。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c);var m=a.pieces[q.main];var x=track(m).duplicate(true);var at=now()
 	c.gold=int(c.gold)-int(q.fee);var success=true;var msg=""
@@ -130,10 +152,16 @@ func commit(p:Dictionary,t:int,writer:Callable)->Dictionary:
 		if success:
 			m.rank=int(q.stage)+1;m.points=0
 			m.advanced_add={"schema":1,"stage":int(m.rank),"failures":0,"issued":0,"until":0,"promotion":{"from_rank":int(q.stage),"prior_failures":int(q.failures),"donor_id":q.donor,"donor_uid":int(q.donor_uid),"bond_sha":q.raw_bond.sha}}
-			var n=int(c.inventory[q.donor])-1
-			if n==0:c.inventory.erase(q.donor)
-			else:c.inventory[q.donor]=n
-			a.pieces.erase(q.donor)
+			if q.stored!="":
+				var key=preload("res://game/paired_reserve.gd").KEY
+				var left=c[key].pieces
+				if not left.has(q.stored) or int(left[q.stored].uid)!=int(q.donor_uid):return no("所选独立副件已不在，未消耗。","ledger")
+				left.erase(q.stored)
+			else:
+				var n=int(c.inventory[q.donor])-1
+				if n==0:c.inventory.erase(q.donor)
+				else:c.inventory[q.donor]=n
+				a.pieces.erase(q.donor)
 			msg="真实合成成功：主件+%d，消耗原副件 #%d。"%[m.rank,q.donor_uid]
 		else:
 			x.failures=mini(1000000,int(x.failures)+1);x.issued=at;x.until=at+int(q.wait_seconds);m.advanced_add=x
@@ -141,6 +169,7 @@ func commit(p:Dictionary,t:int,writer:Callable)->Dictionary:
 			msg="合成未成功，副件完整保留；%s祈祷，第%d次，原下次加成%d%%，净化至%s UTC。"%[next.name,x.failures,next.bonus_percent,Time.get_datetime_string_from_unix_time(int(x.until),true)]
 	a.pieces[q.main]=m;c[State.KEY]=a
 	var v=State.inspect(c)
+	if c.has(preload("res://game/paired_reserve.gd").KEY) and preload("res://game/paired_reserve.gd").inspect(c).is_empty():return no("独立物件检查不通过，未重置任何装备。","ledger")
 	if v.is_empty() or not State.valid_material(c,v) or not State.valid_socket_material(c,v) or not State.valid_repair_material(c,v) or not State.valid_dragon_material(c,v) or not State.valid_attach_basic(c,v) or not source.piece_ok(q.main,m) or not book.addition_source.supports_piece(q.main,m):return no("候选独立装备账本未核，未改变。","ledger")
 	var saved=writer.call(c.duplicate(true))
 	if not saved is Dictionary or not saved.get("ok",false):return no("真实写档失败，银两/装备/祈祷均不变。","save")

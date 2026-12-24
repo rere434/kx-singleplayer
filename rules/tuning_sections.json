@@ -2514,6 +2514,18 @@
         "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
       }
     },
+    "shura_ghost_curse": {
+      "base":"shura_ghost_curse.json","file":"shura_ghost_curse.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放原魔神咒I至XII"},
+        "effect_mode":{"type":"enum","choices":["verified_ghost_only","strict"],"label":"官网/原Explain野鬼宠与原状态文字冲突：仅已核野鬼／严格不开放"},
+        "duration_mode":{"type":"enum","choices":["guide_text","client_table"],"label":"魔神持续：官网说明／原状态表"},
+        "refresh":{"type":"bool","label":"重施刷新同一受体状态"},
+        "stacking":{"type":"enum","choices":["strongest","multiplicative"],"label":"与物理等易伤合并采用最强值／独立乘算"},
+        "first_fee":{"type":"int","min":0,"max":1000000,"label":"魔神咒I本机传习银"},
+        "pricing":{"type":"int_pair","min":0,"max":50000,"label":"魔神咒II银两/每阶加价"}
+      }
+    },
     "zen_thunder_charge_ranks": {
       "base":"zen_thunder_charge_ranks.json","file":"zen_thunder_charge_ranks.local.json",
       "fields":{

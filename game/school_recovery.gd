@@ -93,6 +93,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 		if int(u.get(k,0))>0:out.append("300026" if k=="shura_sleep" and u.get("shura_sleep_id")=="300026" else k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
+	if not preload("res://game/shura_ghost_curse.gd").state(u).is_empty():out.append("300012")
 	for id in Accuracy.NEGATIVE:
 		if not Accuracy.state(u,id).is_empty():out.append(id)
 	for id in CapLayer.NEGATIVE:
@@ -119,7 +120,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			u.school_control_status.erase(k)
 			if u.school_control_status.is_empty():u.erase("school_control_status")
 			continue
-		if k in ["300067","400001","300072","300042","300043","500006"]:
+		if k in ["300067","300012","400001","300072","300042","300043","500006"]:
 			u[Mechanism.SKEY].erase(k)
 			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
 			continue

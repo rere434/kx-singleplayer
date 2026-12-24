@@ -199,7 +199,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true,"300012":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
@@ -989,7 +989,7 @@ func play_events(events:Array)->void:
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
-					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e) or SecondarySchool.strict_control_cast(e) or SecondarySchool.strict_disarm_cast(e) or SecondarySchool.strict_charge_cast(e)) and p.is_empty():missing_rank=true;fx_rank=-1
+					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e) or SecondarySchool.strict_control_cast(e) or SecondarySchool.strict_disarm_cast(e) or SecondarySchool.strict_charge_cast(e) or s=="300012") and p.is_empty():missing_rank=true;fx_rank=-1
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -1003,7 +1003,7 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
-				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.strict_disarm_cast(e) or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.strict_disarm_cast(e) or s=="300012" or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):
@@ -1075,7 +1075,7 @@ func play_events(events:Array)->void:
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
-			if k=="debuff" and s not in ["300005","300067","400001","300072","300042","300043","500006"] and not SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.ATTR_SIGN.has(s):continue
+			if k=="debuff" and s not in ["300005","300067","300012","400001","300072","300042","300043","500006"] and not SecondarySchool.CAP_STATUS.has(s) and not SecondarySchool.ATTR_SIGN.has(s):continue
 			if (SecondarySchool.CAP_STATUS.has(s) or SecondarySchool.ATTR_SIGN.has(s)) and not SecondarySchool.support_result(s,e):continue
 			if s=="600003" and k=="heal" and (not SecondarySchool.drain_result(e) or not effect_time.has(event_i)):continue
 			if SecondarySchool.SUPPORT_KINDS.has(s) and k==SecondarySchool.SUPPORT_KINDS[s] and (not SecondarySchool.support_result(s,e) or not effect_time.has(event_i)):continue

@@ -44,6 +44,7 @@ func setup(p:Dictionary,path:String,book,births)->void:
 	art.resolver.root_path=path;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true);face_text=art._file(["ani","EudemonFace.ani"],4194304,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);art.txt(top,"封印幻兽 · 装备",23).size_flags_horizontal=SIZE_EXPAND_FILL
+	art.action(top,"查封印材料",open_fieldguide)
 	art.action(top,"返回背包",func():smith.cancel();back_requested.emit())
 	wallet=art.txt(self,"",16)
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
@@ -118,3 +119,8 @@ func request(op:String):
 	ask.text=str(q.message);token=int(q.get("token",0));refresh()
 func accept():
 	var r=smith.commit(profile,token,persist_profile);token=0;ask.text=r.message;refresh()
+
+func open_fieldguide():
+	var dialog=preload("res://app/gear_seal_fieldguide.gd").new()
+	dialog.name="SealMaterialsGuide";add_child(dialog)
+	dialog.open_for(profile,smith.facts,smith.births,picked_gear)

@@ -20,6 +20,7 @@ const ResistBridge=preload("res://game/control_resistance_bridge.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
 const Disarm=preload("res://game/shura_disarm_state.gd")
+const GhostCurse=preload("res://game/shura_ghost_curse.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
 const ControlFollowups=preload("res://game/school_control_followups.gd")
@@ -193,6 +194,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			u.assist_stars=Assist.record_stars(active,u)
 			if u.assist_stars>=0:u.assist_uid=Assist.record_uid(active)
 			if _school_rows.has(GhostRev.ID):GhostRev.identify(u,active,_school_rows[GhostRev.ID])
+			if _school_rows.has(GhostCurse.ID):GhostCurse.mark_source(u,active,_school_rows[GhostCurse.ID])
 			for family_id in Family.FAMILY_IDS:
 				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
 			var art=book.pet_arts.pet_row(active)
@@ -325,7 +327,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -339,7 +341,13 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	total=Family.outgoing(u,total)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
-	total=Core.reduce_damage(v,Support.incoming(v,id,total,bool(u.get("conditional_physical",true))))
+	var ghost=GhostCurse.incoming_proof(self,u,v)
+	var physical=bool(u.get("conditional_physical",true))
+	var baseline=Support.incoming(v,id,total,physical)
+	var adjusted=Support.incoming(v,id,total,physical,int(ghost.get("ghost_curse_pct",0)),str(ghost.get("ghost_stacking","strongest"))) if not ghost.is_empty() else baseline
+	if adjusted>baseline:ghost.ghost_curse_pre_pipeline_delta=adjusted-baseline
+	else:ghost={}
+	total=Core.reduce_damage(v,adjusted)
 	# Apply the native direct-damage draught once before socket/wood reduction and final cap.
 	total=Vital.direct_damage(u,v,total)
 	total=CivilOffice.direct_damage(u,v,total,units)
@@ -362,6 +370,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
 		_ev(e,"damage",u.id,v.id,id,actual)
+		if not ghost.is_empty():e[-1].merge(ghost,true)
 		TrioBranch.on_damage(e,u,v,self,actual)
 		if v.hp==0:
 			_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
@@ -631,6 +640,7 @@ func act(id:String,target:String)->Dictionary:
 			_apply(e,u,v,id,maxi(1,roundi(raw*int(sk.percent)*.01)))
 			if id=="400027":RowSkills.annotate(e,start_hit,u,v,id,sk)
 		"300005":Disarm.cast(self,e,u,target,legal,sk)
+		"300012":GhostCurse.cast(self,e,u,target,legal,sk)
 		"100701","600005","400028","501001","300054":
 			var picks=[target]
 			for uid in legal:
@@ -742,6 +752,7 @@ func auto_step()->Dictionary:
 		var fresh=targets("300005").any(func(x):return not Disarm.active(units[x]))
 		var sleep_fresh=targets("300526").any(func(x):return int(units[x].get("shura_sleep",0))==0)
 		priority=[]
+		if "300012" in _school_rows and units.values().any(func(x):return not GhostCurse.actual_ghost(x).is_empty()) and targets("300012").any(func(k):return GhostCurse.state(units[k]).is_empty()):priority.append("300012")
 		if fresh:priority.append("300005")
 		if sleep_fresh:priority.append("300526")
 		if targets("300067").any(func(x):return Support.state(units[x],"300067").is_empty()):priority.append("300067")

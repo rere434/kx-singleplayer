@@ -557,10 +557,11 @@ func render_details():
 	if not desc.is_empty():cage_stats.text+="\n"+desc
 	var jc=find_journal("cage",picked_cage)
 	if not jc.is_empty():cage_stats.text+="\n"+Journal.route_text(jc)
-	var full=roster_rows.size()>=int(system.cfg.local.pet_capacity)
-	btn_open.disabled=c.is_empty() or full
+	var release:Dictionary={} if c.is_empty() else system.release_preview(user_profile,picked_cage)
+	btn_open.disabled=not release.get("ok",false)
+	btn_open.tooltip_text=release.get("message","请先选择捕兽笼。")
 	cage_button_skin()
-	if full and not c.is_empty():cage_stats.text+="\n名册已满，本笼保留。"
+	if not release.is_empty() and not release.ok:cage_stats.text+="\n"+str(release.message)
 	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n编号："+str(p.id)
 	var cur=issuer.describe(p)
 	pet_stats.tooltip_text=cur

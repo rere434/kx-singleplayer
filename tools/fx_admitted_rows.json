@@ -1650,6 +1650,66 @@
    "scope": "ordinary_school",
    "source_route_sha256": "cfd311d2cee1ccbdd371aa05c7d1eddce93015deec310b13d760eafa254c6050"
   },
+  "300012:1": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "2f4fd77a2173781d5a1f9446f491890551dbdd958855311ee1497a031b04b77c"
+  },
+  "300012:10": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "f43d10845f7e15d009eee4236d620cc664babdcb26e486d71d40cabc2c6a9372"
+  },
+  "300012:11": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "f43d10845f7e15d009eee4236d620cc664babdcb26e486d71d40cabc2c6a9372"
+  },
+  "300012:12": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "f43d10845f7e15d009eee4236d620cc664babdcb26e486d71d40cabc2c6a9372"
+  },
+  "300012:2": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "2f4fd77a2173781d5a1f9446f491890551dbdd958855311ee1497a031b04b77c"
+  },
+  "300012:3": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0b941ae53433abc78301af8e4ed1a25d4804ac676f703dc13532dd8e5f722cdd"
+  },
+  "300012:4": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0b941ae53433abc78301af8e4ed1a25d4804ac676f703dc13532dd8e5f722cdd"
+  },
+  "300012:5": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "5e352037860e556cfa6e59fe43523a4253820d79431e2ac74dcb07da0aa7a4f7"
+  },
+  "300012:6": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "5e352037860e556cfa6e59fe43523a4253820d79431e2ac74dcb07da0aa7a4f7"
+  },
+  "300012:7": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "c364744228a810c98234d2d324e8d1a6a5828add42e0684b2a1536d5ae81bfd0"
+  },
+  "300012:8": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "c364744228a810c98234d2d324e8d1a6a5828add42e0684b2a1536d5ae81bfd0"
+  },
+  "300012:9": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "f43d10845f7e15d009eee4236d620cc664babdcb26e486d71d40cabc2c6a9372"
+  },
   "300026:1": {
    "passive": false,
    "scope": "ordinary_school",
@@ -3708,5 +3768,5 @@
  },
  "schema": "kx.fx-admitted-selection/1",
  "source_version": "5670",
- "verified_commit": "9e60b67667cf13b434a6f0838136c29fffbc1a65"
+ "verified_commit": "45c6a3fef99e0750e6c49226db6175eaa65aa72f"
 }

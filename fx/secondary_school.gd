@@ -1,6 +1,6 @@
 extends RefCounted
 ## Visual cues only. Results come exclusively from the action's actual battle events.
-const NAMES={"300005":"化兵咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星","300043":"嗜血大法","500006":"火雨流星","400032":"飓风狂袭"}
+const NAMES={"300005":"化兵咒","300012":"魔神咒","400028":"横扫千军","501001":"六合箭","300526":"凶兽离魂","400027":"猛虎破","501003":"万箭穿心","300054":"烈风蚀骨","400020":"天雷返","200020":"灵血心诀","200007":"天风护体","300067":"魔血化骨","200032":"召魂术","200024":"玉清心诀","200012":"祛邪术","100007":"驭兽术","600007":"百影之刃","400001":"虎煞袭","600003":"饮血之刃","300027":"凶兽封灵","300028":"凶兽啸天","200640":"星焰焚魔","500052":"暗影噬魂","300072":"群魔袭","300042":"血毒术","200083":"九天甘露术","200000":"易筋洗髓","200001":"六识神通","300000":"血煞咒","300001":"化魔咒","200009":"清风咒","200010":"神目如电","200011":"云体风身","300009":"迟缓咒","300010":"扰心咒","300011":"迷魂咒","300026":"游魂术","300075":"天魔术","300076":"锁石术","400306":"断念佛光","400304":"苍宇流星","300043":"嗜血大法","500006":"火雨流星","400032":"飓风狂袭"}
 const STAR_SKILLS={"100007":"驭兽术","600007":"百影之刃","500052":"暗影噬魂","300072":"群魔袭","400032":"飓风狂袭"}
 const PET_CONTRIBUTION=["100007","500052","300072","400032"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison","300043":"area_poison","500006":"arrow_burn"}
@@ -42,8 +42,8 @@ static func star_owner(snap:Dictionary,appearances:Dictionary,c:Dictionary)->boo
 	for unit in snap.get("units",[]):
 		if unit.get("id")=="pet1":return unit.get("side")=="ally" and int(unit.get("hp",0))>0 and str(unit.get("source_pet_id",""))==key and str(unit.get("assist_uid",""))==uid and str(unit.get("source_appearance",""))==look and int(unit.get("assist_stars",-1))==stars
 	return false
-const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","200032":"revive","200024":"buff","200012":"cleanse","200083":"buff","200000":"buff","200001":"buff","300000":"debuff","300001":"debuff","200009":"buff","200010":"buff","200011":"buff","300009":"debuff","300010":"debuff","300011":"debuff"}
-const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","200024":"heal_over_time","200083":"heal_over_time","200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp","200009":"spd_pct","200010":"accuracy_pct","200011":"dodge_pct","300009":"spd_pct","300010":"accuracy_pct","300011":"dodge_pct"}
+const SUPPORT_KINDS={"200020":"heal","200007":"buff","300067":"debuff","300012":"debuff","200032":"revive","200024":"buff","200012":"cleanse","200083":"buff","200000":"buff","200001":"buff","300000":"debuff","300001":"debuff","200009":"buff","200010":"buff","200011":"buff","300009":"debuff","300010":"debuff","300011":"debuff"}
+const SUPPORT_STATS={"200007":"incoming_reduction","300067":"incoming_damage","300012":"ghost_incoming_damage","200024":"heal_over_time","200083":"heal_over_time","200000":"max_hp","200001":"max_mp","300000":"max_hp","300001":"max_mp","200009":"spd_pct","200010":"accuracy_pct","200011":"dodge_pct","300009":"spd_pct","300010":"accuracy_pct","300011":"dodge_pct"}
 
 # These original spells change the capacity of a resource, not damage or
 # healing. Signed actual simulator deltas are never inferred from the art.
@@ -62,7 +62,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -96,6 +96,7 @@ static func support_result(id:String,e:Dictionary)->bool:
 	if not SUPPORT_KINDS.has(id) or e.get("kind")!=SUPPORT_KINDS[id]:return false
 	if CAP_STATUS.has(id):return capacity_result(id,e)
 	if ATTR_SIGN.has(id):return attribute_result(id,e)
+	if id=="300012":return ghost_curse_result(e)
 	if id=="200020":return int(e.get("amount",-1))>=0 # a paid full-life heal is still a true receiver
 	if id=="200032":return int(e.get("amount",0))>0
 	if id=="200012":
@@ -117,6 +118,7 @@ static func support_label(e:Dictionary)->String:
 		var text="%s上限 %s%d%% · %d→%d · %s%d回合"%[stat,"+" if int(e.percent)>0 else "−",absi(int(e.percent)),int(e.before_max),int(e.after_max),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
 		if int(e.before_current)!=int(e.after_current):text+=" · 当前%d→%d"%[int(e.before_current),int(e.after_current)]
 		return text
+	if id=="300012":return "受野鬼直接攻击 +%d%% · %s%d回合"%[int(e.percent),"余" if not bool(e.get("refreshed",true)) else "",int(e.amount)]
 	if id=="200020":return "生命已满" if int(e.amount)==0 else "+%d"%int(e.amount)
 	if id=="200032":return "复起 +%d"%int(e.amount)
 	if id=="200012":return "解除%d项不良状态"%int(e.amount) if int(e.amount)>0 else "无不良状态"
@@ -141,9 +143,9 @@ static func family_label(u:Dictionary)->String:
 static func support_status(unit:Dictionary)->Array:
 	var out:Array=[];var values=unit.get("school_support_status",{})
 	if int(unit.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in ["200007","300067","200024","400001","300072","300042","200083","300043","500006"]:
+	for id in ["200007","300067","300012","200024","400001","300072","300042","200083","300043","500006"]:
 		var status=values.get(id,{})
-		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d","300043":"嗜%d","500006":"火%d"}[id]%int(status.turns))
+		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","300012":"魔神%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d","300043":"嗜%d","500006":"火%d"}[id]%int(status.turns))
 	var spring=values.get("200115",{})
 	if spring is Dictionary and spring.get("scope")=="both" and int(spring.get("percent",0))>0 and int(spring.get("turns",0))>0:out.append("命法↑%d"%int(spring.turns))
 	for id in CAP_STATUS:
@@ -165,7 +167,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"300012":["magic512_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const CONTROL_GRADE_TURNS=[2,2,2,3,3,3,4,4,4,4,4,4]
 const SINGLE_CONTROL_TURNS=[3,3,3,4,4,4,5,5,5,5,5,5]
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
@@ -433,6 +435,32 @@ static func shura_curse_result(e:Dictionary)->bool:
 	if not e.has("rank"):return true # old I result only
 	return Native.rank(e)>=1 and Native.rank(e)<=12 and e.get("source_id")==e.get("actor") and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and str(e.get("target_body",""))!="" and e.get("source_status_group")=="buff507" and e.get("source_event_group")=="NULL"
 
+# This curse sits on a real enemy. Only the simulator's already-proven
+# attacker classification affects later damage; presentation never adds a hit.
+static func ghost_curse_result(e:Dictionary)->bool:
+	return e.get("skill")=="300012" and e.get("kind")=="debuff" and e.get("stat")=="ghost_incoming_damage" and e.get("scope")=="reviewed_owned_ghost_direct" and e.has("rank") and Native.rank(e)>=1 and Native.rank(e)<=12 and int(e.get("percent",0))>0 and int(e.get("amount",0))>0 and str(e.get("source_id",""))!="" and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and str(e.get("target_body",""))!="" and e.get("source_status_group")=="magic512_2" and e.get("source_event_group")=="NULL"
+
+static func ghost_cast_bound(c:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	if c.get("skill")!="300012" or not c.has("rank") or Native.rank(c)<1 or Native.rank(c)>12 or not c.has("source_route") or not c.get("ghost_curse_targets") is Array or c.get("source_id")!=c.get("actor") or str(c.get("source_body","")).is_empty() or c.get("source_appearance")!=c.get("source_body") or str(c.get("target_body","")).is_empty():return false
+	var picks=c.ghost_curse_targets;var cap=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(c)-1]
+	if picks.is_empty() or picks.size()!=int(c.get("target_count",0)) or picks.size()>cap or picks[0]!=c.get("target") or picks.any(func(v):return not v is String or picks.count(v)!=1):return false
+	if not looks.is_empty() and (looks.get(c.actor)!=c.source_body or looks.get(c.target)!=c.target_body):return false
+	for dst in picks:
+		if not snap.is_empty() and not snap.get("units",[]).any(func(u):return u.get("id")==dst and u.get("side")=="enemy" and int(u.get("hp",0))>0 and (looks.is_empty() or looks.get(dst)==u.get("source_appearance"))):return false
+	return true
+
+static func ghost_bound_result(c:Dictionary,e:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	if not ghost_curse_result(e) or int(e.get("attempt_rank",0))!=Native.rank(c) or e.get("target") not in c.ghost_curse_targets or e.get("actor")!=c.get("actor"):return false
+	if not looks.is_empty() and e.target_body!=looks.get(e.target):return false
+	if e.get("refreshed",false):return Native.rank(e)==Native.rank(c) and e.get("source_id")==c.get("source_id") and e.get("source_body")==c.get("source_body")
+	for u in snap.get("units",[]):
+		if u.get("id")!=e.target:continue
+		var values=u.get("school_support_status",{})
+		var r=values.get("300012",{}) if values is Dictionary else {}
+		if not r is Dictionary or not r.has("rank") or int(r.get("turns",0))<=0 or r.get("scope")!="reviewed_owned_ghost_direct" or not shura_state_bound("300012",u,r):return false
+		return Native.rank(r)==Native.rank(e) and ["source_id","source_body","source_appearance","source_pet_key","source_pet_uid","target_body"].all(func(k):return r.get(k)==e.get(k))
+	return false
+
 static func strict_disarm_cast(c:Dictionary)->bool:
 	return c.get("skill")=="300005" and (Native.rank(c)>1 or c.has("source_body") or c.has("disarm_targets"))
 
@@ -487,6 +515,8 @@ static func lasting_states(u:Dictionary)->Dictionary:
 		if charge_state_bound(u):out["400020"]=1
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
+	var ghost=values.get("300012",{})
+	if ghost is Dictionary and ghost.has("rank") and int(ghost.get("turns",0))>0 and int(ghost.get("percent",0))>0 and ghost.get("scope")=="reviewed_owned_ghost_direct" and shura_state_bound("300012",u,ghost):out["300012"]=int(ghost.turns)
 	for id in PERIODIC.keys()+DOT_STATUS.keys()+ADVANCED_DOT+["200007",GRADED_CURSE]:
 		var r=values.get(id,{})
 		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0 and (id not in GRADED_WOUNDS or ((id=="400001" or id in GRADED_POISONS) and not r.has("rank")) or (r.has("rank") and Native.rank(r)>=1 and Native.rank(r)<=12 and r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")==GRADED_STATUS[id][1] and not str(r.get("source_body","")).is_empty())):
@@ -509,6 +539,7 @@ static func lasting_result(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
 	if id==GRADED_CURSE:return shura_curse_result(e) and bool(e.get("refreshed",true))
 	if id in GRADED_POISONS:return dot_status(e) and bool(e.get("refreshed",true))
+	if id=="300012":return ghost_curse_result(e) and bool(e.get("refreshed",false))
 	if id=="300005":return e.has("attempt_rank") and disarm_result(e) and bool(e.get("refreshed",false))
 	if id=="400020":return charge_result(e)
 	if CONTROL_KINDS.has(id) and e.has("attempt_rank"):return control_result(e) and bool(e.get("refreshed",false))
@@ -574,6 +605,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if strict_control and not control_cast_bound(cast,appearances,snapshot):return {}
 	var strict_disarm=strict_disarm_cast(cast)
 	if strict_disarm and not disarm_cast_bound(cast,appearances,snapshot):return {}
+	var strict_ghost=id=="300012"
+	if strict_ghost and not ghost_cast_bound(cast,appearances,snapshot):return {}
 	var strict_charge=strict_charge_cast(cast)
 	if strict_charge and not charge_cast_bound(cast,appearances,snapshot):return {}
 	if CONDITIONAL.has(id) and (not cast.has("rank") or not cast.has("source_route") or (conditional_exact(cast) and not conditional_cast_bound(cast,appearances,snapshot))):return {}
@@ -581,6 +614,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if id in ["400032","200640","400027","400001"] and (not cast.has("rank") or not cast.has("source_route")):return {}
 	if strict_control:limit=cast.control_targets.size()
 	if strict_disarm:limit=cast.disarm_targets.size()
+	if strict_ghost:limit=cast.ghost_curse_targets.size()
 	if id=="300054":
 		var cap=2 if Native.rank(cast)<=3 else 3
 		if Native.rank(cast)>1:
@@ -642,7 +676,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if not strict_control and not strict_disarm and requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
+		if not strict_control and not strict_disarm and not strict_ghost and requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
 		if strict_control:
 			if not control_bound_result(cast,e,appearances,snapshot):continue
@@ -652,6 +686,12 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if retained.has(dst):continue
 		if strict_disarm:
 			if not disarm_bound_result(cast,e,appearances,snapshot):continue
+			if not e.get("refreshed",false):
+				if not got.has(dst) and not retained.has(dst):retained[dst]=i
+				continue
+			if retained.has(dst):continue
+		if strict_ghost:
+			if not ghost_bound_result(cast,e,appearances,snapshot):continue
 			if not e.get("refreshed",false):
 				if not got.has(dst) and not retained.has(dst):retained[dst]=i
 				continue

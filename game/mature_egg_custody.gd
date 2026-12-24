@@ -2,12 +2,12 @@ extends RefCounted
 ## Read-only release guard: ownership containers, never historical receipts/journals.
 ## No reinterpretation, eviction, auto-renaming or refund on conflict.
 const Add=preload("res://game/addition_state.gd")
-const BAD="当前保管记录不完整，无法核实个体归属；不领取，原蛋留格。"
+const BAD="当前保管记录不完整，无法核实个体归属；原个体留在原处，不领取或转移。"
 static func match_pet(key,pet,id:String,uid:String,where_:String)->String:
 	if not key is String or not pet is Dictionary:return BAD
 	var birth=pet.get("birth6",{})
-	if not birth is Dictionary:return BAD
-	if key==id or birth.get("uid")==uid:return "%s已有相同个体编号或 UID。未领取，也不会挪走或覆盖原个体。"%where_
+	if not birth is Dictionary or (pet.has("birth6") and (not birth.get("uid") is String or birth.uid.strip_edges()=="" or birth.uid.length()>160)):return BAD
+	if key==id or (uid!="" and birth.get("uid")==uid):return "%s已有相同个体编号或 UID。未领取，也不会挪走或覆盖原个体。"%where_
 	return ""
 static func other_job(j,id:String,uid:String,where_:String)->String:
 	if not j is Dictionary:return BAD
@@ -15,7 +15,9 @@ static func other_job(j,id:String,uid:String,where_:String)->String:
 	if not j.get("id") is String or not j.get("pet") is Dictionary:return BAD
 	return match_pet(j.id,j.pet,id,uid,where_)
 static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String="")->String:
-	if id=="" or uid=="" or own not in ["single","family"]:return BAD
+	# Old captures with no birth6 predate stable UIDs: match their actual storage
+	# key only. Never invent an identity or allow an unidentifiable new egg.
+	if id=="" or own not in ["single","family","cage"] or (uid=="" and own!="cage") or (own=="cage" and slot!=id):return BAD
 	var house=p.get("singleplayer_home",{});var catch_=p.get("capture",{});var family=p.get("family_incubator_v1",{});var old=p.get("egg_hatch",{})
 	if not house is Dictionary or not catch_ is Dictionary or not family is Dictionary or not old is Dictionary:return BAD
 	# Missing optional system is legitimate on older saves; a present ledger with a
@@ -29,6 +31,7 @@ static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String=""
 			var v=entries[key]
 			if pair[0]=="捕兽笼":
 				if not v is Dictionary or not v.get("pet") is Dictionary:return BAD
+				if own=="cage" and key==slot:continue
 				v=v.pet
 			var why=match_pet(key,v,id,uid,pair[0])
 			if why!="":return why
@@ -43,12 +46,13 @@ static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String=""
 		if why!="":return why
 	if p.has(Add.KEY):
 		var marks=Add.inspect(p)
-		if marks.is_empty():return BAD
+		if marks.is_empty():return BAD+" 请检查装备封印或其他装备保管记录。"
 		for piece in marks.pieces.values():
 			if not piece.has("seal"):continue
 			var seal=piece.seal
 			var why=match_pet(seal.get("key"),seal.get("pet"),id,uid,"装备封印")
 			if why!="":return why
 	return ""
-static func full_message(count:int,capacity:int)->String:
-	return "随身幻兽已满（%d/%d）。这枚成蛋留在原格，不再付费、不重新孵化。可去探索的「地图 → 本机房屋管理 → 幻兽仓库」寄存一只未任职储备宠，腾位后回来领取；未建宠仓须先建设。"%[count,capacity]
+static func full_message(count:int,capacity:int,caged:bool=false)->String:
+	var kept="这只幻兽仍在原笼，不再付费或重新捕捉。" if caged else "这枚成蛋留在原格，不再付费、不重新孵化。"
+	return "随身幻兽已满（%d/%d）。%s可去探索的「地图 → 本机房屋管理 → 幻兽仓库」寄存一只未任职储备宠，腾位后回来领取；未建宠仓须先建设。"%[count,capacity,kept]

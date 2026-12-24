@@ -68,6 +68,8 @@ var last_logged:=""
 var arrival_raw:=""
 var arrival_caption:=""
 var portrait_clip:Control
+var hero_face:TextureRect
+var hero_face_key=""
 var _bottom_width:=63.
 var log_text:=""
 func _label(px:int,col:Color=TEXT)->Label:
@@ -209,6 +211,9 @@ func setup(app,world)->void:
 	portrait_clip=Control.new();portrait_clip.name="PlayerPortrait";portrait_clip.clip_contents=true;portrait_clip.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(portrait_clip)
 	if not w._root.is_empty():
 		avatar=AVATAR.new();portrait_clip.add_child(avatar);avatar.position=Vector2(21,65);avatar.set_height_px(68)
+	hero_face=TextureRect.new();hero_face.name="SavedNativePortrait";hero_face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hero_face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;hero_face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_clip.add_child(hero_face);hero_face.size=Vector2(43,43);hero_face.hide()
 	w.notice.connect(_notice);if not w._notice.is_empty():_notice(w._notice)
 	dock_toggle.move_to_front()
 	atlas=preload("res://world/native_map_atlas.gd").new();add_child(atlas);atlas.setup(self,w)
@@ -265,6 +270,11 @@ func _refresh()->void:
 	var hn:String=str(host.book.encounter.units[w._avatar_index].name) if host.book!=null else "角色"
 	var created=preload("res://game/role_creation.gd").get_role(p)
 	if not created.is_empty() and int(created.leader)==w._avatar_index:hn=created.name
+	var ap=preload("res://game/appearance_design.gd");var chosen=ap.state(p)
+	var face_key=w._root+"|"+str(w._avatar_index)+"|"+str(chosen.get("face",-1))+"|"+str(chosen.get("owner",""))
+	if face_key!=hero_face_key:
+		hero_face_key=face_key;hero_face.texture=ap.saved_texture(w._root,p,w._avatar_index);hero_face.visible=hero_face.texture!=null
+	if is_instance_valid(avatar):avatar.visible=not hero_face.visible
 	names[0].text=hn+"   Lv."+str(int(p.get("level",1)))
 	var cap:int=preload("res://game/experience_progression.gd").threshold(p,"hero",int(p.get("level",1)),int(host.book.values.level_xp)) if host.book!=null else 0
 	meter_labels[0].text="历练 %d / %d"%[int(p.get("xp",0)),cap]
@@ -356,7 +366,7 @@ func _draw()->void:
 			draw_texture_rect_region(skin[k],r,Rect2(0,0,144 if i==0 else 113,58),Color(1,1,1,.65))
 		draw_rect(Rect2(x+47 if i==0 else x+48,y+2,r.size.x-50,r.size.y-4),Color("#331e1bea"))
 		if i==0:
-			if not actor_valid:_text(Vector2(x+16,y+34),"修",19,GOLD)
+			if not actor_valid and not hero_face.visible:_text(Vector2(x+16,y+34),"修",19,GOLD)
 		else:
 			var face=pet_faces.get(status_names.get("face_id",""))
 			if face!=null:draw_texture_rect(face,Rect2(x+4,y+6,40,39),false)

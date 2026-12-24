@@ -9,6 +9,7 @@ var system=Smith.new()
 var profile={}
 var persist_profile:=Callable()
 var ids=[]
+var donor_keys=[]
 var main_id=""
 var donor_id=""
 var token=0
@@ -81,7 +82,7 @@ func setup(p:Dictionary,source:String,book):
 	art.txt(content,"原数据库现有限制+14（普通补天石+12）；原套装+13御风和+14镇海逐件叠加。基础成功率、等待秒、银费折算为本机配置，原祈祷增量照实。副件成功时才消耗。样本未核原神仙模型，保留原名/编号，不借其他模型。",13).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	refresh()
 func pick(i:int,donor:bool):
-	if donor:donor_id=ids[i] if i>=0 and i<ids.size() else ""
+	if donor:donor_id=donor_keys[i] if i>=0 and i<donor_keys.size() else ""
 	else:main_id=ids[i] if i>=0 and i<ids.size() else ""
 	system.cancel();token=0;refresh()
 func stats_text(a:Array)->String:
@@ -93,9 +94,19 @@ func refresh():
 		if item.is_empty() or int(a.get("rank",0))<12:continue
 		var t="%s #%d +%d%s"%[item.name,a.uid,a.rank," · 绑定" if a.has("binding") else ""]
 		ids.append(id);main_pick.add_item(t);donor_pick.add_item(t)
-	main_pick.select(maxi(0,ids.find(main_id)));donor_pick.select(maxi(0,ids.find(donor_id)))
-	main_pic.texture=art.icon(main_id) if main_id!="" else null;donor_pic.texture=art.icon(donor_id) if donor_id!="" else null;result_pic.texture=main_pic.texture
-	var a=State.record(profile,main_id);var b=State.record(profile,donor_id)
+	donor_keys=ids.duplicate()
+	var side=preload("res://game/paired_reserve.gd").inspect(profile)
+	for k in side.get("pieces",{}):
+		var v=side.pieces[k]
+		if not v.has("mark") or int(v.mark.rank)<12:continue
+		var rec=system.item(v.id)
+		if rec.is_empty():continue
+		donor_keys.append("stored:"+k)
+		donor_pick.add_item("独立格 · %s #%s +%d%s"%[rec.name,k,int(v.mark.rank)," · 须先卸下" if k in side.slots.values() else ""])
+	main_pick.select(maxi(0,ids.find(main_id)));donor_pick.select(maxi(0,donor_keys.find(donor_id)))
+	var selected=system.donor_info(profile,donor_id) if donor_id!="" else {}
+	main_pic.texture=art.icon(main_id) if main_id!="" else null;donor_pic.texture=art.icon(selected.id) if not selected.is_empty() else null;result_pic.texture=main_pic.texture
+	var a=State.record(profile,main_id);var b=selected.get("mark",{})
 	var rank=int(a.get("rank",0));var raw=a.get("advanced_add",{});var n=int(raw.get("failures",0))
 	var bond=system.source.bond(rank,n)
 	prayer.text="当前祈祷：%s\n原模型号%d，脚本%d\n原额外+%d%%"%( [bond.name,bond.model,bond.script,bond.bonus_percent] ) if not bond.is_empty() else "请选择原高级主装备"

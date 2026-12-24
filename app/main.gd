@@ -1560,6 +1560,7 @@ func equipment_page(purchased_id:String="")->void:
 		page.yuan_open=yuanying_page
 		page.attach_yuanying_tab()
 		page.profession_open=profession_page;page.attach_profession_tab()
+		if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():page.attach_appearance_tab(appearance_page)
 
 	if purchased_id!="":page.show_purchase(purchased_id)
 	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
@@ -1692,6 +1693,13 @@ func school_page()->void:
 	if view==null or not view.can_instantiate():tell("不能载入本门学技面板。");return
 	shell("school");header_tag.text="OFFLINE  /  "+str(deck.label);var wrap=vbox(margin(panel(body),4),4);var pg=view.new();wrap.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.return_caption="返回探索" if from_world else "返回背包";pg.persist_profile=_commit_mode_candidate.bind("school",source);pg.back_requested.connect(enter_world if from_world else equipment_page);pg.changed.connect(func():tell("本机学技记录已保存。"));pg.setup(profile,source)
+func appearance_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	shell("appearance");header_tag.text="形象设计"
+	var pg=preload("res://app/appearance_design_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("appearance",source);pg.back_requested.connect(equipment_page)
+	var role=preload("res://game/role_creation.gd").get_role(profile)
+	pg.setup(profile,source,preload("res://game/iron_weapon.gd").actor_visual(profile,book.iron_weapon_facts,str(role.avatar)))
 func hero_points_page()->void:
 	if training or block_save or book==null or not scan_result.get("ok",false):return
 	var view=load("res://app/hero_points_page.gd");if view==null or not view.can_instantiate():tell("人物配点界面尚不能载入。");return

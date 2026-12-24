@@ -1,5 +1,6 @@
 extends RefCounted
 ## Guide-based capture/cage/deployment loop; only the explicit local training encounter is authorized here.
+const Custody=preload("res://game/mature_egg_custody.gd")
 const PATH="res://rules/capture_policy.json"
 var birth_issuer
 var egg_catalog
@@ -143,11 +144,21 @@ func cages(p:Dictionary)->Array:
 		for id in rows:
 			var a:Dictionary=rows[id].pet.duplicate(true);a.id=id;out.append(a)
 	return out
-func release_cage(p:Dictionary,id:String)->Dictionary:
+func release_preview(p:Dictionary,id:String)->Dictionary:
 	if not _ok(p):return _not_ready()
 	if not ledger(p).cages.has(id):return _r(false,"no_cage","此牢笼不存在或已经取出。")
-	if p.pets.size()>=cfg.local.pet_capacity:return _r(false,"party_full","幻兽名单已满，笼中幻兽保留。")
-	if p.pets.has(id):return _r(false,"collision","已有同编号幻兽，未消耗牢笼。")
+	if p.pets.size()>=cfg.local.pet_capacity:return _r(false,"party_full",Custody.full_message(p.pets.size(),int(cfg.local.pet_capacity),true))
+	var c:Dictionary=p.capture.cages[id].pet;var uid=""
+	if c.has("birth6"):
+		var born=c.birth6
+		if not born is Dictionary or not born.get("uid") is String or born.uid.strip_edges()=="" or born.uid.length()>160:return _r(false,"custody","原个体记录不完整，原笼保留，不重造 UID。")
+		uid=born.uid
+	var why=Custody.conflict(p,id,uid,"cage",id)
+	if why!="":return _r(false,"collision",why+" 本笼保留。")
+	return _r(true,"can_release","可从笼中放入储备名册。")
+func release_cage(p:Dictionary,id:String)->Dictionary:
+	var v=release_preview(p,id)
+	if not v.ok:return v
 	var pet:Dictionary=p.capture.cages[id].pet.duplicate(true)
 	pet.deployed=false;pet.xp=0
 	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null

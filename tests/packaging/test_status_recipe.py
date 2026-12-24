@@ -36,6 +36,12 @@ def main():
   put([r.replace('40002012\tMagic400020_StatusLast\tNULL\t0','40002012\tMagic400020_StatusLast\tNULL\t1').replace('30000504\tmagic505_2\tNULL\t3','30000504\tmagic505_2\tNULL\t2') for r in charge_curse]+[charge_curse[0]])
   accepted=status_dependencies(root,{'300005','400020'})
   assert len(accepted)==21 and not {'400020:12','300005:4','300005'}.intersection(accepted)
+  ghost=[f'300012{i:02d}\tmagic512_2\tNULL\t{n}\n' for i,n in enumerate([2,2,2,3,3,4,4,5,5,5,5,5],1)]
+  put(ghost)
+  assert len(status_dependencies(root,{'300012'}))==12 and all(x==['magic512_2'] for x in status_dependencies(root,{'300012'}).values())
+  put([r.replace('30001204\tmagic512_2\tNULL\t3','30001204\tmagic512_2\tNULL\t2') for r in ghost]+[ghost[-1]])
+  d=status_dependencies(root,{'300012'})
+  assert len(d)==10 and '300012:4' not in d and '300012:12' not in d
   put(ROWS+['20008301\tbuff_624\tmagic_200024\t2\n'])
   assert status_dependencies(root,{'200024','200083'})=={'200024':['buff_624','magic_200024'],'200083':['buff_624','magic_200024']}
   caps=['20000001\tmagic600_2\tNULL\t2\n','20000101\tmagic601_2\tNULL\t2\n','30000001\tmagic500_2\tNULL\t2\n','30000101\tmagic501_2\tNULL\t2\n']

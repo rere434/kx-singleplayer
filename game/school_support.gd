@@ -123,14 +123,16 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		e[-1].stat="incoming_reduction" if id=="200007" else "incoming_damage";e[-1].percent=int(r.percent);e[-1].refreshed=changed;e[-1].scope=str(r.scope);e[-1].merge(stored_proof(r))
 		if id=="300067":e[-1].merge({"attempt_rank":rank_,"target_body":str(r.get("target_body",v.get("source_appearance",""))),"source_status_group":str(r.get("status_group","buff507")),"source_event_group":"NULL"},true)
 	return fresh_self
-static func incoming(v:Dictionary,id:String,n:int,conditional_physical:bool=true)->int:
+static func incoming(v:Dictionary,id:String,n:int,conditional_physical:bool=true,ghost_pct:int=0,ghost_stack:String="strongest")->int:
 	# Existing independent original Firecloud vulnerability and new Shura
 	# status share only the strongest applicable incoming modifier.
 	var old=int(v.get("hg_pct",10)) if int(v.get("hg_turns",0))>0 else 0
 	var r=state(v,"300067");var curse=0
 	if not r.is_empty() and (r.scope=="all_direct" or id in PHYSICAL or (conditional_physical and id in ["400306","400304"])):curse=int(r.percent)
 	var rate=maxi(old,curse)
+	if ghost_stack=="strongest":rate=maxi(rate,ghost_pct)
 	var value=roundi(float(n)*(1.+.01*rate)) if rate>0 else n
+	if ghost_stack=="multiplicative" and ghost_pct>0:value=roundi(float(value)*(1.+.01*ghost_pct))
 	var cover=state(v,"200007")
 	if value>0 and not cover.is_empty():value=maxi(1,roundi(float(value)*(1.-.01*int(cover.percent))))
 	return value
