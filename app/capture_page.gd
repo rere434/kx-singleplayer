@@ -319,17 +319,17 @@ func _deputy():
 		on_result(rule.register(user_profile,picked_pet,persist_profile));refresh()
 func _preview_art():
 	if pet_arts==null or not attached or tab_idx!=2 or art_confirm.visible:return
-	art_quote=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if _can_show_rank() else pet_arts.offer(user_profile,picked_pet)
+	art_quote=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if _can_show_rank() else pet_arts.offer(user_profile,picked_pet,birth_ledger)
 	if not art_quote.ok:status.text=art_quote.message;art_quote={};return
 	art_confirm.title="本宠神技进修" if art_quote.has("rank") else "单机神技研习"
 	art_confirm.ok_button_text="确认进修" if art_quote.has("rank") else "确认研习"
-	art_confirm.dialog_text="%s · %s\n%s" % [user_profile.pets[picked_pet].name,pet_arts.rows[art_quote.skill].name,art_quote.message]
+	art_confirm.dialog_text="%s · %s\n%s" % [user_profile.pets[picked_pet].name,pet_arts.name_for(art_quote.skill),art_quote.message]
 	if not art_quote.has("rank"):art_confirm.dialog_text+="\n本次 %d 银两，现有 %d 银两。" % [art_quote.fee,art_quote.wallet]
 	art_confirm.popup_centered(Vector2i(500,180))
 func _commit_art():
 	var q=art_quote.duplicate(true);art_quote={}
 	if not attached or tab_idx!=2 or q.get("key")!=picked_pet or not is_visible_in_tree():return
-	on_result(pet_arts.commit_rank(user_profile,q,persist_profile,birth_ledger) if q.has("rank") else pet_arts.learn(user_profile,q,persist_profile));refresh()
+	on_result(pet_arts.commit_rank(user_profile,q,persist_profile,birth_ledger) if q.has("rank") else pet_arts.learn(user_profile,q,persist_profile,birth_ledger));refresh()
 func _preview_core():
 	if pet_core==null or not attached or tab_idx!=2 or core_dialog.visible:return
 	var v=pet_core.view(user_profile,picked_pet)
@@ -623,11 +623,11 @@ func render_details():
 		var dao=pet_core.view(user_profile,picked_pet)
 		core_btn.disabled=not dao.ok;core_btn.tooltip_text=str(dao.message)
 		if dao.ok:pet_stats.text+="\n内丹修为 %d · %s"%[dao.points,("%d阶"%dao.rank if dao.rank>0 else "未达1阶")]
-	art_button.visible=pet_arts!=null and pet_arts.by_type.has(p.get("type_id",""))
+	art_button.visible=pet_arts!=null and pet_arts.has_lesson_type(str(p.get("type_id","")))
 	if art_button.visible:
 		var advance=_can_show_rank()
-		var off=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if advance else pet_arts.offer(user_profile,picked_pet)
-		var art_name=str(pet_arts.rows[pet_arts.by_type[p.type_id]].name)
+		var off=pet_arts.next_rank(user_profile,picked_pet,birth_ledger) if advance else pet_arts.offer(user_profile,picked_pet,birth_ledger)
+		var art_name=pet_arts.lesson_name(str(p.type_id))
 		art_button.disabled=not off.ok;art_button.text=("进修"+art_name if advance else "研习本宠神技") if off.ok else ((art_name+" · 已满阶" if str(off.message).contains("九阶") else art_name+" · 暂不可进修") if advance else "本宠神技 · "+str(off.message))
 		if advance:pet_stats.text+="\n"+str(off.message).get_slice("\n",0)
 		art_button.tooltip_text=off.message

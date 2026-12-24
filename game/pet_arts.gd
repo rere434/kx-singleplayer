@@ -10,6 +10,8 @@ const KEY="offline_pet_art_lesson"
 const DEFINITIONS={"6101374":["200110","火云老道","101","化骨伤筋",500,"4"],"6101342":["211300","孙悟空","443","力斩千钧",900,"1"]}
 const HINT="官网为飞升一阶神技。本机教学只授这只宠一级招式，不赋予飞升、星级或其它收益。"
 const Ranks=preload("res://game/pet_art_ranks.gd")
+const Native=preload("res://game/native_divine_art.gd")
+var native=Native.new()
 var ranks=Ranks.new()
 var monkey_ranks=Ranks.new(Ranks.MONKEY_ID)
 var monkey_species_row=""
@@ -28,7 +30,7 @@ func _policy()->Dictionary:
 		c.merge(patch,true)
 	return c if c.size()==4 and c.get("schema")=="kx.pet-art-lesson/1" and c.get("allow_local_lesson") is bool and Role._exact_int(c.get("required_wins"),0,99999) and Role._exact_int(c.get("silver_fee"),0,1000000) else {}
 func load_local(root_path:String)->Dictionary:
-	ranks.grades={};ranks.policy={};rank_species_row="";monkey_ranks.grades={};monkey_ranks.policy={};monkey_species_row=""
+	native=Native.new();ranks.grades={};ranks.policy={};rank_species_row="";monkey_ranks.grades={};monkey_ranks.policy={};monkey_species_row=""
 	path=root_path;rows={};by_type={};monster_types={};cfg=_policy();error=""
 	if cfg.is_empty():error="教学配置不合法，未开放购买。"
 	if not root_path.is_absolute_path():return bad("未载入本机客户端。")
@@ -63,7 +65,8 @@ func load_local(root_path:String)->Dictionary:
 					else:monkey_species_row=stamp
 			off=end+1
 		if count==1:species_names[ident]=nm
-	var desc=helper.sections(helper.blob("ini/MagicExplain.ini"),DEFINITIONS)
+	var desc_need=DEFINITIONS.duplicate();desc_need[Native.ID]=true
+	var desc=helper.sections(helper.blob("ini/MagicExplain.ini"),desc_need)
 	var lines=helper.blob("ini/sdb_tsv/MagicType.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false)
 	if lines.is_empty():return bad("缺原术法表。")
 	var head=lines[0].strip_edges().split("\t",true);var indices=[]
@@ -85,6 +88,7 @@ func load_local(root_path:String)->Dictionary:
 		if id=="6101374" and (canonical!="消耗500点法力,使敌方2个目标受到伤害增加10%,持续2回合" or statuses.get("610137401")!=["2","化骨伤筋","受到伤害增加10%，持续2回合。"]):continue
 		if id=="6101342" and canonical!="消耗900点法力,近身单体攻击造成140%的伤害,并且有20%几率使其眩晕2回合。(对怪眩晕40%几率)":continue
 		rows[id]={"id":id,"level":1,"name":v[3],"description":str(source.Explain1)+" "+HINT,"target_kind":"enemy","targets":2 if id=="6101374" else 1,"hits":1,"cost":int(v[4]),"species_id":sid,"appearance":"monster_"+str(v[2])};by_type[sid]=id
+	native.index(root_path,helper,pet_bytes,desc.get(Native.ID,{}),lines,st_lines)
 	ranks.index(rows.get(ranks.ID,{}),desc.get(ranks.ID,{}),lines,st_lines)
 	monkey_ranks.index(rows.get(Ranks.MONKEY_ID,{}),desc.get(Ranks.MONKEY_ID,{}),lines,st_lines)
 	if monkey_ranks.grades.has(1):rows[Ranks.MONKEY_ID]=monkey_ranks.grades[1]
@@ -101,11 +105,16 @@ func rank_context(p:Dictionary):
 	return monkey_ranks if p.get("type_id")==Ranks.MONKEY_TYPE else ranks
 func pet_row(p:Dictionary)->Dictionary:
 	return rank_context(p).trained(_base_row(p),p)
+func has_lesson_type(sid:String)->bool:return by_type.has(sid) or native.species.has(sid) and native.grades.has(1)
+func name_for(id:String)->String:return Native.NAME if id==Native.ID else str(rows.get(id,{}).get("name",""))
+func lesson_name(sid:String)->String:return Native.NAME if native.species.has(sid) else name_for(str(by_type.get(sid,"")))
 func can_show_rank(p:Dictionary)->bool:
+	if native.species.has(p.get("type_id","")):return p.has(Native.KEY)
 	return p.has(KEY) and by_type.has(p.get("type_id","")) and not rank_context(p).uid(p).is_empty()
 func next_rank(p:Dictionary,key:String,ledger)->Dictionary:
 	if not p.get("pets") is Dictionary or not p.get("created_role") is Dictionary:return bad("缺失正式角色与个体名册。")
 	var pet=p.pets.get(key,{})
+	if pet is Dictionary and native.species.has(pet.get("type_id","")):return native.offer(p,key,ledger,cfg)
 	if not pet is Dictionary or cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机教学已关闭或名册有误。")
 	if ledger==null or ledger.root_path!=path or not ledger.inspect(pet).get("ok",false):return bad("出生资料与当前本机来源不一致。")
 	if pet.get("type_id")==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("本人真实飞升领取收据不符。")
@@ -119,6 +128,7 @@ func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
 	var now=fresh.next_rank(p,q.key,ledger)
 	if not now.ok:return now
 	if now!=q:return bad("本宠、战绩、学费或原资料变化，请重新预览。")
+	if now.get("skill")==Native.ID:return fresh.native.commit(p,now,writer)
 	var candidate=p.duplicate(true)
 	candidate.gold=int(now.wallet)-int(now.fee)
 	candidate.pets[now.key][ranks.KEY]={"v":ranks.V,"uid":now.uid,"skill":now.skill,"rank":now.rank}
@@ -126,10 +136,11 @@ func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
 	if not saved is Dictionary or saved.get("ok")!=true:return bad("保存失败，未扣银或升阶。")
 	p.clear();p.merge(candidate,true)
 	return {"ok":true,"persisted":true,"message":"这只%s的%s已修至%d阶。"%[candidate.pets[now.key].name,rows[now.skill].name,now.rank]}
-func offer(p:Dictionary,key:String)->Dictionary:
+func offer(p:Dictionary,key:String,ledger=null)->Dictionary:
 	if cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机未开启飞升神技教学。")
 	if not p.get("pets") is Dictionary or not p.pets.get(key) is Dictionary:return bad("未选到已入册幻兽。")
 	var pet:Dictionary=p.pets[key];var sid=pet.get("type_id")
+	if native.species.has(sid):return native.offer(p,key,ledger,cfg)
 	if not sid is String or not by_type.has(sid):return bad("没有这只幻兽的已核一级神技。")
 	var row:Dictionary=rows[by_type[sid]]
 	if sid==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("须真实本机飞升领取的这只孙悟空；无奖借宠或同样外观不能进修。")
@@ -139,8 +150,13 @@ func offer(p:Dictionary,key:String)->Dictionary:
 	if int(p.wins)<int(cfg.required_wins):return bad("需普通战胜利≥%d场。"%int(cfg.required_wins))
 	if int(p.gold)<int(cfg.silver_fee):return bad("需%d银两；目前余额不足。"%int(cfg.silver_fee))
 	return {"ok":true,"skill":row.id,"key":key,"species":sid,"fee":int(cfg.silver_fee),"wallet":int(p.gold),"message":str(row.name)+" · "+str(row.cost)+"法力。"+HINT}
-func learn(p:Dictionary,quote:Dictionary,writer:Callable)->Dictionary:
+func learn(p:Dictionary,quote:Dictionary,writer:Callable,ledger=null)->Dictionary:
 	if not writer.is_valid() or not quote.get("key") is String:return bad("保存不可用。")
+	if quote.get("skill")==Native.ID:
+		var fresh_native=get_script().new();fresh_native.load_local(path);var native_now=fresh_native.offer(p,quote.key,ledger)
+		if not native_now.ok:return native_now
+		if native_now!=quote or native_now.has("rank"):return bad("个体、规则或原资料变化，请重新预览。")
+		return fresh_native.native.commit(p,native_now,writer)
 	var now={}
 	if quote.get("species")==Ranks.MONKEY_TYPE:
 		var fresh=get_script().new();fresh.load_local(path);now=fresh.offer(p,quote.key)

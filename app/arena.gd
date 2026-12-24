@@ -472,6 +472,12 @@ func _sync_control_layers()->void:
 	for u in source_state.get("units",[]):
 		var uid=str(u.get("id",""))
 		if not actors.has(uid):continue
+		var native=preload("res://game/native_divine_art.gd")
+		if native.label(u)!="" and loaded.get(uid,false) and actor_sources.get(uid)==u.source_appearance and not starter_faces.has(uid) and not hunt_faces.has(uid):
+			var meta:Dictionary=sk_fx.groups.get(native.STATUS,{})
+			if meta.get("status")=="ready" and not meta.get("extra",{}).get("inferMaterialLayers"):
+				var key=uid+":"+native.STATUS+":"+str(_seat_generation.get(uid,0))
+				_trap_layer(key,native.ID,{"name":native.STATUS,"field":"SkillStatus.strStatusEffect","anchor":"target"},_chest(uid),wanted)
 		for id in SecondarySchool.lasting_states(u):
 			var rank_=SecondarySchool.state_rank(u,id)
 			var ref=_exact_status_ref(id,rank_)
@@ -1552,6 +1558,8 @@ func paint(c:Node2D,front:bool):
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
 		# This is an explicit local text status, not a missing original sleep particle.
 		var state_labels=[]
+		var native_art_label=preload("res://game/native_divine_art.gd").label(u)
+		if native_art_label!="":state_labels.append(native_art_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))
 		var resist=preload("res://game/sleep_draughts.gd");var short=[]
 		for group in resist.GROUPS:

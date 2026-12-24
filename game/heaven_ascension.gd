@@ -12,11 +12,13 @@ var start_record={}
 var proofs=[]
 var settled=false
 var item_icons={}
+func rules_config()->Dictionary:return Rec.settings()
+func material_id()->String:return Rec.TOKEN
 func prepare(base:String)->Dictionary:
 	if state not in ["unprepared","ready"]:return no("本次天仙替代战已开始，不能换源。")
-	root_path=base;cfg=Rec.settings();verified_rosters={};source_stamps={};missing=[];source_rows={};state="ready";proofs=[];settled=false
-	if not token.prepare(base):return no("原飞升令天仙商品与货架字段未核，不开放购用。")
-	item_icons=Icons.read_exact(base,[Rec.TOKEN])
+	root_path=base;cfg=rules_config();verified_rosters={};source_stamps={};missing=[];source_rows={};state="ready";proofs=[];settled=false
+	if not token.prepare(base):return no("本次原天仙法宝和兑换来源未核，不开放购用。")
+	item_icons=Icons.read_exact(base,[material_id()])
 	if cfg.is_empty() or not cfg.enabled:return no("本机天仙配置不可用。")
 	if not cfg.allow_local:return {"ok":true,"modes":[],"message":"默认严格锁定未证天仙原九场编队；明确启用本机替代方可进行。"}
 	var pool=Pool.new();var found=pool.load_local(base);var chosen=[];var used={}
@@ -29,13 +31,13 @@ func prepare(base:String)->Dictionary:
 	else:missing.append("实际只核出%d种原敌身体，至少6种独立来源才开本机天仙九战。"%chosen.size())
 	return {"ok":true,"modes":verified_rosters.keys(),"message":"独立本机九战原种替代；不声称原天仙九场地图、编队、难度或原雷。"}
 func current()->bool:
-	return not cfg.is_empty() and cfg==Rec.settings() and token.current(false)
+	return not cfg.is_empty() and cfg==rules_config() and token.current(false)
 func context(p:Dictionary)->Dictionary:
 	if not current():return no("本机天仙来源或配置变化；保留原记录。")
 	var actual=Rank.effective_status(p,root_path)
 	var target=Rank.row_grade(root_path,Rec.GRADE)
 	if not actual.ok or target.is_empty():return no("原地仙履历或原天仙21行不能核验。")
-	var q=Rec.status(p,{"ok":true,"rank":19 if actual.rank==Rec.GRADE else actual.rank,"history":actual.history},Yuan.owner(p),target.sha)
+	var q=Rec.status(p,{"ok":true,"rank":19 if actual.rank>=Rec.GRADE else actual.rank,"history":actual.history},Yuan.owner(p),target.sha)
 	if not q.ok:return q
 	if q.exists and q.record.item_sha!=token.signature:return no("已付天仙令来源不同，保留原档。")
 	return {"ok":true,"rank":actual,"target":target,"state":q,"hero_level":int(p.get("level",0)),"yuan_level":int(p.get(Yuan.KEY,{}).get("level",0)),"local_allowed":cfg.allow_local,"roster_ready":verified_rosters.has("practice")}

@@ -875,7 +875,7 @@ func _claim_advanced_immortal_battle():
 
 var heaven_logic
 func heaven_ascension_page()->void:
-	if screen not in ["home","formal_ascension","advanced_immortal","heaven_ascension","battle"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	if screen not in ["home","formal_ascension","advanced_immortal","heaven_ascension","heaven_later","battle"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
 	shell("heaven_ascension");header_tag.text="OFFLINE / 本机天仙"
 	var L=preload("res://game/heaven_ascension.gd");var R=preload("res://game/heaven_ascension_record.gd")
 	if heaven_logic==null or heaven_logic.root_path!=source or heaven_logic.cfg!=R.settings() or heaven_logic.state!="ready" or not heaven_logic.current():
@@ -884,13 +884,31 @@ func heaven_ascension_page()->void:
 		if not pre.ok:
 			var wrap=vbox(margin(panel(body),8),4);wrap.add_child(btn("返回资源台",home));tell(pre.message);return
 	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/heaven_ascension_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	view.back_requested.connect(home);view.refresh_requested.connect(heaven_ascension_page);view.start_requested.connect(_start_heaven_ascension.bind(view))
+	view.back_requested.connect(home);view.refresh_requested.connect(heaven_ascension_page);view.start_requested.connect(_start_heaven_ascension.bind(view));view.later_requested.connect(heaven_later_page)
 	view.setup(heaven_logic,profile,_commit_mode_candidate.bind("heaven_ascension",source))
 func _start_heaven_ascension(view)->void:
 	if screen!="heaven_ascension" or not is_instance_valid(view) or view.is_queued_for_deletion() or view.model!=heaven_logic or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or not _points_valid_for_battle():return
 	var plan=heaven_logic;var r=plan.begin(book,profile,"practice",int(Time.get_unix_time_from_system())%2000000000)
 	if not r.ok:view.status.text=r.message;tell(r.message);return
 	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"heaven_formal":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	_show_disaster_wave(r)
+var heaven_later_logic
+func heaven_later_page()->void:
+	if screen not in ["heaven_ascension","heaven_later","battle","home"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	shell("heaven_later");header_tag.text="OFFLINE / 天仙后阶"
+	var L=preload("res://game/heaven_later_ascension.gd");var R=preload("res://game/heaven_progress_record.gd")
+	if heaven_later_logic==null or heaven_later_logic.root_path!=source or heaven_later_logic.cfg!=R.settings() or heaven_later_logic.state!="ready" or not heaven_later_logic.current():
+		heaven_later_logic=L.new();var pre=heaven_later_logic.prepare(source)
+		if not pre.ok:
+			var box=vbox(margin(panel(body),8),4);box.add_child(btn("返回天仙",heaven_ascension_page));tell(pre.message);return
+	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/heaven_later_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(heaven_ascension_page);view.refresh_requested.connect(heaven_later_page);view.start_requested.connect(_start_heaven_later.bind(view))
+	view.setup(heaven_later_logic,profile,_commit_mode_candidate.bind("heaven_later",source))
+func _start_heaven_later(view)->void:
+	if screen!="heaven_later" or not is_instance_valid(view) or view.is_queued_for_deletion() or view.model!=heaven_later_logic or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or not _points_valid_for_battle():return
+	var plan=heaven_later_logic;var r=plan.begin(book,profile,"practice",int(Time.get_unix_time_from_system())%2000000000)
+	if not r.ok:view.status.text=r.message;tell(r.message);return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"heaven_formal":true,"heaven_later":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
 	_show_disaster_wave(r)
 func _settle_heaven_ascension()->bool:
 	if screen!="battle" or not sparring_backup.get("heaven_formal",false) or not sparring_backup.has("disaster_plan") or not _wild_slot_current() or training or block_save or xp_source_mismatch:return false
@@ -1234,6 +1252,10 @@ func enter_battle(as_quest:bool=false)->void:
 		if not as_quest:
 			sim.enable_yuanying(profile,source);sim.enable_god_power(profile,source)
 			preload("res://game/frontback.gd").enable(sim,profile,source)
+			var actual_cargo=preload("res://game/cargo_movement.gd").status(profile)
+			if actual_cargo.ok and actual_cargo.loaded:
+				var cargo_entry=preload("res://game/cargo_loss.gd").capture(profile,world_view,source,supplement,sim.snapshot(),int(sim.book.values.max_rounds))
+				if not cargo_entry.is_empty():field_previous["cargo_death_entry"]=cargo_entry
 			preload("res://game/weapon_exchange.gd").enable(sim,profile,source)
 	shell("battle");battle_layout()
 	if not field_label.is_empty():header_tag.text=("单机委托试炼" if as_quest else "本机普通遭遇")+"  /  "+str(field_catalog.MAPS.get(battle_map_id,""))
@@ -1463,13 +1485,35 @@ func refresh_battle()->void:
 				var reward=growth.claim_reward(profile,snap);tell(result_text+"　"+str(reward.get("message",""))+"（仅练习，不写真实档）")
 			else:_save_ordinary_win(snap,hud)
 			return
-		if not training:journey.on_battle_result(battle_map_id,snap)
+		if not training:
+			var cargo_note=_save_cargo_death(snap,hud)
+			if cargo_note!="":result_text+=" · "+cargo_note
+			journey.on_battle_result(battle_map_id,snap)
 		tell(result_text);return
 	for a in sim.actions():
 		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP%s"%[a.name,a.cost,(" / %d GP"%int(a.gp_cost)) if int(a.get("gp_cost",0))>0 else ""]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
 	update_targets()
 	if expired_auto:tell("自定义自动指令达到本机回合上限，已恢复手动。")
 	_schedule_battle_auto()
+func _save_cargo_death(snap:Dictionary,hud:Control)->String:
+	if training or screen!="battle" or field_previous.is_empty() or field_previous.get("custom",false) or field_previous.get("drill",false) or field_previous.has("herb_plan") or journey.summary().battle_bound:return ""
+	var entry=field_previous.get("cargo_death_entry",{})
+	var api=preload("res://game/cargo_loss.gd")
+	if entry.is_empty() or not api.actual_death(profile,snap,int(entry.get("max_rounds",0))):return ""
+	var retry=hud.ftr.get_node_or_null("RetryCargoDeath")
+	var verdict=api.stage(profile,snap,entry,source,supplement,world_record) if _wild_slot_current() else {"ok":false,"message":"真实档位或存档锁已变，原货保留。"}
+	if verdict.ok and verdict.get("changed",false):
+		var saved=_commit_mode_candidate(verdict.profile,"battle",source)
+		if saved.ok:
+			profile.clear();profile.merge(verdict.profile,true)
+		else:verdict={"ok":false,"message":"落货写入失败；原车载仍完整，可重试。"}
+	if not verdict.ok:
+		if retry==null:
+			retry=btn("重试登记落货",func():refresh_battle());retry.name="RetryCargoDeath";hud.ftr.add_child(retry)
+		retry.show()
+	else:
+		if retry!=null:retry.hide()
+	return str(verdict.get("message",""))
 func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	if training or screen!="battle" or not bamboo_trial_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty():return
 	if snap.get("result")!="win" or str(snap.get("battle_id","")).is_empty():return
@@ -1659,7 +1703,11 @@ func exit_battle()->void:
 			var dp=sparring_backup.disaster_plan
 			if sparring_backup.get("heaven_formal",false):
 				if dp.state=="failed" and not dp.cfg.retry_on_defeat and not dp.settled and not _settle_heaven_ascension():return
-				dp.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};heaven_ascension_page();return
+				var later=sparring_backup.get("heaven_later",false)
+				dp.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={}
+				if later:heaven_later_page()
+				else:heaven_ascension_page()
+				return
 			if sparring_backup.get("formal_ascension",false) and dp.state=="failed" and not dp.asc_cfg.retry_on_defeat and not dp.settled and not _settle_formal_ascension():return
 			dp.cancel()
 		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return

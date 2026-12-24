@@ -39,13 +39,13 @@ static func valid_policy(p)->bool:
 		for n in a:
 			if not Role._exact_int(n,1 if k=="counts" else 0,10 if k=="counts" else 100):return false
 	return true
-static func settings()->Dictionary:
-	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
+static func settings(base:String=BASE,override_path:String=OVER)->Dictionary:
+	var p=JSON.parse_string(FileAccess.get_file_as_string(base))
 	if not valid_policy(p):return {}
 	var d=DirAccess.open("user://")
-	if d==null or d.is_link(OVER.get_file()) or d.dir_exists(OVER.get_file()):return {}
-	if FileAccess.file_exists(OVER):
-		var h=FileAccess.open(OVER,FileAccess.READ)
+	if d==null or d.is_link(override_path.get_file()) or d.dir_exists(override_path.get_file()):return {}
+	if FileAccess.file_exists(override_path):
+		var h=FileAccess.open(override_path,FileAccess.READ)
 		if h==null or h.get_length()>8192:return {}
 		var q=JSON.parse_string(h.get_as_text())
 		if not q is Dictionary:return {}
@@ -113,7 +113,7 @@ static func _wave(q,index:int,r:Dictionary,win:bool)->bool:
 static func status(p:Dictionary,earth:Dictionary,owner:Dictionary,source_sha:String)->Dictionary:
 	if not p.has(KEY):return {"ok":true,"exists":false,"rank":earth.get("rank",0)}
 	var r=p[KEY];var base=amount(p)
-	if not p.get("claimed") is Array or not earth.ok or earth.rank!=19 or earth.history.size()!=8 or not r is Dictionary or r.size()!=13 or r.get("schema")!=SCHEMA or not Earth.owner_matches(r.get("owner"),owner) or r.get("rank_sha")!=source_sha or not hash_ok(r.get("rank_sha")) or not hash_ok(r.get("item_sha")) or r.get("target")!=GRADE or r.get("phase") not in ["token","ready","pending","ascended","failed"] or not valid_policy(r.get("policy")) or not r.policy.enabled or not r.policy.allow_local or not Role._exact_int(r.get("hero_level"),LEVEL,1000000) or r.get("yuan_level")!=LEVEL or not Role._exact_int(p.get("level"),LEVEL,1000000) or not p.get("local_yuanying") is Dictionary or not Role._exact_int(p.local_yuanying.get("level"),LEVEL,LEVEL) or not Role._exact_int(r.get("time"),1,99999999999) or base<0 or not r.get("waves") is Array or not r.get("consumed") is bool:return no("独立天仙原资格、实际贡献账或流水不符；不降阶、不覆盖。")
+	if not p.get("claimed") is Array or not earth.ok or earth.rank!=19 or earth.history.size()!=8 or not r is Dictionary or r.size()!=13 or r.get("schema")!=SCHEMA or not Earth.owner_matches(r.get("owner"),owner) or r.get("rank_sha")!=source_sha or not hash_ok(r.get("rank_sha")) or not hash_ok(r.get("item_sha")) or r.get("target")!=GRADE or r.get("phase") not in ["token","ready","pending","ascended","failed"] or not valid_policy(r.get("policy")) or not r.policy.enabled or not r.policy.allow_local or not Role._exact_int(r.get("hero_level"),LEVEL,1000000) or r.get("yuan_level")!=LEVEL or not Role._exact_int(p.get("level"),LEVEL,1000000) or not p.get("local_yuanying") is Dictionary or not Role._exact_int(p.local_yuanying.get("level"),LEVEL,188 if r.phase=="ascended" else LEVEL) or not Role._exact_int(r.get("time"),1,99999999999) or base<0 or not r.get("waves") is Array or not r.get("consumed") is bool:return no("独立天仙原资格、实际贡献账或流水不符；不降阶、不覆盖。")
 	var b=r.get("purchase")
 	if not b is Dictionary:return no("天仙令真实付款收据不一致。")
 	var mode=str(b.get("currency",""));var price=price_for(r.policy,mode)

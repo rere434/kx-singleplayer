@@ -225,6 +225,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
 			u.birth_source_uid=Assist.record_uid(active)
+			book.pet_arts.native.apply_start(u,profile,ref_id,active,book.pet_core.births)
 			preload("res://game/pet_stat_medals.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,medal_policy)
 			if profile.has(preload("res://game/pet_master.gd").KEY):preload("res://game/pet_master.gd").tag(u,active,book.pet_core.births)
 			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)

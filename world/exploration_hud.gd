@@ -241,6 +241,7 @@ func setup(app,world)->void:
 		if preload("res://game/iron_weapon.gd").eligible(host.profile):
 			flight=preload("res://world/sword_flight.gd").new();add_child(flight);flight.setup(host,w,self);w.sword_flight=flight
 		var trip=preload("res://world/local_travel_host.gd").new();add_child(trip);trip.setup(self,w,host)
+		var cargo_drop=preload("res://world/cargo_drop_host.gd").new();add_child(cargo_drop);cargo_drop.setup(self,w,host)
 func _layout()->void:
 	if not is_instance_valid(w):return
 	var compact=size.x<1040

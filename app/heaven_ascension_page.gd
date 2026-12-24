@@ -4,6 +4,7 @@ extends VBoxContainer
 signal back_requested
 signal refresh_requested
 signal start_requested
+signal later_requested
 const Rec=preload("res://game/heaven_ascension_record.gd")
 const Points=preload("res://game/heaven_points.gd")
 var model
@@ -33,11 +34,13 @@ func setup(m,p:Dictionary,w:Callable):
 	if icon!=null:
 		var pic=TextureRect.new();pic.texture=icon;pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.custom_minimum_size=Vector2(54,54);pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;area.add_child(pic)
 	else:label_(area,"飞升令原DDS缺源时只显示原物名，不借其它图。")
-	if c.rank.rank==Rec.GRADE:
-		label_(area,"已实际获得天仙原21；目前后续22+未接，不重复消费、晋升或重发地仙点。",18)
+	if c.rank.rank>=Rec.GRADE:
+		label_(area,"已实际获得%s（原%d），保留前次真履历，不重复消费或重发地仙点。"%[c.rank.source.name,c.rank.rank],18)
+		if c.rank.rank<29:button_(area,"下一阶天仙晋升",func():later_requested.emit())
+		else:label_(area,"原天仙九阶已完成；金仙后续另核，内部30不存在。")
 		var pt=Points.status(p,model.root_path)
 		if not pt.ok:label_(area,pt.message);return
-		label_(area,"天仙独立原次数 %d/%d、剩%d（不属于地仙20或元婴）"%[pt.spent,pt.limit,pt.remaining],18)
+		label_(area,"天仙独立原累计次数 %d/%d、剩%d（不属于地仙20或元婴）"%[pt.spent,pt.limit,pt.remaining],18)
 		var grid=GridContainer.new();grid.columns=3;area.add_child(grid)
 		for k in Points.FIELDS:
 			label_(grid,Points.LABEL[k]);label_(grid,"已用%d，本机每次+%d"%[int(pt.record.points[k]),int(pt.record.coeff[k])])

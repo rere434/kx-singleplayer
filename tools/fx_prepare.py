@@ -70,6 +70,13 @@ for sid,lasting,periodic,turns in (
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 
+# Native shared divine passive has a real persistent group, not an action.
+# No name DDS is treated as this particle system; zero source turns is not
+# permission to invent an active cast or periodic event.
+for grade in range(1,10):
+ key='6101385' if grade==1 else f'6101385:{grade}'
+ STATUS_SPECS[key]=(f'6101385{grade:02d}','eud_skill_62101901_persist_3','NULL','0')
+
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
  path=choose(root,'ini/sdb_tsv/SkillStatus.tsv')
@@ -297,7 +304,11 @@ def main():
 
  # Status and periodic event groups need not appear in MagicType.tsv.
  status=status_dependencies(root,idset)
- if a.admitted_only:status={k:v for k,v in status.items() if (k if ':' in k else k+':1') in active_keys}
+ if a.admitted_only:
+  status={k:v for k,v in status.items() if (k if ':' in k else k+':1') in active_keys}
+  # Independent native pet passive is not a school admission statistic.
+  # Runtime separately validates species, rank, payment and original body.
+  status.update(status_dependencies(root,{'6101385'}))
  for refs in status.values():needed.update(refs)
  selected_routes=(r for key,r in routes.items() if key in active_keys) if a.admitted_only else (r for key,r in routes.items() if not idset or key.partition(':')[0] in idset)
  indices={r['actions']['uFlyIndex'] for r in selected_routes if r['actions']['bHasFly']=='1' and r['actions']['uFlyIndex'].isdecimal() and int(r['actions']['uFlyIndex'])>0}
