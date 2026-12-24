@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Authored source metadata cases only. No original task or files bundled."""
-import importlib.util,json, tempfile, unittest
+import importlib.util,json, tempfile, unittest, sys
 from pathlib import Path
 P=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(P/"tools"))
 spec=importlib.util.spec_from_file_location("coverage",P/"tools/quest_coverage.py");coverage=importlib.util.module_from_spec(spec);spec.loader.exec_module(coverage)
 class CoverageTest(unittest.TestCase):
     def setUp(self):
@@ -50,6 +51,26 @@ class CoverageTest(unittest.TestCase):
         self.put("ini/Questinfo.dat","a")
         self.put("ini/QUESTINFO.DAT","b")
         self.assertIsNone(coverage.Loose(self.root).locate("ini/Questinfo.dat"))
+    def test_local_overlay_and_exact_reviewed_alias(self):
+        (self.root/"ini_明文").mkdir()
+        self.put("ini/Questinfo.dat","not the effective local config")
+        self.put("ini_明文/Questinfo.dat",self.row("3600"))
+        self.put("ini/QuestInfo2.dat",self.row("3558"))
+        rows=coverage.audit(coverage.Loose(self.root))
+        self.assertEqual(rows["source_table_origins"]["ini/Questinfo.dat"],"ini_明文/Questinfo.dat")
+        self.assertEqual(rows["records"][0]["implementation"],"shipped_local_reward_adapter")
+        self.assertTrue(rows["records"][0]["has_no_reward_rehearsal"])
+        self.assertEqual(rows["records"][1]["implementation"],"conditional_local_reward_adapter")
+        self.assertIn("conditional_needs_live_map_and_predecessor_proof",rows["records"][1]["gaps"])
+        self.put("ini/GameMap.dat","[1000]\nFile=map/map/city.dmap\n")
+        self.put("ini/MapFlagNPC.ini","[3]\nMapID=1000\nPos=334,279\nTips=可购买服装\n")
+        self.put("ini/NpcID.dat","[3]\nNickname=林天衣\n")
+        self.put("ini_明文/Questinfo.dat",self.row("3601","[服装店老板 3 1000 334 279]","[服装店老板 3 1000 334 279]"))
+        rows=coverage.audit(coverage.Loose(self.root))
+        self.assertTrue(rows["records"][0]["start"]["npc_flag_match"])
+        self.assertEqual(rows["records"][0]["start"]["npc_label_evidence"],"exact_reviewed_alias")
+        self.put("ini/NpcID.dat","[3]\nNickname=Other\n")
+        self.assertFalse(coverage.audit(coverage.Loose(self.root))["records"][0]["start"]["npc_flag_match"])
     def test_safe_csv_and_placeholders(self):
         self.assertEqual(coverage.plain("=SUM(1,2)"),"'=SUM(1,2)")
         self.assertFalse(coverage.endpoint("[xxx 0 0 0 0]")["valid"])

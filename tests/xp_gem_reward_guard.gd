@@ -14,7 +14,7 @@ func run():
 	for id in ["121000","110010","133000","161000","181000","431000","431001"]:
 		ck(s.facts.compatible(id,low) and s.facts.compatible(id,mid) and s.facts.compatible(id,high),"source all originally permitted gear "+id)
 	ck(XP.compute(45,5,160,"floor").bonus==2 and XP.compute(45,8,160,"floor").bonus==3 and XP.compute(45,10,160,"floor").bonus==4,"whole percent calculation once, native single values")
-	ck(XP.compute(45,23,160,"floor").bonus==10 and XP.compute(45,23,20,"floor").bonus==9 and XP.compute(45,8,160,"ceil").bonus==4 and XP.compute(45,10,160,"nearest").bonus==5 and not XP.compute(45,161,160,"floor").ok,"configurable integer rounding/cap and physical maximum")
+	ck(XP.compute(45,23,160,"floor").bonus==10 and XP.compute(45,23,20,"floor").bonus==9 and XP.compute(45,8,160,"ceil").bonus==4 and XP.compute(45,10,160,"nearest").bonus==5 and XP.compute(45,200,160,"floor").bonus==72 and not XP.compute(45,201,160,"floor").ok,"configurable integer rounding/cap and physical maximum")
 	var role=Role.new();role.load_local(external);var g=Growth.new().setup(book);var p=role.candidate(g,3,1,"经验", "adventure").profile
 	p.level=30;p.gold=10000;p.wins=10;var w=func(_p):return {"ok":true}
 	var svc=School.new();var hand="431000";var robe="133000";var wrist="121000"

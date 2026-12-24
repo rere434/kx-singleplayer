@@ -956,6 +956,21 @@
         }
       }
     },
+    "multi_hunt": {
+      "base": "multi_hunt.json",
+      "file": "multi_hunt.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"启用原洞外仙循环委托","source":"仅在两个原地图及全部怪物原身份通过时开放。"},
+        "entry_policy": {"type":"enum","choices":["local_entry","strict"],"label":"原3558/3559前置进场","source":"原3546未证，默认本机独立进场但仍须实际原NPC；严格关闭。"},
+        "minimum_level": {"type":"int","min":1,"max":300,"label":"循环本机最低等级","source":"可配本机，原Lv90–300仍展示。"},
+        "hero_xp_divisor": {"type":"int","min":1,"max":100000,"label":"人物经验折算除数","source":"本机；原元婴不发。"},
+        "enemy_stats.hp": {"type":"int","min":1,"max":100000,"label":"本机任务敌生命"},
+        "enemy_stats.mp": {"type":"int","min":1,"max":100000,"label":"本机任务敌法力"},
+        "enemy_stats.atk": {"type":"int","min":1,"max":100000,"label":"本机任务敌攻击"},
+        "enemy_stats.def": {"type":"int","min":1,"max":100000,"label":"本机任务敌防御"},
+        "enemy_stats.spd": {"type":"int","min":1,"max":100000,"label":"本机任务敌速度"}
+      }
+    },
     "local_npc_dispatch": {
       "base": "local_npc_dispatch.json",
       "file": "local_npc_dispatch.local.json",
@@ -2493,6 +2508,14 @@
         "blood_basis":{"type":"enum","choices":["cast_max_hp","actual_loss"],"label":"血毒后续基数","source":"官网总生命10%；单机可改实际初伤"},
         "fees.300072":{"type":"int","min":0,"max":1000000,"label":"群魔袭本机传习银"},
         "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
+      }
+    },
+    "zen_conditional_ranks": {
+      "base":"zen_conditional_ranks.json","file":"zen_conditional_ranks.local.json","complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放断念佛光和苍宇流星II至XII"},
+        "pricing.400306":{"type":"int_pair","min":0,"max":50000,"label":"断念佛光II阶银两/逐阶加价"},
+        "pricing.400304":{"type":"int_pair","min":0,"max":50000,"label":"苍宇流星II阶银两/逐阶加价"}
       }
     },
     "shura_curse_poison_ranks": {

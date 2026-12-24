@@ -1,0 +1,9 @@
+{
+  "schema": "kx.multi-hunt-policy/1",
+  "enabled": true,
+  "entry_policy": "local_entry",
+  "minimum_level": 1,
+  "hero_xp_divisor": 100,
+  "enemy_stats": {"hp":390,"mp":100,"atk":20,"def":11,"spd":10},
+  "note": "原3558/3559各目标数量与原奖励来自原表；双敌规模、敌属性、人物经验除数和缺3546时本机独立进入均为可配置单机规则。"
+}

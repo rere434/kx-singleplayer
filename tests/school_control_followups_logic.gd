@@ -29,7 +29,7 @@ func go():
 			ck(not m.quote(low,id).ok,"actual required player level "+id)
 			var before=p.duplicate(true);var q=m.quote(p,id)
 			if not ck(q.ok and not m.commit(p,q.token,func(_x):return {"ok":false}).ok and p==before,"failed true storage not charged"):finish();return
-			if not ck(learn(m,p,id) and p.gold==before.gold-row.branch_fee and not m.quote(p,id).ok,"true one fee and only original rank I"):finish();return
+			if not ck(learn(m,p,id) and p.gold==before.gold-row.branch_fee and int(m.read(p).known[id])==1,"true one fee and exact original rank I"):finish();return
 			ck(row.rank==1 and row.cost==Extra.FACT[id].mp and fx.routes.has(id+":1") and Extra.Rank.exact_route(row.route_proof,fx.routes[id+":1"]),"exact full native route")
 		profiles[sid]=JSON.parse_string(JSON.stringify(p))
 	var sh=Sim.new().setup(b);sh.start(profiles[3],17);sh.order=["hero1","hero2","enemy1","enemy2","pet1"];focus(sh,"hero1")

@@ -62,7 +62,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -334,6 +334,30 @@ static func conditional_result(id:String,e:Dictionary)->bool:
 	if not CONDITIONAL.has(id) or e.get("kind")!="damage" or int(e.get("amount",-1))<0 or e.get("condition")!=CONDITIONAL[id] or typeof(e.get("condition_met"))!=TYPE_BOOL:return false
 	return _finite_num(e.get("bonus_pct")) and _finite_num(e.get("effective_damage_pct")) and float(e.bonus_pct)>=0. and float(e.effective_damage_pct)>0. and (bool(e.condition_met)==(float(e.bonus_pct)>0.))
 
+# Real ranked receipts bind the actual participants before presentation. The
+# conditional amount remains owned by game logic; no visual guessing of sleep/stone.
+static func conditional_exact(c:Dictionary)->bool:
+	return CONDITIONAL.has(str(c.get("skill",""))) and (Native.rank(c)>1 or c.has("source_body"))
+
+static func conditional_cast_bound(c:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	var who=str(c.get("actor",""));var dst=str(c.get("target",""))
+	if who.is_empty() or dst.is_empty() or not c.has("rank") or not c.has("source_route") or Native.rank(c)<1 or Native.rank(c)>12 or c.get("source_id")!=who or int(c.get("target_count",0))!=1:return false
+	if str(c.get("source_body","")).is_empty() or c.get("source_appearance")!=c.get("source_body") or str(c.get("target_body","")).is_empty():return false
+	if not looks.is_empty() and (looks.get(who)!=c.source_body or looks.get(dst)!=c.target_body):return false
+	if not snap.is_empty() and not snap.get("units",[]).any(func(u):return u.get("id")==dst and u.get("side")=="enemy" and u.get("source_appearance")==c.target_body and int(u.get("hp",0))>0):return false
+	return true
+
+static func conditional_bound_result(c:Dictionary,e:Dictionary)->bool:
+	if e.get("target")!=c.get("target") or e.get("actor")!=c.get("actor") or e.get("source_id")!=c.get("source_id") or e.get("source_body")!=c.get("source_body") or e.get("source_appearance")!=c.get("source_body") or e.get("target_body")!=c.get("target_body") or not e.has("rank") or Native.rank(e)!=Native.rank(c):return false
+	if e.get("kind")=="defeat":return true
+	if not conditional_result(str(c.get("skill","")),e) or not _finite_num(e.get("base_pct")) or float(e.base_pct)<=0.:return false
+	for k in ["condition","condition_met","base_pct","bonus_pct","effective_damage_pct"]:
+		if c.get(k)!=e.get(k):return false
+	var base=float(e.base_pct);var bonus=float(e.bonus_pct);var actual=float(e.effective_damage_pct)
+	# Both explicitly tunable mechanics are legal. The source receipt must
+	# agree with the pre-hit cast; the audiovisual layer cannot choose a mode.
+	return is_equal_approx(base+bonus,actual) or is_equal_approx(base*(1.+bonus*.01),actual)
+
 static func conditional_label(e:Dictionary)->String:
 	var id=str(e.get("skill",""))
 	if not conditional_result(id,e):return ""
@@ -439,7 +463,8 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
 	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
-	if (id in NEW_CONTROL or CONDITIONAL.has(id)) and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
+	if id in NEW_CONTROL and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
+	if CONDITIONAL.has(id) and (not cast.has("rank") or not cast.has("source_route") or (conditional_exact(cast) and not conditional_cast_bound(cast,appearances,snapshot))):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006","400027","400001"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
 	if id in ["400032","200640","400027","400001"] and (not cast.has("rank") or not cast.has("source_route")):return {}
 	if id=="300054":
@@ -505,6 +530,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
 		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if conditional_exact(cast) and (not conditional_bound_result(cast,e) or (e.get("kind")=="defeat" and not got.has(dst))):continue
 		if strict_shura:
 			var kind=str(e.get("kind",""))
 			var body=cast.get("main_pet_appearance") if id=="300072" else cast.get("source_body")

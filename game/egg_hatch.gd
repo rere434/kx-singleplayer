@@ -8,6 +8,7 @@ const Packs=preload("res://game/egg_package.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const KEY="egg_hatch"
+const Custody=preload("res://game/mature_egg_custody.gd")
 const SPEC="100110"
 const EGG="10100110"
 const NAME="海狮"
@@ -259,7 +260,7 @@ func can_claim()->Dictionary:
 	if now()<int(j.due):return no("仍在孵化。","wait")
 	var c=Cap.new();var p=profile.duplicate(true)
 	if not c.attach_profile(p).ok:return no("幻兽档异常，未领取。","save")
-	if p.pets.size()>=int(c.cfg.local.pet_capacity):return no("随身幻兽已满；蛋会保留。","full")
+	if p.pets.size()>=int(c.cfg.local.pet_capacity):return no(Custody.full_message(p.pets.size(),int(c.cfg.local.pet_capacity)),"full")
 	return {"ok":true,"message":"孵化完成，可领取真实个体。"}
 func commit(p:Dictionary)->bool:
 	if not writer.is_valid() or not valid_save(p):return false
@@ -341,6 +342,8 @@ func claim()->Dictionary:
 		v=can_claim()
 		if v.ok and not index.source_current(str(pending.pet.type_id)):return no("当前原件在核验期间改变；成蛋保留。","source")
 	if not v.ok:return v
+	var clash=Custody.conflict(profile,str(pending.id),str(pending.pet.birth6.uid),"single")
+	if clash!="":return no(clash,"custody")
 	var p=profile.duplicate(true);var d=p[KEY];var j=d.job;var id=j.id
 	p.pets[id]=j.pet.duplicate(true);d.job={}
 	# Append a true acquisition only inside the same candidate write; never as a wild sighting.

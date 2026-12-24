@@ -113,6 +113,7 @@ func place(p:Dictionary,request:Dictionary)->Dictionary:
 	d.rev=int(d.rev)+1;candidate[KEY]=d
 	if state(candidate).is_empty() or model.ledger(candidate).is_empty():return no("整笔格位/实物守恒校验失败。")
 	return {"ok":true,"profile":candidate,"message":"已将%d枚%s蛋放入%s，逐枚独立计时。"%[q.count,fact.name,q.family],"slots":q.slots}
+const Custody=preload("res://game/mature_egg_custody.gd")
 func collect(p:Dictionary,slot:String,id:String,uid:String)->Dictionary:
 	var d=state(p)
 	if d.is_empty() or not d.slots.has(slot):return no("该格已空或存档不完整。")
@@ -122,7 +123,10 @@ func collect(p:Dictionary,slot:String,id:String,uid:String)->Dictionary:
 	if t<=0 or t<int(j.due):return no("该枚尚未到期。")
 	if model==null or not model.fresh(true) or not model.births.inspect(j.pet).ok or not model.receipt_valid(p,j) or eligible_family(str(j.pet.birth6.acquired.egg_item_id))!=slot.get_slice(":",0) or not families.current(true):return no("本机分系或出生原件未核；成蛋留在原格。")
 	var cap=C.new();var c=p.duplicate(true)
-	if not cap.attach_profile(c).ok or c.pets.size()>=int(cap.cfg.local.pet_capacity):return no("随身名单已满或未通过校验；成熟蛋留格。")
+	var conflict=Custody.conflict(p,id,uid,"family",slot)
+	if conflict!="":return no(conflict)
+	if not cap.attach_profile(c).ok:return no("随身名册未通过校验；原蛋保留，不自动修档。")
+	if c.pets.size()>=int(cap.cfg.local.pet_capacity):return no(Custody.full_message(c.pets.size(),int(cap.cfg.local.pet_capacity)))
 	c.pets[id]=j.pet.duplicate(true);d.slots.erase(slot);d.rev=int(d.rev)+1;c[KEY]=d;Journal.released(c,id,model.births)
 	if state(c).is_empty() or model.ledger(c).is_empty():return no("领取候选不一致；旧蛋保留。")
 	return {"ok":true,"profile":c,"message":j.pet.name+"已领取，未强制出战。","id":id}

@@ -103,8 +103,13 @@ static func strike(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary
 	var effective=float(sk.percent)
 	if met:
 		effective=effective+float(sk.bonus_pct) if sk.bonus_mode=="base_add" else effective*(1.+float(sk.bonus_pct)*.01)
+	var proof=Support.actor_proof(u,int(sk.rank))
+	proof.merge({"condition":str(sk.condition),"condition_met":met,"bonus_pct":int(sk.bonus_pct) if met else 0,"effective_damage_pct":effective,"target_body":str(v.get("source_appearance","")),"base_pct":int(sk.percent)},true)
+	if not e.is_empty() and e[-1].get("kind")=="cast":e[-1].merge(proof,true);e[-1].target_count=1
 	var first=e.size();var raw=sim._damage(u,v,1.)
 	sim._apply(e,u,v,id,maxi(1,roundi(float(raw)*.01*effective)))
 	for evt in e.slice(first):
-		if evt.get("kind")=="damage" and evt.get("actor")==u.id and evt.get("target")==v.id and evt.get("skill")==id:
-			evt.merge({"rank":int(sk.rank),"condition":str(sk.condition),"condition_met":met,"bonus_pct":int(sk.bonus_pct) if met else 0,"effective_damage_pct":effective,"source_body":str(u.get("source_appearance",""))})
+		if evt.get("actor")!=u.id or evt.get("target")!=v.id:continue
+		if evt.get("skill")==id and evt.get("kind") in ["damage","defeat"]:evt.merge(proof,true)
+		elif evt.get("incoming_skill")==id and evt.get("kind")=="evade":
+			evt.merge(Support.actor_proof(u,int(sk.rank)),true);evt.target_body=proof.target_body

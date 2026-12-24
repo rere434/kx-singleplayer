@@ -620,6 +620,7 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
 	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
+	if story_journal!=null and is_instance_valid(story_journal.multi_hunt) and story_journal.multi_hunt.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.glowcat) and story_journal.glowcat.contact(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_newplayer_here") and story_journal.show_newplayer_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
@@ -725,7 +726,8 @@ func hunt_start(quest)->void:
 	if screen!="world" or not is_instance_valid(world_view) or training or block_save or not hunt_session.is_empty() or not sparring_backup.is_empty() or not scan_result.get("ok",false) or quest==null or not quest.has_method("begin"):return
 	if not _points_valid_for_battle():return
 	# N.B. game state is captured while this original map and target tile still exist.
-	var r=quest.begin(book,profile,world_view.state(),int(Time.get_unix_time_from_system())%2147483000)
+	var source_state=world_view.state();source_state["loaded_dmap_sha256"]=world_view._loaded_dmap
+	var r=quest.begin(book,profile,source_state,int(Time.get_unix_time_from_system())%2147483000)
 	if not r.get("ok",false):tell(str(r.get("message","在正确地点受领后才可开战。")));return
 	capture_world();hunt_session={"quest":quest,"previous":sim,"avatars":avatar_ids,"portrait":r.get("portrait"),"root":source,"settlement":{}}
 	sim=r.sim;avatar_ids=r.avatars;shell("battle");battle_layout();tell(str(r.message))

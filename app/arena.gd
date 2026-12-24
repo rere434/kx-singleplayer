@@ -942,7 +942,8 @@ func play_events(events:Array)->void:
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
 			if (SecondarySchool.CAP_STATUS.has(s) or s in ["200640","400027","400001"]) and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
-			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
+			if s in SecondarySchool.NEW_CONTROL and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
+			if SecondarySchool.CONDITIONAL.has(s) and not e.has("rank"):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400027","400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
 			if SecondarySchool.STAR_SKILLS.has(s):missing_rank=missing_rank or not own_star or not e.has("source_route")
@@ -987,7 +988,7 @@ func play_events(events:Array)->void:
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
-					if SecondarySchool.strict_shura_cast(s,e) and p.is_empty():missing_rank=true;fx_rank=-1
+					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e)) and p.is_empty():missing_rank=true;fx_rank=-1
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its

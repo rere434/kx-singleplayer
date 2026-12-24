@@ -5,6 +5,7 @@ const Role=preload("res://game/role_creation.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Iron=preload("res://game/iron_weapon.gd")
+const Pair=preload("res://game/paired_reserve.gd")
 const Policy=preload("res://game/socket_smith.gd")
 const KEY="socket_experience_proof"
 const RATES={"8001010":5,"8001011":8,"8001012":10}
@@ -28,6 +29,7 @@ static func capture(p:Dictionary,book,deep:=false)->Dictionary:
 	if role.is_empty():return {"ok":true,"items":[],"raw_percent":0}
 	var a=State.inspect(p)
 	if a.is_empty():
+		if p.has(Pair.KEY):return no("独立格与普通装备账本不能对应，此战不改经验。")
 		# Do not reinterpret a malformed existing XP socket as a normal unmarked item.
 		var raw=p.get(State.KEY,{})
 		if raw is Dictionary and raw.get("pieces") is Dictionary:
@@ -37,14 +39,23 @@ static func capture(p:Dictionary,book,deep:=false)->Dictionary:
 						if item.socket.get(field) in RATES:return no("经验宝石个体账本异常，不能核验此次经验。")
 		return {"ok":true,"items":[],"raw_percent":0}
 	var out=[];var total=0;var seen={};var source=book.socket_source
-	for slot in raw_slots(p,book):
-		var id:String=slot.id;var piece=a.pieces.get(id,{})
+	var holders=raw_slots(p,book)
+	if p.has(Pair.KEY):
+		var ledger=Pair.inspect(p)
+		if ledger.is_empty():return no("独立格实物号或记录无效，未核算经验。")
+		for kind in ["ring","ear"]:
+			var uid=ledger.slots.get(kind,"")
+			if uid!="":
+				var r=ledger.pieces[uid];holders.append({"slot":kind+"_2","id":r.id,"held":Pair.mark_of(r)})
+	for slot in holders:
+		var id:String=slot.id;var piece=slot.get("held",a.pieces.get(id,{}))
 		if not piece.has("socket"):continue
 		var gems=[]
 		for k in ["gem","gem2"]:
 			var stone=piece.socket.get(k,"")
 			if RATES.has(stone):gems.append({"hole":1 if k=="gem" else 2,"stone":stone,"percent":int(RATES[stone])})
 		if gems.is_empty():continue
+		if slot.has("held") and (not book.catalog.items.has(id) or not State.number(p.get("level"),int(book.catalog.items[id].get("usRequiredLevel",100000)),100000)):return no("独立格经验宝石物品等级或当前原行不符。")
 		if not source.current(deep) or not source.item_current(id,deep) or not source.piece_ok(id,piece) or source.role_issue(p,id)!="":return no("佩戴的经验宝石缺原部位/物品/来源证据；未改写奖励。")
 		if slot.slot=="right_hand" and not source.weapon_source.equipped(p,id,deep):return no("经验宝石主手来源与实际人物不符。")
 		var row=source.row(id);var cap=State.wear_cap(row);var wear=int(piece.get("wear",0))
@@ -59,13 +70,13 @@ static func capture(p:Dictionary,book,deep:=false)->Dictionary:
 		out.append({"id":id,"slot":slot.slot,"uid":int(piece.uid),"wear":wear,"cap":cap,"gems":gems})
 	if out.is_empty():return {"ok":true,"items":[],"raw_percent":0}
 	var cfg=Policy.settings()
-	if cfg.is_empty() or total>160:return no("经验宝石叠加配置或独立孔数量异常。")
+	if cfg.is_empty() or total>out.size()*20:return no("经验宝石叠加配置或独立孔数量异常。")
 	var hashes=[]
 	for f in source.snapshots:hashes.append(str(f.sha))
 	return {"ok":true,"schema":"kx.socket-xp/1","items":out,"raw_percent":total,"cap":int(cfg.experience_cap),"rounding":str(cfg.experience_rounding),"source_hashes":hashes,"owner":{"name":role.name,"avatar":role.avatar,"school":int(role.school_id),"level":int(p.level)}}
 ## Pure integer reward arithmetic, applied once to the already routed actual hero amount.
 static func compute(base:int,total:int,limit:int,rounding:String)->Dictionary:
-	if not State.number(base,0,1000000000) or not State.number(total,0,160) or not State.number(limit,1,160) or rounding not in ["floor","nearest","ceil"]:return no("经验宝石本机算式超范围。")
+	if not State.number(base,0,1000000000) or not State.number(total,0,200) or not State.number(limit,1,160) or rounding not in ["floor","nearest","ceil"]:return no("经验宝石本机算式超范围。")
 	var percentage=mini(total,limit);var raw=float(base)*float(percentage)/100.
 	var extra=floori(raw)
 	if rounding=="nearest":extra=roundi(raw)
