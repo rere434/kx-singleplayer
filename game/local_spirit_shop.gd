@@ -6,6 +6,7 @@ const Reader=preload("res://world/source_reader.gd")
 const DB=preload("res://runtime/content_db.gd")
 const State=preload("res://game/addition_state.gd")
 const Socket=preload("res://game/socket_smith.gd")
+const ProofBatch=preload("res://game/spirit_shop_proof_batch.gd")
 const Quality=preload("res://game/quality_smith.gd")
 const Add=preload("res://game/addition_smith.gd")
 const Potion=preload("res://game/double_experience_potion.gd")
@@ -68,7 +69,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 	if not policy.enabled:return fail("本机灵石商城配置 enabled=false，已关闭（已有存档余额不改）。")
 	if not path.is_absolute_path():return fail("缺本机原资源。")
 	for j in FILES.size():
-		var f=reader.locate(FILES[j]);var fd=FileAccess.open(f,FileAccess.READ) if f!="" else null
+		var f=resolve_source(FILES[j]);var fd=FileAccess.open(f,FileAccess.READ) if f!="" else null
 		if fd==null or fd.get_length()<1 or fd.get_length()>[64,2097152,64*1024*1024][j]:return fail("缺原表 "+FILES[j])
 		source_files.append({"path":f,"size":fd.get_length(),"mtime":FileAccess.get_modified_time(f),"sha":FileAccess.get_sha256(f)})
 	if FileAccess.get_file_as_string(source_files[0].path).strip_edges()!="5670":return fail("仅已核5670商城数据。")
@@ -126,7 +127,12 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 	if found.size()!=goods.size():return fail("商城有货位缺物品表行；未开放交易。")
 	if not consumers:
 		why="已核原商城目录。";return true
-	socket.setup(root)
+	var proof_batch=ProofBatch.new(root)
+	var prior=book.socket_source if book!=null else null
+	var use_prior=proof_batch.socket_reusable(prior)
+	var socket_loaded=socket.setup(root,prior if use_prior else null)
+	var socket_ready=socket_loaded and socket.policy.get("enabled",false) and socket.facts.current()
+	var material_ready={}
 	quality=book.quality_source if book!=null else null
 	addition=book.addition_source if book!=null else null
 	potion.prepare(root,Potion.LARGE_ID)
@@ -145,16 +151,40 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		if id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
-		elif id==State.PACK and addition!=null and addition.current(true) and addition.materials.has(id) and not Add.config().is_empty() and Add.config().get("enabled",false):r.route="addition"
-		elif id=="8003013" and quality!=null and quality.current(true) and not quality.edges.is_empty() and Quality.read_policy().get("enabled",false):r.route="quality"
-		elif socket.facts.current() and socket.policy.get("enabled",false) and socket.facts.material_current(id) and not socket.facts.materials.get(id,{}).is_empty():r.route="socket"
+		elif id==State.PACK and addition!=null and addition.materials.has(id) and proof_batch.addition_current(addition) and Add.config().get("enabled",false):r.route="addition"
+		elif id=="8003013" and quality!=null and not quality.edges.is_empty() and proof_batch.quality_current(quality) and Quality.read_policy().get("enabled",false):r.route="quality"
+		elif socket_ready and not socket.facts.materials.get(id,{}).is_empty():
+			# Only real materials need a consumer check. Existing material_current
+			# uses the same child source per type; reuse the same result within
+			# this synchronous page admission, not between transactions.
+			var kind=str(socket.facts.materials[id].get("kind",""))
+			var family="life" if kind=="life" else ("weapon" if kind=="damage" or id in [State.BLOOD,State.BLOOD3,State.BLOOD10] else "base")
+			if not material_ready.has(family):material_ready[family]=socket.facts.material_current(id)
+			if material_ready[family]:r.route="socket"
 		if r.route!="":r.reason=""
 	why="原商城目录已核；可用原商品仅开放已有真实消费者者。"
 	return true
+func resolve_source(rel:String)->String:
+	var db=DB.new();db.root_path=reader.root
+	return db._safe_file(Array(rel.split("/")))
+func consumer_paths_current(files:Array)->bool:
+	# Potion and blessing keep their original absolute source stamp sets.
+	# A newly installed legitimate plaintext overlay must invalidate the OLD
+	# stamp even when its path's bytes/mtime didn't change.
+	var base=reader.root.trim_suffix("/")
+	for old in files:
+		var p=str(old).replace("\\","/")
+		if not p.begins_with(base+"/"):return false
+		var parts=Array(p.substr(base.length()+1).split("/"))
+		if str(parts[0]).to_lower()=="ini_明文":parts[0]="ini"
+		if resolve_source("/".join(PackedStringArray(parts)))!=p:return false
+	return true
 func fresh(deep:bool=false)->bool:
 	if policy.is_empty() or policy!=config() or source_files.size()!=FILES.size():return false
-	for old in source_files:
-		var fd=FileAccess.open(old.path,FileAccess.READ)
+	for j in source_files.size():
+		var old=source_files[j];var path=resolve_source(FILES[j])
+		if path!=old.path:return false
+		var fd=FileAccess.open(path,FileAccess.READ)
 		if fd==null or fd.get_length()!=old.size or FileAccess.get_modified_time(old.path)!=old.mtime or (deep and FileAccess.get_sha256(old.path)!=old.sha):return false
 	return true
 static func ledger(p:Dictionary)->Dictionary:
@@ -221,9 +251,9 @@ func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 			if refine==null or not refine.current(deep) or not ResourceLoader.exists(REFINE_SCRIPT) or not load(REFINE_SCRIPT).config().get("enabled",false) or constants.get("REFINE_SUPPLY")!="refine_stones" or constants.get("REFINE_STONE")!=id or not state_script.valid_refine_material(c,a) or not State.valid_material(c,a) or not State.valid_socket_material(c,a) or not State.valid_repair_material(c,a):return no("精炼材料源或真实库存凭据不成立。")
 			a["refine_stones"]=int(qty)+1;c[State.KEY]=a
 		"blessing":
-			if not blessing.fresh(deep) or not blessing.rows.has(id):return no("原祝福在线练功消费者无效。")
+			if not blessing.fresh(deep) or (deep and not consumer_paths_current(blessing.files.map(func(f):return f.path))) or not blessing.rows.has(id):return no("原祝福在线练功消费者无效。")
 		"potion":
-			if not potion.fresh():return no("原大瓶双倍经验药水未核。")
+			if not potion.fresh() or (deep and not consumer_paths_current(potion.stamps.keys())):return no("原大瓶双倍经验药水未核。")
 		_:return no("不支持的本机材料渠道。")
 	c.inventory[id]=int(qty)+1
 	if r.route=="socket" and not State.valid_socket_material(c,State.inspect(c)):return no("候选开孔材料收据异常。")
