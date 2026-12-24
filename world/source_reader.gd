@@ -4,6 +4,8 @@ extends RefCounted
 var root := ""
 var extra := ""
 var _dirs := {}
+var _ambiguous := {}
+var _ini_origins := {}
 var _paths := {}
 var _anis := {}
 var _textures := {}
@@ -16,6 +18,9 @@ func open(base:String, supplement:String="") -> void:
 	root = base.replace("\\","/").trim_suffix("/")
 	extra = supplement.replace("\\","/").trim_suffix("/")
 	_dirs.clear()
+	_ambiguous.clear()
+	_ini_origins.clear()
+	_map_extra.clear()
 	_paths.clear()
 	_anis.clear()
 	clear_textures()
@@ -46,15 +51,55 @@ func _under(base:String, rel:String) -> String:
 				else:names[n.to_lower()]=n
 			for key in ambiguous:names.erase(key)
 			_dirs[cur] = names
+			_ambiguous[cur] = ambiguous
 		if not _dirs[cur].has(part): return ""
 		cur=cur.path_join(_dirs[cur][part])
 	return cur
+
+# Per-file plain overlay. Never opens an archive or transforms any input.
+# Missing clear subpaths may fall back. Ambiguous names, links and directory/file
+# collisions are explicit refusals, not a reason to select a weaker stale copy.
+func _ini_candidate(base:String,rel:String)->Dictionary:
+	var miss={"status":"absent","path":""}
+	if base=="":return miss
+	var cur=base;var parts=rel.split("/",true)
+	for i in parts.size():
+		var part=parts[i]
+		if part=="" or part in [".",".."] or part.contains(":"):return {"status":"unsafe","path":""}
+		_under(cur,part) # prime existing case-folded component metadata
+		if _ambiguous.get(cur,{}).has(part):return {"status":"ambiguous_or_link","path":""}
+		if not _dirs.get(cur,{}).has(part):return miss
+		cur=cur.path_join(_dirs[cur][part])
+		if (i<parts.size()-1 and not DirAccess.dir_exists_absolute(cur)) or (i==parts.size()-1 and not FileAccess.file_exists(cur)):return {"status":"wrong_kind","path":""}
+	return {"status":"present","path":cur}
+
+func _ini_locate(rel:String)->String:
+	var result={"status":"absent","path":"","source":"","relative":rel}
+	for pair in [[root,"primary"],[extra,"supplement"]]:
+		if str(pair[0])=="":continue
+		for prefix in ["ini_明文/","ini/"]:
+			var candidate=prefix+rel.trim_prefix("ini/")
+			var q=_ini_candidate(pair[0],candidate)
+			if q.status=="absent":continue
+			result={"status":q.status,"path":q.path,"source":str(pair[1])+("/clear" if prefix=="ini_明文/" else "/ini"),"relative":candidate}
+			_ini_origins[rel]=result;_paths[rel]=q.path
+			if q.path!="" and pair[1]=="supplement":extra_files[rel]=true;_map_extra[rel]=true
+			return q.path
+	_ini_origins[rel]=result;_paths[rel]="";return ""
+
+func ini_origin(path:String)->Dictionary:
+	var rel=path.replace("\\","/").to_lower()
+	if not rel.begins_with("ini/") or not _safe(rel) or rel.split("/",true).has(""):return {"status":"unsafe","path":""}
+	locate(rel);return _ini_origins.get(rel,{}).duplicate()
 
 func locate(path:String) -> String:
 	var rel:=path.replace("\\","/").to_lower()
 	if _paths.has(rel):
 		if extra_files.has(rel):_map_extra[rel]=true
 		return _paths[rel]
+	if rel.begins_with("ini/"):
+		if not _safe(rel) or rel.split("/",true).has(""):return ""
+		return _ini_locate(rel)
 	var resolved := _under(root,rel)
 	if resolved.is_empty() and not extra.is_empty():
 		resolved = _under(extra,rel)

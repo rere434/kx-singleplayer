@@ -64,21 +64,39 @@ func _fingerprint()->Dictionary:
 	return fp
 func reusable_for(base:String)->bool:
 	return complete and root_path==base and warnings.is_empty() and _fingerprint()==signature
+## The supplied remote-development archive folded ini_明文 into ini; the
+## user's actual extraction keeps the decrypted sibling. Resolve only the
+## requested relative file, not a second root or copied resource tree.
 func _safe_file(parts:Array)->String:
-	if root_path.is_empty():return ""
+	if parts.size()>=2 and str(parts[0]).to_lower()=="ini":
+		var overlay=parts.duplicate();overlay[0]="ini_明文"
+		var r=_resolve_file(overlay)
+		if r.status=="ok":return r.path
+		if r.status!="missing":return "" # Do not silently choose another source if unsafe.
+	var original=_resolve_file(parts)
+	return str(original.path) if original.status=="ok" else ""
+func _resolve_file(parts:Array)->Dictionary:
+	if root_path.is_empty() or parts.is_empty():return {"status":"missing","path":""}
 	var path=root_path
 	for i in parts.size():
+		var key=str(parts[i]).to_lower()
+		if key.is_empty() or key in [".",".."] or key.contains("/") or key.contains("\\") or key.contains(":"):return {"status":"unsafe","path":""}
 		var dir=DirAccess.open(path)
-		if dir==null:return ""
+		if dir==null:return {"status":"unreadable","path":""}
 		var options=dir.get_files() if i==parts.size()-1 else dir.get_directories()
 		var candidate=""
 		for n in options:
-			if n.to_lower()==str(parts[i]).to_lower() and not dir.is_link(n):
-				if candidate!="":return "" # Reject ambiguous case-fold.
-				candidate=n
-		if candidate=="":return ""
+			if n.to_lower()!=key:continue
+			if candidate!="" or dir.is_link(n):return {"status":"unsafe","path":""}
+			candidate=n
+		if candidate=="":
+			# A same-name non-directory/file is not a missing overlay entry.
+			var wrong=dir.get_directories() if i==parts.size()-1 else dir.get_files()
+			for n in wrong:
+				if n.to_lower()==key:return {"status":"unsafe","path":""}
+			return {"status":"missing","path":""}
 		path=path.path_join(candidate)
-	return path
+	return {"status":"ok","path":path}
 func _next():
 	_f=null;_ini=PackedByteArray();_pos=0;_section="";_seen_name=false
 	while _job<_jobs.size():

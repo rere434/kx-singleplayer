@@ -46,7 +46,11 @@ static func _read(db,rel:String,cap:int)->PackedByteArray:
 func _text(rel:String,cap:int)->String:
 	var path:String=c._safe_file(Array(rel.split("/")))
 	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
-	var rec={"status":"missing_or_ambiguous","bytes":0,"limit":cap,"encoding":"unknown"}
+	var rec={"status":"missing_or_ambiguous","bytes":0,"limit":cap,"encoding":"unknown","resolved_source":""}
+	if path!="":
+		var prefix=root_path.replace("\\","/").trim_suffix("/")+"/";var normalized=path.replace("\\","/")
+		var relative=normalized.trim_prefix(prefix)
+		rec.resolved_source="ini_明文" if relative.to_lower().begins_with("ini_明文/") else ("ini" if rel.begins_with("ini/") else "root")
 	diagnostics.files[rel]=rec
 	if f==null:return ""
 	rec.bytes=f.get_length()
@@ -54,7 +58,14 @@ func _text(rel:String,cap:int)->String:
 	if rec.bytes==0:rec.status="empty";return ""
 	var v=f.get_buffer(rec.bytes)
 	if v.size()!=rec.bytes:rec.status="short_read";return ""
-	if v.find(0)>=0:rec.status="binary_or_utf16";return ""
+	var hash_=HashingContext.new();hash_.start(HashingContext.HASH_SHA256);hash_.update(v);rec.sha256=hash_.finish().hex_encode()
+	if v.find(0)>=0:
+		rec.status="binary_or_utf16";var zeros=0
+		for byte in v:
+			if byte==0:zeros+=1
+		rec.zero_bytes=zeros
+		if rel in ["ini/RoleCreateSel.dat","ini/RoleCreateEudemonSel.dat"]:rec.hint="原解包可能是等长密文；若已有 ini_明文 同名解密表，程序优先读取，不写入 ini/。"
+		return ""
 	var utf=c._utf8_probe(v)
 	rec.encoding="UTF-8" if utf else "GBK/GB18030 probe"
 	rec.status="readable"
