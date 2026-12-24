@@ -93,6 +93,9 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	for k in ["sleep","bind","pet_stun","weak","huabing","shura_sleep","hg_turns"]:
 		if int(u.get(k,0))>0:out.append("300026" if k=="shura_sleep" and u.get("shura_sleep_id")=="300026" else k)
 	if include_bleed and int(u.get("bleed",0))>0:out.append("bleed")
+	if include_bleed and u.has("pet_star_rend_dot_v1"):
+		var rind=load("res://game/pet_star_bite.gd").state(u)
+		if not rind.is_empty():out.append(rind.skill)
 	if include_bleed and u.has("pet_venom_dot_v1") and not load("res://game/pet_venom_art.gd").state(u).is_empty():out.append("6101362")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
 	if not preload("res://game/shura_ghost_curse.gd").state(u).is_empty():out.append("300012")
@@ -108,6 +111,8 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":["pet_stun_proof"],"weak":[],"huabing":["huabing_pct","huabing_proof"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k in ["6100178","6200178"]:
+			load("res://game/pet_star_bite.gd").clear(u);continue
 		if k=="6101362":
 			load("res://game/pet_venom_art.gd").clear(u);continue
 		if k in ["501224","501225"]:
@@ -144,6 +149,7 @@ static func clear_on_revive(u:Dictionary):
 	Accuracy.clear(u)
 	Dual.clear(u)
 	CapLayer.clear(u)
+	load("res://game/pet_star_bite.gd").clear(u)
 	cleanse(u,true)
 	# Loss of battle-only statuses is a configurable local revive rule,
 	# never loses equipment, body identity, bound XP history, mana or skills.

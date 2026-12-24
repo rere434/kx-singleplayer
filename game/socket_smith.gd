@@ -6,6 +6,7 @@ const BASE="res://rules/socket_policy.json"
 const LOCAL="user://equipment_socket.local.json"
 var facts=Src.new()
 var policy={}
+var fee_source=preload("res://game/gem_operation_terms.gd").new()
 var pending={}
 var bound:Dictionary={}
 var serial=0
@@ -18,12 +19,13 @@ static func settings()->Dictionary:
 			if k not in a:return {}
 			a[k]=patch[k]
 	if not a.get("enabled") is bool or not a.get("allow_direct_high_tiers") is bool or not State.number(a.get("fusion_silver"),0,1000000) or not State.number(a.get("experience_cap"),1,160) or a.get("experience_rounding") not in ["floor","nearest","ceil"] or not State.number(a.get("reduction_cap"),1,80) or a.get("reduction_stack") not in ["sum_percent","multiply_remaining"]:return {}
+	if not a.get("allow_gem_removal") is bool or a.get("inlay_fee_mode") not in ["local","original"] or not State.number(a.get("inlay_silver"),0,1000000) or not State.number(a.get("gem_removal_silver"),0,1000000):return {}
 	for k in ["drill_silver","gem_silver","drill2_silver","mid_silver","high_silver","replace_silver","blood_pack3_silver","blood_pack10_silver"]:
 		if not State.number(a.get(k),1,1000000):return {}
 	return a
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
 func setup(root:String,proof=null)->bool:
-	policy=settings();cancel()
+	policy=settings();cancel();fee_source.load_local(root)
 	if proof!=null and proof.root==root and proof.current():facts=proof;return true
 	facts=Src.new();return facts.load_local(root)
 func cancel():
@@ -78,7 +80,7 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 		produce=int(facts.materials[material].quantity)
 		if State.socket_quantity(supply,State.BLOOD)>999999-produce:return no("血脂石库存过满。","stock")
 		msg="消耗一个%s，按原说明获得%d枚血脂石。"%[facts.materials[material].name,produce]
-	elif op in ["open","open2","inlay","replace","open_weapon","open_weapon2"]:
+	elif op in ["open","open2","inlay","replace","remove_gem","open_weapon","open_weapon2"]:
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("需要实际持有、可佩戴且来源核实原零孔的饰品、防具或本人主手武器。","item")
 		var role_issue=facts.role_issue(p,id)
 		if role_issue!="":return no(role_issue,"role")
@@ -114,6 +116,15 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 				if not piece.has("socket") or int(piece.socket.holes)!=1:return no("必须先有武器首孔；每件仅两孔。","hole")
 				piece.socket.holes=2;piece.socket.gem2=""
 			msg="玲珑巧手仙：主手%s # %d消耗%d枚真实血脂石开启第%d孔。原每孔+1战斗力（记录，未推算原倍率）。"%[facts.row(id).name,piece.uid,consume,int(piece.socket.holes)]
+		elif op=="remove_gem":
+			if not policy.allow_gem_removal or not fee_source.current():return no("原拆除明文不可核，或本机已关闭拆石。","source")
+			if not a.pieces.has(id) or not piece.has("socket") or hole not in [1,2] or int(piece.socket.holes)<hole:return no("请选择实物已开的孔。","hole")
+			var key="gem" if hole==1 else "gem2";old_gem=str(piece.socket.get(key,""))
+			if not State.gem_id(old_gem) or not facts.compatible(id,old_gem) or not facts.material_current(old_gem):return no("此孔为空，或原宝石/部位无法核对。","gem")
+			cost=int(policy.gem_removal_silver)
+			if int(p.gold)<cost:return no("本机拆石费不足。","funds")
+			material=old_gem;consume=0;piece.socket[key]=""
+			msg="确定从%s #%d 的第%d孔永久拆毁「%s」？石不会返还，孔和另一颗石保留。本机工费%d银（原拆费未知）。"%[facts.row(id).name,piece.uid,hole,State.gem_name(old_gem),cost]
 		else:
 			if not piece.has("socket") or hole not in [1,2] or int(piece.socket.holes)<hole:return no("必须先真实开启所选孔。","hole")
 			if not facts.compatible(id,gem):return no("该宝石未核实实战作用或原部位不匹配。","gem")
@@ -121,6 +132,10 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 			var key="gem" if hole==1 else "gem2";old_gem=piece.socket[key]
 			var spec=facts.gem_catalog[gem]
 			if op=="inlay" and old_gem!="":return no("所选孔已有宝石，请明确替换；不能重复镶嵌。","full")
+			if op=="inlay":
+				if policy.inlay_fee_mode=="original" and not fee_source.current():return no("普通镶嵌原手续费未通过本地来源核对。","source")
+				cost=fee_source.FEE if policy.inlay_fee_mode=="original" else int(policy.inlay_silver)
+				if int(p.gold)<cost:return no("普通镶嵌工费需%d银，余额不足。"%cost,"funds")
 			if op=="replace":
 				if old_gem=="" or old_gem==gem or not facts.gem_catalog.has(old_gem):return no("请选择原有宝石且不同的新宝石。","replace")
 				if int(spec.rank)<int(facts.gem_catalog[old_gem].rank):return no("原规则仅同品质或更高品质宝石可替换。","grade")
@@ -130,7 +145,8 @@ func preview(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dict
 			piece.socket[key]=gem
 			var description=effect_text(spec)
 			msg=("替换标记件#%d第%d孔：销毁原%s（不返还），消耗新%s及%d单机银两，%s。"%[piece.uid,hole,State.gem_name(old_gem),spec.name,cost,description] if op=="replace" else "消耗一颗%s，填入标记件#%d第%d孔，%s。"%[spec.name,piece.uid,hole,description])
-	else:return no("未开放拆孔、拆取或宝石返还。","route")
+			if op=="inlay":msg+=" 该次实扣%d本机银。%s"%[cost,"原普通镶嵌1万金币；按原金额。" if policy.inlay_fee_mode=="original" else "本机配置，非原收费。"]
+	else:return no("不提供关闭原孔或取回宝石。","route")
 	var out={"ok":true,"op":op,"id":id,"gem":gem,"hole":hole,"piece":piece,"cost":cost,"material":material,"consume":consume,"produce":produce,"message":msg}
 	if result_item!="":out.result_item=result_item
 	return out
@@ -153,8 +169,9 @@ func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictio
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("原确认已失效。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace","open_weapon","open_weapon2"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true) or (q.op in ["fuse","buy_fusion_input"] and facts.fusion_recipe(q.material,true).get("output")!=q.result_item):return no("资料、角色或原确认已变化；未支付。","stale")
-	if q.op in ["open_weapon","open_weapon2","inlay","replace"] and facts.weapon_id(q.id) and not facts.weapon_source.equipped(p,q.id,true):return no("武器或本人主手原资料已改变，不消耗。","source")
+	if p!=snap or not facts.current(true) or (q.op in ["open","open2","inlay","replace","remove_gem","open_weapon","open_weapon2"] and not facts.item_current(q.id,true)) or not facts.material_current(q.material,true) or (q.op in ["fuse","buy_fusion_input"] and facts.fusion_recipe(q.material,true).get("output")!=q.result_item):return no("资料、角色或原确认已变化；未支付。","stale")
+	if (q.op=="remove_gem" or (q.op=="inlay" and policy.inlay_fee_mode=="original")) and not fee_source.current(true):return no("原收费或拆石依据已变化，未落盘。","source")
+	if q.op in ["open_weapon","open_weapon2","inlay","replace","remove_gem"] and facts.weapon_id(q.id) and not facts.weapon_source.equipped(p,q.id,true):return no("武器或本人主手原资料已改变，不消耗。","source")
 	var fresh=preview(p,q.op,q.id,q.gem,q.hole)
 	if not fresh.ok or fresh!=q:return no("条件已变化；请重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var supply=State.socket_supply(a).duplicate(true)
@@ -173,9 +190,12 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 			if not a.pieces.has(q.id):a.next=int(a.next)+1
 			a.pieces[q.id]=q.piece
 	c.gold=int(c.gold)-q.cost
-	State.supply_set(supply,q.material,quantity);a[State.SUPPLY]=supply;c[State.KEY]=a
-	if quantity==0:c.inventory.erase(q.material)
-	else:c.inventory[q.material]=quantity
+	# Removing a SOCKET stone is independent of loose stock, including absent optional supply ledgers.
+	if q.op!="remove_gem":
+		State.supply_set(supply,q.material,quantity);a[State.SUPPLY]=supply
+		if quantity==0:c.inventory.erase(q.material)
+		else:c.inventory[q.material]=quantity
+	c[State.KEY]=a
 	if not State.valid_socket_material(c,State.inspect(c)):return no("候选个体账本不合法，未消耗材料。","stock")
 	var saved=writer.call(c.duplicate(true))
 	if not saved is Dictionary or saved.get("ok")!=true:return no("存档失败；材料、银两、孔和宝石保持原样。","disk")

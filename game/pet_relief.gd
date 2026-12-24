@@ -148,6 +148,7 @@ func ready(sim)->bool:
 	return not policy.is_empty() and policy.manual and sim.result=="" and sim.actor=="hero1" and sim.units.hero1.hp>0 and int(sim.round_no)!=last_manual and not options(sim).is_empty()
 func _replace(sim,key:String,reason:String)->Dictionary:
 	var from:Dictionary=sim.units.pet1;var next:Dictionary=bank[key]
+	if from.has(preload("res://game/pet_book_counter.gd").FLAG):preload("res://game/pet_book_counter.gd").leave(sim,from)
 	preload("res://game/frontback.gd").inherit_position(from,next)
 	bank.erase(key);bank[str(from.source_pet_id)]=from;sim.units.pet1=next;change_round=sim.round_no
 	if not key in entered:entered.append(key)

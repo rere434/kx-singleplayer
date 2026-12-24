@@ -1,5 +1,7 @@
 extends RefCounted
 const S=preload("res://game/pet_book_source.gd")
+const React=preload("res://game/pet_book_counter.gd")
+const Double=preload("res://game/pet_book_double_strike.gd")
 const N=preload("res://game/pet_nickname.gd")
 const Role=preload("res://game/role_creation.gd")
 const Rest=preload("res://game/local_rest.gd")
@@ -64,6 +66,10 @@ static func learned(p:Dictionary,pet:Dictionary,s)->Dictionary:
 		if t.recipient==uid and m.get(t.book,"")!=k:return {"ok":false}
 	return {"ok":true,"rows":result}
 func cancel():pending={};bound={}
+static func action_enabled(id:String)->bool:
+	if id==Double.SKU:return Double.settings().get("enabled",false)
+	if id==React.SKU:return React.settings().get("enabled",false)
+	return true
 static func core_conflict(core,p:Dictionary,key:String,pet:Dictionary,sid:String)->bool:
 	if not pet.has("local_pet_core"):return false
 	# Only trust the active rank for this exact individual, not an eventual species unlock.
@@ -71,9 +77,10 @@ static func core_conflict(core,p:Dictionary,key:String,pet:Dictionary,sid:String
 	return core.effects(p,key,pet).get("book_shared",{}).has(sid)
 func quote(p:Dictionary,key:String,bid:String,root:String,ledger,core=null)->Dictionary:
 	cancel();var cf=settings()
-	if cf.is_empty() or not cf.enabled:return no("兽诀学习关闭或规则无效。")
+	if cf.is_empty() or not cf.enabled or not action_enabled(bid):return no("该兽诀学习关闭或规则无效。")
 	var who=N.subject(p,key,ledger);if not who.ok:return who
 	var src=source(root);if src==null or not src.facts.has(bid):return no("缺少已核实的原技能书→法术及原效果。")
+	if bid==React.SKU and React.innate(root,who.type,React.Star.effective(p.pets[key]))!="":return no("当前物种星级已由原特性提供相同反击，不消耗兽诀。")
 	if core_conflict(core,p,key,p.pets[key],src.facts[bid].skill):return no("当前内丹已提供同编号被动或尚未核实，不消耗兽诀。")
 	var d=wallet(p);var actual=learned(p,p.pets[key],src)
 	if d.is_empty() or not actual.ok:return no("本人兽诀取得、库存或学习收据不一致。")
@@ -87,7 +94,8 @@ func quote(p:Dictionary,key:String,bid:String,root:String,ledger,core=null)->Dic
 func commit(p:Dictionary,token:int,ledger,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(p,bound) or token!=pending.n or not writer.is_valid():return no("请重新预览。")
 	var q=pending;cancel();var s=source(q.root);var d=wallet(p)
-	if s==null or not s.current(true) or not s.facts.has(q.bid) or s.facts[q.bid].sig!=q.sig or q.cfg!=settings() or p!=q.snapshot or q.who!=N.subject(p,q.who.key,ledger) or d.is_empty() or d.tickets.get(q.book_uid,{}).get("recipient")!="":return no("来源、配置、个体或书券已变化，未写入。")
+	if not action_enabled(q.bid) or s==null or not s.current(true) or not s.facts.has(q.bid) or s.facts[q.bid].sig!=q.sig or q.cfg!=settings() or p!=q.snapshot or q.who!=N.subject(p,q.who.key,ledger) or d.is_empty() or d.tickets.get(q.book_uid,{}).get("recipient")!="":return no("来源、配置、个体或书券已变化，未写入。")
+	if q.bid==React.SKU and React.innate(q.root,q.who.type,React.Star.effective(p.pets[q.who.key]))!="":return no("当前原特性已提供同一个反击，未扣书。")
 	if core_conflict(q.native_core,p,q.who.key,p.pets[q.who.key],s.facts[q.bid].skill):return no("同编号被动来源改变，不消耗兽诀。")
 	var c=p.duplicate(true);var pet=c.pets[q.who.key];var m=pet.get(MARK,{}).duplicate(true)
 	m[q.bid]=q.book_uid;pet[MARK]=m;d.tickets[q.book_uid].recipient=q.who.uid;c[KEY]=d
@@ -99,7 +107,7 @@ func commit(p:Dictionary,token:int,ledger,writer:Callable)->Dictionary:
 	if not saved is Dictionary or not saved.get("ok",false):return no("写盘失败，未扣书或学习。")
 	p.assign(c);return {"ok":true,"message":"%s已学会一级%s；消耗1本兽诀。"%[q.who.name,s.facts[q.bid].title]}
 static func apply_entry(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledger,root:String)->void:
-	if not pet.has(MARK) or not p.has(KEY) or u.has("book_passives") or u.get("side")!="ally" or u.get("id") not in ["pet1","pet2"] or key=="" or not p.get("pets",{}).has(key) or not pet.get("deployed",false):return
+	if not pet.has(MARK) or not p.has(KEY) or u.has("book_passives") or u.has(Double.FLAG) or u.get("side")!="ally" or u.get("id") not in ["pet1","pet2"] or key=="" or not p.get("pets",{}).has(key) or not pet.get("deployed",false):return
 	var cfg=settings();if cfg.is_empty() or not cfg.enabled:return
 	var who=N.subject(p,key,ledger);if not who.ok or who.uid!=pet.get("birth6",{}).get("uid") or str(u.get("source_type",""))!=who.type:return
 	var src=source(root);var eligible=learned(p,pet,src);if not eligible.ok:return
@@ -107,6 +115,10 @@ static func apply_entry(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledg
 	for bid in eligible.rows:
 		var r=eligible.rows[bid]
 		if u.get("native_shared_passives",{}).has(r.skill):continue # one actual spell, two provenance records, one application
+		if bid==React.SKU:
+			React.attach(u,pet,r,pet.get(MARK,{}).get(bid,""));continue
+		if bid==Double.SKU:
+			Double.install(u,pet,eligible.rows,r);continue
 		var attr_pct=int(r.percent);var rank=1
 		if p.has(preload("res://game/pet_book_ranks.gd").KEY):
 			var stages=preload("res://game/pet_book_ranks.gd");var result=stages.rank_effect(p,who.uid,src,bid)

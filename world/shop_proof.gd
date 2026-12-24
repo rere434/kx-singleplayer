@@ -14,7 +14,7 @@ const ARTISANS={
 	"10705":["华宝真人","品质改良大师","NPCIco_TraitIco","可提升装备品质","quality_smith","品质改良"],
 	"1006":["神工","灰熊神工","material1600","可进行装备追加","addition_smith","装备追加"]}
 const TEMPER_ROUTES={"装备精炼":"在千锤百炼大师处可用精炼石进行装备精炼提升装备星级。","装备附灵":"在千锤百炼大师处可用斑斓石、强化斑斓石、血脂石、白碧石、开天宝锥、辟地宝钻进行装备附灵。"}
-const SERVICE_KINDS=["temper_site","stone_xp","gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
+const SERVICE_KINDS=["blessing_site","temper_site","stone_xp","gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
 const WITNESS={"4187":["9588","finishnpcid"],"fish_begin":["3728","beginnpcid"],"fish_finish":["3728","finishnpcid"],"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
@@ -151,6 +151,9 @@ func load_facts(base:String)->void:
 	var ts=temper_record(n,destinations)
 	if ts.is_empty():issues["11964"]="千锤百炼的两项导航、域、落点或原NPC名未闭合。"
 	else:records["11964"]=ts
+	var bs=blessing_record(n,flags,destinations)
+	if bs.is_empty():issues["1693"]="赐福圣使图标、每日1小时原导航或通宝仙身份不符。"
+	else:records["1693"]=bs
 	# Native city shop, separate from the identically named alternate city seller 4863.
 	var en=_one(n,"sect","4860");var ef=_one(flags,"sect","4860");var es=_one(shops,"id","4860");var ed=_one(destinations,"sect","金币购买幻兽")
 	var ec=_cell(str(ed.get("pos","")));var ep=_cell(str(ef.get("pos","")))
@@ -212,6 +215,11 @@ func _xp_official(n:Array,flags:Array,destinations:Array,quests:Array)->void:
 	var d=arrivals[0]
 	if d.get("_clash",true) or d.sect!="血脂石兑换经验" or d.get("type")!="31" or _cell(str(d.get("pos","")))!=[280,218] or not str(d.get("mark","")).contains("每天只有一次") or not str(d.get("mark","")).contains("人物或宠物"):return
 	records["4187"]={"id":"4187","nickname":"易灵君","domain":DOMAIN,"physical":physical,"cell":[277,218],"approach":[280,218],"role":"仙官","kind":"stone_xp","quest":"9588","label":"易气大法"}
+func blessing_record(names:Array,flags:Array,nav:Array)->Dictionary:
+	var nick=_one(names,"sect","1693");var flag=_one(flags,"sect","1693");var route=_one(nav,"sect","神祝双倍经验")
+	if nick.get("nickname")!="通宝仙" or flag.get("mapid")!=DOMAIN or flag.get("ani")!="material1600" or flag.get("tips")!="可领取神之祝福奖励" or _cell(str(flag.get("pos","")))!=[303,260]:return {}
+	if route.get("npcid")!="1693" or route.get("type")!="31" or route.get("mapid")!=DOMAIN or _cell(str(route.get("pos","")))!=[306,260] or route.get("mark")!="享受神之祝福的玩家每天可以在赐福圣使处免费领取一小时的双倍经验时间。":return {}
+	return {"id":"1693","nickname":nick.nickname,"role":"赐福圣使","domain":DOMAIN,"physical":physical,"kind":"blessing_site","cell":[306,260],"map_pin":[303,260],"quest":"","label":"神祝双倍经验"}
 func temper_record(names:Array,nav:Array)->Dictionary:
 	var nick=_one(names,"sect","11964")
 	if nick.get("nickname")!="仙器灵光仙":return {}
@@ -223,8 +231,8 @@ func current(deep:=false,kind:String="shop")->bool:
 	var needed=TABLES.duplicate()
 	if kind in ["fish_goods","temper_site"]:needed.erase("MapFlagNPC.ini") # Two exact original quest endpoints, not a map flag or navigation marker.
 	if kind in SERVICE_KINDS:needed.erase("shop.dat") # no sale; never require or invent matching merchandise
-	if kind in ["temper_site","gem_worker","forge_depot","city_eggs"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
-	if kind in ["temper_site","nimbus_smith","weapon_holes","gem_worker","forge_depot","city_eggs","stone_xp"]:needed.append("MapDestination.ini")
+	if kind in ["blessing_site","temper_site","gem_worker","forge_depot","city_eggs"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
+	if kind in ["blessing_site","temper_site","nimbus_smith","weapon_holes","gem_worker","forge_depot","city_eggs","stone_xp"]:needed.append("MapDestination.ini")
 	for key in needed:
 		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)

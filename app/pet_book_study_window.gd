@@ -35,7 +35,7 @@ func select_book(bid:String):
 	if source==null or not source.facts.has(bid):return
 	picked=bid;ticket=0;api.cancel();var r=source.facts[bid];var who=N.subject(p,key,ledger);var pet=p.get("pets",{}).get(key,{});var known=B.learned(p,pet,source)
 	header.text="%s（%s）· 学习技能" % [who.get("name","未核个体"),who.get("species","未知物种")]
-	ranks.disabled=not known.get("ok") or not known.get("rows",{}).has(bid)
+	ranks.disabled=not known.get("ok") or not known.get("rows",{}).has(bid) or bid in [B.Double.SKU,B.React.SKU]
 	var names=[]
 	for k in known.get("rows",{}):
 		var st=preload("res://game/pet_book_ranks.gd").rank_effect(p,who.get("uid",""),source,k)

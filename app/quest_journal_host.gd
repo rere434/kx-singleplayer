@@ -41,6 +41,7 @@ var overview
 var glowcat
 var npc_dispatch
 var multi_hunt
+var cultivation_story
 var story_writer:Callable
 var depot_writer:Callable
 var story_level_step:int=100
@@ -94,12 +95,14 @@ func attach_task_overview(app)->void:
 	glowcat=preload("res://quests/glowcat/panel.gd").new();add_child(glowcat);glowcat.setup(self,app)
 	npc_dispatch=preload("res://quests/handoff/panel.gd").new();add_child(npc_dispatch);npc_dispatch.setup(self,app)
 	multi_hunt=preload("res://quests/multi_hunt/panel.gd").new();add_child(multi_hunt);multi_hunt.setup(self,app)
+	cultivation_story=preload("res://quests/cultivation_story/panel.gd").new();add_child(cultivation_story);cultivation_story.setup(self,app)
 	overview=preload("res://app/task_overview.gd").new();add_child(overview);overview.setup(self,app)
 	var back=page._button("任务总览",12,459,120,32,func():page.hide();open_main_journal())
 	back.name="BackToTaskOverview";page.status_note.position.x=140;page.status_note.size.x=520
 func open_main_journal()->void:
 	if is_instance_valid(npc_dispatch):npc_dispatch.cancel()
 	if is_instance_valid(multi_hunt):multi_hunt.cancel()
+	if is_instance_valid(cultivation_story):cultivation_story.cancel()
 	if not is_instance_valid(overview):open_journal();return
 	if get_viewport().gui_get_focus_owner() is LineEdit:return
 	if overview.visible:overview.hide();return
@@ -110,6 +113,7 @@ func open_main_journal()->void:
 func open_clues()->void:
 	if is_instance_valid(npc_dispatch):npc_dispatch.cancel()
 	if is_instance_valid(multi_hunt):multi_hunt.cancel()
+	if is_instance_valid(cultivation_story):cultivation_story.cancel()
 	_track_hunt=false;_track_story=false;story_routing=false;_last=""
 	page.show_journal();_sync(true)
 func can_route()->bool:
@@ -180,6 +184,7 @@ func _ensure_dialogue()->void:
 func _choose_story(kind:String)->void:
 	if is_instance_valid(npc_dispatch):npc_dispatch.cancel()
 	if is_instance_valid(multi_hunt):multi_hunt.cancel()
+	if is_instance_valid(cultivation_story):cultivation_story.cancel()
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
 	_track_hunt=false;_track_story=true;story_kind=kind
 	_story_here={"map":"","npc":"","cell":Vector2i(-1,-1)}
@@ -250,6 +255,7 @@ func _pick_hunt(id:String)->void:
 func open_hunt_journal()->void:
 	if is_instance_valid(npc_dispatch):npc_dispatch.cancel()
 	if is_instance_valid(multi_hunt):multi_hunt.cancel()
+	if is_instance_valid(cultivation_story):cultivation_story.cancel()
 	if is_instance_valid(local_routes):local_routes.on_other_tab()
 	_ensure_hunt();_track_hunt=true;story_routing=false
 	if not page.visible:page.show_journal()
@@ -311,6 +317,7 @@ func show_local_route_here(map_id:String,npc:String,cell:Vector2i)->bool:
 func open_newplayer()->void:
 	if is_instance_valid(npc_dispatch):npc_dispatch.cancel()
 	if is_instance_valid(multi_hunt):multi_hunt.cancel()
+	if is_instance_valid(cultivation_story):cultivation_story.cancel()
 	if is_instance_valid(newplayer):newplayer.open_guide()
 func show_newplayer_here(logical:String,npc:String,cell:Vector2i)->bool:
 	return is_instance_valid(newplayer) and newplayer.here(logical,npc,cell)

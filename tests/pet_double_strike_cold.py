@@ -1,0 +1,7 @@
+"""Cold-only genuine signed purchase and one real fight; zeros are honest, not retried here."""
+import json,sys
+from pathlib import Path
+x,y,l=map(Path,sys.argv[1:]);a,b=[json.loads(i.read_text())['profile'] for i in (x,y)]
+t=json.loads(next(v.split(' ',1)[1] for v in l.read_text().splitlines() if v.startswith('PET_DOUBLE_STRIKE_HOST '))); e=t['evidence'];c=e['learning_coupon'];u=e['uid'];k='local_learned_books_v1';id='2000060';rolls=e['eligible_rolls'];hits=e['extra_hits'];paid=b['local_pet_book_stock_v1']['tickets'][c]
+checks=[not t['failed'],a['pets']['starter']['birth6']==b['pets']['starter']['birth6'] and u==a['pets']['starter']['birth6']['uid'],id not in a['pets']['starter'][k] and b['pets']['starter'][k][id]==c and all(b['pets']['starter'][k][v]==w for v,w in a['pets']['starter'][k].items()),paid['recipient']==u and paid['book']==id and not b['inventory'].get(id),b['local_spirit_shop']['spent']-a['local_spirit_shop']['spent']==270 and e['after_payment']==e['starting_balance']-270,b['wins']==a['wins']+1 and b['claimed'].count(e['ticket'])==1 and e['ticket'] not in a['claimed'], e['natural_only'] and all(r['learning_coupon']==c and r['uid']==u and r['original_chance']==10 and r['triggered']==(r['draw']<=10) for r in rolls),len(rolls)<=e['pet_basic_actions'] and len(hits)<=sum(r['triggered'] for r in rolls) and all(h['source_pet_uid']==u and h['amount']>=0 and h['native_manual']==id for h in hits)]
+print('PET_DOUBLE_STRIKE_COLD',sum(checks),'/',len(checks),'natural draws',len(rolls),'additional impacts',len(hits));sys.exit(not all(checks))

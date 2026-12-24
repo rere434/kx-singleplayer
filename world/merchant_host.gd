@@ -3,7 +3,7 @@ extends Node
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
 const ATTACH="res://app/equipment_attach_page.gd"
-const SHOPS={"temper_site":"res://app/equipment_refine_page.gd","stone_xp":"res://app/stone_xp_counter.gd","fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"blessing_site":"res://world/blessing_counter.gd","temper_site":"res://app/equipment_refine_page.gd","stone_xp":"res://app/stone_xp_counter.gd","fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -42,12 +42,12 @@ func _here(r:Dictionary)->bool:
 	var s:Dictionary=world.state()
 	if world.is_queued_for_deletion() or not world.is_visible_in_tree() or not s.get("external",false) or s.get("tour",false) or s.map!=r.physical or s.get("source","")!=source or s.engaged or s.steps_left!=0:return false
 	var domain=str(s.get("known_travel_domain",""))
-	if r.get("kind") in ["temper_site","forge_depot","city_eggs","fish_goods","stone_xp"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
+	if r.get("kind") in ["blessing_site","temper_site","forge_depot","city_eggs","fish_goods","stone_xp"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
 	if domain!="" and domain!=r.domain:return false
 	if s.poi_domain!="" and (s.poi_domain!=r.domain or (s.poi_npc_id!="" and s.poi_npc_id!=r.id)):return false
 	if domain=="" and s.poi_domain=="" and proof.domains.size()!=1:return false
 	var target=Vector2i(r.cell[0],r.cell[1]);var foot=Vector2i(s.cell[0],s.cell[1]);var gap=(foot-target).abs()
-	if r.get("kind")=="temper_site" and foot!=target:return false
+	if r.get("kind") in ["blessing_site","temper_site"] and foot!=target:return false
 	return gap.x<=1 and gap.y<=1 and world.is_reachable_cell(target) and (foot==target or world._can_step(foot,target))
 func verified_marker(domain:String,id:String,cell:Vector2i)->bool:
 	# Standing in a shared terrain domain is not enough. Only bind a questless pin when its actual
@@ -77,6 +77,7 @@ func offer()->bool:
 	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"
 	if st.poi_npc_id=="2910" or (proof.records.has("2910") and _here(proof.records["2910"])):kind="forge_depot"
 	if st.poi_npc_id=="4860" or (proof.records.has("4860") and _here(proof.records["4860"])):kind="city_eggs"
+	if proof.records.has("1693") and _here(proof.records["1693"]):kind="blessing_site"
 	if proof.records.has("11964") and _here(proof.records["11964"]):kind="temper_site"
 	if proof.records.has("2912") and _here(proof.records["2912"]):kind="fish_goods"
 	if st.poi_npc_id=="4187" or (proof.records.has("4187") and _here(proof.records["4187"])):kind="stone_xp"
@@ -119,7 +120,7 @@ func _has_counter()->bool:
 	if not SHOPS.has(current.get("kind","")):return false
 	if current.kind=="temper_site" and not ResourceLoader.exists(ATTACH):return false
 	if current.kind=="city_eggs" and (source_book==null or source_book.egg_catalog==null or source_book.egg_catalog.ledger==null):return false
-	if current.kind in Proof.SERVICE_KINDS and current.kind!="mender" and source_book==null:return false
+	if current.kind in Proof.SERVICE_KINDS and current.kind not in ["blessing_site","mender"] and source_book==null:return false
 	var path=str(SHOPS[current.kind])
 	return ResourceLoader.exists(path) and (current.kind!="weapon" or ResourceLoader.exists("res://game/iron_weapon.gd"))
 func _show_choice()->void:
@@ -158,6 +159,8 @@ func _show_choice()->void:
 	if current.kind in ["quality_smith","level_smith","addition_smith"]:
 		shop.text=str(current.label);help.text="交谈和使用锻造服务分开；先核对实物与材料，确认后才交易。本柜不售石。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
+	if current.kind=="blessing_site":
+		shop.text="领取祝福双倍";help.text="通宝仙为已持有有效祝福的本人办理，与经验入口共用今日额度，不卖祝福。地图图标(303,260)与办理导航点(306,260)不同。";chat.disabled=true;chat.tooltip_text="没有核实原任务受理或交付。"
 	if current.kind=="forge_depot":
 		shop.text="买药／修理";help.text="鲁师傅的原货架有七件。零耐久装备不能在普通柜台修。地图图标和此导航点并非同一格。"
 	if current.kind=="stone_xp":
@@ -175,7 +178,7 @@ func _still(visit:int,deep:bool)->bool:
 	var s=world.state();return s.cell==[at.x,at.y]
 func open_dialogue(visit:int)->void:
 	if not is_instance_valid(picker) or not picker.visible or not _still(visit,true):close();return
-	if current.id in ["8298","1688","2910","4860","2912","11964"]:return
+	if current.id in ["8298","1688","2910","4860","2912","11964","1693"]:return
 	var r=current.duplicate(true);close()
 	world.source_shop_dialogue(str(r.domain),str(r.id),Vector2i(r.cell[0],r.cell[1]))
 func open_counter(visit:int,service_mode:="")->void:
@@ -201,6 +204,8 @@ func open_counter(visit:int,service_mode:="")->void:
 	page=sc.new();v.add_child(page);page.size_flags_horizontal=Control.SIZE_EXPAND_FILL;page.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	if k=="stone_xp":
 		page.back_requested.connect(close);page.setup(profile,source,source_book,proof,_still.bind(visit,false),_commit.bind(visit))
+	elif k=="blessing_site":
+		page.back_requested.connect(close);page.setup(profile,source,_still.bind(visit,false),_commit.bind(visit))
 	elif k=="fish_goods":
 		page.back_requested.connect(close);page.setup(profile,source,proof,_still.bind(visit,false),_commit.bind(visit))
 	elif k=="city_eggs":

@@ -29,6 +29,7 @@ const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
 const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
 const FortitudePresentation=preload("res://fx/pet_fortitude_presentation.gd")
+const StarBitePresentation=preload("res://fx/pet_star_bite_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
@@ -212,7 +213,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
-	source_skills["6101362"]=true
+	source_skills.merge({"6101362":true,"6101363":true,"6101364":true,"6100178":true,"6200178":true})
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true,"300012":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
@@ -1179,6 +1180,12 @@ func play_events(events:Array)->void:
 				if not ref.is_empty():sk_fx._push_layer(tick_skill,ref,_chest(tick_target))
 				_pop(tick_target,text,Color("#dbbaff"),float(slot%3)*13.),[tick_target])
 			continue
+		if s in ["6100178","6200178"]:
+			if k=="cast":StarBitePresentation.present(self,events,event_i)
+			elif e.get("phase")=="rend_tick" and StarBitePresentation.tick_ok(source_state,actor_sources,events,event_i) and actors.has(dst):
+				var actual_dst:String=dst;var tip="撕裂 −%d"%amount
+				_after(maxf(.15,float(damage_delays.get(dst,0.))+.12),func():_pop(actual_dst,tip,Color("#ffde59")),[actual_dst])
+			continue
 		if s=="6101363":
 			if k=="cast":FortitudePresentation.present(self,events,event_i)
 			continue
@@ -1602,6 +1609,8 @@ func paint(c:Node2D,front:bool):
 		if fortitude_label!="":state_labels.append(fortitude_label)
 		var star_melee_label=preload("res://game/pet_star_melee.gd").label(u)
 		if star_melee_label!="":state_labels.append(star_melee_label)
+		var rend_label=preload("res://game/pet_star_bite.gd").label(u)
+		if rend_label!="":state_labels.append(rend_label)
 		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
 		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))

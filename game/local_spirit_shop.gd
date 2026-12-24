@@ -169,7 +169,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		if id=="2001994" and r.price==980 and heaven_source!=null:r.route="heaven_token"
 		elif id=="2002352" and r.price==980 and golden_source!=null:r.route="golden_token"
 		elif not pet_rank_source.is_empty() and PetRank.available_material(rank_cfg,id) and r.price==pet_rank_source.materials[id].price:r.route="pet_rank"
-		elif pet_book_source!=null and pet_book_source.facts.has(id) and r.price==pet_book_source.facts[id].price:r.route="pet_book"
+		elif pet_book_source!=null and pet_book_source.facts.has(id) and PetBook.action_enabled(id) and r.price==pet_book_source.facts[id].price:r.route="pet_book"
 		elif id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
@@ -268,7 +268,7 @@ func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 		"pet_rank":
 			if not PetRank.available_material(PetRank.settings(),id) or PetRank.source(pet_book_source,deep).is_empty() or PetRank.wallet(p,pet_book_source).is_empty():return no("宝典未开放、无对应材料或库存已不一致。")
 		"pet_book":
-			if not PetBook.settings().get("enabled",false) or pet_book_source==null or not pet_book_source.current(deep) or not pet_book_source.facts.has(id) or PetBook.wallet(p).is_empty():return no("原书用途或本人购书账本不符。")
+			if not PetBook.action_enabled(id) or not PetBook.settings().get("enabled",false) or pet_book_source==null or not pet_book_source.current(deep) or not pet_book_source.facts.has(id) or PetBook.wallet(p).is_empty():return no("原书用途或本人购书账本不符。")
 		"socket":
 			if not State.valid_socket_material(c,a) or not socket.facts.current(deep) or not socket.facts.material_current(id,deep) or socket.policy!=Socket.settings() or not socket.policy.enabled:return no("实物材料链不一致或已禁用。")
 			var sup=State.socket_supply(a).duplicate(true);State.supply_set(sup,id,int(qty)+1);a[State.SUPPLY]=sup;c[State.KEY]=a

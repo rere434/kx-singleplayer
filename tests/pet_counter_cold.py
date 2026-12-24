@@ -1,0 +1,8 @@
+"""Read-only verification, including zero naturally triggered counters when that is the actual result."""
+import json, sys
+from pathlib import Path
+a,b,l=map(Path,sys.argv[1:]);s,t=[json.loads(x.read_text())['profile'] for x in [a,b]]
+r=json.loads(next(x.split(' ',1)[1] for x in l.read_text().splitlines() if x.startswith('PET_COUNTER_HOST ')));e=r['evidence']
+sid='2000041'; mark='local_learned_books_v1';uid=s['pets']['starter']['birth6']['uid'];coupon=e['coupon'];w='local_spirit_shop';rr=e['receipts'];hits=e['hits']
+checks=[not r['failed'] and not e['random_override'], s['pets']['starter']['birth6']==t['pets']['starter']['birth6'] and uid==e['uid'], sid not in s['pets']['starter'][mark] and t['pets']['starter'][mark][sid]==coupon and all(t['pets']['starter'][mark][k]==v for k,v in s['pets']['starter'][mark].items()), t['local_pet_book_stock_v1']['tickets'][coupon]['recipient']==uid and not t['inventory'].get(sid), t[w]['spent']-s[w]['spent']==270 and e['after']==e['before']-270, t['wins']==s['wins']+1 and t['claimed'].count(e['ticket'])==1 and e['ticket'] not in s['claimed'],all(z['original_chance']==20 and z['learning_coupon']==coupon and z['uid']==uid and (not z['draw'] or z['contact']==2 and z['triggered']==(z['draw']<=20)) for z in rr),len(hits)<=sum(z['triggered'] for z in rr) and all(z['skill']=='6100035' and z['source_pet_uid']==uid for z in hits), len([z for z in rr if z['draw']])==len(set(z['round'] for z in rr if z['draw']))]
+print('PET_COUNTER_COLD',sum(checks),'/',len(checks),'contacts/draws/followup impacts:',len(rr),sum(bool(z['draw']) for z in rr),len(hits));sys.exit(not all(checks))

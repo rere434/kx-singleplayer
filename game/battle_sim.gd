@@ -57,6 +57,7 @@ const PetThorns=preload("res://game/pet_thorns_art.gd")
 const PetSpring=preload("res://game/pet_spring_heal_art.gd")
 const PetVenom=preload("res://game/pet_venom_art.gd")
 const PetFortitude=preload("res://game/pet_fortitude_art.gd")
+const StarBite=preload("res://game/pet_star_bite.gd")
 var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -110,6 +111,7 @@ var vital_snapshot:Dictionary={}
 var vitality_ordered_speed:=false
 var traps:Dictionary={}
 var counter_rules:Dictionary={}
+var pet_counter_record:Dictionary={}
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
@@ -121,7 +123,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
-	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
+	pet_counter_record={};relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -257,6 +259,11 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.fortitude.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			book.native_traits.star_melee.apply_start(u,profile,ref_id,active,book.pet_core.births)
+			u.skills=u.skills.filter(func(code):return code not in StarBite.IDS)
+			var rend=book.native_traits.star_bite.row_for(u)
+			if not rend.is_empty():
+				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
+				_pet_rows[ref_id][rend.id]=rend;u.skills.append(rend.id)
 			if art.is_empty():art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
@@ -270,6 +277,11 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id in ["pet1","pet2"] and not active.is_empty():TemperingBattle.apply_entry(u,profile,ref_id,active,book.pet_core.births,temper_plan)
 		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
+		if id in ["pet1","pet2"] and active.get("type_id","") in preload("res://game/pet_book_counter.gd").NODES and not active.get("birth6",{}).is_empty():
+			var rc=preload("res://game/pet_book_counter.gd");var counter_trait_id=rc.innate(book.pet_offices.root_path,active.type_id,rc.Star.effective(active))
+			if counter_trait_id!="":
+				var books=preload("res://game/pet_book_study.gd").source(book.pet_offices.root_path)
+				if books!=null:rc.attach(u,active,books.facts.get(rc.SKU,{}),"",counter_trait_id)
 		if id in ["pet1","pet2"] and active.has("local_learned_books_v1"):preload("res://game/pet_book_study.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,book.pet_offices.root_path)
 		units[id]=u;order.append(id)
 	counter_rules=Counter.setup(self,profile);RowSkills.setup(self,profile)
@@ -392,6 +404,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id in StarBite.IDS and not StarBite.stamp_ok(u,sk):return "本宠原普通撕咬星档、实际个体或版本不符。"
 	if id==PetFortitude.ID and (not PetFortitude.stamp_ok(u,sk) or not CapLayer.set_status(u.duplicate(true),id,int(sk.turns),int(sk.percent),sk.policy.refresh=="replace",PetFortitude.identity_proof(u,sk)).get("ok",false)):return "本宠刚毅之躯实际原本阶、个体或上限账不符。"
 	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal" and not PetSpring.stamp_ok(u,sk):return "本宠春风拂体身份或原本阶不符。"
@@ -429,8 +442,9 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
+	if v.has(preload("res://game/pet_book_counter.gd").FLAG):preload("res://game/pet_book_counter.gd").leave(self,v)
 	ActiveProtect.death(self,v)
-	PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	StarBite.clear(v);PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	var survived=Core.try_revive(self,e,v)
 	if not survived and v.get("hp")==0:preload("res://game/grave_potions.gd").mark(self,v)
@@ -614,6 +628,9 @@ func _advance(e:Array):
 		if Injury.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal periodic wound ends this actor turn, even on immediate revival
+		if StarBite.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue
 		if PetVenom.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
@@ -751,6 +768,7 @@ func act(id:String,target:String)->Dictionary:
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
 		"6101362":PetVenom.cast(self,e,u,target,sk)
 		"6101363":fresh_fortitude=PetFortitude.cast(self,e,u,sk)
+		"6100178","6200178":StarBite.cast(self,e,u,v,sk)
 		"protect":ActiveProtect.install(self,e,u,v)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
@@ -875,13 +893,17 @@ func act(id:String,target:String)->Dictionary:
 				if landed:HiddenGuard.tag(e,first_hit,guard_proof)
 				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
 				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
-				if landed:Counter.after_basic(self,e,u,v,first_hit)
+				if landed and u.has("learned_pet_double_strike"):preload("res://game/pet_book_double_strike.gd").after_basic(self,e,u,v,first_hit)
+				if landed:
+					var answered=false
+					if v.has(preload("res://game/pet_book_counter.gd").FLAG):answered=preload("res://game/pet_book_counter.gd").after_basic(self,e,u,v,first_hit)
+					if not answered:Counter.after_basic(self,e,u,v,first_hit)
 			if id=="6100320" and rng.randf()<_v.clone_chance:
 				for _i in 2:
 					if v.hp>0:_apply(e,u,v,id,_damage(u,v,ratio))
 			if landed and id=="6101173" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and rng.randf()<_v.sleep_chance:
 				if not ResistBridge.resists(self,e,u,v,id,"sleep"):v.sleep=_v.cc_turns;_ev(e,"sleep",u.id,v.id,id,v.sleep)
-			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
+			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):StarBite.clear_if_legacy(v);v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
 	_age(u,fresh_array,fresh_demon,fresh_fortitude)
