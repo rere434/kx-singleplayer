@@ -1,0 +1,6 @@
+{
+  "schema":"kx.pet-stat-medals/1",
+  "per_medal_percent":1,
+  "enabled":true,
+  "rounding":"floor"
+}

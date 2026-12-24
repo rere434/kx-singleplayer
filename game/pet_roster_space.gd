@@ -55,9 +55,11 @@ static func inspect(p:Dictionary,legacy:int)->Dictionary:
 	if d.mode=="guide_progression" and (int(d.floor)!=13 or who.get("opening")!="adventure"):return no("随身空间开局记录不符；未改动。")
 	for i in d.opened_at.size():
 		if not whole(d.opened_at[i],int(conf.levels[i]),10000):return no("已有空间记录未通过等级/顺序核对；未改动。")
+	var total=preload("res://game/mature_egg_custody.gd").occupied(p)
+	if total>=1000000:return no("课堂或随身保管记录不完整；原宠保留，不新增领取。")
 	var opened=d.opened_at.size()
 	var limit=int(d.floor) if opened==0 else maxi(int(d.floor),13+opened)
-	return {"ok":true,"state":d,"levels":conf.levels,"limit":limit,"n":p.pets.size(),"opened":opened,"owner":who,"level":int(p.level),"current_over":maxi(0,p.pets.size()-limit),"legacy":d.mode=="legacy_floor"}
+	return {"ok":true,"state":d,"levels":conf.levels,"limit":limit,"n":total,"opened":opened,"owner":who,"level":int(p.level),"current_over":maxi(0,total-limit),"legacy":d.mode=="legacy_floor"}
 static func room(p:Dictionary,legacy:int)->Dictionary:
 	var d=inspect(p,legacy)
 	if not d.ok:return d

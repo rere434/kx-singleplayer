@@ -158,9 +158,9 @@ func claim(p:Dictionary,target:String,t:int,growth)->Dictionary:
 	elif target=="yuan":
 		var ys=Yuan.status(p)
 		if not ys.ok or not ys.get("exists",false) or not Yuan.source_ok(source) or not Yuan.policy().get("enabled",false) or Breeder.active(p):return no("须已凝结当前原元婴，且不处在独立保育模式。")
-		var r=ys.data;earned=mini((130-int(r.level))*int(r.basis)-int(r.xp),amount_for(int(r.basis),cfg.yuan_permille))
+		var r=ys.data;earned=mini((Yuan.level_cap(p,source)-int(r.level))*int(r.basis)-int(r.xp),amount_for(int(r.basis),cfg.yuan_permille))
 		if earned<1:return no("元婴已满或本机奖励关闭。")
-		Yuan.apply(c,{"hero":0,"yuan":earned,"bound":true},step)
+		Yuan.apply(c,{"hero":0,"yuan":earned,"bound":true},step,source)
 		if c.level!=p.level or c.xp!=p.xp or not Yuan.status(c).ok:return no("元婴或人物经验记录冲突。")
 	elif target.begins_with("pet:"):
 		var key=target.trim_prefix("pet:")

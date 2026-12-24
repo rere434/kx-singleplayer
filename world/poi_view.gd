@@ -111,7 +111,7 @@ func mark_selection()->bool:
 	if not r.reachable or world.state().map!=_key:return false
 	var c=Vector2i(r.cell[0],r.cell[1])
 	if not world.is_reachable_cell(c):return false
-	var npc_id=str(r.get("npc_id","")) if r.kind=="原NPC图标" and not r.get("quests",[]).is_empty() else ""
+	var npc_id=str(r.get("npc_id","")) if r.kind=="原NPC图标" and (not r.get("quests",[]).is_empty() or (r.get("map_id")=="1000" and r.get("npc_id")=="4882" and r.cell==[266,232] and preload("res://game/pet_classroom.gd").npc_identity(_root))) else ""
 	point_chosen.emit(r.map_id,c,str(r.label),npc_id)
 	hide()
 	return true

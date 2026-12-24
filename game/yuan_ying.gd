@@ -57,10 +57,12 @@ static func owner(p:Dictionary)->Dictionary:
 	return {} if r.is_empty() else {"name":r.name,"leader":int(r.leader),"school":int(r.school_id)}
 static func owner_matches(a,b)->bool:
 	return a is Dictionary and b is Dictionary and a.size()==3 and b.size()==3 and a.get("name")==b.get("name") and Role._exact_int(a.get("leader"),int(b.leader),int(b.leader)) and Role._exact_int(a.get("school"),int(b.school),int(b.school))
+static func level_cap(p:Dictionary,source:String="")->int:
+	return load("res://game/ascension_authority.gd").training_cap(p,source)
 static func status(p:Dictionary)->Dictionary:
 	if not p.has(KEY):return {"exists":false,"ok":true}
 	var r=p[KEY]
-	if not r is Dictionary or r.size()!=(7 if r.has(Development.KEY) else 6) or r.get("schema")!=SCHEMA or not owner_matches(r.get("owner"),owner(p)) or owner(p).is_empty() or r.get("look")!=FACE or not Role._exact_int(r.get("level"),1,130) or not Role._exact_int(r.get("xp"),0,1000000) or not Role._exact_int(r.get("basis"),1,1000000):return bad("元婴记录无法核验；不删除、不覆盖。")
+	if not r is Dictionary or r.size()!=(7 if r.has(Development.KEY) else 6) or r.get("schema")!=SCHEMA or not owner_matches(r.get("owner"),owner(p)) or owner(p).is_empty() or r.get("look")!=FACE or not Role._exact_int(r.get("level"),1,level_cap(p)) or not Role._exact_int(r.get("xp"),0,1000000) or not Role._exact_int(r.get("basis"),1,1000000):return bad("元婴记录无法核验；不删除、不覆盖。")
 	if int(r.xp)>=int(r.basis):return bad("元婴经验余额与等级记录不符；不覆盖。")
 	var normalized=r.duplicate(true)
 	normalized.owner=owner(p)
@@ -90,7 +92,7 @@ static func commit(p:Dictionary,source:String,q:Dictionary,writer:Callable)->Dic
 	return {"ok":true,"message":"已凝结独立元婴。"}
 static func combat_record(p:Dictionary,source:String)->Dictionary:
 	var st=status(p);var cfg=policy()
-	if not st.ok or not st.get("exists",false) or cfg.is_empty() or not cfg.enabled or not Role._exact_int(p.get("level"),1,1000000) or not source_ok(source):return {}
+	if not st.ok or not st.get("exists",false) or cfg.is_empty() or not cfg.enabled or not Role._exact_int(p.get("level"),1,1000000) or not source_ok(source) or int(st.data.level)>level_cap(p,source):return {}
 	var gear={}
 	if not st.data.get(Development.KEY,{}).get("slots",{}).is_empty():gear=Development.source_facts(source)
 	return {"record":st.data,"cfg":cfg,"hero_level":int(p.level),"gear":gear}
@@ -103,7 +105,7 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	new.name="元婴（原头像）";new.source_appearance=FACE;new.source_type="yuan"
 	new.right_hand="";new.auto_template="hero1"
 	# Immortal body and origin of god power are independent; no transfer.
-	new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006");new.skills.erase("200115")
+	new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006");new.skills.erase("200115");new.skills.erase("400040");new.skills.erase("500055")
 	if hero.get("shura_gp_locked_body",false):new.skills.erase("300000")
 	# Main-body socket reductions and recorded source power are equipment-specific.
 	new.erase("socket_reduce_pct");new.erase("socket_recorded_power");new.erase("socket_weapon_damage");new.erase("socket_experience_proof")
@@ -120,29 +122,31 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	return new
 # Selected-at-settlement rule is local. Body cap follows 5670 GodLevelType rows.
 # With both created, same-level uses 100/10 (StrRes 161330/332).
-static func split(p:Dictionary,snap:Dictionary,amount:int)->Dictionary:
+static func split(p:Dictionary,snap:Dictionary,amount:int,source:String="")->Dictionary:
 	if not snap.has("yuanying"):return {"ok":true,"hero":amount,"yuan":0,"bound":false}
 	var r=snap.yuanying;var st=status(p)
 	if not r is Dictionary or r.size()!=5 or not st.ok or not st.get("exists",false) or r.get("record")!=st.data or r.get("hero_level")!=int(p.get("level",0)) or r.get("battle_id")!=snap.get("battle_id") or r.get("active") not in ["hero","yuan"]:return bad("元婴参战及经验快照不符，未领取。")
 	# Breeder's local mode gets exclusive owner experience, not simultaneous Yuan split.
 	if r.get("exclusive_breeder")!=false:return bad("保育员与元婴分流互斥。")
-	var h=int(p.level);var y=int(st.data.level);var hv=0;var yv=0
-	if h>=130 and y>=130:pass
-	elif h>=130:yv=amount
-	elif y>=130:hv=amount
+	var cap=level_cap(p,source);var h=int(p.level);var y=int(st.data.level);var hv=0;var yv=0
+	if y>cap:return bad("当前原仙阶与元婴成长资格不能同源验证；不领取。")
+	if h>=cap and y>=cap:pass
+	elif h>=cap:yv=amount
+	elif y>=cap:hv=amount
 	else:
 		var higher=h>y if r.active=="hero" else y>h
 		var main=int(amount*8/10) if higher else amount
 		var sub=int(amount*3/10) if higher else int(amount/10)
 		hv=main if r.active=="hero" else sub;yv=sub if r.active=="hero" else main
 	return {"ok":true,"hero":int(hv),"yuan":int(yv),"bound":true}
-static func apply(p:Dictionary,r:Dictionary,hero_step:int)->void:
+static func apply(p:Dictionary,r:Dictionary,hero_step:int,source:String="")->void:
+	var cap=level_cap(p,source) if r.bound else 130
 	if p.has(XPProgress.KEY):
-		var normalized=XPProgress.apply_hero(p,int(r.hero),hero_step,maxi(130,int(p.level)) if r.bound else 250)
+		var normalized=XPProgress.apply_hero(p,int(r.hero),hero_step,maxi(cap,int(p.level)) if r.bound else 250)
 		if not normalized.ok:return
 	else:
 		p.xp+=int(r.hero)
-		while p.xp>=hero_step and (not r.bound or int(p.level)<130):p.xp-=hero_step;p.level+=1
+		while p.xp>=hero_step and (not r.bound or int(p.level)<cap):p.xp-=hero_step;p.level+=1
 	if not r.bound:return
 	var rec=p[KEY]
 	# Existing M30 records don't contain proof of their original creation level.
@@ -151,9 +155,9 @@ static func apply(p:Dictionary,r:Dictionary,hero_step:int)->void:
 		var d=Development.fresh(int(rec.level),Development.settings())
 		if not d.is_empty():rec[Development.KEY]=d
 	rec.xp+=int(r.yuan)
-	while rec.xp>=rec.basis and int(rec.level)<130:rec.xp-=rec.basis;rec.level+=1
+	while rec.xp>=rec.basis and int(rec.level)<cap:rec.xp-=rec.basis;rec.level+=1
 	# Hold a valid capped remainder without silently erasing any old progress.
-	if rec.level>=130:rec.xp=mini(rec.xp,int(rec.basis)-1)
+	if rec.level>=cap:rec.xp=mini(rec.xp,int(rec.basis)-1)
 
 static func development_request(p:Dictionary,source:String,kind:String,request:Dictionary)->Dictionary:
 	var st=status(p);var cfg=policy()

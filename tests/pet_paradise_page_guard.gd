@@ -32,9 +32,11 @@ func run():
 	if not ck(page.logic.rows.size()==7 and not page.logic.rows.has("4") and page.logic.authority(profile).ok and not profile.has(P.KEY),"actual source7 + actual earned rank11 owner"):done();return
 	ck(page.logic.rows["1"].raw==[1000000,130,1,0,0,0,0,0] and page.logic.fee("1")==100 and start>=100,"source raw price/all conditions and local fee")
 	ck(not page.build_button.disabled and page.enter_button.disabled and page.raw_art_count==0,"missing true DDS visibly schematic; first building cannot bypass")
-	for key in ["2","3","5","6","7","8"]:
+	for key in ["3","5","6","7","8"]:
 		page.buttons[key].pressed.emit();await process_frame
 		ck(page.build_button.disabled and page.enter_button.disabled and not page.logic.quote(profile,key).ok,"unsupported "+key+" no charge or entry")
+	page.buttons["2"].pressed.emit();await process_frame
+	ck(not page.build_button.disabled and page.enter_button.disabled and page.logic.classroom_ready(),"actual original classroom source gives separately gated remote class building")
 	page.buttons["1"].pressed.emit()
 	var mortal=profile.duplicate(true);mortal.erase(P.Rank.KEY)
 	ck(not page.logic.quote(mortal,"1").ok,"mortal denied")
@@ -64,4 +66,14 @@ func run():
 	var copied=current.duplicate(true);copied.created_role.name=" অন্য";ck(not reopened.can_open(copied,"1").ok,"foreign owner cannot reuse receipt")
 	var q=current.duplicate(true);q[P.KEY].buildings["1"].silver=1
 	ck(reopened.ledger(q).is_empty() and not reopened.can_open(q,"1").ok,"tampered amount blocks access without rewriting")
+	# Actual separately funded second remote building and distinct persistent receipt.
+	page.classroom_requested.connect(func():visits+=1)
+	page.buttons["2"].pressed.emit();await process_frame
+	page.build_button.pressed.emit();await process_frame
+	page.verify.get_ok_button().pressed.emit();page.verify.hide();await process_frame
+	var last=Disk.unpack_slot(Disk.read_json(slot).value).profile
+	var r=reopened.ledger(last)
+	ck(int(last.gold)==start-200 and r.buildings.size()==2 and r.buildings["1"].uid!=r.buildings["2"].uid and reopened.can_open(last,"2").ok,"actual second separate100 silver, two distinct UIDs and cold open")
+	page.enter_button.pressed.emit();await process_frame
+	ck(visits==2 and writes==3 and FileAccess.get_sha256(slot)==sha,"actual remote classroom button, no tuition before enrollment")
 	done()

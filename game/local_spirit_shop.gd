@@ -200,7 +200,7 @@ static func ledger(p:Dictionary)->Dictionary:
 		if not a.purchase.is_empty():return {}
 	else:
 		var r=a.purchase
-		if (r.size()!=5 if not r.has("kind") else (r.size()!=6 or r.kind!="appearance_portrait")) or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
+		if (r.size()!=5 if not r.has("kind") else (r.size()!=6 or r.kind not in ["appearance_portrait","pet_class_fee"])) or (r.get("kind")=="pet_class_fee" and (str(r.get("id","")) not in ["1","2","3","4","5"] or r.get("price")!=10)) or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
 	return a.duplicate(true)
 ## Pure wallet candidate. Callers must first prove an exact original item's
 ## consumer, authoritative price and fresh source. No item is issued here.

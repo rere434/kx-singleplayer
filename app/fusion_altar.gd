@@ -117,6 +117,7 @@ func rebuild():
 		var b=act(title,"幻兽乐园",host.pet_paradise_page);b.name="PetParadiseEntry"
 		var icon=src("ani/control.ani","PetScenario_EnterBtn","data/interface/petscenario/")
 		if icon!=null:b.icon=icon;b.expand_icon=true
+	if not host.training and host.profile.has("local_pet_classroom_v1") and host.has_method("pet_classroom_page"):act(title,"家长管理",host.pet_classroom_page.bind("manage"))
 	act(title,"返回探索",func():host.enter_world())
 	var under=pad(col,true,6);under.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var lead=pad(panel(under,Color("#20253b")),false,4);lead.size_flags_horizontal=Control.SIZE_EXPAND_FILL

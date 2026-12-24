@@ -8,6 +8,7 @@ import atexit
 from plain_config import choose
 from fx_baker import c3, bake
 from native_action_attachment_audit import audit as action_attachment_audit, normalize as action_attachment_queries
+from formation_media_audit import audit as formation_media_audit, FORMS as FORMATION_ROOTS
 
 
 # Independent SkillStatus rows, recovered from the actual client table. These
@@ -192,11 +193,13 @@ def main():
  p.add_argument('--resume-root',type=Path,help='Use an independent persistent, content-addressed group cache when preparing a staging manifest')
  p.add_argument('--admitted-only',action='store_true',help='Only bake the current verified admission snapshot rank media dependencies')
  p.add_argument('--limit-new-groups',type=int,help='Stop at a safe persisted group checkpoint without publishing a half manifest; repeat to resume')
+ p.add_argument('--formation-media-only',action='store_true',help='prepare exact 3-slot lifecycle candidates for nine known native formation roots into a separate diagnostic cache; no layout/timing/playback claim')
  p.add_argument('--action-attachment',action='append',default=[],help='explicit look:weapon:action; prepare only exact original row candidates with same-directory motion into diagnostic cache; never runtime bind')
  p.add_argument('--allow-inferred-materials',action='store_true',help='Opt in to historical same-number material preview; never label inferred as exact')
  a=p.parse_args();root=a.root.resolve();cache=a.cache.resolve();project=Path(__file__).resolve().parents[1]
  if a.limit_new_groups is not None and a.limit_new_groups<1:p.error('limit must be positive')
  if a.skills and a.admitted_only:p.error('--skills and --admitted-only are distinct selections')
+ if a.formation_media_only and (a.skills or a.admitted_only or a.resume_root or a.action_attachment or a.allow_inferred_materials):p.error('formation media diagnostic requires its own direct --cache and exact materials without other selections')
  if a.action_attachment and (not a.skills or a.resume_root):p.error('action attachment diagnostic requires explicit --skills and its own direct --cache')
  try:queries=action_attachment_queries(a.action_attachment)
  except ValueError as err:p.error(str(err))
@@ -209,6 +212,8 @@ def main():
  resume.mkdir(parents=True,exist_ok=True)
  # Direct fx_prepare also stages atomically; Prepare-Local supplies its own stage.
  direct_stage=None
+ if (resume/'formation-effects.json').exists() and not a.formation_media_only:p.error('choose a separate runtime cache, not a formation candidate cache')
+ if a.formation_media_only and (resume/'effects.json').exists():p.error('choose a separate formation candidate cache, not a runtime cache')
  if a.resume_root is None:
   if (a.admitted_only or a.skills) and (resume/'effects.json').is_file():
    old=json.loads((resume/'effects.json').read_text(encoding='utf-8'))
@@ -223,10 +228,12 @@ def main():
  cache.mkdir(parents=True,exist_ok=True)
  fields={'strIntoneEffect':('intone','caster'),'strIntoneScreenEffect':('intone','screen'),'strAtkEffect':('attack','caster'),'strAtkScreenEffect':('attack','screen'),'strGroundEffect':('hit','ground'),'strGScreenEffect':('hit','screen'),'strDirEffect':('hit','target'),'strHitEffect':('hit','target'),'strHitScreenEffect':('hit','screen'),'strBackEffect':('back','caster'),'strBackScreenEffect':('back','screen')}
  groups={};dirs=scan_sources(sources)
- try:attachments=action_attachment_audit(root,queries,a.extra_fx,dirs=dirs) if queries else {}
+ try:
+  attachments=action_attachment_audit(root,queries,a.extra_fx,dirs=dirs) if queries else {}
+  formation=formation_media_audit(root,a.extra_fx,dirs=dirs) if a.formation_media_only else {}
  except (OSError,ValueError,UnicodeError) as err:p.error(str(err))
  audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
- routes={};idset=set(a.skills or []);needed=set()
+ routes={};idset=set(FORMATION_ROOTS) if a.formation_media_only else set(a.skills or []);needed=set()
  magic=choose(root,'ini/sdb_tsv/MagicType.tsv')
  if magic is None:p.error('no previously prepared MagicType.tsv in selected resource root')
  with magic.open(encoding='utf-8-sig') as f:
@@ -238,7 +245,7 @@ def main():
    actions={k:r[k] for k in ['bHasIntone','uIntoneAction','uIntoneDelay','bHasAtk','uAtkAction','uAtkDelay','bHasFly','uFlyIndex','bHasHit','uHitAction','uHitCount','uHitInterval','bHasBack','uBackAction','uTimeDelayBeforeStart','uNextDelay']}
    routes[sid+':'+lv]=dict(groups=g,sounds=sounds,actions=actions)
 
- if idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
+ if not a.formation_media_only and idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
  # Static selection is frozen from the actual Godot source admission (not a
  # list of all spells). Accept only exact route hashes in this user's source.
  selection=Path(__file__).with_name('fx_admitted_rows.json')
@@ -261,7 +268,7 @@ def main():
  else:
   for k,r in routes.items():
    if not idset or k.partition(':')[0] in idset:needed.update(x['name'] for x in r['groups'])
- admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'selection':'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
+ admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
 
  # Exact source model/action 401 associations for the four Bamboo Trial foes.
  # These may not be referenced by MagicType; don't invent a group by appearance.
@@ -292,6 +299,12 @@ def main():
  for refs in traps.values():needed.update(v for v in refs if v!="NULL")
 
  needed.update(attachments.get("private_candidate_bake_groups",[]))
+ if a.formation_media_only:
+  # This is an isolated diagnostic selection, not a skill-route/cache update.
+  needed=set(formation['private_lifecycle_bake_groups'])
+  arrays={k:[s['group'] for s in v['slots']] for k,v in formation['rows'].items() if v['valid_source_contract']}
+  status={};flight={};traps={}
+
 
  # Existing priority source holes are explicit, never filled by similarly named groups.
  # Prioritize actual admitted cast/status/flight/array/trap dependencies even in full-table mode.
@@ -375,8 +388,10 @@ def main():
   if direct_stage is not None:
    for g in groups.values():
     if 'src' in g:g['src']='atlases/'+filehash(cache/g['src'])+'.webp'
-  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed')
- atomic_json((resume if direct_stage is not None else cache)/'effects.json',result)
+  if a.formation_media_only:routes={k:v for k,v in routes.items() if k in arrays}
+  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed')
+ if a.formation_media_only:result.update(runtimePlayback='not_enabled',candidateSchema='kx.formation_effect_candidates/1')
+ atomic_json((resume if direct_stage is not None else cache)/('formation-effects.json' if a.formation_media_only else 'effects.json'),result)
  if direct_stage is not None:
   direct_stage.cleanup();direct_guard.__exit__(None,None,None);atexit.unregister(direct_guard.__exit__)
  print(json.dumps({'coverage':result['coverage'],'admission':admission,'incremental':stats},ensure_ascii=False))

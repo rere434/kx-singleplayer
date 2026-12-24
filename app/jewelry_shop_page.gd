@@ -119,7 +119,7 @@ func add_grid(frame:Control,shelf:bool):
 		else:
 			pos(b,32+(i%8)*35,43+floori(i/8.)*35,33,33);bag_buttons.append(b);b.pressed.connect(select_bag.bind(i))
 			var q=txt(b,"",10,Color.WHITE);q.add_theme_constant_override("outline_size",3);q.add_theme_color_override("font_outline_color",Color("#382e28"));q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;pos(q,1,12,29,20);badges.append(q)
-func vendor_text()->Dictionary:return {"policy": "user://jewelry_shop.local.json", "title": "饰品试营业", "note": "原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。", "help": "本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。原店的修理功能本机未接。", "status": "选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。", "caption": "依普通商店实图重排；并非饰品NPC原拍。", "shop_tip": "查看本机饰品店说明"}
+func vendor_text()->Dictionary:return {"policy": "user://jewelry_shop.local.json", "title": "饰品试营业", "note": "原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。", "help": "本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。人物背包入口开的饰品铺左下可选修理；功能只在此柜台已接通时显示。", "status": "选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。", "caption": "依普通商店实图重排；并非饰品NPC原拍。", "shop_tip": "查看本机饰品店说明"}
 func setup(p:Dictionary,root_dir:String)->Dictionary:
 	var labels=vendor_text()
 	profile=p;source=root_dir;resolver.root_path=source;size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL

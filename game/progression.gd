@@ -98,11 +98,11 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if not soul.ok:return soul
 	var award=preload("res://game/school_assistance.gd").reward_adjustment(p,res,book,ordinary_breeder)
 	if not award.ok:return award
-	var base_route=Yuan.split(p,res,int(award.xp))
+	var base_route=Yuan.split(p,res,int(award.xp),initials.root_path)
 	if not base_route.ok:return base_route
 	var apply_pool=(not base_route.bound or potion.yuan) and (not Breeder.active(p) or potion.breeder)
 	var potion_extra=floori(float(award.xp)*int(potion.hero_pct)/100.) if apply_pool else 0
-	var xp_route=Yuan.split(p,res,int(award.xp)+potion_extra)
+	var xp_route=Yuan.split(p,res,int(award.xp)+potion_extra,initials.root_path)
 	if not xp_route.ok:return xp_route
 	var hero_draught=XpDraught.extra(int(base_route.hero),int(draught.hero)) if not Breeder.active(p) or draught.breeder else 0
 	var yuan_draught=XpDraught.extra(int(base_route.yuan),int(draught.yuan)) if base_route.bound else 0
@@ -123,13 +123,13 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if not office_xp.ok:return office_xp
 	xp_route.hero+=int(office_xp.bonus)
 	if p.has(XPProgress.KEY) and not training_award.diverted:
-		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(130,int(p.level)) if xp_route.bound else 250)
+		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(Yuan.level_cap(p,initials.root_path),int(p.level)) if xp_route.bound else 250)
 		if not xp_preview.ok:return xp_preview
 		xp_route.hero=int(xp_preview.accepted)
 	if draught.has("ledger"):p[XpDraught.KEY]=draught.ledger
 	if soul.added>0:p[Soul.KEY]=soul.ledger
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
-	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
+	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp),initials.root_path)
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
 	else:
 		if p.has(XPProgress.KEY):XPProgress.apply_hero(p,int(xp_route.hero),int(v.level_xp),250)

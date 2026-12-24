@@ -424,9 +424,9 @@ func refine(p:Dictionary,t:int,target:String,growth)->Dictionary:
 		# Original jade comes from unimplemented high-level仙展奇缘 quest; never grant a fake jade.
 		if (not settings.allow_yuan_local and int(p.inventory.get("2013395",0))<1) or not y.ok or not y.get("exists",false) or not Yuan.source_ok(root) or not Yuan.policy().get("enabled",false):return no("须真实元婴；本机选择关闭时还须持有已换成元婴模式的原历练玉佩。")
 		var a=y.data
-		gain=mini((130-int(a.level))*int(a.basis)-int(a.xp),maxi(1,ceili(float(a.basis)*d.active.reward_permille/1000.)))
+		gain=mini((Yuan.level_cap(p,root)-int(a.level))*int(a.basis)-int(a.xp),maxi(1,ceili(float(a.basis)*d.active.reward_permille/1000.)))
 		if gain<1:return no("元婴已满。")
-		Yuan.apply(c,{"hero":0,"yuan":gain,"bound":true},step)
+		Yuan.apply(c,{"hero":0,"yuan":gain,"bound":true},step,root)
 		if c.level!=p.level or c.xp!=p.xp or not Yuan.status(c).ok:return no("元婴经验未核。")
 	else:return no("未知经验对象。")
 	if gain<1:return no("目标经验已满，不消耗瓶。")

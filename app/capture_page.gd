@@ -34,6 +34,7 @@ class Ring extends Control:
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
 var pet_core
+var medal_button:Button
 var core_btn:Button
 var core_dialog:ConfirmationDialog
 var core_quote={}
@@ -261,6 +262,7 @@ func build_roster():
 	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
 	art_confirm=ConfirmationDialog.new();art_confirm.title="单机神技研习";art_confirm.ok_button_text="确认研习";art_confirm.cancel_button_text="取消";add_child(art_confirm)
 	art_confirm.confirmed.connect(_commit_art);art_confirm.canceled.connect(func():art_quote={})
+	medal_button=button("个体勋章",_medals,ops);medal_button.name="InspectPetStatMedals"
 	core_btn=button("内丹修为",_preview_core,ops)
 	core_dialog=ConfirmationDialog.new();core_dialog.title="内丹修为 · 综合素质";core_dialog.ok_button_text="领取本机修为";core_dialog.cancel_button_text="返回";add_child(core_dialog)
 	core_dialog.confirmed.connect(_commit_core);core_dialog.canceled.connect(func():core_quote={})
@@ -358,7 +360,7 @@ func redraw_seats(party:Array)->void:
 			if shown>int(q.get("total_stars",0)):b.text+=" / 本机%d★"%shown
 		b.tooltip_text="可从下方选择储备幻兽出征" if q.is_empty() else "选定 "+str(q.name)
 	var view_=system.carry_view(user_profile)
-	carry_count.text=("%d / %d 只"%[roster_rows.size(),int(view_.limit)]) if view_.ok else ("%d 只 / 上限待核"%roster_rows.size())
+	carry_count.text=("%d / %d 只%s"%[int(view_.n),int(view_.limit),("（随身%d）"%roster_rows.size()) if int(view_.n)>roster_rows.size() else ""]) if view_.ok else ("%d 只 / 上限待核"%roster_rows.size())
 	roster_space.bind_model(user_profile,int(system.cfg.local.pet_capacity),persist_profile,view_)
 	redraw_reserve()
 func redraw_reserve():
@@ -565,6 +567,7 @@ func render_details():
 	btn_open.tooltip_text=release.get("message","请先选择捕兽笼。")
 	cage_button_skin()
 	if not release.is_empty() and not release.ok:cage_stats.text+="\n"+str(release.message)
+	medal_button.disabled=p.is_empty()
 	pet_stats.text="没有可选幻兽。" if p.is_empty() else summary(p)+"\n编号："+str(p.id)
 	var cur=issuer.describe(p)
 	pet_stats.tooltip_text=cur
@@ -610,6 +613,9 @@ func render_details():
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
 
+func _medals()->void:
+	if not user_profile.get("pets",{}).has(picked_pet):return
+	var w=preload("res://app/pet_stat_medal_window.gd").new();add_child(w);w.open(user_profile,picked_pet,birth_ledger,root_path,face_for(user_profile.pets[picked_pet]))
 func _open_care()->void:
 	if not attached or not persist_profile.is_valid() or not user_profile.pets.has(picked_pet):return
 	if is_instance_valid(care_popup):return
@@ -674,11 +680,12 @@ func show_sighting(i:int)->void:
 func show_journal_pet(i:int)->void:
 	if i<0 or i>=journal_pets.item_count:return
 	journal_seen.deselect_all();journal_choice=journal_pets.get_item_metadata(i);journal_focus=journal_choice.uid
-	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location in ["archive","home"]
+	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location in ["archive","home","classroom"]
 	if journal_choice.location=="home":journal_detail.text+="\n当前在本机房屋幻兽仓库；探索 → 地图 → 本机房屋管理取出。";journal_jump.tooltip_text="非当前随身个体，先到本机房屋管理取出"
+	if journal_choice.location=="classroom":journal_detail.text+="\n在课堂托管；幻化炉 → 家长管理完成或早退，同一格仍占用。";journal_jump.tooltip_text="课堂托管个体不在出征名单"
 	else:journal_jump.tooltip_text=""
 func jump_journal()->void:
-	if journal_choice.is_empty() or journal_choice.location in ["archive","home"]:return
+	if journal_choice.is_empty() or journal_choice.location in ["archive","home","classroom"]:return
 	var key=journal_choice.key
 	if journal_choice.location=="cage":picked_cage=key;select_tab(1);pick_cage_card(key);return
 	picked_pet=key;select_tab(2)

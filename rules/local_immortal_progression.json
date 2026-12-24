@@ -1,0 +1,1 @@
+{"schema":"kx.local-immortal-quest/1","enabled":true,"allow_local":false,"repeat_same_day":false,"exchange_route":"client_token","stones_per_foe":1,"collect_slots":4,"trial_slots_base":4,"hp_base":900,"hp_step":150,"atk_base":160,"atk_step":20,"def_base":80,"def_step":12,"spd":110}

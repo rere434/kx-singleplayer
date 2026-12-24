@@ -1,6 +1,8 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "immortal_points": {"base":"immortal_points.json","file":"immortal_points.local.json","fields":{"enabled":{"type":"bool","label":"原地仙属性次数本机独立分配"},"hp_per":{"type":"int","min":1,"max":1000,"label":"每次生命"},"mp_per":{"type":"int","min":1,"max":1000,"label":"每次法力"},"atk_per":{"type":"int","min":1,"max":1000,"label":"每次攻击"},"def_per":{"type":"int","min":1,"max":1000,"label":"每次防御"},"spd_per":{"type":"int","min":1,"max":1000,"label":"每次敏捷"}}},
+    "local_immortal_progression": {"base":"local_immortal_progression.json","file":"local_immortal_progression.local.json","fields":{"enabled":{"type":"bool","label":"启用高级本机地仙试炼"},"allow_local":{"type":"bool","label":"允许真实原种替代（严格原服尚缺）"},"repeat_same_day":{"type":"bool","label":"单机今日可重复收集（默认每日16敌）"},"exchange_route":{"type":"enum","choices":["client_token","historical_banner"],"label":"5670飞升令或旧指南分阶应劫幡"},"stones_per_foe":{"type":"int","min":1,"max":5,"label":"每真击败敌人本机掉石，非原值"},"collect_slots":{"type":"int","min":1,"max":6,"label":"单机收石战敌人数量"},"trial_slots_base":{"type":"int","min":2,"max":6,"label":"二阶首战敌人数，随阶增长"},"hp_base":{"type":"int","min":1,"max":30000,"label":"本机敌人基础生命"},"hp_step":{"type":"int","min":0,"max":5000,"label":"随仙阶增加生命"},"atk_base":{"type":"int","min":1,"max":5000,"label":"本机敌人基础攻击"},"atk_step":{"type":"int","min":0,"max":1000,"label":"随阶攻击"},"def_base":{"type":"int","min":1,"max":3000,"label":"本机敌人基础防御"},"def_step":{"type":"int","min":0,"max":500,"label":"随阶防御"},"spd":{"type":"int","min":1,"max":1000,"label":"本机敌人速度"}}},
     "pet_roster_space": {"base":"pet_roster_space.json","file":"pet_roster_space.local.json","fields":{"new_adventure_mode":{"type":"enum","choices":["guide_progression","legacy_floor"],"label":"新冒险的随身幻兽容量","source":"原资料：13起、到等级逐格免费开启至31；旧本机选择沿用本机容量底线。只影响以后建角，不缩已建档，不改变战斗出阵位。"}}},
     "immortal_strikes": {"base":"immortal_strikes.json","file":"immortal_strikes.local.json","fields":{"enabled":{"type":"bool","label":"启用原地仙单攻金刚破、漫天箭雨"},"gate_mode":{"type":"enum","choices":["original_grade","first_ascension_local"],"label":"严格原地仙6/3阶，或本机明确初飞提前开放","source":"官网和原树门槛真实；提前开放为可选本机玩法，不赠仙阶、贡献或神力。"}}},
     "hatch_repurchase": {"base":"hatch_repurchase.json","file":"hatch_repurchase.local.json","fields":{"mode":{"type":"enum","choices":["reference_only","local_same_species_repurchase"],"label":"孵化所单只同种重购换蛋","source":"默认仅查看；选择本机单只重购使用原孵化所购蛋价格，并非原服轮回价格，不发功德、不批量放生。"}}},
@@ -69,6 +71,7 @@
         "yuan_limit": {"type":"int","min":1,"max":10,"label":"元婴独立日限","source":"官网10次，本机只可更严格。"}
       }
     },
+    "pet_stat_medals": {"base":"pet_stat_medals.json","file":"pet_stat_medals.local.json","fields":{"enabled":{"type":"bool","label":"幻兽本人原属性勋章","source":"官网已核每枚同项1%。只落实已核初始维度，不把成长未知当满。"},"rounding":{"type":"enum","choices":["floor","nearest"],"label":"入场整数属性取整","source":"原服取整未知，默认向下，可改就近。"}}},
     "pet_feed": {
       "base": "pet_feed.json", "file": "pet_feed.local.json",
       "fields": {
@@ -104,6 +107,13 @@
     "sparring": {
       "base": "sparring_policy.json", "file": "sparring.local.json",
       "fields": {"max_enemies":{"type":"int","min":2,"max":10,"label":"无奖自选演武最大敌方人数","source":"单机可用上限；原2敌常规遭遇、2/3练功、原委托不变。"}}
+    },
+    "pet_classroom": {
+      "base":"local_pet_classroom.json","file":"local_pet_classroom.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"本机幻兽五维课程报名","source":"停止新报名不删除正在托管的幻兽"},
+        "duration_seconds":{"type":"int","min":1,"max":2700,"label":"每堂课本机秒数","source":"官网45分钟=2700，本机可选快进；原100增量/2400上限/日5不改"}
+      }
     },
     "pet_paradise": {
       "base":"local_pet_paradise.json","file":"local_pet_paradise.local.json",

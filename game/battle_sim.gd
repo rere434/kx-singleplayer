@@ -101,6 +101,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			for sid in extra.granted(profile):
 				var row:Dictionary=extra.current_row(profile,sid)
 				if not row.get("world_passive",false):_school_rows[sid]=row
+	var medal_policy=preload("res://game/pet_stat_medals.gd").rules()
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
@@ -153,6 +154,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and not GP.binds(key,_school_rows[key])))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
+			var immortal=preload("res://game/immortal_points.gd").bonus(profile,book.pet_offices.root_path)
+			h+=int(immortal.hp);mp+=int(immortal.mp);a+=int(immortal.atk);d+=int(immortal.def);s+=int(immortal.spd)
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts,book.addition_source)
 			var protected=book.armor.stats(profile,d,s,book.addition_source,Gear.speed_parts(profile,book.catalog.items));d=protected[0];s=protected[1]
@@ -186,6 +189,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			var xp_gem=preload("res://game/xp_gem_reward.gd").capture(profile,book)
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
+			preload("res://game/pet_stat_medals.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,medal_policy)
 			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)
 			var source_core=book.pet_core.apply_start(u,profile,ref_id,active)
 			if not source_core.is_empty():

@@ -618,6 +618,8 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
+	if logical_id=="1000" and npc_id=="4882" and source_cell==Vector2i(266,232) and world_view.can_talk_source_quest(false) and world_view.state().map=="centercity03" and preload("res://game/pet_classroom.gd").npc_identity(source):
+		pet_classroom_page("npc");return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
 	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.multi_hunt) and story_journal.multi_hunt.from_here(logical_id,npc_id,source_cell):return
@@ -689,7 +691,7 @@ func _record_achievements_here():
 	person_achievement_writing=false
 	if result.get("ok",false):profile.clear();profile.merge(candidate,true)
 func _store_slot(candidate:Dictionary,pos:Dictionary)->Dictionary:
-	if sparring_backup.has("disaster_plan"):return {"ok":false,"message":"九战预演不会写入正式档。"}
+	if sparring_backup.has("disaster_plan") or sparring_backup.has("advanced_immortal"):return {"ok":false,"message":"独立试炼只能保存本次合法战绩，不使用普通存档入口。"}
 	if not preload("res://game/experience_progression.gd").source_matches(candidate,book.experience_source):return {"ok":false,"message":"源经验曲线身份不符，未保存。"}
 	var r=Disk.write_json_if_sha(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))),slot_revision)
 	if r.get("ok",false):
@@ -811,7 +813,53 @@ func formal_ascension_page()->void:
 	if preload("res://game/role_creation.gd").opening_mode(profile)!="adventure":return
 	shell("formal_ascension");header_tag.text="OFFLINE / 本机飞升"
 	var wrap=vbox(margin(panel(body),8),4);var form=preload("res://app/disaster_ascension_page.gd").new();wrap.add_child(form);form.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	form.back_requested.connect(home);form.start_requested.connect(_start_formal_ascension.bind(form));form.ascend_requested.connect(_confirm_formal_ascension.bind(form));form.setup(source,profile)
+	form.back_requested.connect(home);form.start_requested.connect(_start_formal_ascension.bind(form));form.ascend_requested.connect(_confirm_formal_ascension.bind(form));form.advanced_requested.connect(advanced_immortal_page);form.setup(source,profile)
+var advanced_immortal_logic
+func advanced_immortal_page():
+	if screen not in ["home","formal_ascension","advanced_immortal","battle"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	var Logic=preload("res://game/local_immortal_progression.gd")
+	shell("advanced_immortal");header_tag.text="OFFLINE / 本机高级地仙"
+	if advanced_immortal_logic==null or advanced_immortal_logic.source.root!=source or advanced_immortal_logic.cfg!=Logic.config() or not advanced_immortal_logic.source.current():
+		advanced_immortal_logic=Logic.new()
+		var pre=advanced_immortal_logic.prepare(source)
+		if not pre.ok:
+			var wrap=vbox(margin(panel(body),8),4);wrap.add_child(btn("返回资源台",home));tell(pre.message);return
+	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/advanced_immortal_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(func():
+		shell("home");formal_ascension_page())
+	view.refresh_requested.connect(advanced_immortal_page)
+	view.fight_requested.connect(_start_advanced_immortal.bind(view))
+	view.setup(advanced_immortal_logic,profile,_commit_mode_candidate.bind("advanced_immortal",source))
+func _start_advanced_immortal(kind:String,view):
+	if screen!="advanced_immortal" or not is_instance_valid(view) or view.is_queued_for_deletion() or view.model!=advanced_immortal_logic or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or not _points_valid_for_battle():return
+	var plan=advanced_immortal_logic;var r=plan.start_battle(book,profile,kind,int(Time.get_unix_time_from_system())%2000000000)
+	if not r.ok:view.status.text=r.message;tell(r.message);return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"advanced_immortal":plan,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	auto_t.stop();automated=false;sim=r.sim;avatar_ids=r.avatars
+	shell("battle");battle_layout()
+	for unit in sim.units.values():
+		if unit.side=="enemy" and not stage.loaded.get(unit.id,false):
+			exit_battle();tell("本机替代战未能真实呈现原敌身体；未提交材料/晋升。");return
+	tell(r.message)
+func _refresh_advanced_immortal_battle(hud):
+	var plan=sparring_backup.advanced_immortal;var b=hud.ftr.get_node_or_null("AdvancedImmortalBattleClaim")
+	if b==null:
+		b=btn("保存本机真实战绩",_claim_advanced_immortal_battle);b.name="AdvancedImmortalBattleClaim";hud.ftr.add_child(b)
+	b.visible=sim.result=="win" and not plan.settled;b.disabled=not b.visible or battle_presentation_blocked()
+	header_tag.text="本机"+("收取原材料" if plan.live.kind=="collect" else "高级渡劫")
+	hud.leave_btn.text="返回地仙进阶" if sim.result!="" else "放弃本次独立战斗"
+	hud.leave_btn.tooltip_text="未保存真实胜利不会发材料或待飞升；普通奖励关闭。"
+func _claim_advanced_immortal_battle():
+	if screen!="battle" or not sparring_backup.has("advanced_immortal") or battle_presentation_blocked() or not _wild_slot_current() or training or block_save or xp_source_mismatch:return
+	if source!=sparring_backup.root or SLOT!=sparring_backup.slot or sparring_backup.slot_sha!=_wild_slot_sha():tell("原档期间发生变化，未覆盖。");return
+	var plan=sparring_backup.advanced_immortal;var q=plan.settle(profile)
+	if not q.ok:tell(q.message);return
+	if not preload("res://game/experience_progression.gd").source_matches(q.profile,book.experience_source):tell("原经验来源不符。");return
+	var written=Disk.write_json_if_sha(SLOT,Disk.pack_slot(q.profile,world_record,str(scan_result.get("version",""))),slot_revision)
+	if not written.ok:tell("本次真实胜利尚未保存，可重试。");return
+	slot_revision=str(written.sha256);sparring_backup.slot_sha=_wild_slot_sha()
+	profile.clear();profile.merge(q.profile,true);plan.confirm_saved();refresh_battle();tell(q.message)
+
 func _start_formal_ascension(mode:String,form)->void:
 	if screen!="formal_ascension" or not is_instance_valid(form) or form.is_queued_for_deletion() or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or form.plan.root_path!=source or not _points_valid_for_battle():return
 	var plan=form.plan;var r=plan.begin(book,profile,mode,int(Time.get_unix_time_from_system())%2000000000)
@@ -955,6 +1003,10 @@ func sparring_start(ids:Array,pet_trial:bool=false)->void:
 	sim=chosen.sim;avatar_ids=chosen.avatars
 	shell("battle");battle_layout();tell(str(chosen.get("label","自选演武"))+" · 不计任务、胜场或装备奖励。")
 func _points_valid_for_battle()->bool:
+	if not training and profile.has("local_immortal_progress_v1") and not preload("res://game/ascension_authority.gd").effective_status(profile,source).ok:
+		tell("已获高级地仙记录与当前来源不符，不静默降阶出战。");return false
+	if not training and profile.has("local_immortal_attributes_v1") and not preload("res://game/immortal_points.gd").status(profile,source).ok:
+		tell("独立仙阶分配记录异常，原档不变。");return false
 	var additions=preload("res://game/addition_state.gd")
 	if not training:
 		var raw=profile.get("armor_worn_v1",{})
@@ -1318,6 +1370,7 @@ func refresh_battle()->void:
 		hud.summary.tooltip_text="本机编排的首领机制；只降低即时直接伤害，不减独立流血。非官网技能。"
 	stage.update_state(snap)
 	if sparring_backup.has("disaster_plan"):_refresh_disaster_practice(hud)
+	if sparring_backup.has("advanced_immortal"):_refresh_advanced_immortal_battle(hud)
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
@@ -1325,6 +1378,8 @@ func refresh_battle()->void:
 		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
+			if sparring_backup.has("advanced_immortal"):
+				tell("本机独立晋升战："+str(sim.result)+"；无普通奖励。"+("真实胜利已保存。" if sparring_backup.advanced_immortal.settled else "胜利后请保存本机战绩。"));return
 			if sparring_backup.has("disaster_plan"):
 				var dp=sparring_backup.disaster_plan
 				if sparring_backup.get("formal_ascension",false):
@@ -1525,6 +1580,8 @@ func exit_battle()->void:
 	if not hunt_session.is_empty():
 		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
+		if sparring_backup.has("advanced_immortal"):
+			sparring_backup.advanced_immortal.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};advanced_immortal_page();return
 		if sparring_backup.has("disaster_plan"):
 			var dp=sparring_backup.disaster_plan
 			if sparring_backup.get("formal_ascension",false) and dp.state=="failed" and not dp.asc_cfg.retry_on_defeat and not dp.settled and not _settle_formal_ascension():return
@@ -1817,12 +1874,30 @@ func jewelry_page()->void:
 	pg.repair_requested.connect(repair_page);pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_paradise_page()->void:
-	if screen!="pets" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if screen not in ["pets","pet_classroom"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("pet_paradise");header_tag.text="OFFLINE  /  幻兽乐园"
 	var pg=preload("res://app/pet_paradise_page.gd").new();body.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
-	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.setup(profile,source)
+	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.setup(profile,source)
+
+func pet_classroom_page(entry:String)->void:
+	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	var allow=false
+	var back=Callable(self,"pet_page")
+	if entry=="remote" and screen=="pet_paradise":
+		var hub=preload("res://game/pet_paradise.gd").new()
+		if not hub.prepare(source) or not hub.can_open(profile,"2").ok:return
+		allow=true;back=Callable(self,"pet_paradise_page")
+	elif entry=="npc" and screen=="world":
+		var state=world_view.state() if is_instance_valid(world_view) else {}
+		if state.get("map")!="centercity03" or state.get("poi_domain")!="1000" or state.get("poi_npc_id")!="4882" or state.get("poi_cell")!=[266,232] or not world_view.can_talk_source_quest(false) or not preload("res://game/pet_classroom.gd").npc_identity(source):return
+		allow=true;back=Callable(self,"enter_world")
+	elif entry=="manage" and screen=="pets" and profile.has("local_pet_classroom_v1"):pass
+	else:return
+	shell("pet_classroom");header_tag.text="OFFLINE  /  幻兽学堂"
+	var pg=preload("res://app/pet_classroom_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("pet_classroom",source);pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,allow)
 
 func pet_page()->void:
 	shell("pets")

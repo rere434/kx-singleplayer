@@ -1,6 +1,7 @@
 extends VBoxContainer
 signal start_requested(mode:String)
 signal ascend_requested
+signal advanced_requested
 signal back_requested
 const Rise=preload("res://game/local_ascension.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
@@ -35,9 +36,12 @@ func setup(base:String,p:Dictionary):
 	if not e.ok:
 		status.text=e.message;intro.text="正式天劫原版服务器链及原完整地图仍未复刻。";return
 	intro.text="人物%d/130　元婴%d/130　真实元婴主战预修%d/%d　当前：%s"%[e.hero_level,e.yuan_level,e.practice_count,e.practice_goal,{"mortal":"凡人","pending":"待飞升","ascended":str(e.source.name),"failed":"本机失败锁定"}.get(e.phase,"未知")]
+	if e.phase=="ascended":
+		var actual=preload("res://game/ascension_authority.gd").effective_status(p,base)
+		if actual.ok:intro.text="人物%d级　元婴%d/%d级　当前真实本机：%s（%d） · 原神力上限%d"%[e.hero_level,e.yuan_level,Yuan.level_cap(p,base),actual.source.name,actual.rank,actual.source.gp_limit]
 	var lines=PackedStringArray()
 	lines.append("这是明确本机补充的晋升路线，不等于完成原全部修真任务；正式九阵挑战与普通无奖预演完全分开。默认败战可重试，途中离开不授资格。")
-	lines.append("原GodLevelType：晋升原仙阶 %d / %s，原GP上限%d，原灵气回复列%d（单位未证）。本期未接神力收支，不赠神力。"%[e.source.rank,e.source.name,e.source.gp_limit,e.source.raw_recovery])
+	lines.append("原GodLevelType：晋升原仙阶 %d / %s，原GP上限%d，原灵气回复列%d（单位未证）。初飞原上限，实际神力依当前真实仙阶收支；不赠。"%[e.source.rank,e.source.name,e.source.gp_limit,e.source.raw_recovery])
 	lines.append("每场实际雷击采用当前已有九阵独立规则、队伍身份与原人数；没有原地图/多部件/雷电时不借其他法术称原。本机替代模式明确不是天兵天王；药物、捕捉、普通/任务奖励关闭。")
 	if e.phase=="mortal":
 		if e.eligible:
@@ -53,7 +57,9 @@ func setup(base:String,p:Dictionary):
 		else:status.text=e.reason
 	elif e.phase=="pending":
 		ascend.disabled=not e.may_ascend;status.text="已真实完成本机九阵并保存待飞升；再次明确确认后写入原仙阶11。"
-	elif e.phase=="ascended":status.text="已完成本机飞升，禁止重复领取。"
+	elif e.phase=="ascended":
+		status.text="已完成本机初飞，禁止重复领取。"
+		var more=button_(actions,"更高地仙晋升",func():advanced_requested.emit());more.name="OpenAdvancedImmortal"
 	else:status.text="按本机当时败战禁止重试的配置，已锁定；未授飞升资格。"
 	for i in 9:lines.append("%d / 9　雷击 %d%%　真实敌席 %d"%[i+1,Rise.Source.LIGHTNING[i],Rise.slot_count(i)])
 	report.text="\n".join(lines)

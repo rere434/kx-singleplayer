@@ -82,7 +82,7 @@ func preview_growth(p:Dictionary,t:Dictionary)->Dictionary:
 	final.office_return=receipt
 	return final
 func _preview_growth(p:Dictionary,t:Dictionary,amount:int)->Dictionary:
-	var body=str(t.body);var after=p.duplicate(true)
+	var body=str(t.body);var after=p.duplicate(true);var cap=Yuan.level_cap(p,base)
 	if body=="breeder":
 		# B.divert is a read-only active-mode XP calculation, not a battle receipt.
 		# Use it directly for the officially supported ball with no victory/gold issuance.
@@ -91,21 +91,21 @@ func _preview_growth(p:Dictionary,t:Dictionary,amount:int)->Dictionary:
 		if not gain.ok or not gain.diverted:return no(str(gain.get("message","保育员成长不可用。")))
 		after[Breeder.KEY]=gain.state
 		return {"ok":true,"after":after,"added":gain.xp,"level":int(gain.state.level),"xp":int(gain.state.xp),"step":XPProgress.threshold(p,"breeder",int(gain.state.level),int(growth_values.level_xp))}
-	if t.level>=MAX_BODY or t.xp>=t.step:return no("本机当前体形等级已达130上限，或经验余额与参数不符；未耗球。")
+	if t.level>=cap or t.xp>=t.step:return no("本机当前体形等级已达%d上限，或经验余额与参数不符；未耗球。"%cap)
 	if body=="hero" and p.has(XPProgress.KEY):
-		var plan=XPProgress.apply_hero(after,amount,int(growth_values.level_xp),MAX_BODY)
+		var plan=XPProgress.apply_hero(after,amount,int(growth_values.level_xp),cap)
 		if not plan.ok or plan.accepted<1:return no("当前源曲线等级/经验无效或已满，未耗球。")
 		return {"ok":true,"after":after,"added":plan.accepted,"level":plan.level,"xp":plan.xp,"step":plan.need}
-	var available=(MAX_BODY-int(t.level))*int(t.step)-int(t.xp)
+	var available=(cap-int(t.level))*int(t.step)-int(t.xp)
 	amount=mini(amount,available)
 	if amount<1:return no("本机体形等级已满，不浪费经验球。")
 	if body=="hero":
 		# Same owner XP arithmetic used by ordinary unbound reward; no Yuan split.
-		Yuan.apply(after,{"hero":amount,"yuan":0,"bound":false},t.step)
+		Yuan.apply(after,{"hero":amount,"yuan":0,"bound":false},t.step,base)
 		return {"ok":true,"after":after,"added":amount,"level":int(after.level),"xp":int(after.xp),"step":t.step}
 	# Explicit Yuan tab: reuse its own saved basis and existing development ledger.
 	# Pass zero owner XP and refuse any implicit owner normalization.
-	Yuan.apply(after,{"hero":0,"yuan":amount,"bound":true},int(growth_values.level_xp))
+	Yuan.apply(after,{"hero":0,"yuan":amount,"bound":true},int(growth_values.level_xp),base)
 	if after.level!=p.level or after.xp!=p.xp:return no("人物经验余额与当前本机规则不一致；不会借元婴操作重算。")
 	var z=Yuan.status(after)
 	if not z.ok or not z.exists:return no("元婴养成记录与新等级不匹配。")

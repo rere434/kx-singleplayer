@@ -133,7 +133,9 @@ static func seal_record_valid(x)->bool:
 static func pet_uid_present(p:Dictionary,uid:String)->bool:
 	var home=p.get("singleplayer_home",{})
 	var cages=p.get("capture",{})
-	var groups=[p.get("pets",{}),home.get("pets",{}) if home is Dictionary else {},cages.get("cages",{}) if cages is Dictionary else {}]
+	var school=p.get("local_pet_classroom_v1",{})
+	if not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return true
+	var groups=[p.get("pets",{}),home.get("pets",{}) if home is Dictionary else {},cages.get("cages",{}) if cages is Dictionary else {},school.get("active",{})]
 	for group in groups:
 		if not group is Dictionary:continue
 		for q in group.values():

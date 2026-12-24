@@ -263,7 +263,7 @@ func can_claim()->Dictionary:
 	var c=Cap.new();var p=profile.duplicate(true)
 	if not c.attach_profile(p).ok:return no("幻兽档异常，未领取。","save")
 	var room_=c.carry_room(p)
-	if not room_.ok:return no(Custody.full_message(p.pets.size(),int(room_.limit)) if room_.get("full",false) else str(room_.message)+" 原蛋留格。","full")
+	if not room_.ok:return no(Custody.full_message(Custody.occupied(p),int(room_.limit)) if room_.get("full",false) else str(room_.message)+" 原蛋留格。","full")
 	return {"ok":true,"message":"孵化完成，可领取真实个体。"}
 func commit(p:Dictionary)->bool:
 	if not writer.is_valid() or not valid_save(p):return false

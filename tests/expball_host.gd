@@ -110,6 +110,6 @@ func run():
 	ck(found and pack.selected==Feed.BALL and pack.detail.text.contains("经验值球") and pack.detail.text.contains("5次") and pack.wear.disabled,"actual bag cell shows usable player route and shared rule")
 	if not ck(click("返回探索") and click("进入斗法"),"real ordinary battle after reload"):done();return
 	var u=ui.sim.units.get("pet2",{})
-	ck(u.get("source_pet_id")=="hatched_1" and u.source_appearance=="monster_400" and ui.stage.loaded.get("pet2",false) and u.max_hp==after.attrs.hp and u.atk==after.attrs.atk,"true sea lion original body and grown battle stats")
+	ck(u.get("source_pet_id")=="hatched_1" and u.source_appearance=="monster_400" and ui.stage.loaded.get("pet2",false) and u.max_hp==after.attrs.hp+int(u.get("source_stat_medals",{}).get("added",{}).get("max_hp",0)) and u.atk==after.attrs.atk+int(u.get("source_stat_medals",{}).get("added",{}).get("atk",0)),"true sea lion original body and grown battle stats")
 	results={"hero_level":ui.profile.level,"wins":ui.profile.wins,"silver":ui.profile.gold,"sea_lion":{"initial_lv":before.level,"initial_hp":before.attrs.hp,"initial_atk":before.attrs.atk,"lv":after.level,"xp":after.xp,"hp":after.attrs.hp,"atk":after.attrs.atk,"uid":after.birth6.uid,"daily":after[Feed.KEY]},"starter_daily":ui.profile.pets.starter[Feed.KEY],"remaining_ball":ui.profile.inventory[Feed.BALL],"remaining_crystal":ui.profile.inventory[Feed.ITEM],"battle_max_hp":u.get("max_hp"),"battle_atk":u.get("atk")}
 	done()

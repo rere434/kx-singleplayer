@@ -115,7 +115,7 @@ func refresh():
 		increments[i].disabled=true;decrements[i].disabled=true;points_labels[i].text="";stats_labels[i].text="—"
 	pay_points.disabled=true;remain.text=""
 	if st.ok and st.get("exists",false):
-		var r=st.data;status_label.text="人物%d级　元婴%d级　经验%d/%d"%[int(profile.level),r.level,r.xp,r.basis]
+		var r=st.data;status_label.text="人物%d级　元婴%d/%d级　经验%d/%d"%[int(profile.level),r.level,Yuan.level_cap(profile,source),r.xp,r.basis]
 		detail.text="辅助→元婴参战。点击装备槽转移饰品；已分配属性点不可洗回。"
 		if not ready:detail.text="本机规则或原件暂不可用；原记录保存。";return
 		var stat=Yuan.stats(r,cfg,facts);var projected=stat.duplicate()

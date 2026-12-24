@@ -44,6 +44,15 @@ func go():
 		ck(h.offer(),"grocery second visit");h.shop.pressed.emit()
 		if not ck(is_instance_valid(h.page) and h.page.system.ids.size()==16 and h.page.back.text=="返回原地","real grocery UI on synthetic terrain"):done();return
 		var pg=h.page;var before=w.save_state();var stale:Callable=pg.persist_profile
+		var repair_btn=null
+		for found in pg.find_children("*","Button",true,false):
+			if found.text=="修理" and found.is_visible_in_tree():repair_btn=found;break
+		if not ck(repair_btn!=null,"the actual on-site grocery exposes the source-backed repair button"):done();return
+		repair_btn.pressed.emit()
+		var rp=pg.repair_view
+		if not ck(is_instance_valid(rp) and rp.ordinary_shop and not rp.special_button.visible and w.save_state()==before,"synthetic venue only: an on-site visit stays in place during ordinary repair"):done();return
+		var expired=rp.persist_profile;rp.close()
+		ck(pg.repair_view==null and is_same(pg,h.page) and pg.back.text=="返回原地" and writes==0 and not expired.call(pl).ok,"same on-site stock page returns; closed child writer invalid")
 		pg.shelf_buttons[0].pressed.emit();pg.buy.pressed.emit();ck(pg.token!=0 and pl.gold==200,"quote preview is not a purchase")
 		pg.confirm.pressed.emit();ck(pl.gold==182 and pl.inventory.get("1000000",0)==1 and writes==1,"one real write and correct item/price")
 		pg.pay();ck(writes==1,"repeat confirmation doesn't debit again")

@@ -154,7 +154,7 @@ func release_preview(p:Dictionary,id:String)->Dictionary:
 	if not _ok(p):return _not_ready()
 	if not ledger(p).cages.has(id):return _r(false,"no_cage","此牢笼不存在或已经取出。")
 	var room_=carry_room(p)
-	if not room_.ok:return _r(false,"party_full" if room_.get("full",false) else "space",Custody.full_message(p.pets.size(),int(room_.limit),true) if room_.get("full",false) else str(room_.message)+" 本笼保留。")
+	if not room_.ok:return _r(false,"party_full" if room_.get("full",false) else "space",Custody.full_message(Custody.occupied(p),int(room_.limit),true) if room_.get("full",false) else str(room_.message)+" 本笼保留。")
 	var c:Dictionary=p.capture.cages[id].pet;var uid=""
 	if c.has("birth6"):
 		var born=c.birth6

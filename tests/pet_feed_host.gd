@@ -106,6 +106,6 @@ func run():
 	ck(found and pack.selected==Feed.ITEM and pack.detail.text.contains("喂食魔晶") and pack.wear.disabled,"actual item cell and real route, cannot equip")
 	if not ck(click("返回探索") and click("进入斗法"),"ordinary rematch"):done();return
 	var seat="pet2";var actor=ui.sim.units.get(seat,{})
-	if not ck(actor.get("source_pet_id")=="hatched_1" and actor.source_appearance=="monster_400" and ui.stage.loaded.get(seat,false) and actor.max_hp==after.attrs.hp and actor.atk==after.attrs.atk,"actual original sea lion body with exactly trained HP/attack in combat"):done();return
+	if not ck(actor.get("source_pet_id")=="hatched_1" and actor.source_appearance=="monster_400" and ui.stage.loaded.get(seat,false) and actor.max_hp==after.attrs.hp+int(actor.get("source_stat_medals",{}).get("added",{}).get("max_hp",0)) and actor.atk==after.attrs.atk+int(actor.get("source_stat_medals",{}).get("added",{}).get("atk",0)),"actual original sea lion body with exactly trained HP/attack in combat"):done();return
 	evidence_feed={"hero_level":ui.profile.level,"wins":ui.profile.wins,"silver":ui.profile.gold,"native_pet_uid":after.birth6.uid,"before":{"lv":original.level,"xp":original.xp,"hp":original.attrs.hp,"atk":original.attrs.atk},"after":{"lv":after.level,"xp":after.xp,"hp":after.attrs.hp,"atk":after.attrs.atk},"day":after[Feed.KEY],"one_unspent":ui.profile.inventory[Feed.ITEM],"actual_battle_seat":seat}
 	done()

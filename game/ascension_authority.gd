@@ -50,3 +50,47 @@ static func status(p:Dictionary)->Dictionary:
 		var q=r.waves[i];var win=finished or i<r.waves.size()-1
 		if not q is Dictionary or q.size()!=5 or q.get("index")!=i+1 or q.get("result")!=("win" if win else "lose") or q.get("enemy_count")!=slot_count(i) or q.get("lightning_pct")!=int(Source.LIGHTNING[i]) or not Role._exact_int(q.get("actual_lightning_loss"),0,4000000000):return no("单机晋升真实波次记录不一致；不覆盖。")
 	return {"ok":true,"phase":r.phase,"rank":int(r.rank),"record":r.duplicate(true)}
+
+## The effective grade is derived only from the original first-ascent record
+## and complete advanced local earned receipts, never a free saved rank integer.
+const Progress=preload("res://game/immortal_progress_record.gd")
+const REQUIREMENTS=[130,135,140,145,150,155,160]
+const CAPS=[1000,1100,1210,1331,1464,1611,1772]
+const ATTR=[5,5,5,10,10,10,15]
+const TITLES=["初级地仙下阶","初级地仙中阶","初级地仙高阶","中级地仙下阶","中级地仙中阶","中级地仙高阶","高级地仙下阶"]
+static func row_grade(base:String,r:int)->Dictionary:
+	var begin=row11(base);var i=r-11
+	if begin.is_empty() or i<0 or i>=REQUIREMENTS.size():return {}
+	var bytes=Yuan.read(base,"ini/GodLevelType.dat",65536)
+	var codec=Codec.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	var s=codec._decode(bytes,codec._utf8_probe(bytes));var target=[]
+	for ln in s.split("\n",false):
+		var a=ln.strip_edges().split("\t")
+		if a.is_empty() or a[0]!=str(r):continue
+		if not target.is_empty() or a.size()!=20:return {}
+		target=a
+	if target.size()!=20 or target[1]!=TITLES[i] or target[2]!=str(REQUIREMENTS[i]) or target[3]!=str(REQUIREMENTS[i]) or target[6]!=str(i+2) or target[13]!=str(CAPS[i]) or target[14]!=str(ATTR[i]) or target[19]!=str(i+10):return {}
+	# Both original-row reads must be the same file bytes.
+	var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(bytes)
+	if ctx.finish().hex_encode()!=begin.sha:return {}
+	return {"rank":r,"name":target[1],"hero_req":REQUIREMENTS[i],"yuan_req":REQUIREMENTS[i],"gp_limit":CAPS[i],"raw_recovery":i+10,"points_limit":ATTR[i],"sha":begin.sha}
+static func effective_status(p:Dictionary,base:String="")->Dictionary:
+	var first=status(p)
+	if not first.ok:return first
+	if first.phase!="ascended":return no("未完成真实初次飞升。")
+	var progress=Progress.status(p,first)
+	if not progress.ok:return progress
+	var out={"ok":true,"rank":int(progress.rank),"record":first.record,"history":progress.history}
+	if base!="":
+		var a=row_grade(base,out.rank)
+		if a.is_empty() or a.sha!=first.record.source_sha:return no("原仙阶表来源与已获得的真实资格不符。")
+		out.source=a
+	return out
+static func training_cap(p:Dictionary,base:String="")->int:
+	var status_=effective_status(p,base)
+	if not status_.ok:return 130
+	var next=int(status_.rank)+1
+	if next>17:return 160
+	if base=="" :return REQUIREMENTS[next-11]
+	var a=row_grade(base,next)
+	return int(a.yuan_req) if not a.is_empty() and a.sha==status_.record.source_sha else 130

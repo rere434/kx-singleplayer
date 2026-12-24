@@ -31,10 +31,10 @@ static func settings()->Dictionary:
 		if not Role._exact_int(n,0,50000):return {}
 	return p
 static func authority(p:Dictionary,source:String)->Dictionary:
-	var cfg=settings();var st=Rank.status(p)
-	if cfg.is_empty() or not cfg.enabled or not st.ok or st.phase!="ascended" or not st.get("record") is Dictionary or Role.opening_mode(p)!="adventure" or not Role._exact_int(p.get("level"),130,100000):return {}
-	var src=Rank.row11(source);var y=Yuan.status(p)
-	if src.is_empty() or src.sha!=st.record.source_sha or st.rank!=src.rank or not Yuan.source_ok(source) or not y.ok or not y.exists or y.data.level<130:return {}
+	var cfg=settings();var st=Rank.effective_status(p,source)
+	if cfg.is_empty() or not cfg.enabled or not st.ok or not st.get("record") is Dictionary or Role.opening_mode(p)!="adventure" or not Role._exact_int(p.get("level"),130,100000):return {}
+	var src=st.source;var y=Yuan.status(p)
+	if src.is_empty() or not Yuan.source_ok(source) or not y.ok or not y.exists or y.data.level<src.yuan_req or int(p.level)<int(src.hero_req):return {}
 	return {"rank":int(src.rank),"cap":int(src.gp_limit),"raw_recovery":int(src.raw_recovery),"source_sha":src.sha,"owner":Yuan.owner(p),"policy":cfg}
 static func needgod(p:Dictionary,source:String)->bool:
 	var a=authority(p,source)

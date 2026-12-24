@@ -17,21 +17,23 @@ static func other_job(j,id:String,uid:String,where_:String)->String:
 static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String="")->String:
 	# Old captures with no birth6 predate stable UIDs: match their actual storage
 	# key only. Never invent an identity or allow an unidentifiable new egg.
-	if id=="" or own not in ["single","family","cage"] or (uid=="" and own!="cage") or (own=="cage" and slot!=id):return BAD
+	if id=="" or own not in ["single","family","cage","class"] or (uid=="" and own!="cage") or (own=="cage" and slot!=id):return BAD
 	var house=p.get("singleplayer_home",{});var catch_=p.get("capture",{});var family=p.get("family_incubator_v1",{});var old=p.get("egg_hatch",{})
 	if not house is Dictionary or not catch_ is Dictionary or not family is Dictionary or not old is Dictionary:return BAD
 	# Missing optional system is legitimate on older saves; a present ledger with a
 	# missing ownership member is not evidence that the container is empty.
 	if (p.has("singleplayer_home") and not house.get("pets") is Dictionary) or (p.has("capture") and not catch_.get("cages") is Dictionary) or (p.has("family_incubator_v1") and not family.get("slots") is Dictionary) or (p.has("egg_hatch") and not old.get("job") is Dictionary):return BAD
-	var bins=[["随身名册",p.get("pets")],["房屋幻兽仓库",house.get("pets",{})],["捕兽笼",catch_.get("cages",{})]]
+	var school=p.get("local_pet_classroom_v1",{})
+	if not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return BAD
+	var bins=[["随身名册",p.get("pets")],["房屋幻兽仓库",house.get("pets",{})],["捕兽笼",catch_.get("cages",{})],["幻兽课堂",school.get("active",{})]]
 	for pair in bins:
 		var entries=pair[1]
 		if not entries is Dictionary or entries.size()>10000:return BAD
 		for key in entries:
 			var v=entries[key]
-			if pair[0]=="捕兽笼":
+			if pair[0] in ["捕兽笼","幻兽课堂"]:
 				if not v is Dictionary or not v.get("pet") is Dictionary:return BAD
-				if own=="cage" and key==slot:continue
+				if (own=="cage" and pair[0]=="捕兽笼" or own=="class" and pair[0]=="幻兽课堂") and key==slot:continue
 				v=v.pet
 			var why=match_pet(key,v,id,uid,pair[0])
 			if why!="":return why
@@ -56,3 +58,8 @@ static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String=""
 static func full_message(count:int,capacity:int,caged:bool=false)->String:
 	var kept="这只幻兽仍在原笼，不再付费或重新捕捉。" if caged else "这枚成蛋留在原格，不再付费、不重新孵化。"
 	return "随身幻兽已满（%d/%d）。%s可去探索的「地图 → 本机房屋管理 → 幻兽仓库」寄存一只未任职储备宠，腾位后回来领取；未建宠仓须先建设。也可在幻兽名单查看是否已到等级，可免费开启下一随身格。"%[count,capacity,kept]
+
+static func occupied(p:Dictionary)->int:
+	var pets=p.get("pets");var school=p.get("local_pet_classroom_v1",{})
+	if not pets is Dictionary or not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return 1000000
+	return pets.size()+school.get("active",{}).size()

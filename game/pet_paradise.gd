@@ -4,6 +4,7 @@ extends RefCounted
 const Reader=preload("res://world/source_reader.gd")
 const Role=preload("res://game/role_creation.gd")
 const Rank=preload("res://game/ascension_authority.gd")
+const Classroom=preload("res://game/pet_classroom.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
 const KEY="local_pet_paradise_v1"
 const SCHEMA="kx.local-pet-paradise/1"
@@ -12,11 +13,12 @@ const LOCAL="user://local_pet_paradise.local.json"
 const SOURCE="ini/PetParadise.dat"
 const MONEY_CAP=1000000000
 const NAMES={"1":"远程幻化","2":"远程上课","3":"幻兽飞升台","5":"锻造台","6":"兵营","7":"秘境","8":"品质进阶"}
-const UNAVAILABLE={"2":"原五维素质课程尚未实际接入，不能用神技课替代。","3":"缺飞升石、原宠物飞升完整结算；不收取。","5":"未接入秘境乐园币与幻兽装备锻造；不收取。","6":"尚未进入真实同种唯一派驻管理；不收取。","7":"原批次任务表存在，未接入派驻及完整奖励结算。","8":"原按钮和原表存在，品质进阶实际语义未全部核实。"}
+const UNAVAILABLE={"3":"缺飞升石、原宠物飞升完整结算；不收取。","5":"未接入秘境乐园币与幻兽装备锻造；不收取。","6":"尚未进入真实同种唯一派驻管理；不收取。","7":"原批次任务表存在，未接入派驻及完整奖励结算。","8":"原按钮和原表存在，品质进阶实际语义未全部核实。"}
 var root_path=""
 var rules={}
 var rows={}
 var rank_row={}
+var class_source=null
 var source_path=""
 var source_sha=""
 var signature=""
@@ -39,7 +41,7 @@ static func config()->Dictionary:
 	b.gold_divisor=int(b.gold_divisor);return b
 func _bad(s:String)->bool:error=s;rows={};signature="";return false
 func prepare(root:String)->bool:
-	root_path=root;rows={};source_sha="";signature="";rank_row={};error=""
+	root_path=root;rows={};source_sha="";signature="";rank_row={};error="";class_source=null
 	rules=config()
 	if rules.is_empty() or not rules.enabled:return _bad("本机乐园调参无效或关闭。")
 	var reader=Reader.new();reader.open(root);source_path=reader.locate(SOURCE)
@@ -86,15 +88,24 @@ func ledger(p:Dictionary)->Dictionary:
 	if owner.is_empty() or signature.is_empty() or not Role._exact_int(p.get("gold"),0,MONEY_CAP):return {}
 	var d=p.get(KEY,{"schema":SCHEMA,"owner":owner,"source":signature,"buildings":{}})
 	if not d is Dictionary or d.size()!=4 or d.get("schema")!=SCHEMA or not Yuan.owner_matches(d.get("owner"),owner) or d.get("source")!=signature or not d.get("buildings") is Dictionary:return {}
+	var used={}
 	for id in d.buildings:
 		var q=d.buildings[id]
-		if id!="1" or not rows.has(id) or not q is Dictionary or q.size()!=7 or not Rank.valid_sha(q.get("uid")) or q.get("raw_gold")!=rows[id].raw[0] or not Role._exact_int(q.get("silver"),1,MONEY_CAP) or not Role._exact_int(q.get("divisor"),1,1000000) or int(q.silver)!=maxi(1,ceili(float(q.raw_gold)/float(q.divisor))) or not Rank.valid_sha(q.get("rank_sha")) or not Role._exact_int(q.get("rank_finished_at"),1,99999999999) or not Role._exact_int(q.get("time"),int(q.rank_finished_at),99999999999):return {}
+		if id not in ["1","2"] or not rows.has(id) or not q is Dictionary or q.size()!=7 or not Rank.valid_sha(q.get("uid")) or used.has(q.get("uid")) or q.get("raw_gold")!=rows[id].raw[0] or not Role._exact_int(q.get("silver"),1,MONEY_CAP) or not Role._exact_int(q.get("divisor"),1,1000000) or int(q.silver)!=maxi(1,ceili(float(q.raw_gold)/float(q.divisor))) or not Rank.valid_sha(q.get("rank_sha")) or not Role._exact_int(q.get("rank_finished_at"),1,99999999999) or not Role._exact_int(q.get("time"),int(q.rank_finished_at),99999999999):return {}
+		used[q.uid]=true
 	return d.duplicate(true)
+func classroom_ready()->bool:
+	if class_source==null or not class_source.fresh():
+		class_source=Classroom.new()
+		if not class_source.prepare(root_path):return false
+	return class_source.settings.enabled
 func can_open(p:Dictionary,id:String)->Dictionary:
 	if not fresh():return no("原建筑表、飞升来源或本机配置已改变；请重开乐园。")
 	var d=ledger(p)
 	if d.is_empty():return no("乐园记录/本人资金状态异常；保留原档。")
-	if id!="1":return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
+	if id not in ["1","2"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
+	if id=="2":
+		if not classroom_ready():return no("原五维课堂源或本机配置未通过；不能收费开通。")
 	var a=authority(p)
 	if not a.ok:return a
 	var q=d.buildings.get(id,{})
@@ -105,26 +116,28 @@ func quote(p:Dictionary,id:String)->Dictionary:
 	if not fresh():return no("原建筑表、飞升来源或本机配置已改变；请重开乐园。")
 	var d=ledger(p)
 	if d.is_empty():return no("乐园记录/本人资金状态异常；保留原档。")
-	if id!="1":return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
-	if d.buildings.has(id):return no("远程幻化已建，不重复扣费。")
+	if id not in ["1","2"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
+	if id=="2":
+		if not classroom_ready():return no("原五维课堂源或本机配置未通过；不能收费开通。")
+	if d.buildings.has(id):return no("此远程设施已建，不重复扣费。")
 	var a=authority(p)
 	if not a.ok:return a
 	var cost=fee(id)
 	if int(p.gold)<cost:return no("本机银两不足。")
 	return {"ok":true,"id":id,"ledger":d,"authority":a,"balance":int(p.gold),"raw_gold":rows[id].raw[0],"divisor":rules.gold_divisor,"silver":cost,"source_sha":source_sha}
 func apply(p:Dictionary,q:Dictionary,writer:Callable)->Dictionary:
-	if not q.get("ok",false) or q.get("id")!="1" or not writer.is_valid():return no("需要本人有效确认和本机写档。")
-	var current=quote(p,"1")
+	if not q.get("ok",false) or q.get("id") not in ["1","2"] or not writer.is_valid():return no("需要本人有效确认和本机写档。")
+	var current=quote(p,str(q.id))
 	if current!=q or not current.ok:return no("报价已变化，没有扣费。")
 	var now=int(Time.get_unix_time_from_system())
 	if now<int(q.authority.finished_at):return no("本机时间早于已完成飞升；不扣费。")
 	var candidate=p.duplicate(true);var d:Dictionary=q.ledger.duplicate(true)
 	var uid=Crypto.new().generate_random_bytes(32).hex_encode()
 	if not Rank.valid_sha(uid):return no("无法生成唯一建造凭证；不扣费。")
-	d.buildings["1"]={"uid":uid,"raw_gold":q.raw_gold,"silver":q.silver,"divisor":q.divisor,"rank_sha":q.authority.source_sha,"rank_finished_at":q.authority.finished_at,"time":now}
+	d.buildings[q.id]={"uid":uid,"raw_gold":q.raw_gold,"silver":q.silver,"divisor":q.divisor,"rank_sha":q.authority.source_sha,"rank_finished_at":q.authority.finished_at,"time":now}
 	candidate.gold=int(candidate.gold)-int(q.silver);candidate[KEY]=d
 	if ledger(candidate).is_empty():return no("建造凭证校验失败。")
 	var result=writer.call(candidate)
 	if not result is Dictionary or not result.get("ok",false):return no(str(result.get("message","写档失败。")) if result is Dictionary else "写档失败。")
 	p.assign(candidate)
-	return {"ok":true,"message":"远程幻化已建；未进行实际幻化。","silver":q.silver,"balance":int(p.gold),"uid":uid}
+	return {"ok":true,"message":NAMES[q.id]+"已建；没有进行实际课程或幻化。","silver":q.silver,"balance":int(p.gold),"uid":uid}

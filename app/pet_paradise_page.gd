@@ -7,6 +7,7 @@ const POS={"1":[83,38,77,109,"IllusionBtn"],"2":[665,39,96,115,"ClassBtn"],"3":[
 const SCALE=0.75
 signal back_requested
 signal fusion_requested
+signal classroom_requested
 var persist_profile:Callable
 var logic=Paradise.new()
 var reader=Reader.new()
@@ -85,12 +86,13 @@ func _refresh()->void:
 	var r=logic.rows.get(selected,{})
 	var created=not d.is_empty() and d.buildings.has(selected)
 	for id in buttons:
-		buttons[id].tooltip_text=("已建" if not d.is_empty() and d.buildings.has(id) else ("可核门槛" if id=="1" else "未开放，不能收费"))
+		buttons[id].tooltip_text=("已建" if not d.is_empty() and d.buildings.has(id) else ("可核门槛" if id in ["1","2"] else "未开放，不能收费"))
 	info.text="本机余额：%s 银两\n%s\n原建筑价格：%s 金币\n单机折算：%d 银两\n原门槛：人物130级、已飞升\n原视觉实载：%d/8"%( [str(int(profile.get("gold",0))), "已建造" if created else "未建造",str(r.raw[0]) if not r.is_empty() else "未核",logic.fee(selected),raw_art_count] )
-	if selected!="1":info.text+="\n"+str(Paradise.UNAVAILABLE.get(selected,"缺已核真实功能。"))
+	if selected not in ["1","2"]:info.text+="\n"+str(Paradise.UNAVAILABLE.get(selected,"缺已核真实功能。"))
 	build_button.disabled=not q.ok or not persist_profile.is_valid()
 	enter_button.disabled=not opened.ok
-	note.text=("仅获得远程幻化入口；原幻化材料、门槛及免费旧入口不改。" if selected=="1" and (q.ok or opened.ok) else str(q.message))
+	note.text=("仅获得远程幻化入口；原幻化材料、门槛及免费旧入口不改。" if selected=="1" and (q.ok or opened.ok) else str(q.get("message","已核本机设施条件。")))
+	if selected=="2" and (q.ok or opened.ok):note.text="原五维课堂；学费仍按10普通灵石逐次扣。不是神技课堂。"
 	if logic.error!="":note.text=logic.error
 	if not a.ok and selected=="1" and not created:note.text=str(a.message) if logic.error=="" else logic.error
 func _confirm()->void:
@@ -98,7 +100,7 @@ func _confirm()->void:
 	var q=logic.quote(profile,selected)
 	if not q.ok:note.text=q.message;return
 	pending=q
-	verify.dialog_text="建造远程幻化建筑：原价%d金币，本机折算%d银两。余额%d→%d。只增加入口，不减少后续幻化费用。"%( [q.raw_gold,q.silver,q.balance,q.balance-q.silver] )
+	verify.dialog_text="建造"+Paradise.NAMES[selected]+"建筑：原价%d金币，本机折算%d银两。余额%d→%d。只增加入口，不减少后续实际费用。"%( [q.raw_gold,q.silver,q.balance,q.balance-q.silver] )
 	verify.popup_centered(Vector2i(453,174))
 func _commit()->void:
 	var q=pending;pending={}
@@ -108,3 +110,4 @@ func _enter()->void:
 	var a=logic.can_open(profile,selected)
 	if not a.ok:note.text=a.message;return
 	if selected=="1":fusion_requested.emit()
+	elif selected=="2":classroom_requested.emit()

@@ -78,7 +78,7 @@ static func ascend(p:Dictionary,base:String)->Dictionary:
 	if not e.ok or not e.get("may_ascend",false):return no("需要此前真实九胜待飞升与同一原资料；未改变人物。")
 	var out=p.duplicate(true);out[KEY].phase="ascended";out[KEY].rank=int(e.source.rank)
 	if not status(out).ok:return no("本机飞升候选校验失败。")
-	return {"ok":true,"profile":out,"message":"本机已飞升：初级地仙下阶（原仙阶11）。原神力上限1000；神力的战斗生成/消耗尚未接入，不赠当前神力。"}
+	return {"ok":true,"profile":out,"message":"本机已飞升：初级地仙下阶（原仙阶11）。原神力上限1000；神力由实际独立账收支，不赠当前神力。"}
 func advance()->Dictionary:
 	if asc_cfg!=options() or cfg!=policy() or level_source!=row11(root_path):
 		state="aborted";return no("本机晋升规则或仙阶原表已改变；本次结束，不写资格。")
