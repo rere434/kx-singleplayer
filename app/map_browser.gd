@@ -22,6 +22,11 @@ var nav:Label
 var prev:Button
 var next:Button
 var verify:Button
+var preview:Button
+var preview_box:AcceptDialog
+var preview_select:OptionButton
+var preview_image:TextureRect
+var preview_text:Label
 var enter:Button
 var progress:ProgressBar
 var work:HBoxContainer
@@ -58,6 +63,12 @@ func setup(resource_root:String,supplement:String="")->void:
 	var buttons=HBoxContainer.new();detail.add_child(buttons)
 	verify=_btn("核验这张原图",_start_check);verify.name="TourVerify";buttons.add_child(verify)
 	enter=_btn("进入游览",_enter);enter.name="TourEnter";enter.disabled=true;buttons.add_child(enter)
+	preview=_btn("看原小地图",_open_preview);preview.name="TourOriginalMinimap";preview.tooltip_text="查看原图域明确指定的图；不载入地表，不写存档。";buttons.add_child(preview)
+	preview_box=AcceptDialog.new();preview_box.name="OriginalMinimapDialog";preview_box.title="原小地图 · 只看";preview_box.exclusive=true;add_child(preview_box)
+	var pv=VBoxContainer.new();pv.name="ImageAndSource";preview_box.add_child(pv)
+	preview_select=OptionButton.new();pv.add_child(preview_select);preview_select.item_selected.connect(_preview_variant)
+	preview_image=TextureRect.new();preview_image.custom_minimum_size=Vector2(240,136);preview_image.size_flags_vertical=Control.SIZE_EXPAND_FILL;preview_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview_image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pv.add_child(preview_image)
+	preview_text=_label("",14);preview_text.autowrap_mode=TextServer.AUTOWRAP_OFF;preview_text.clip_text=true;preview_text.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;pv.add_child(preview_text)
 	var disclaimer=_label("游览是单机工具，不是原版传送：可走、可缩放，不触发敌人、训练、任务或奖励，也不写存档。",13);detail.add_child(disclaimer)
 	var right=PanelContainer.new();right.custom_minimum_size.x=245;right.add_theme_stylebox_override("panel",_panel(Color("412d24")));work.add_child(right)
 	var side=VBoxContainer.new();right.add_child(side)
@@ -89,7 +100,7 @@ func _fill()->void:
 	if listing.item_count>0:listing.select(0);_choose(str(listing.get_item_metadata(0)))
 	else:_choose("")
 func _choose(id:String)->void:
-	selected=id;check=null;progress.hide();enter.disabled=true;verify.disabled=true;domains.text="";meta.text=""
+	selected=id;preview.disabled=not catalog.rows.has(id) or catalog.rows[id].domains.is_empty();check=null;progress.hide();enter.disabled=true;verify.disabled=true;domains.text="";meta.text=""
 	if not catalog.rows.has(id):
 		title_l.text="未找到地图"
 		note.text="勾选「只看本机有地图文件的」时只列实体原图。取消勾选可查只有原表记录的场景。"
@@ -104,6 +115,32 @@ func _choose(id:String)->void:
 	domains.text="原表对应："+"、".join(refs) if refs.size()>0 else "实体文件存在，但未找到可核对的原地图编号和中文名。不猜归属。"
 	if not row.present:note.text="缺 "+row.file+"。只有表、图块索引或缩略图不能游览；放好本机原文件后，从资源台重新打开。"
 	else:verify.disabled=false;note.text="有地图文件。点「核验」只检查这张图的格网、图块索引和图片，再决定能否进入。"
+func _open_preview()->void:
+	if not catalog.rows.has(selected):return
+	var binder=catalog.reader.memo_minimap
+	preview_select.clear();var variants:Dictionary={}
+	# A map can back many instances. Group only identical declared frames, show a representative original logical ID.
+	for d in catalog.rows[selected].domains:
+		var id=str(d.id);var b:Dictionary=binder.binding(catalog.reader,selected,id);var ref=str(b.get("relative",""))
+		var key=str(b.state)+"|"+ref
+		if not variants.has(key):variants[key]={"id":id,"n":0,"title":str(d.name),"rel":ref}
+		variants[key].n+=1
+	for v in variants.values():
+		var caption="%s · 图域 %s"%[v.title,v.id]
+		if int(v.n)>1:caption+=" 等 %d 域"%int(v.n)
+		preview_select.add_item(caption);preview_select.set_item_metadata(preview_select.item_count-1,str(v.id))
+	if preview_select.item_count>0:preview_select.select(0);_preview_variant(0)
+	else:preview_image.texture=null;preview_text.text="没有可核对的原图域。"
+	var vs=get_viewport_rect().size;preview_box.popup_centered(Vector2i(minf(vs.x*.8,630),minf(vs.y*.76,430)))
+func _preview_variant(at:int)->void:
+	preview_image.texture=null
+	if at<0 or at>=preview_select.item_count:return
+	var id=str(preview_select.get_item_metadata(at));var b:Dictionary=catalog.reader.memo_minimap.binding(catalog.reader,selected,id)
+	if b.path!="":preview_image.texture=catalog.reader.texture(str(b.path))
+	var rel=str(b.get("relative",""))
+	if preview_image.texture!=null:
+		var dim=preview_image.texture.get_size();preview_text.text="%s · %d×%d；原图只读，不代替可走地表。"%[rel,int(dim.x),int(dim.y)]
+	else:preview_text.text="未取得可用原小地图。"+(("%s · "%rel) if rel!="" else "")+"不拿同名图片顶替；游览另需原地表。"
 func _start_check()->void:
 	if selected=="" or not catalog.rows[selected].present:return
 	check=catalog.begin_check(selected);verify.disabled=true;enter.disabled=true

@@ -23,6 +23,7 @@ var snapshots=[]
 var quality=Quality.new()
 var items={}
 var advanced_accessory_items={}
+var converted_items={}
 var belt_items={}
 var boots_items={}
 var robe_items={}
@@ -37,7 +38,7 @@ var materials={}
 var gem_catalog={}
 var error=""
 func fail(s:String)->bool:
-	error=s;snapshots=[];items={};advanced_accessory_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};materials={};gem_catalog={};return false
+	error=s;snapshots=[];items={};advanced_accessory_items={};converted_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};materials={};gem_catalog={};return false
 func current(deep:=false)->bool:
 	if snapshots.size()!=FILES.size():return false
 	var db=DB.new();db.root_path=root
@@ -47,7 +48,7 @@ func current(deep:=false)->bool:
 	return true
 func load_local(path:String)->bool:
 	nimbus_source=null
-	root=path;snapshots=[];items={};advanced_accessory_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
+	root=path;snapshots=[];items={};advanced_accessory_items={};converted_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};materials={};gem_catalog={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("没有展开的本机原资料。")
 	var db=DB.new();db.root_path=root
 	for i in FILES.size():
@@ -128,6 +129,9 @@ func load_local(path:String)->bool:
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
 				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
 	if grades:
+		for id in quality.converted:
+			var r=quality.converted[id]
+			if r.get("ucGem1")=="0" and r.get("ucGem2")=="0":converted_items[id]=equipment(id,r)
 		for id in quality.advanced_items:
 			var row=quality.advanced_items[id]
 			if row.get("ucGem1")=="0" and row.get("ucGem2")=="0":advanced_accessory_items[id]=equipment(id,row)
@@ -163,10 +167,10 @@ func equipment(id:String,row:Dictionary,belt:=false,weapon:=false,armor_slot: St
 		live[gem]=spec.duplicate(true)
 	return {"id":id,"name":row.get("name","") if (belt or weapon or armor_slot!="") else row.szName,"level":int(row.level if weapon else row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"mp":250,"gems":live,"belt":belt,"weapon":weapon,"armor_slot":"belt" if belt else armor_slot}
 func all_accessory_items()->Dictionary:
-	var out=items.duplicate();out.merge(advanced_accessory_items);return out
-func row(id:String)->Dictionary:return items.get(id,advanced_accessory_items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,weapon_graded_items.get(id,weapon_advanced_items.get(id,armor_graded_items.get(id,{})))))))))
+	var out=items.duplicate();out.merge(advanced_accessory_items);out.merge(converted_items);return out
+func row(id:String)->Dictionary:return converted_items.get(id,items.get(id,advanced_accessory_items.get(id,belt_items.get(id,boots_items.get(id,robe_items.get(id,weapon_items.get(id,weapon_graded_items.get(id,weapon_advanced_items.get(id,armor_graded_items.get(id,{}))))))))))
 func item_current(id:String,deep:=false)->bool:
-	if advanced_accessory_items.has(id):return quality.entry_current(id,deep)
+	if advanced_accessory_items.has(id) or converted_items.has(id):return quality.entry_current(id,deep)
 	if armor_graded_items.has(id):
 		return quality.armor_grade.current(deep) and (robe_source.row_current(id,deep) if robe_source.rows.has(id) else belt_source.row_current(id,deep))
 	if belt_items.has(id) or boots_items.has(id):return belt_source.current(deep)

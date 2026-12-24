@@ -4,5 +4,6 @@
   "convert_silver": 0,
   "maximum_rank_after": 12,
   "reset_partial": false,
+  "allow_native_ring_variant": true,
   "retarget_refine": true
 }

@@ -17,8 +17,9 @@ func catalog(id:String):return robe if robe.rows.has(id) else armor
 func can_wear(p:Dictionary,id:String)->String:return catalog(id).can_wear(p,id)
 func change(p:Dictionary,id:String,remove:bool,store:Callable)->Dictionary:return catalog(id).change(p,id,remove,store)
 func display(id:String)->String:return catalog(id).display(id)
-func stats(p:Dictionary,defense:int,speed:int,addition=null)->Array:
+func stats(p:Dictionary,defense:int,speed:int,addition=null,accessory_speed:Array=[])->Array:
 	var pc={"def":0,"spd":0};var flat={"def":0,"spd":0}
+	if accessory_speed.size()==2:pc.spd=int(accessory_speed[0]);flat.spd=int(accessory_speed[1])
 	for slot in LABEL:
 		var id=worn(p,slot)
 		if not id.is_empty() and Mark.usable(p,id,rows[id]):

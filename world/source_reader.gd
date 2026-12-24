@@ -2,6 +2,7 @@ extends RefCounted
 ## Read only loose, unencrypted DMAP(1005), PUL, ANI and image files.
 ## No client executable, network, archive or asset script is executed.
 const NativeWater=preload("res://world/original_water.gd")
+var memo_minimap=preload("res://world/map_minimap_index.gd").new()
 var root := ""
 var extra := ""
 var _dirs := {}
@@ -16,6 +17,7 @@ var _clock := 0
 var extra_files := {}
 
 func open(base:String, supplement:String="") -> void:
+	memo_minimap=preload("res://world/map_minimap_index.gd").new()
 	root = base.replace("\\","/").trim_suffix("/")
 	extra = supplement.replace("\\","/").trim_suffix("/")
 	_dirs.clear()
@@ -272,7 +274,7 @@ func read_map(id:String) -> Dictionary:
 			obj_present+=1;item.path=path;item.source_frames=def.frames;props.append(item)
 		else:missing_prop_cells.append(item.at)
 	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,"missing_layers":missing_layers,
-		"ambient":{"status":typed.status,"types":typed.types,"cues":typed.cues},"object_scan":typed,"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
+		"ambient":{"status":typed.status,"types":typed.types,"cues":typed.cues},"object_scan":typed,"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":memo_minimap.binding(self,id).path,"external":true}
 
 func _dim(w:int,h:int)->bool:return w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216
 func _be(b:PackedByteArray,i:int)->int:return (int(b[i])<<8)+int(b[i+1])

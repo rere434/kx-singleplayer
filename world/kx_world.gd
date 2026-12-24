@@ -296,6 +296,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	_poi_domain=""
 	if _poi_dialog:_poi_dialog.hide()
 	_m=result
+	if id!=FIXTURE:_m.minimap=_s.memo_minimap.binding(_s,id,domain).path
 	_tile_water.open(_s,_m.layers)
 	_current_id=id
 	_ref_count=0
@@ -876,10 +877,11 @@ func _draw()->void:
 		draw_overview_on(self,_mini_rect())
 
 ## Canvas plane varies: fullscreen overlays have to be above the scenery and character children.
-func draw_overview_on(canvas:Control,r:Rect2)->void:
+func draw_overview_on(canvas:Control,r:Rect2,selected_domain:String="")->void:
 	if _m.is_empty():return
 	canvas.draw_rect(r.grow(3),Color("d3bf85"));canvas.draw_rect(r,Color("203337"))
-	var mini:Texture2D=_s.texture(_m.minimap)
+	var exact_path:String=_s.memo_minimap.binding(_s,_current_id,selected_domain).path if selected_domain!="" and _current_id!=FIXTURE else str(_m.minimap)
+	var mini:Texture2D=_s.texture(exact_path)
 	if mini:canvas.draw_texture_rect(mini,r,false)
 	else:canvas.draw_string(canvas.get_theme_default_font(),r.position+Vector2(6,17),"坐标导航 · 无原图",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 	var spot=r.position+_feet/Vector2(_m.picture)*r.size
@@ -954,6 +956,7 @@ func restore_state(data:Dictionary)->bool:
 				if not NativeGate.valid_landing(raw,restored):return false
 				if not _install_map(id,restored,arrived,raw,Callable(),local):return false
 	_arrival_domain=arrived
+	if id!=FIXTURE:_m.minimap=_s.memo_minimap.binding(_s,id,arrived).path
 	if int(saved_leader)!=_avatar_index:leader_next()
 	_zoom=clampf(float(data.get("zoom",1.1)),0.55,2.8)
 	_cell=restored

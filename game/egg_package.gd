@@ -353,18 +353,67 @@ func quote_direct(p:Dictionary,e:String)->Dictionary:
 	if Rest.now()<int(w.last) or int(w.balance)<r.price or int(w.count)>=1000000000 or int(p.inventory.get(e,0))>=STOCK_CAP or d.record.receipts.size()>=100000:return no("真实灵石不足、库存已满或时间不符。")
 	return {"ok":true,"egg":e,"price":r.price,"binding":r.binding,"serial":int(w.count),"stock":int(p.inventory.get(e,0)),"message":"确认用已赚灵石%d购%s蛋×1，再持蛋孵化；无银两费用。"%[r.price,facts[e].name]}
 func purchase_direct(p:Dictionary,q:Dictionary)->Dictionary:
+	if q.has("count"):return no("批量确认不能拆为单枚提交。")
 	if not fresh(true) or not wallet_ready(true):return no("原购蛋或钱包源发生变化；未扣灵石。")
 	var current=quote_direct(p,str(q.get("egg","")))
 	if not current.ok:return current
 	for k in ["price","binding","serial","stock"]:
 		if q.get(k)!=current[k]:return no("原灵石购蛋确认已过期。")
-	var wallet=load(SPIRIT);var d=direct_ledger(p).record
-	var tx=wallet.debit_verified(p,current.egg,int(current.price),Rest.now())
-	if not tx.ok:return tx
-	var c=p.duplicate(true);c[wallet.KEY]=tx.record
-	var r=tx.record.purchase
-	d.receipts[str(int(r.serial))]={"id":r.id,"price":r.price,"time":r.time,"uid":r.uid,"binding":current.binding}
-	d.spent=int(d.spent)+int(r.price);c[DIRECT_KEY]=d
-	c.inventory[current.egg]=int(c.inventory.get(current.egg,0))+1
-	if ledger(c).is_empty():return no("候选原灵石购蛋账本不一致。")
-	return {"ok":true,"profile":c,"message":"已扣实际已赚灵石%d，取得原%s蛋×1。持蛋孵化不再收费。"%[r.price,facts[current.egg].name]}
+	return _stage_direct_units(p,current,1)
+
+const BATCH_POLICY="res://rules/dedicated_egg_batch.json"
+const BATCH_OVERRIDE="user://dedicated_egg_batch.local.json"
+const BATCH_CAP=30 # local technical bound, not a claimed source-game limit
+static func batch_limit(path:String=BATCH_OVERRIDE)->int:
+	var base=JSON.parse_string(FileAccess.get_file_as_string(BATCH_POLICY))
+	if not base is Dictionary or base.size()!=2 or base.get("schema")!="kx.dedicated-egg-batch/1" or not n(base.get("max_count"),1,BATCH_CAP):return 0
+	if not FileAccess.file_exists(path):return int(base.max_count)
+	var f=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()>1024:return 0
+	var v=JSON.parse_string(f.get_as_text())
+	if not v is Dictionary or v.size()!=1 or not n(v.get("max_count"),1,BATCH_CAP):return 0
+	return int(v.max_count)
+# The historical quantity form exposes 2/5/10/all. "All" here means all
+# affordable, admitted units within the local per-transaction + stock bounds.
+func available_direct_batch(p:Dictionary,e:String)->int:
+	var cap=batch_limit()
+	if cap<1:return 0
+	var q=quote_direct(p,e)
+	if not q.ok:return 0
+	var w=load(SPIRIT).ledger(p);var d=direct_ledger(p)
+	return maxi(0,mini(mini(cap,int(int(w.balance)/int(q.price))),mini(STOCK_CAP-int(q.stock),mini(1000000000-int(w.count),100000-d.record.receipts.size()))))
+func quote_direct_batch(p:Dictionary,e:String,amount)->Dictionary:
+	var cap=batch_limit()
+	if cap==0:return no("本机批量参数无效；可按原单价购买一枚。")
+	if not n(amount,2,cap):return no("批量数量须为2至%d的整数，未扣灵石。"%cap)
+	var q=quote_direct(p,e)
+	if not q.ok:return q
+	var w=load(SPIRIT).ledger(p);var d=direct_ledger(p);var count=int(amount);var total=int(q.price)*count
+	if int(w.balance)<total:return no("整批需要%d灵石，实际持有%d；不会只买一部分。"%[total,int(w.balance)])
+	if int(q.stock)+count>STOCK_CAP or int(w.count)+count>1000000000 or d.record.receipts.size()+count>100000:return no("整批超出库存或收据容量；没有购买任何蛋。")
+	q.merge({"count":count,"total":total,"limit":cap,"owner":str(w.owner),"balance":int(w.balance),"offer_mode":Links.policy()})
+	q.message="确认用实得灵石购买%s蛋：%d枚 × %d = %d灵石；扣后余%d，每枚单独记账。"%[facts[e].name,count,int(q.price),total,int(w.balance)-total]
+	return q
+func purchase_direct_batch(p:Dictionary,q:Dictionary)->Dictionary:
+	if not fresh(true) or not wallet_ready(true):return no("原购蛋或钱包源已变化，整批未购买。")
+	var current=quote_direct_batch(p,str(q.get("egg","")),q.get("count"))
+	if not current.ok:return current
+	for k in ["price","binding","serial","stock","owner","count","total","limit","balance","offer_mode"]:
+		if q.get(k)!=current[k]:return no("整批确认已过期，请重新核对。")
+	return _stage_direct_units(p,current,int(current.count))
+# Stages *one* completed profile. Neither the originals nor the live save are
+# mutated here. Each unit goes through the shared earned-wallet receipt code.
+func _stage_direct_units(p:Dictionary,current:Dictionary,count:int)->Dictionary:
+	var wallet=load(SPIRIT);var d=direct_ledger(p).record;var c=p.duplicate(true)
+	var initial=d.receipts.size();var spent=int(d.spent);var t=Rest.now()
+	for i in count:
+		var tx=wallet.debit_verified(c,current.egg,int(current.price),t)
+		if not tx.ok:return tx
+		c[wallet.KEY]=tx.record
+		var r=tx.record.purchase;var serial=str(int(r.serial))
+		if d.receipts.has(serial):return no("原购蛋收据序号重复；整笔未提交。")
+		d.receipts[serial]={"id":r.id,"price":r.price,"time":r.time,"uid":r.uid,"binding":current.binding}
+		d.spent=int(d.spent)+int(r.price)
+	c[DIRECT_KEY]=d;c.inventory[current.egg]=int(current.stock)+count
+	if d.receipts.size()!=initial+count or int(d.spent)!=spent+int(current.price)*count or ledger(c).is_empty():return no("候选原灵石购蛋账本不一致，整笔未提交。")
+	return {"ok":true,"profile":c,"message":"已扣实际已赚灵石%d，取得原%s蛋×%d。持蛋孵化不再收费。"%[int(current.price)*count,facts[current.egg].name,count]}

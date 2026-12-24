@@ -13,6 +13,8 @@ var confirm:Button
 var cancel:Button
 var close_btn:Button
 var quote={}
+var quantity:SpinBox
+var presets={}
 var audit_popup:Window
 const INK=Color("#593a29")
 const EDGE=Color("#ad7950")
@@ -42,14 +44,31 @@ func open(p:Dictionary,root:String,births,sink:Callable)->void:
 		var icon=model.portrait(e) if not f.is_empty() else null
 		var i=selection.add_item(str(model.source_defs[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件"),icon)
 		selection.set_item_metadata(i,e);var reason=model.disabled_reason(e);selection.set_item_disabled(i,r.is_empty() or reason!="");selection.set_item_tooltip(i,reason if reason!="" else "原专用购蛋名录与物品同价；缺原身体或技能证据不能冒充完整战宠。")
-	selection.item_selected.connect(func(_i):quote={};refresh())
+	selection.item_selected.connect(func(_i):quote={};sync_presets();refresh())
+	var line=HBoxContainer.new();base.add_child(line)
+	var cap=Packs.batch_limit();var label=Label.new();label.text="购买数量";label.add_theme_color_override("font_color",INK);line.add_child(label)
+	quantity=SpinBox.new();quantity.name="DirectEggQuantity";quantity.min_value=1;quantity.max_value=maxi(1,cap);quantity.step=1;quantity.value=1;quantity.editable=cap>1;line.add_child(quantity)
+	quantity.value_changed.connect(func(_v):quote={};refresh())
+	for n in [2,5,10,0]:
+		var b=button(line,"全部" if n==0 else str(n),quantity_preset.bind(n));b.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;b.custom_minimum_size=Vector2(34,28);presets[n]=b
+	var rule=Label.new();rule.text="本机每笔上限 %d 枚，无折扣"%cap if cap>0 else "本机批量参数有误，只能买1枚";rule.add_theme_color_override("font_color",INK);line.add_child(rule)
 	feedback=Label.new();feedback.add_theme_color_override("font_color",INK);feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;feedback.custom_minimum_size.y=48;base.add_child(feedback)
 	var actions=HBoxContainer.new();base.add_child(actions)
 	preview=button(actions,"核对购蛋",check);preview.name="DirectEggPreview"
 	confirm=button(actions,"确认扣灵石",commit_choice);confirm.name="DirectEggConfirm"
 	cancel=button(actions,"取消确认",cancel_choice);cancel.name="DirectEggCancel"
 	close_btn=button(actions,"返回孵化所",queue_free);close_btn.name="DirectEggClose"
-	refresh();popup_centered()
+	sync_presets();refresh();popup_centered()
+func selected_egg()->String:
+	var ids=selection.get_selected_items()
+	return "" if ids.is_empty() else str(selection.get_item_metadata(ids[0]))
+func sync_presets()->void:
+	var e=selected_egg();var cap=model.available_direct_batch(profile,e) if e!="" else 0
+	for n in presets:presets[n].disabled=cap<2 or (int(n)>0 and int(n)>cap)
+func quantity_preset(n:int)->void:
+	var cap=model.available_direct_batch(profile,selected_egg())
+	if cap<2 or (n!=0 and (n<2 or n>cap)):return
+	quote={};quantity.value=cap if n==0 else n;refresh()
 func refresh(msg:String="")->void:
 	var w=load(Packs.SPIRIT).ledger(profile)
 	balance.text="持有实际已赚灵石：%d（不联网、不充值）"%int(w.get("balance",0))
@@ -59,7 +78,9 @@ func refresh(msg:String="")->void:
 	feedback.text=msg if msg!="" else (str(quote.message) if not quote.is_empty() else "按原购蛋表与物品表的同价，买到实际持蛋；回孵化位逐枚使用，不再扣银两。")
 func check()->void:
 	var ids=selection.get_selected_items();if ids.is_empty():return
-	var q=model.quote_direct(profile,str(selection.get_item_metadata(ids[0])))
+	quote={}
+	var e=str(selection.get_item_metadata(ids[0]));var count=int(quantity.value)
+	var q=model.quote_direct(profile,e) if count==1 else model.quote_direct_batch(profile,e,count)
 	if not q.ok:refresh(q.message);return
 	quote=q;refresh();cancel.grab_focus()
 func cancel_choice()->void:
@@ -71,11 +92,12 @@ func _unhandled_key_input(event:InputEvent)->void:
 		set_input_as_handled()
 func commit_choice()->void:
 	if quote.is_empty() or not writer.is_valid():return
-	var q=model.purchase_direct(profile,quote)
+	if int(quantity.value)!=int(quote.get("count",1)):quote={};refresh("数量已变，请重新核对。");return
+	var q=model.purchase_direct_batch(profile,quote) if quote.has("count") else model.purchase_direct(profile,quote)
 	if not q.ok:quote={};refresh(q.message);return
 	var result=writer.call(q.profile.duplicate(true))
 	if not result is Dictionary or result.get("ok")!=true:refresh("保存失败；实际灵石、蛋库存与收据均未改。");return
-	var e=str(quote.egg);profile.clear();profile.merge(q.profile,true);quote={};refresh(q.message);purchased.emit(q.message,e)
+	var e=str(quote.egg);profile.clear();profile.merge(q.profile,true);quote={};sync_presets();refresh(q.message);purchased.emit(q.message,e)
 
 func open_audit():
 	if model==null or is_instance_valid(audit_popup):return

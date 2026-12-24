@@ -53,8 +53,8 @@ func run():
 	if not ck(int(old.wins)==26 and int(old.gold)==1159 and old.equipped==charm and State.record(old,charm).uid==4 and State.record(old,charm).rank==2 and State.record(old,charm).points==60 and State.record(old,charm).refine.rank==3 and State.record(old,charm).socket.holes==2,"actual earned profile, original multiple independent enhancements and no new stock"):finish();return
 	if not ck(await start_host() and open_bag(),"actual previous real host"):finish();return
 	var pg=convert_open()
-	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==180 and pg.system.source.layout.size()==10 and pg.art.diagnostics.Equip_ExchangeBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"actual native original exchange window and bag loaded, original180/10 source verified"):finish();return
-	ck(pg.system.live_pair(top)==life and pg.system.live_pair(btop)==fast and pg.system.live_pair("140034")=="" and pg.system.preview(ui.profile,"convert",charm).code=="route","actual closed charm/belt pair and unsupported ring not invented, lower quality blocked")
+	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==180 and pg.system.source.skin.get("background")=="Equip_ExchangeBG" and not pg.system.source.skin.exact_control_layout_verified and pg.art.diagnostics.Equip_ExchangeBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"actual native original exchange window and bag loaded, original 180 table rows/actual skin verified; hitboxes local"):finish();return
+	ck(pg.system.live_pair(top)==life and pg.system.live_pair(btop)==fast and pg.system.live_pair("140034")=="141034" and pg.system.preview(ui.profile,"convert",charm).code=="route","actual closed charm/belt pair and genuine ring conversion by sourced stats, lower quality blocked")
 	if not ck(click("返回人物背包"),"return toward real high quality"):finish();return
 	var ori=State.record(ui.profile,charm).duplicate(true);var q=open_smith()
 	if not ck(q!=null and mend(q,charm,top) and ui.profile.equipped==top and same_native(State.record(ui.profile,top),ori) and int(ui.profile.gold)==1105 and click("返回人物背包"),"actual 54 silver white stone upgrades to true top quality, UID4 independent fields preserved"):finish();return
@@ -86,7 +86,7 @@ func verify_exchange():
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Ordinary.LOCAL))
 	if not ck(int(Ordinary.config().tier_prices["9"])==3500 and click("返回人物背包"),"restore actual default economics before exchange"):finish();return
 	pg=convert_open()
-	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==180 and pg.system.source.layout.size()==10 and pg.art.diagnostics.Equip_ExchangeBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"actual original exchange page and 180 source rows at transaction"):finish();return
+	if not ck(pg!=null and pg.system.source.current(true) and pg.system.source.rows.size()==180 and pg.system.source.skin.get("background")=="Equip_ExchangeBG" and not pg.system.source.skin.exact_control_layout_verified and pg.art.diagnostics.Equip_ExchangeBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"actual original exchange page and 180 source rows at transaction"):finish();return
 	for id in pg.system.source.rows:
 		if pg.system.live_pair(id)!="":active+=1
 	if not ck(pg!=null and pick_convert(pg,top) and pg.system.preview(ui.profile,"convert",top).code=="material" and action(pg,pg.buy_btn) and ui.profile.inventory[ConvertSrc.MATERIAL]==1,"true standalone local purchase of actual YiYuan stone, default54 coins"):finish();return

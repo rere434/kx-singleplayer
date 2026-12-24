@@ -26,7 +26,7 @@ static func config()->Dictionary:
 		for k in patch:
 			if not a.has(k):return {}
 			a[k]=patch[k]
-	if not a.get("enabled") is bool or not State.number(a.get("stone_silver"),1,1000000) or not State.number(a.get("convert_silver"),0,1000000) or not State.number(a.get("maximum_rank_after"),9,12) or not a.get("reset_partial") is bool or not a.get("retarget_refine") is bool:return {}
+	if not a.get("enabled") is bool or not State.number(a.get("stone_silver"),1,1000000) or not State.number(a.get("convert_silver"),0,1000000) or not State.number(a.get("maximum_rank_after"),9,12) or not a.get("reset_partial") is bool or not a.get("retarget_refine") is bool or not a.get("allow_native_ring_variant") is bool:return {}
 	return a
 static func no(s:String,code:="invalid")->Dictionary:return {"ok":false,"message":s,"code":code}
 func setup(path:String,b)->bool:
@@ -43,7 +43,7 @@ func display_name(id:String,fallback:String)->String:
 	return str(book.addition_source.row(id).get("name",fallback))
 func live_pair(id:String)->String:
 	var dest=str(source.rows.get(id,""))
-	if dest=="":return ""
+	if dest=="" or (dest.left(3)=="141" and not cfg.get("allow_native_ring_variant",false)):return ""
 	var a=item(id);var b=item(dest)
 	if a.is_empty() or b.is_empty():return ""
 	if book.armor.rows.has(id):
@@ -89,6 +89,7 @@ func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
 		if n>=999999 or p.gold<int(cfg.stone_silver):return no("本机银两不足或易元石库存满。","funds")
 		return {"ok":true,"message":"购买原易元石一枚，本机%d银（原单价未核）。"%cfg.stone_silver,"op":op,"id":Source.MATERIAL,"fee":int(cfg.stone_silver)}
 	if op!="convert":return no("未知操作。")
+	if str(source.rows.get(id,"")).left(3)=="141" and not cfg.allow_native_ring_variant:return no("已关闭这类戒指的5670属性解释；已有的仍可穿戴和反换。","disabled_ring")
 	var dest=live_pair(id)
 	if dest=="" or (deep and not deep_items(id,dest)):return no("该真实原兑换边两端还没有完整已核可穿、原追加/孔和耐久来源，不兑换。","route")
 	if not State.number(p.inventory.get(id),1,999999) or not State.number(p.inventory.get(dest,0),0,999998) or int(p.level)<int(item(id).level) or not id.ends_with("4"):return no("需要持有、等级可穿、原要求极品装备及可用目标库存。","item")
@@ -112,6 +113,7 @@ func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
 	if int(p.gold)<fee:return no("本机银两不足。","funds")
 	var next=marked.piece
 	var msg="原许可%s→%s，同一个物理UID #%d，消耗一枚易元石与本机%d银；原实际槽、品级、耐久、孔及可核增强保留。"%[item(id).name,item(dest).name,m.uid,fee]+(" +%d/%d点保持。"%[next.rank,next.points] if int(marked.lost)==0 else "本机配置降为+%d/%d点，将明确损失%d追加点（原有降阶提示、具体原公式未证）。"%[next.rank,next.points,marked.lost])+str(marked.refine_change)
+	if id.left(3)=="141" or dest.left(3)=="141":msg+="；此类戒指旧分类名为法力，本机按5670两张原数值表解读为敏捷，不给法力。"
 	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":armor,"piece":next,"fee":fee,"lost":marked.lost,"message":msg}
 func quote(p:Dictionary,op:String,id:="")->Dictionary:
 	cancel();var q=preview(p,op,id)

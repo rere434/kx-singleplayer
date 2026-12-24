@@ -152,7 +152,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
 			h=stats[0];mp=stats[1];a=Iron.attack(stats[2],profile,book.iron_weapon_facts,book.addition_source)
-			var protected=book.armor.stats(profile,d,s,book.addition_source);d=protected[0];s=protected[1]
+			var protected=book.armor.stats(profile,d,s,book.addition_source,Gear.speed_parts(profile,book.catalog.items));d=protected[0];s=protected[1]
 			gem_fx=Gear.socket_effects(profile,book.catalog.items);s+=int(gem_fx.speed)
 			var armor_fx=book.armor.socket_effects(profile,book.socket_source);h+=int(armor_fx.life);mp+=int(armor_fx.mana);s+=int(armor_fx.speed);gem_fx.power+=int(armor_fx.power)
 			var hand=Iron.hand(profile);var mark=preload("res://game/addition_state.gd")

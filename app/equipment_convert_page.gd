@@ -47,6 +47,7 @@ func setup(p:Dictionary,path:String,book):
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();sc.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();content.add_child(center);var row=HBoxContainer.new();center.add_child(row);row.add_theme_constant_override("separation",18)
+	# Original exchange frame/buttons; hitboxes fitted locally. GUI 0-1844 is the downgrade window.
 	var original=Control.new();original.custom_minimum_size=Vector2(295,326)*SCALE;row.add_child(original);art.picture(original,"Equip_ExchangeBG",original.custom_minimum_size,"装备兑换")
 	main_btn=button(original,"物品放置",clear,[34,58,98,99]);preview_btn=button(original,"兑换预览",func():pass,[156,89,98,98]);preview_btn.disabled=true
 	material_btn=button(original,"材料",func():pass,[57,216,45,46]);material_btn.disabled=true

@@ -231,12 +231,12 @@ func quote()->Dictionary:
 	if not held and (not evidence.get("allowed",false) or not index.permitted(selected) or index.detail(selected).get("state","")!="ready"):return no("当前物种不符合本机购蛋策略或可用研习路径。","allow")
 	var adjusted=Breeder.duration(profile,int(cfg.seconds),breeder_cfg)
 	if not adjusted.ok:return no(adjusted.message,"config")
-	if int(d.serial)>=100000000 or t+int(adjusted.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
+	if next_serial(profile)<1 or t+int(adjusted.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
 	if held:
 		if native==null or native.ledger(profile).is_empty() or int(profile.inventory.get(evidence.item,0))<1:return no("持蛋来源或数量未核。","source")
 		var cap=Cap.new();var copy=profile.duplicate(true)
 		if not cap.attach_profile(copy).ok or copy.pets.size()>=int(cap.cfg.local.pet_capacity):return no("随身幻兽已满或档案异常；未消耗蛋。","full")
-		return {"ok":true,"message":"确认孵化消耗实物蛋一枚，不再扣银。","price":0,"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256,"payment":"held_egg","count":int(profile.inventory[evidence.item]),"serial":int(d.serial)}
+		return {"ok":true,"message":"确认孵化消耗实物蛋一枚，不再扣银。","price":0,"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256,"payment":"held_egg","count":int(profile.inventory[evidence.item]),"serial":next_serial(profile)-1}
 	if int(profile.gold)<int(cfg.price_silver):return no("银两不足。","gold")
 	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256}
 func job()->Dictionary:
@@ -290,20 +290,12 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="",expe
 	# The checked source generation is the same one that produced this exact binding.
 	# Policy and source rechecks occur before any silver, serial or birth is committed.
 	var p=profile.duplicate(true);var d=state().duplicate(true)
-	var n=int(d.serial)+1;var id="hatched_"+str(n)
+	var n=next_serial(profile);if n<1:return no("跨孵化所的个体序号无效，未消费。")
+	var id="hatched_"+str(n)
 	if p.pets.has(id):return no("个体编号已经存在。")
-	var pet={"name":evidence.name,"type_id":selected,"avatar":evidence.avatar,"origin":"local_egg_hatch","level":int(cfg.first_level),"loyalty":int(cfg.loyalty),"total_stars":0,"xp":0,"deployed":false}
-	var role=Role.get_role(p);var digest=JSON.stringify([role.name,role.school_id,role.leader,id,selected,evidence.sha256]).sha256_text()
-	if held:
-		# This real shop nonce differs even when someone creates the same name in another slot.
-		digest=JSON.stringify([digest,Packs.payment_nonce(p,evidence.item)]).sha256_text()
-	var rng=RandomNumberGenerator.new();rng.seed=digest.left(15).hex_to_int()
-	if not ledger.assign_new(pet,id,rng,"egg-"+digest):return no("未能产生可信出生记录。")
-	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":evidence.item,"type_id":selected,"avatar":evidence.avatar,"receipt":"egg:"+id,"egg_binding":evidence.sha256}
-	if held:pet.birth6.acquired.native_held=true
-	var b=pet.birth6.born
-	pet.attrs={"hp":int(cfg.base.hp)+int(b.hp),"atk":int(cfg.base.atk)+int(b.atk),"def":int(cfg.base.def)+int(b.def),"spd":int(cfg.base.agi)+int(b.agi)}
-	pet.contract_mp=mini(500,int(cfg.base.mp)+int(b.mp))
+	var fact={"name":evidence.name,"type_id":selected,"avatar":evidence.avatar,"fingerprint":evidence.sha256,"egg":evidence.item}
+	var pet=newborn(p,id,fact,ledger,cfg,held)
+	if pet.is_empty():return no("未能产生可信出生记录。")
 	var t=now();if t==0 or t+q.seconds>MAX_TIME:return no("时钟异常。")
 	d.serial=n;d.job={"id":id,"started":t,"due":t+q.seconds,"paid":q.price,"fingerprint":evidence.sha256,"pet":pet}
 	if held:
@@ -313,6 +305,27 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="",expe
 	if not commit(p):return no("保存失败，未扣银、未消耗持蛋或开始孵化。","disk")
 	panel_default=false
 	return {"ok":true,"code":"bought","message":str(pet.name)+"蛋已开始孵化；离线时间也计入。"}
+# Old in-flight slots keep their original serial; new serials must not collide with
+# siblings in a concurrently running family incubator.
+static func next_serial(p:Dictionary)->int:
+	var old=p.get(KEY,{});var family=p.get("family_incubator_v1",{})
+	if not old is Dictionary or not family is Dictionary:return -1
+	if not uint(old.get("serial",0),100000000) or not uint(family.get("top",0),100000000):return -1
+	return maxi(int(old.get("serial",0)),int(family.get("top",0)))+1 if maxi(int(old.get("serial",0)),int(family.get("top",0)))<100000000 else -1
+static func newborn(p:Dictionary,id:String,fact:Dictionary,ledger,cfg:Dictionary,held:bool)->Dictionary:
+	var pet={"name":fact.name,"type_id":str(fact.type_id),"avatar":fact.avatar,"origin":"local_egg_hatch","level":int(cfg.first_level),"loyalty":int(cfg.loyalty),"total_stars":0,"xp":0,"deployed":false}
+	var role=Role.get_role(p);var digest=JSON.stringify([role.name,role.school_id,role.leader,id,str(fact.type_id),str(fact.fingerprint)]).sha256_text()
+	if held:
+		# This real shop nonce differs even when someone creates the same name in another slot.
+		digest=JSON.stringify([digest,Packs.payment_nonce(p,str(fact.egg))]).sha256_text()
+	var rng=RandomNumberGenerator.new();rng.seed=digest.left(15).hex_to_int()
+	if not ledger.assign_new(pet,id,rng,"egg-"+digest):return {}
+	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":str(fact.egg),"type_id":str(fact.type_id),"avatar":fact.avatar,"receipt":"egg:"+id,"egg_binding":str(fact.fingerprint)}
+	if held:pet.birth6.acquired.native_held=true
+	var b=pet.birth6.born
+	pet.attrs={"hp":int(cfg.base.hp)+int(b.hp),"atk":int(cfg.base.atk)+int(b.atk),"def":int(cfg.base.def)+int(b.def),"spd":int(cfg.base.agi)+int(b.agi)}
+	pet.contract_mp=mini(500,int(cfg.base.mp)+int(b.mp))
+	return pet
 func claim()->Dictionary:
 	if panel_loading:return no("核对中，保留成蛋。","loading")
 	var pending=job()

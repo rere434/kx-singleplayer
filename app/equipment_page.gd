@@ -6,6 +6,7 @@ signal breeder_requested
 signal binding_requested(id)
 const EggPacks=preload("res://game/egg_package.gd")
 var egg_popup:Window
+var family_egg_popup:Window
 const Medicine=preload("res://game/battle_medicine.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const Permanent=preload("res://game/permanent_draughts.gd")
@@ -463,7 +464,7 @@ func apply_wear()->void:
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
 	if EggPacks.PACKS.has(selected):open_egg_package();return
-	if _held_egg_name(selected)!="":return
+	if _held_egg_name(selected)!="":open_held_egg();return
 	if selected==Immortal.COOK_BUN:
 		if cook_bun_open.is_valid() and selected in _inventory():cook_bun_open.call("bun",2)
 		return
@@ -594,7 +595,7 @@ func refresh()->void:
 		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择本包指定同一种蛋，确认开启。"
 		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.PACKS[selected].qty]
 	elif _held_egg_name(selected)!="":
-		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 到捕兽与出征 → 孵化所。持蛋孵化不再扣银，缺原体只作储备。"%[_name(selected),int(profile.inventory.get(selected,0))]
+		wear.text="放入孵化所";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="右键默认将一枚已持有的蛋放入对应系，不收费。缺原类别或格满不消耗。";detail.text="%s ×%d · 右键：放一枚实物入对应系，不收费。也可在捕兽与出征→孵化所选择旧单枚位。"%[_name(selected),int(profile.inventory.get(selected,0))]
 	elif selected==Immortal.COOK_BUN:
 		wear.disabled=not cook_bun_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="确认所选菜系，再使用实际包点。"
 		detail.text="厨神包点 ×%d · 右键使用：指定一系 +10000 厨师经验。"%int(profile.inventory.get(selected,0))
@@ -719,3 +720,15 @@ func attach_profession_tab()->void:
 	appearance_note.position=Vector2(48,439);appearance_note.size=Vector2(318,27);appearance_note.add_theme_font_size_override("font_size",11)
 	var b=Button.new();b.name="ProfessionTab";b.text="副职业";b.tooltip_text="原作角色副职业入口 · 单机料理";b.add_theme_font_size_override("font_size",14);_place(b,equip_view,Vector2(248,468),Vector2(72,28))
 	b.add_theme_stylebox_override("normal",_box(Color("#e5b477"),Color("#985436"),1));b.add_theme_color_override("font_color",Color("#762c20"));b.pressed.connect(profession_open)
+
+# Bind the exact clicked stack by original egg identity. Does not equip the
+# item, buy another one, fill another family or silently divert to classic.
+func open_held_egg()->void:
+	if not iron_save.is_valid() or growth==null or growth.initials==null or not selected in _inventory() or is_instance_valid(family_egg_popup):return
+	var mode=preload("res://game/bag_egg_entry.gd").mode()
+	if mode=="" or not preload("res://game/bag_egg_entry.gd").native(source):
+		state_note.text="本机缺原背包入孵帮助或参数无效；实物还在，可从捕兽与出征选择旧单格。";return
+	var picked=selected
+	var w=preload("res://app/family_hatch_window.gd").new();family_egg_popup=w;add_child(w)
+	w.changed.connect(func(msg):refresh();state_note.text=msg)
+	w.open(profile,source,growth.initials,iron_save);w.use_one_held(picked,mode)

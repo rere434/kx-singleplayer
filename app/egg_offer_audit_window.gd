@@ -2,6 +2,8 @@ extends Window
 ## New offline diagnostic, not a purported original UI, shop, or account feature.
 const A=preload("res://game/egg_offer_audit.gd")
 const Shell=preload("res://app/egg_direct_window.gd")
+const FamilyEvidence=preload("res://game/egg_family_evidence.gd")
+var families=FamilyEvidence.new()
 var audit=A.new()
 var ready_report=false
 var t:Thread
@@ -15,7 +17,7 @@ var inspect:Button
 var selected=""
 var ids=[]
 var bodies={}
-var filters=["全部","可购买","未可购买","无显式或经核物种桥","有原工坊外键","人工复核映射","两表价格不合","原表零价","仅原限制卡住","原头像未核","六维未核","原体或动作缺件","九件文件齐全","不可判断原体","含任一原物品限制"]
+var filters=["全部","可购买","未可购买","无显式或经核物种桥","有原工坊外键","人工复核映射","两表价格不合","原表零价","仅原限制卡住","原头像未核","六维未核","原体或动作缺件","九件文件齐全","不可判断原体","含任一原物品限制","分系已核","分系未核"]
 func label(parent,s:String)->Label:
 	var b=Label.new();b.text=s;b.add_theme_color_override("font_color",Shell.INK);parent.add_child(b);return b
 func open(source_model):
@@ -33,6 +35,7 @@ func open(source_model):
 	inspect=Button.new();inspect.text="实际核验此原体与七动作";inspect.disabled=true;right.add_child(inspect)
 	var back=Button.new();back.text="关闭核对窗";back.pressed.connect(queue_free);body.add_child(back)
 	query.text_changed.connect(func(_x):redraw());filter.item_selected.connect(func(_i):redraw());list.item_selected.connect(func(i):selected=list.get_item_metadata(i);show_evidence());inspect.pressed.connect(check_body)
+	families.prepare(source_model)
 	popup_centered();t=Thread.new()
 	if t.start(Callable(audit,"build").bind(A.snapshot(source_model)))!=OK:t=null;status.text="无法启动只读核对线程。";return
 	set_process(true)
@@ -66,6 +69,8 @@ func matches(r)->bool:
 		12:return r.art=="nine"
 		13:return r.look==""
 		14:return "limit" in r.tags
+		15:return families.by_egg.has(r.id)
+		16:return not families.by_egg.has(r.id)
 	return true
 func redraw():
 	if not ready_report:return
@@ -87,6 +92,11 @@ func show_evidence():
 	var r=audit.rows[selected];var lines=["%s蛋   %s"%[r.name,r.id]]
 	lines.append("原专用购蛋价：%s　物品表灵石价：%s"%[str(r.list_price) if r.list_price>=0 else "未核",str(r.item_price) if r.item_price>=0 else "未核"])
 	lines.append("物种：%s（%s）　原双外观：%s"%[r.sid if r.sid!="" else "未确认",{"explicit":"工坊明示外键","reviewed":"先前逐项复核，非工坊外键","ambiguous":"外键冲突","none":"无已核桥","unknown_source":"整张桥表未读到"}[r.link],r.look if r.look!="" else "未确认"])
+	var fr=families.by_egg.get(selected,{})
+	if fr.is_empty():lines.append("并孵分系：未核。"+str(families.explanations.get(selected,"实际可持原蛋条件未齐；以下分开列出各项。")))
+	else:
+		lines.append("并孵分系：%s · 宝典PID %d。%s"%[fr.family,fr.pid,fr.basis])
+		var why=families.admission_reason(selected);if why!="":lines.append(why)
 	var stats=[];var labels=["生命","法力","攻击","防御","敏捷","幸运"]
 	var keys=["hp","mp","atk","def","agi","luck"]
 	for i in keys.size():

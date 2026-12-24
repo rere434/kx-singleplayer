@@ -54,6 +54,7 @@ var map_title:=Label.new()
 var coord_label:=Label.new()
 var changes:String=""
 var last_map:String=""
+var last_mini_source:String=""
 var meter_labels:Array=[]
 var names:Array=[]
 var action_keys:Dictionary={}
@@ -249,7 +250,8 @@ func _refresh()->void:
 
 	if w._m.is_empty():return
 	if is_instance_valid(atlas) and atlas.visible and atlas.key()!=atlas.map_key:atlas.popup()
-	if last_map!=w._current_id:
+	if last_map!=w._current_id or last_mini_source!=str(w._m.minimap):
+		last_mini_source=str(w._m.minimap)
 		last_map=w._current_id;arrival_raw="";arrival_caption="";radar.tooltip_text="";mini_tex=w._s.texture(str(w._m.minimap));map_title.text=w.map_caption(last_map,str(w.state().known_travel_domain)).split(" ·")[0]
 	var daylight:Dictionary=w.daylight_status()
 	coord_label.text="(%d, %d)"%[w._cell.x,w._cell.y]+(" · "+str(daylight.label) if daylight.get("enabled",false) else "")

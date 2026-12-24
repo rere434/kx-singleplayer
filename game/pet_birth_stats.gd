@@ -9,6 +9,7 @@ const REVIEW_LOCAL={"hp":[8,280],"mp":[5,100],"atk":[3,100],"def":[1,54],"agi":[
 const REVIEW_BOUNDS={"hp":[8,280],"mp":[5,100],"atk":[3,100],"def":[1,54],"agi":[1,77],"luck":[0,100]}
 const REVIEW_AUTHORITY="宝典PID 15 优先（多源人工复核，非官网明确外键）；仅初始六维"
 var review_cache={}
+var codex_input=""
 const Keys=["hp","mp","atk","def","agi","luck"]
 const Titles={"hp":"生命","mp":"法力","atk":"攻击","def":"防御","agi":"敏捷","luck":"幸运"}
 const Cols={"hp":2,"mp":5,"atk":8,"def":11,"agi":17,"luck":14}
@@ -39,6 +40,7 @@ static func policy_for(base,patch):
 		if not key in ["rate_weight_percent","combat_per_point"]:return bad("不认识的参数组："+str(key))
 	return {"ok":true,"value":out}
 func open(source:String,codex_path:String="user://kx_codex/catalog.json")->Dictionary:
+	codex_input=codex_path
 	rows={};policy={};root_path=source;version="";message="";review_cache={}
 	var patch={}
 	if FileAccess.file_exists(OVER):

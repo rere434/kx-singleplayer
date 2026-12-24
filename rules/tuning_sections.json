@@ -1,10 +1,11 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "egg_family_binding": {"base":"local_egg_family.json","file":"egg_family_binding.local.json","fields":{"mode":{"type":"enum","choices":["local_and_reviewed","reviewed_only"],"label":"允许本机新发现的来源完备蛋自动分系，或仅使用历史已审项","source":"原孵化四系与本机宝典多来源对应；不是原PID外键，不影响原价及其他付款条件。"}}},
     "wangyue_office_assist": {"base":"wangyue_office_assist.json","file":"wangyue_office_assist.local.json","fields":{"damage_mode":{"type":"enum","choices":["relative","additive","off"],"label":"御战：暗影噬魂协攻加伤计算","source":"原表第五列确认20星起；对原30%伤害相对乘算或百分比点相加的服务端顺序未证，单机可配。"}}},
     "ordinary_level_forge": {"base":"ordinary_forge_policy.json","file":"ordinary_forge.local.json","fields":{"enabled":{"type":"bool","label":"普通斑斓石锻造"},"weapon_bp":{"type":"int","min":1,"max":9999,"label":"主手成功率万分","source":"原官网40%，本机可改"},"other_bp":{"type":"int","min":1,"max":9999,"label":"防具与饰品成功率万分","source":"原官网45%，本机可改"},"ball_fraction_bp":{"type":"int","min":0,"max":10000,"label":"失败补偿经验球的万分比","source":"历史操作图0.05个，仅个例；相对本机人物球当量向下取整"}}},
     "shura_ghost_revival": {"base":"shura_ghost_revival.json","file":"shura_ghost_revival.local.json","fields":{"enabled":{"type":"bool","label":"开放回魂术独立操练","source":"本机设计，非原术树格"},"level":{"type":"int","min":1,"max":200,"label":"初阶学习等级","source":"原获得途径未证，本机规则"},"level_step":{"type":"int","min":0,"max":20,"label":"逐阶增加等级","source":"本机，IX总要求不得超200"},"first_fee":{"type":"int","min":0,"max":50000,"label":"首阶本机银价","source":"本机设计"},"upgrade":{"type":"int_pair","min":0,"max":50000,"label":"上阶本机起价与加价","source":"本机设计"},"officer_extra_pct":{"type":"int","min":0,"max":60,"label":"20星起收魂将军回魂额外百分比点","source":"原文有增益无系数；0不猜数值"}}},
-    "equipment_convert": {"base":"equipment_convert_policy.json","file":"equipment_convert.local.json","fields":{"enabled":{"type":"bool","label":"装备兑换","source":"原EquipConvert同槽属性换装。"},"stone_silver":{"type":"int","min":1,"max":1000000,"label":"易元石本机银价","source":"原2002472材料已核，原实际价未知。"},"convert_silver":{"type":"int","min":0,"max":1000000,"label":"本机兑换银费","source":"原实际手续费未知，默认0。"},"maximum_rank_after":{"type":"int","min":9,"max":12,"label":"普通兑换后最高保留阶","source":"原有降阶提示，但目标等级算法未知。本机默认保全，降阶须明示。"},"reset_partial":{"type":"bool","label":"兑换时清空普通未满进度","source":"原降阶至0%提示；默认保全当前进度。"},"retarget_refine":{"type":"bool","label":"保持精炼星并换为实际目标属性列","source":"本机保投资策略；原转换精炼规则未知，切换列明确预览。"}}},
+    "equipment_convert": {"base":"equipment_convert_policy.json","file":"equipment_convert.local.json","fields":{"enabled":{"type":"bool","label":"装备兑换","source":"原EquipConvert同槽属性换装。"},"allow_native_ring_variant":{"type":"bool","label":"允许换入5670敏捷列戒指","source":"数据解释开关。旧图鉴称法力，原5670物品及追加仅敏捷列非零；关闭不改已穿数值，仍能反换。"},"stone_silver":{"type":"int","min":1,"max":1000000,"label":"易元石本机银价","source":"原2002472材料已核，原实际价未知。"},"convert_silver":{"type":"int","min":0,"max":1000000,"label":"本机兑换银费","source":"原实际手续费未知，默认0。"},"maximum_rank_after":{"type":"int","min":9,"max":12,"label":"普通兑换后最高保留阶","source":"原有降阶提示，但目标等级算法未知。本机默认保全，降阶须明示。"},"reset_partial":{"type":"bool","label":"兑换时清空普通未满进度","source":"原降阶至0%提示；默认保全当前进度。"},"retarget_refine":{"type":"bool","label":"保持精炼星并换为实际目标属性列","source":"本机保投资策略；原转换精炼规则未知，切换列明确预览。"}}},
     "shura_souls": {"base":"shura_souls.json","file":"shura_souls.local.json","fields":{"enabled":{"type":"bool","label":"启用真实收魂将军与单机魂魄兑换"},"souls_per_defeated_monster":{"type":"int","min":1,"max":10000,"label":"每真实阵亡原怪基础魂魄","source":"原只证普通战胜后吸魂，单体基础量本机可配。"},"xp_per_soul":{"type":"int","min":1,"max":1000,"label":"每真实魂魄兑换本人经验","source":"原证暗修罗全部兑换，确切经验折算本机可配。"},"local_exchange_fallback":{"type":"bool","label":"缺原修罗门地图时允许本机代办兑换"},"max_owner_level":{"type":"int","min":1,"max":250,"label":"本机魂魄最高人物等级"}}},
     "equipment_high_add": {"base":"equipment_high_add_policy.json","file":"equipment_high_add.local.json","fields":{"enabled":{"type":"bool","label":"启用高级追加","source":"本机开关；现已获套装保留。"},"local_base_bp.12":{"type":"int","min":0,"max":10000,"label":"+12→13基础成功率（万分）","source":"原基础概率未证，原失败增量另按表。"},"local_base_bp.13":{"type":"int","min":0,"max":10000,"label":"+13→14基础成功率（万分）","source":"原基础概率未证，原失败增量另按表。"},"purification_seconds":{"type":"int","min":1,"max":2592000,"label":"失败净化本机秒数","source":"原失败需要等待，时长未证；新失败生效。"},"attempt_silver_multiplier":{"type":"int","min":0,"max":100,"label":"尝试本机原费倍率","source":"原表灵石登记、本机银倍率，具体原收费逻辑未全核。"},"clear_silver":{"type":"int","min":0,"max":1000000,"label":"本机清除净化银两","source":"原可付灵石清除；原价格未具体核实。"}}},
     "god_power": {"base":"god_power_policy.json","file":"god_power.local.json","fields":{"enabled":{"type":"bool","label":"启用真实本机飞升者神力与已核仙术"},"recovery_per_action":{"type":"int","min":0,"max":100,"label":"本人真普通战自愿行动后回复神力（0关闭）","source":"原rank11末列灵气回复10，客户端时间/单位未证；本机动作规则。"},"needgod_mode":{"type":"enum","choices":["client_rank11","historical_rank17"],"label":"原NeedGod=1的本机映射/官网历史地仙7阶严格锁"},"consume_contribution":{"type":"bool","label":"原仙术I阶贡献门槛实际扣共用账（否则只验）","source":"原ClanProffer=180；原学习消耗语义未证，本机可配。"},"first_fee":{"type":"int","min":0,"max":1000000,"label":"雷霆I本机银两学费，不是原EMoney/NeedExp"}}},
@@ -33,6 +34,7 @@
     "equipment_nimbus": {"base":"equipment_nimbus_policy.json","file":"equipment_nimbus.local.json","fields":{"enabled":{"type":"bool","label":"启用原装备灵气融合","source":"本机开关；不重设过去的灵气、孔位。"},"max_batch":{"type":"int","min":1,"max":1000,"label":"一次最多普通副件数","source":"本机界面批量上限；原6000/18000和四档增量固定。"}}},
     "ghoststep": {"base":"ghoststep_policy.json","file":"ghoststep.local.json","fields":{"enabled":{"type":"bool","label":"鬼影步地图被动生效（保留已学习记录）"},"silver":{"type":"int","min":0,"max":1000000,"label":"本机传习银两（原Money500另列）"},"map_speed_pct":{"type":"int","min":0,"max":100,"label":"本人地图步行额外百分比","source":"原表50%，本机可调，不修改原技能记录"}}},
     "auto_orders": {"base":"auto_orders.json","file":"auto_orders.local.json","fields":{"enabled":{"type":"bool","label":"允许修改本机自动战斗指令"},"round_limit":{"type":"int","min":1,"max":100,"label":"自定义自动指令最多完整回合","source":"历史原说明25轮；本机可调整，不改原灵活AI。"}}},
+    "dedicated_egg_batch": {"base":"dedicated_egg_batch.json","file":"dedicated_egg_batch.local.json","fields":{"max_count":{"type":"int","label":"单笔可购买蛋数上限","min":1,"max":30,"source":"本机技术范围；原价格逐枚、数量只影响新交易，不放行限额未明的蛋。"}}},
     "equipment_seal": {
       "base":"equipment_seal_policy.json", "file":"equipment_seal.local.json",
       "fields":{
@@ -489,6 +491,7 @@
         }
       ]
     },
+    "family_hatch": {"base":"family_hatch.json","file":"family_hatch.local.json","fields":{"enabled":{"type":"bool","label":"允许放新的四系孵化蛋","source":"本机开关。关后原格仍可领，原单格不受影响。"},"seconds":{"type":"int","label":"四系孵化基础秒数","min":1,"max":2592000,"source":"官网明确3小时含离线；调整是本机设计，已付个体旧截止时间保留；不改已核四系各十格。"}}},
     "breeder": {
       "base": "breeder_policy.json",
       "file": "breeder.local.json",
@@ -1403,6 +1406,8 @@
         }
       }
     },
+    "hatch_appraisal": {"base":"hatch_appraisal.json","file":"hatch_appraisal.local.json","fields":{"assumed_native_gold_per_pet":{"type":"int","label":"每只鉴定估算原金币","min":1,"max":1000000,"source":"官网原图2只共20000金币；均摊1万是可替换推断，不保证所有版本/物种同价。"},"native_gold_per_local_silver":{"type":"int","label":"每本机银两折多少原金币","min":1,"max":1000000,"source":"单机经济折算，非原服汇率。向上取整逐只收费；不收灵石。"}}},
+    "bag_egg_entry": {"base":"bag_egg_entry.json","file":"bag_egg_entry.local.json","fields":{"mode":{"type":"enum","label":"背包右键实物蛋","choices":["place_one","confirm_first"],"source":"5670 原帮助第3节写右键一枚直接入孵；可改为本机二次确认，仍不收费，不抢占旧槽。"}}},
     "egg_hatch": {
       "base": "hatch_policy.json",
       "file": "egg_hatch.local.json",

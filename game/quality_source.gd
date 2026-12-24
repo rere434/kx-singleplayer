@@ -10,6 +10,8 @@ var source := ""
 var snapshots: Array = []
 var items: Dictionary = {} # the five retained rows of each approved family
 var edges: Dictionary = {}
+var converted={} # Wearable, expressly paired target only; never a seller nor a grade-up edge.
+var conversion_bases={} # Source-only grade-zero training vectors.
 var advanced_items={}
 var advanced_edges={}
 var advanced_levels={}
@@ -32,10 +34,10 @@ func current(deep:bool=false)->bool:
 	return true
 
 func fail(why:String)->bool:
-	gem.clear();items.clear();edges.clear();advanced_items={};advanced_edges={};advanced_levels={};level_stone={};snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
+	gem.clear();items.clear();edges.clear();advanced_items={};converted={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
 
 func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=true)->bool:
-	source=path; gem={}; items={}; edges={}; advanced_items={};advanced_edges={};advanced_levels={};level_stone={};snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
+	source=path; gem={}; items={}; edges={}; advanced_items={};converted={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
 	if path.is_empty() or not path.is_absolute_path():return fail("缺少已展开的原始资料。")
 	var db=Db.new();db.root_path=path
 	for ix in FILES.size():
@@ -47,6 +49,7 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	for id in Gear.IDS:
 		if not base.has(id):return fail("普通饰品来源不完整。")
 		for rank in 5:wanted[str(int(id)+rank)]=true
+	wanted["161000"]=true
 	var advanced_seeds={}
 	for id in Gear.IDS:
 		if str(int(id)+10) in Gear.IDS:continue
@@ -70,6 +73,16 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 			if a.size()==2 and uint_text(a[0],999999) and uint_text(a[1],999999) and a[0]!=a[1] and a[0].ends_with("4") and a[1].ends_with("4") and a[0].right(3)==a[1].right(3):
 				pairbag[a[0]]=int(pairbag.get(a[0],0))+1;pair_to[a[0]]=a[1]
 	if count_req!=1 or count_exchange!=1 or qual!=["Quality=4"]:return fail("缺唯一的四品条件。")
+	# Candidates are read directly from this client. A slot ID alone never
+	# introduces an item; the native playable source family must pass below.
+	var eligible={}
+	for src in pair_to:
+		if src.left(3) not in ["140","150"]:continue
+		var dst=str(pair_to[src]);var white=src.left(5)+"0"
+		var alt="141" if src.left(3)=="140" else "151"
+		if dst.left(3)!=alt or pairbag.get(src)!=1 or pairbag.get(dst)!=1 or pair_to.get(dst)!=src or (white not in Gear.IDS and not advanced_seeds.has(white)):continue
+		eligible[src]=dst
+		for grade in 5:wanted[str(int(dst.left(5)+"0")+grade)]=true
 	var registry={};var signatures={}
 	for x in FileAccess.get_file_as_bytes(snapshots[3].path).get_string_from_ascii().split("\n",false):
 		var a=x.strip_edges().replace("\t"," ").split(" ",false)
@@ -173,15 +186,19 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 			advanced_items.merge(accepted)
 			for rank in 4:advanced_edges[str(int(id)+rank)]=str(int(id)+rank+1)
 			for rank in 5:advanced_levels[str(int(id)+rank-10)]=str(int(id)+rank)
+	for src in eligible:
+		if not items.has(src) and not advanced_items.has(src):continue
+		if src.left(3)=="150":read_ear_exchange(db,rows,signatures,pairbag,pair_to,src,eligible[src])
+		else:read_ring_exchange(db,rows,signatures,pairbag,pair_to,src,eligible[src])
 	if edges.is_empty() or not current(true):return fail("没有同名、同部位、同需求且五行逐级可验证的饰品；未改动装备。")
 	if include_armor:armor_grade.load_local(path)
 	if include_weapon:weapon_grade.load_local(path)
 	return true
 
-func accessory_has(id:String)->bool:return items.has(id) or advanced_items.has(id)
-func accessory_row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,{}))
+func accessory_has(id:String)->bool:return items.has(id) or advanced_items.has(id) or converted.has(id)
+func accessory_row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,converted.get(id,{})))
 func all_accessories()->Dictionary:
-	var out=items.duplicate();out.merge(advanced_items);return out
+	var out=items.duplicate();out.merge(advanced_items);out.merge(converted);return out
 func armor_id(id:String)->bool:return armor_grade.has(id)
 func weapon_id(id:String)->bool:return weapon_grade.has(id)
 func supports(id:String)->bool:return accessory_has(id) or armor_id(id) or weapon_id(id)
@@ -200,3 +217,58 @@ func label(id:String)->String:
 	if id==STONE:return "白碧石"
 	var r=entry(id)
 	return (str(r.get("szName",r.get("name","")))+"〔品质"+str(r.quality_rank)+"〕") if not r.is_empty() else id
+
+# A paired alternate line can exist without a merchant entry. Require independent
+# physical item/type/stat/quality proofs and reciprocal original conversion rows.
+func read_ear_exchange(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Dictionary,src:="150024",dst:="151024"):
+	read_alternate(db,rows,reg,counts,pairs,src,dst,{"150":"生命型耳环类","151":"法力型耳环类"},[0,0,1,1],"ear")
+func read_ring_exchange(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Dictionary,src:="140034",dst:="141034"):
+	# 141 retains the literal old mana category name; in 5670 its raw columns
+	# agree with the independently named agile belt rather than with any MP row.
+	var witness=rows.get("161000",{})
+	if witness.is_empty():return
+	for key in witness:
+		if not (key.begins_with("unAttrPercentAdd_") or key.begins_with("unAttrValueAdd_")):continue
+		if key in ["unAttrPercentAdd_4","unAttrValueAdd_7"]:
+			if not uint_text(str(witness[key]),10000) or int(witness[key])<1:return
+		elif witness[key]!="0":return
+	read_alternate(db,rows,reg,counts,pairs,src,dst,{"140":"攻击型戒指类","141":"法力型戒指类","161":"敏捷型腰带类"},[2,2,4,7],"ring")
+func read_alternate(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Dictionary,src:String,dst:String,types:Dictionary,ix:Array,slot:String):
+	var white=dst.left(5)+"0";var pc="unAttrPercentAdd_"+str(ix[2]);var fx="unAttrValueAdd_"+str(ix[3]);var oldpc="unAttrPercentAdd_"+str(ix[0]);var oldfx="unAttrValueAdd_"+str(ix[1])
+	if (not items.has(src) and not advanced_items.has(src)) or src.right(3)!=dst.right(3) or counts.get(src)!=1 or counts.get(dst)!=1 or pairs.get(src)!=dst or pairs.get(dst)!=src:return
+	var cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	if not cp is String:return
+	db._cp=cp;var names={}
+	for line in db._decode(FileAccess.get_file_as_bytes(snapshots[1].path),false).split("\n"):
+		var a=line.strip_edges().split(",",true)
+		if a.size()!=2 or not types.has(a[0]):continue
+		if names.has(a[0]):return
+		names[a[0]]=a[1]
+	if names!=types:return
+	var top=rows.get(dst,{});var old=rows.get(src,{});var base=rows.get(white,{})
+	if top.is_empty() or old.is_empty() or base.is_empty() or top.get("szName","")=="" or top.get("szName")==old.get("szName"):return
+	var vary=["uID","uPrice","uEmoneyPrice","uAmountLimit",pc,fx]
+	for k in top:
+		if k in ["uID","szName","strTypeDesc","strDesc","uAmountLimit",oldpc,oldfx,pc,fx,"ucZhenFaEffect_0","ucZhenFaEffect_1"]:continue
+		if top[k]!=old.get(k):return
+	for k in top:
+		if not (k.begins_with("unAttrPercentAdd_") or k.begins_with("unAttrValueAdd_")):continue
+		if k not in [pc,fx] and top[k]!="0":return
+	var previous=[-1,-1]
+	for i in 5:
+		var id=str(int(white)+i);var r=rows.get(id,{});var sig=reg.get(id,PackedStringArray())
+		if sig.size()!=18 or reg[white].size()!=18 or sig[9]!=["1000","500","200","50","0"][i] or r.size()!=base.size():return
+		for c in range(1,18):
+			if c!=9 and sig[c]!=reg[white][c]:return
+		for k in base:
+			if k not in vary and r.get(k)!=base[k]:return
+		for k in vary:
+			if not uint_text(str(r.get(k,"")),100000000):return
+		var pair=[int(r[pc]),int(r[fx])]
+		if pair[0]<=0 or pair[0]>250 or pair[1]<=0 or pair[1]>10000 or pair[0]<previous[0] or pair[1]<previous[1] or pair==previous:return
+		previous=pair
+	for id in [white,dst]:
+		var result=rows[id].duplicate();result.erase("strDesc");result.erase("strTypeDesc");result.slot=slot;result.quality_rank=int(id.right(1))
+		if slot=="ring":result.paired_secondary="spd"
+		if id==dst:converted[id]=result
+		else:conversion_bases[id]=result

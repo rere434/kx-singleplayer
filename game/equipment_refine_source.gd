@@ -71,12 +71,15 @@ func load_local(path:String)->bool:
 		if f.size()!=5 or not num(f[0],120) or int(f[0])%10!=0 or not f[1].begins_with("KiloSmelt_"):return fail("原精炼星阶图标登记异常。")
 		titles[int(f[0])]=f[1]
 	if titles.size()!=12:return fail("原精炼星阶登记不完整。")
+	var optional_ear=[]
 	for ln in data[3].split("\n",false):
 		var f=ln.strip_edges().split(",",false)
+		if f.size()==2 and f[0]=="151":optional_ear.append(f[1])
 		if f.size()!=2 or not TYPES.has(f[0]):continue
 		if types.has(f[0]) or TYPES[f[0]][0]!=f[1]:return fail("原装备类别与已核名录不符。")
 		types[f[0]]=TYPES[f[0]].duplicate()
 	if types.size()!=TYPES.size():return fail("原装备类别身份缺失。")
+	if optional_ear==["法力型耳环类"]:types["151"]=["法力型耳环类","mp"]
 	var f=FileAccess.open(files[6].path,FileAccess.READ);var header=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var col={}
 	var fields=["uID","szName","strTypeDesc","strDesc","uEmoneyPrice","uPrice","uAmountLimit","ucPackNumLimit","unMonopoly","ucUseRule","uIDAction","uGodBillPrice","unMedalPrice","unArenaTLPrice","unContributionPrice","uIntegralPrice","unExploitPrice"]
 	for k in fields:

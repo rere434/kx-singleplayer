@@ -71,7 +71,9 @@ func reset_for_map()->void:
 	else:choose.select(0);plot()
 func pick(i:int)->void:
 	if i<0 or i>=choose.item_count:return
-	clear_owned_target();current={};domain=str(choose.get_item_metadata(i));page=0;all=db.list(w,domain);plot()
+	clear_owned_target();current={};domain=str(choose.get_item_metadata(i));page=0;all=db.list(w,domain)
+	var binding=w._s.memo_minimap.binding(w._s,w._current_id,domain) if domain!="" else {"path":str(w._m.minimap)}
+	portrait=w._s.texture(str(binding.path));layout();plot()
 func colorbox(r:Rect2,fill:Color,stroke:Color,thick:int=2)->void:
 	draw_rect(r,fill);draw_rect(r,stroke,false,thick)
 func panel_size(vw:Vector2)->Vector2:
@@ -175,7 +177,7 @@ func _draw()->void:
 	colorbox(Rect2(Vector2(4,4),size-Vector2(8,8)),Color("#edc2a3"),Color("#f7d7b0"),1)
 	draw_line(Vector2(6,39),Vector2(size.x-6,39),Color("#b18061"),2)
 	draw_rect(field,Color("#614c42"))
-	w.draw_overview_on(self,board)
+	w.draw_overview_on(self,board,domain)
 	for pair in lines:
 		var c=Color("#fff087") if str(current.get("id",""))==pair[2] else Color("#8bdb72")
 		draw_line(pair[0],pair[1],Color("#1b4128"),3,true);draw_line(pair[0],pair[1],c,1,true);draw_circle(pair[0],3.5,Color("#253322"));draw_circle(pair[0],2.3,c)
