@@ -1,37 +1,8 @@
 extends "res://app/jewelry_shop_page.gd"
 ## Uses the actual ordinary Shop_BG, Pack_BG, 5×4 rack, icon registry and the same quote controls.
 const GroceryShop=preload("res://game/grocery_shop.gd")
-var repair_view
-var kept_visible:Array[Control]=[]
-func _init():
-	system=GroceryShop.new()
-	repair_requested.connect(_enter_ordinary_repair)
-# Both the portable shop and the same-cell original merchant use THIS page.
-# Keep its parent/position/original writer alive; never invent a generic shop receipt.
-func _enter_ordinary_repair():
-	if is_instance_valid(repair_view) or not persist_profile.is_valid() or not is_visible_in_tree() or is_queued_for_deletion():return
-	system.cancel();discard_sale();token=0
-	kept_visible.clear()
-	for child in get_children():
-		if child is Control and child.visible:
-			kept_visible.append(child);child.hide()
-	repair_view=load("res://app/repair_page.gd").new()
-	repair_view.ordinary_shop=true
-	add_child(repair_view)
-	repair_view.persist_profile=_repair_write.bind(repair_view,source)
-	repair_view.back_requested.connect(_resume_grocery)
-	repair_view.setup(profile,source)
-func _repair_write(candidate:Dictionary,v,original_source:String)->Dictionary:
-	if not is_instance_valid(v) or not is_same(v,repair_view) or not v.is_visible_in_tree() or is_queued_for_deletion() or source!=original_source or not persist_profile.is_valid():
-		return {"ok":false,"message":"杂货商修理已关闭或原位置无效；未写档。"}
-	return persist_profile.call(candidate)
-func _resume_grocery():
-	if not is_instance_valid(repair_view):return
-	var v=repair_view;repair_view=null;v.system.cancel();v.persist_profile=Callable();v.hide();v.queue_free()
-	for node in kept_visible:
-		if is_instance_valid(node):node.show()
-	kept_visible.clear();refresh()
-	status.text="已返回杂货商。修理不会变更货架或购买物品。"
+func _init():system=GroceryShop.new()
+func repair_counter_name()->String:return "杂货商"
 func vendor_text()->Dictionary:return {"policy":"user://grocery_shop.local.json","title":"杂货商","note":"原普通商店货架 · 本机从人物背包进入，不是站在原商人身旁。","help":"左边是原16件货物；选已核药品、回城卷或原绑定符并二次确认，银两才会换成一件原物。右边是实际行囊。左下“修理”可为尚有剩余耐久的已磨损装备付费维修。","status":"战斗补给：选货架里的药品、回城卷或原绑定符看用途和价格；缺真实仙隐城图时不出售卷；绑定符右键使用。","caption":"依据官网普通杂货商实图重排；未核原用途的货格只陈列。","shop_tip":"本机杂货商说明"}
 func refresh():
 	bag_ids=[]

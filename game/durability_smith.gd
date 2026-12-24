@@ -67,12 +67,12 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 func setup(path:String)->bool:
 	policy=settings();cancel();return facts.load_local(path)
 func cancel():pending={};bound={}
-func preview(p:Dictionary,op:String,id:String="")->Dictionary:
+func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
 	if not facts.current() or policy.is_empty() or policy!=settings() or not policy.repair_enabled:return no("修理原表或本机策略未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000):return no("需要正式人物及有效银两。","profile")
 	var a=State.inspect(p)
 	if not State.valid_repair_material(p,a):return no("品质10金矿凭据或标记账本异常。","stock")
-	var cost=0;var piece={};var msg=""
+	var cost=0;var piece={};var msg="";var ore_count=0;var grade_terms={}
 	if op=="buy":
 		cost=int(policy.ore_silver)
 		if int(a.get(State.REPAIR_SUPPLY,0))>=999999 or int(p.gold)<cost:return no("银两不足或金矿库存已满。","funds")
@@ -84,15 +84,19 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if facts.weapon_id(id) and (not Iron.available_item(p,id) or int(Role.get_role(p).school_id)!=int(facts.weapon_source.row(id).school)):return no("未核本人已持武器。","weapon")
 		piece=a.pieces[id].duplicate(true);var lost=int(piece.get("wear",0));var cap=int(facts.row(id).max)
 		if lost<=0 or lost>cap:return no("该标记件未磨损或耐久状态异常。","durability")
-		if op=="normal" and lost>=cap:return no("耐久为零，普通修理无效；需要品质10的金矿进行特修。","broken")
+		if op=="normal" and lost>=cap:return no("耐久为零，普通修理无效；到特殊修理处核对装备品质和工钱。","broken")
 		if op=="special" and lost<cap:return no("非零耐久可普通修理；不多耗金矿。","not_broken")
-		if op=="special" and int(a.get(State.REPAIR_SUPPLY,0))<1:return no("特修需实际持有一块已核品质10金矿。","ore")
+		if op=="special":
+			grade_terms=facts.special_grade(id,deep)
+			if grade_terms.is_empty():return no("未核本版特修条款或此件的原生品质，不收银两或材料。","grade_source")
+			ore_count=0 if grade_terms.grade==0 else 1
+			if ore_count>0 and int(a.get(State.REPAIR_SUPPLY,0))<ore_count:return no("此件为良品或以上。本机已接品质10金矿的必成路线，需持有一块；未代用其他矿。","ore")
 		cost=ceili(lost/10.0)*int(policy.silver_per_point) if op=="normal" else int(policy.special_silver)
 		piece.wear=0
-		msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.row(id).name,(cap-lost)/10.0,cap/10.0,cost])+("，同时消耗一块品质10金矿，100%修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。")
+		msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.row(id).name,(cap-lost)/10.0,cap/10.0,cost])+("，并消耗一块品质10金矿，必成。" if ore_count else ("；凡品工钱，不收矿。本机直接修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。"))
 	else:return no("未知修理操作。")
 	if int(p.gold)<cost:return no("需%d银，余额不足；没有支付。"%cost,"funds")
-	return {"ok":true,"message":msg,"op":op,"id":id,"cost":cost,"piece":piece}
+	return {"ok":true,"message":msg,"op":op,"id":id,"cost":cost,"piece":piece,"ore_count":ore_count,"grade_terms":grade_terms}
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
 	if not r.ok:return r
@@ -102,13 +106,13 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("修理确认已失效。","stale")
 	var q=pending.quote;var before=pending.snap;cancel()
 	if p!=before or not facts.current(true) or (q.op!="buy" and not facts.item_current(q.id,true)):return no("原表或档位已变；未支付。","stale")
-	var fresh=preview(p,q.op,q.id)
+	var fresh=preview(p,q.op,q.id,true)
 	if not fresh.ok or fresh!=q:return no("当前档位状态改变，重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var ore=int(a.get(State.REPAIR_SUPPLY,0));c.gold=int(c.gold)-q.cost
 	if q.op=="buy":ore+=1
 	else:
 		a.pieces[q.id]=q.piece
-		if q.op=="special":ore-=1
+		ore-=int(q.ore_count)
 	a[State.REPAIR_SUPPLY]=ore;c[State.KEY]=a
 	if ore==0:c.inventory.erase(State.GOLD_ORE)
 	else:c.inventory[State.GOLD_ORE]=ore

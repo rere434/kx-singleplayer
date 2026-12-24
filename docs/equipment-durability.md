@@ -1,5 +1,7 @@
 # 饰品耐久：普通修理、品质10金矿特修（M33历史验收）
 
+**后续更正**：[原生品质决定特修是否收矿](special-repair-quality.md)。下文“耗尽后需金矿”是旧版当时验收，不是现在对凡品的要求。
+
 现M37[普通防具三槽](equipment-armor-completion.md)及M36[主手武器](equipment-main-hand-gems.md)同样进入耐久。
 
 M35另接[独立腰带耐久与两孔](equipment-belt-gems.md)，本文为M33饰品原验收范围。
@@ -40,3 +42,5 @@ GODOT=/path/to/godot4.6 sh tests/durability_guard.sh --asset-root=/path/to/KX567
 独立原表与事务护栏25项全部通过（包括：旧档、原量纲、元婴、失败战、普通结算去重、品改继承、零耐久拒绝改良、非法矿石、源变动拒绝确认、配置关闭）；既有低阶追加19项、首孔镶嵌24项独立护栏全部通过。
 
 当前仅Linux Godot4.6无头实际界面操作与战斗，未声称Win11原画面实测。
+
+当前柜台状态见[普通店与特修分流](ordinary-equipment-counters.md)。各已接普通货架不再跳转到人物背包的特修代办。

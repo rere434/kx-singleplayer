@@ -22,7 +22,7 @@ func buy_inlay(pg,id,gem:String,hole:int=1)->bool:
 	if hole==2:pg.second_slot.pressed.emit()
 	return perform(pg,pg.gem_button) and perform(pg,pg.inlay_button)
 func normal_repair(pg,id:String)->bool:return choose(pg,id) and perform(pg,pg.normal_button)
-func special_repair(pg,id:String)->bool:return choose(pg,id) and perform(pg,pg.ore_button) and perform(pg,pg.special_button)
+func special_repair(pg,id:String)->bool:return choose(pg,id) and not pg.special_button.disabled and perform(pg,pg.special_button)
 func run():
 	root.size=Vector2i(1280,800);var home=OS.get_environment("HOME").simplify_path()
 	if not ck(home.get_file().begins_with("kx-armor-complete-host-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"fresh formal player, empty file"):finish();return
@@ -85,7 +85,7 @@ func run():
 	bag().clear_wear.pressed.emit()
 	if not ck(bag().wear.disabled and click("装备修理 · 耐久"),"broken clothes likewise cannot rewear"):finish();return
 	rep=ui.body.find_child("RepairSmith",true,false)
-	if not ck(rep!=null and choose(rep,robe2) and rep.normal_button.disabled and special_repair(rep,robe2) and special_repair(rep,shoe2) and State.record(ui.profile,robe2).uid==robe_uid and State.record(ui.profile,shoe2).uid==shoe_uid,"two true original gold ores consumed; special repairs respective physical UIDs"):finish();return
+	if not ck(rep!=null and choose(rep,robe2) and rep.normal_button.disabled and special_repair(rep,robe2) and special_repair(rep,shoe2) and State.record(ui.profile,robe2).uid==robe_uid and State.record(ui.profile,shoe2).uid==shoe_uid and not disk().profile.inventory.has(State.GOLD_ORE),"two white items repaired for wages only, preserving their respective physical UIDs"):finish();return
 	if not ck(click("返回人物背包") and select_bag(robe2) and not bag().wear.disabled,"repaired robe wearable"):finish();return
 	bag().wear.pressed.emit()
 	if not ck(select_bag(shoe2) and not bag().wear.disabled,"repaired shoes wearable"):finish();return

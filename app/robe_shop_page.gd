@@ -3,6 +3,7 @@ const R=preload("res://game/local_robe.gd")
 var school=1
 var choices:Dictionary={}
 func _init():system=preload("res://game/robe_shop.gd").new()
+func repair_counter_name()->String:return "服装商"
 func vendor_text()->Dictionary:return {"policy":"user://robe_shop.local.json","title":"服装商 · 门派衣服","note":"仙隐城原服装商货架；本机按门派分栏，可阅六派，正式主角只购穿本派。","help":"选择门派预览四档衣服；买入、穿上是两步。未满级可以先购入本派服装。","status":"本派衣服增加原防御；可在背包锻造、镶嵌及修理。上身原造型未核，不更换。","caption":"原普通商店底板；分派标签为单机辅助。不是专属原店实拍。","shop_tip":"服装购买与穿脱说明"}
 func setup(p:Dictionary,root_dir:String)->Dictionary:
 	var role=R.Role.get_role(p);school=int(role.get("school_id",1))

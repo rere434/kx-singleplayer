@@ -14,10 +14,22 @@ static func other_job(j,id:String,uid:String,where_:String)->String:
 	if j.is_empty():return ""
 	if not j.get("id") is String or not j.get("pet") is Dictionary:return BAD
 	return match_pet(j.id,j.pet,id,uid,where_)
+static func city_conflict(p:Dictionary,id:String,uid:String,except_key:String="")->String:
+	if not p.has("local_city_pet_keeper_v1"):return ""
+	var d=p["local_city_pet_keeper_v1"]
+	if not d is Dictionary or d.get("v")!=1 or not d.get("pets") is Dictionary or d.pets.size()>30:return BAD
+	for k in d.pets:
+		if except_key!="" and k==except_key:continue
+		var why=match_pet(k,d.pets[k],id,uid,"仙隐城公共幻兽仓库")
+		if why!="":return why
+	return ""
 static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String="")->String:
 	# Old captures with no birth6 predate stable UIDs: match their actual storage
 	# key only. Never invent an identity or allow an unidentifiable new egg.
-	if id=="" or own not in ["single","family","cage","class"] or (uid=="" and own!="cage") or (own=="cage" and slot!=id):return BAD
+	if id=="" or own not in ["single","family","cage","class","barracks","roster","city"] or (uid=="" and own!="cage") or (own=="cage" and slot!=id):return BAD
+	if own in ["roster","city"] and slot!=id:return BAD
+	var other_city=city_conflict(p,id,uid,slot if own=="city" else "")
+	if other_city!="":return other_city
 	var house=p.get("singleplayer_home",{});var catch_=p.get("capture",{});var family=p.get("family_incubator_v1",{});var old=p.get("egg_hatch",{})
 	if not house is Dictionary or not catch_ is Dictionary or not family is Dictionary or not old is Dictionary:return BAD
 	# Missing optional system is legitimate on older saves; a present ledger with a
@@ -25,15 +37,18 @@ static func conflict(p:Dictionary,id:String,uid:String,own:String,slot:String=""
 	if (p.has("singleplayer_home") and not house.get("pets") is Dictionary) or (p.has("capture") and not catch_.get("cages") is Dictionary) or (p.has("family_incubator_v1") and not family.get("slots") is Dictionary) or (p.has("egg_hatch") and not old.get("job") is Dictionary):return BAD
 	var school=p.get("local_pet_classroom_v1",{})
 	if not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return BAD
-	var bins=[["随身名册",p.get("pets")],["房屋幻兽仓库",house.get("pets",{})],["捕兽笼",catch_.get("cages",{})],["幻兽课堂",school.get("active",{})]]
+	var barracks=p.get("local_pet_barracks_v1",{})
+	if not barracks is Dictionary or (p.has("local_pet_barracks_v1") and not barracks.get("stationed") is Dictionary):return BAD
+	var bins=[["随身名册",p.get("pets")],["房屋幻兽仓库",house.get("pets",{})],["捕兽笼",catch_.get("cages",{})],["幻兽课堂",school.get("active",{})],["幻兽兵营",barracks.get("stationed",{})]]
 	for pair in bins:
 		var entries=pair[1]
 		if not entries is Dictionary or entries.size()>10000:return BAD
 		for key in entries:
+			if own=="roster" and pair[0]=="随身名册" and key==slot:continue
 			var v=entries[key]
-			if pair[0] in ["捕兽笼","幻兽课堂"]:
+			if pair[0] in ["捕兽笼","幻兽课堂","幻兽兵营"]:
 				if not v is Dictionary or not v.get("pet") is Dictionary:return BAD
-				if (own=="cage" and pair[0]=="捕兽笼" or own=="class" and pair[0]=="幻兽课堂") and key==slot:continue
+				if (own=="cage" and pair[0]=="捕兽笼" or own=="class" and pair[0]=="幻兽课堂" or own=="barracks" and pair[0]=="幻兽兵营") and key==slot:continue
 				v=v.pet
 			var why=match_pet(key,v,id,uid,pair[0])
 			if why!="":return why
@@ -62,4 +77,8 @@ static func full_message(count:int,capacity:int,caged:bool=false)->String:
 static func occupied(p:Dictionary)->int:
 	var pets=p.get("pets");var school=p.get("local_pet_classroom_v1",{})
 	if not pets is Dictionary or not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return 1000000
+	var camp=p.get("local_pet_barracks_v1",{})
+	if not camp is Dictionary or (p.has("local_pet_barracks_v1") and not camp.get("stationed") is Dictionary):return 1000000
+	var city=p.get("local_city_pet_keeper_v1",{})
+	if not city is Dictionary or (p.has("local_city_pet_keeper_v1") and (city.get("v")!=1 or not city.get("pets") is Dictionary or city.pets.size()>30)):return 1000000
 	return pets.size()+school.get("active",{}).size()

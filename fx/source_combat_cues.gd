@@ -37,7 +37,9 @@ static func sword_single(events:Array,start:int,actions:Dictionary,chest:Callabl
 	if not malformed and receipt>=0:timing[receipt]=1.0 if defeated else 2.6
 	return {"pulses":pulses,"effect_time":timing,"malformed":malformed,"source_single_result":not malformed and receipt>=0}
 
-const BASIC_LOOKS=["0146","0400","0469","0480"]
+## Additional original bodies verified for the LOCAL replacement battles.
+## Real native creature appearance, not a claim of original tribulation roster.
+const BASIC_LOOKS=["0146","0400","0469","0480","0101","0404","0429","0443"]
 var sound_rows={}
 var effect_rows={}
 static func _digits(s:String,width:int)->bool:

@@ -67,7 +67,15 @@ func go():
 			h.shop.pressed.emit()
 			if a[0]=="4":
 				if ck(is_instance_valid(h.page) and h.page.system.ids.size()==17,"jewelry only verified shelf"):
-					var storepage=h.page;var here=w.state().cell;storepage.select_shelf(0);var id=str(storepage.chosen);var cost=storepage.system.price(id);var before_gold=pl.gold;storepage.preview();storepage.pay()
+					var storepage=h.page;var here=w.state().cell;var rv=null
+					for child in storepage.find_children("*","Button",true,false):
+						if child.text=="修理" and child.is_visible_in_tree():rv=child;break
+					if not ck(rv!=null,"actual on-site jewelry clerk offers only ordinary repairs"):done();return
+					rv.pressed.emit();var rp2=storepage.repair_view
+					if not ck(is_instance_valid(rp2) and rp2.counter_name=="饰品铺" and not rp2.special_button.visible and not rp2.ore_button.visible and w.state().cell==here,"source jewelry clerk keeps the player and excludes specialist actions"):done();return
+					var old_writer=rp2.persist_profile;rp2.close()
+					ck(is_same(storepage,h.page) and not old_writer.call(pl).ok and writes==1,"return to the same jewelry clerk, retired repair writer cannot charge")
+					storepage.select_shelf(0);var id=str(storepage.chosen);var cost=storepage.system.price(id);var before_gold=pl.gold;storepage.preview();storepage.pay()
 					ck(cost>0 and pl.gold==before_gold-cost and pl.inventory.get(id,0)==1 and w.state().cell==here,"local jewelry counter writes from same cell");actual_cost+=cost
 			else:
 				if ck(is_instance_valid(h.page) and h.page.name=="IronWeaponCounter" and h.page.order.disabled,"iron shelf does not grant uncreated role an entitlement"):

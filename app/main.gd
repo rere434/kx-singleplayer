@@ -618,6 +618,8 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
+	if logical_id=="1000" and npc_id=="1670" and source_cell==Vector2i(301,235) and preload("res://game/city_pet_keeper.gd").at_npc(world_view.state(),world_view.can_talk_source_quest(false)):
+		city_pet_keeper_page("npc");return
 	if logical_id=="1000" and npc_id=="4882" and source_cell==Vector2i(266,232) and world_view.can_talk_source_quest(false) and world_view.state().map=="centercity03" and preload("res://game/pet_classroom.gd").npc_identity(source):
 		pet_classroom_page("npc");return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
@@ -1767,7 +1769,7 @@ func hero_points_page()->void:
 		if training or block_save:return {"ok":false,"message":"当前模式不可写入。"}
 		return _store_slot(candidate,world_record),source)
 func repair_page()->void:
-	if screen not in ["equipment","market","armor","robe"] or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("repair");header_tag.text="装备修理"
 	var pg=preload("res://app/repair_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("repair",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source)
@@ -1842,11 +1844,11 @@ func equipment_forge_page()->void:
 func armor_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("armor");header_tag.text="OFFLINE  /  防具商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/armor_shop_page.gd").new();pg.name="ArmorShop";box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.repair_requested.connect(repair_page);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("armor",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 func robe_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("robe");header_tag.text="OFFLINE  /  服装商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/robe_shop_page.gd").new();pg.name="RobeShop";box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("robe",source);pg.repair_requested.connect(repair_page);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.persist_profile=_commit_mode_candidate.bind("robe",source);pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 func spirit_page()->void:
 	if screen not in ["world","equipment"] or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var from_world=screen=="world"
@@ -1871,15 +1873,28 @@ func jewelry_page()->void:
 	shell("market");var box=vbox(margin(panel(body),5),4);var pg=mod.new();box.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("market",source)
-	pg.repair_requested.connect(repair_page);pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
+	pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_paradise_page()->void:
-	if screen not in ["pets","pet_classroom"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if screen not in ["pets","pet_classroom","pet_barracks"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("pet_paradise");header_tag.text="OFFLINE  /  幻兽乐园"
 	var pg=preload("res://app/pet_paradise_page.gd").new();body.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
-	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.setup(profile,source)
+	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.setup(profile,source)
+
+func city_pet_keeper_page(entry:String)->void:
+	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var state={};var talk=false;var back=Callable(self,"pet_page")
+	if entry=="npc" and screen=="world" and is_instance_valid(world_view):
+		state=world_view.state();talk=world_view.can_talk_source_quest(false)
+		if not preload("res://game/city_pet_keeper.gd").at_npc(state,talk) or not preload("res://game/city_pet_keeper.gd").npc_identity(source):return
+		back=Callable(self,"enter_world")
+	elif entry=="menu" and screen=="pets":entry="offsite"
+	else:return
+	shell("city_pet_keeper");header_tag.text="仙隐城  /  幻兽仓库"
+	var pg=preload("res://app/city_pet_keeper_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,entry,state,talk,_commit_mode_candidate.bind("city_pet_keeper",source))
 
 func pet_classroom_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
@@ -1898,6 +1913,19 @@ func pet_classroom_page(entry:String)->void:
 	shell("pet_classroom");header_tag.text="OFFLINE  /  幻兽学堂"
 	var pg=preload("res://app/pet_classroom_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_classroom",source);pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,allow)
+
+func pet_barracks_page(entry:String)->void:
+	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	var allowed=false;var back=Callable(self,"pet_page")
+	if screen=="pet_paradise" and entry=="remote":
+		var hub=preload("res://game/pet_paradise.gd").new()
+		if not hub.prepare(source) or not hub.can_open(profile,"6").ok:return
+		allowed=true;back=Callable(self,"pet_paradise_page")
+	elif screen=="pets" and entry=="manage" and profile.has("local_pet_barracks_v1"):pass
+	else:return
+	shell("pet_barracks");header_tag.text="OFFLINE  /  幻兽兵营"
+	var pg=preload("res://app/pet_barracks_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.persist_profile=_commit_mode_candidate.bind("pet_barracks",source);pg.back_requested.connect(back);pg.setup(profile,source,growth.initials,allowed)
 
 func pet_page()->void:
 	shell("pets")

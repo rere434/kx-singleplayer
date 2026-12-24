@@ -99,7 +99,7 @@ func run():
 	if not ck(SchoolWeapon.hand(ui.profile)=="" and c.change.disabled,"broken weapon can remove but no re-wear"):finish();return
 	if not ck(click("装备修理 · 耐久"),"ordinary repair interface for weapon"):finish();return
 	pg=ui.body.find_child("RepairSmith",true,false)
-	if not ck(choose(pg,next) and pg.normal_button.disabled and pg.special_button.disabled and perform(pg,pg.ore_button) and perform(pg,pg.special_button) and State.record(disk().profile,next).uid==uid and State.wear_lost(disk().profile,next)==0 and State.record(disk().profile,next).socket.gem=="8001006" and State.record(disk().profile,next).socket.gem2=="8001016","true special repairs same weapon and two gems, no copied UID"):finish();return
+	if not ck(choose(pg,next) and pg.normal_button.disabled and not pg.special_button.disabled and perform(pg,pg.special_button) and not disk().profile.inventory.has(State.GOLD_ORE) and State.record(disk().profile,next).uid==uid and State.wear_lost(disk().profile,next)==0 and State.record(disk().profile,next).socket.gem=="8001006" and State.record(disk().profile,next).socket.gem2=="8001016","true special repairs same weapon and two gems, no copied UID"):finish();return
 	pace(10)
 	if not ck(click("返回人物背包") and select_bag(next),"actual repaired weapon back in bag"):finish();return
 	c=counter();c.choose(next);c.change.pressed.emit()

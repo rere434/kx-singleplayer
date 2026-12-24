@@ -316,9 +316,13 @@ func pet_transfer(p:Dictionary,id:String,inward:bool,now:int,birth)->Dictionary:
 	var checked=birth.inspect(q)
 	if not checked.get("ok",false):return no("缺该个体原出生依据。")
 	var uid=str(checked.uid);var seen=0
+	var public_issue=preload("res://game/mature_egg_custody.gd").city_conflict(p,id,uid)
+	if public_issue!="":return no(public_issue)
 	var school=n.get("local_pet_classroom_v1",{})
 	if not school is Dictionary or (n.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return no("课堂托管记录异常，不转移幻兽。")
-	for entry in [[n.pets,false],[d.pets,false],[cages,true],[school.get("active",{}),true]]:
+	var barracks=n.get("local_pet_barracks_v1",{})
+	if not barracks is Dictionary or (n.has("local_pet_barracks_v1") and not barracks.get("stationed") is Dictionary):return no("兵营驻扎记录异常，不转移幻兽。")
+	for entry in [[n.pets,false],[d.pets,false],[cages,true],[school.get("active",{}),true],[barracks.get("stationed",{}),true]]:
 		var bank=entry[0]
 		for k in bank:
 			var pet=bank[k]

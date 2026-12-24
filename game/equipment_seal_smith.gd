@@ -52,6 +52,8 @@ func preview(p:Dictionary,op:String,id:String,petkey:="")->Dictionary:
 		if not pet is Dictionary or not known_individual(births,pet):return no("需在随身名册持有可核出生记录的幻兽，不生成或借来物种。","pet")
 		if pet.get("deployed")!=false or pet.get("field_slot","")!="" or pet.has("relief_deputy") or pet.has("relief_first_echelon"):return no("先停止出征、候补及第一梯队登记。","active")
 		if p.pets.size()<=1:return no("不得封入最后一只随身幻兽。","last")
+		var city_issue=preload("res://game/mature_egg_custody.gd").city_conflict(p,petkey,str(pet.birth6.uid))
+		if city_issue!="":return no(city_issue,"duplicate")
 		var check=p.duplicate(true);check.pets.erase(petkey)
 		if State.pet_uid_present(check,pet.birth6.uid):return no("同一出生UID出现在别处，未移动幻兽。","duplicate")
 		for v in a.pieces.values():
@@ -66,6 +68,8 @@ func preview(p:Dictionary,op:String,id:String,petkey:="")->Dictionary:
 	var room_=cap.carry_room(p)
 	if not room_.ok:return no(str(room_.message)+" 原封印保留，不丢宠。","full")
 	var key=str(old.seal.key)
+	var city_issue=preload("res://game/mature_egg_custody.gd").city_conflict(p,key,str(old.seal.pet.birth6.uid))
+	if city_issue!="":return no(city_issue,"duplicate")
 	if p.pets.has(key):
 		key="seal_return_"+str(old.uid)
 		var n=0

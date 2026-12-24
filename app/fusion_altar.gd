@@ -113,11 +113,13 @@ func rebuild():
 	var title=pad(col,true,5);txt(title,"◆  幻化炉　／　属性幻化",22,GOLD)
 	act(title,"装备与战利品",show_bag)
 	if not host.training:act(title,"捕兽与出征",func():host.capture_page())
+	if not host.training and host.has_method("city_pet_keeper_page"):act(title,"公共幻兽仓库",host.city_pet_keeper_page.bind("menu"))
 	if not host.training and host.has_method("pet_paradise_page"):
 		var b=act(title,"幻兽乐园",host.pet_paradise_page);b.name="PetParadiseEntry"
 		var icon=src("ani/control.ani","PetScenario_EnterBtn","data/interface/petscenario/")
 		if icon!=null:b.icon=icon;b.expand_icon=true
 	if not host.training and host.profile.has("local_pet_classroom_v1") and host.has_method("pet_classroom_page"):act(title,"家长管理",host.pet_classroom_page.bind("manage"))
+	if not host.training and host.profile.has("local_pet_barracks_v1") and host.has_method("pet_barracks_page"):act(title,"兵营取回",host.pet_barracks_page.bind("manage"))
 	act(title,"返回探索",func():host.enter_world())
 	var under=pad(col,true,6);under.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var lead=pad(panel(under,Color("#20253b")),false,4);lead.size_flags_horizontal=Control.SIZE_EXPAND_FILL

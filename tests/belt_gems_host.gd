@@ -71,9 +71,11 @@ func run():
 	if not ck(bag().wear.disabled and ui.book.armor.worn(ui.profile,"belt")=="" and click("防具商 · 鞋与腰带"),"zero cannot re-equip, armor shop available"):finish();return
 	shop=merchant();ck(not shop.resale.preview(ui.profile,next,1).ok,"even unequipped marked belt with gems cannot be ordinarily resold")
 	if not ck(click("修理"),"defense shop actual repair entry"):finish();return
+	var ordinary=shop.repair_view
+	if not ck(is_instance_valid(ordinary) and ordinary.ordinary_shop and choose(ordinary,next) and ordinary.normal_button.disabled and not ordinary.special_button.visible and click("返回防具商") and click("返回人物背包") and click("装备修理 · 耐久"),"closed native ordinary counter, broken item needs the separate local specialist"):finish();return
 	pg=ui.body.find_child("RepairSmith",true,false)
-	if not ck(pg!=null and choose(pg,next) and pg.normal_button.disabled and pg.special_button.disabled and perform(pg,pg.ore_button) and perform(pg,pg.special_button),"actual zero belt special with purchased gold ore and earned fee"):finish();return
-	if not ck(State.record(disk().profile,next).uid==uid and State.wear_lost(disk().profile,next)==0 and State.record(disk().profile,next).socket.gem=="8001015" and State.record(disk().profile,next).socket.gem2=="8001016" and not disk().profile.inventory.has(State.GOLD_ORE),"special same physical belt, both gems intact, actual ore consumed"):finish();return
+	if not ck(pg!=null and choose(pg,next) and pg.normal_button.disabled and not pg.special_button.disabled and perform(pg,pg.special_button),"actual broken white belt special takes earned fee without an ore purchase"):finish();return
+	if not ck(State.record(disk().profile,next).uid==uid and State.wear_lost(disk().profile,next)==0 and State.record(disk().profile,next).socket.gem=="8001015" and State.record(disk().profile,next).socket.gem2=="8001016" and not disk().profile.inventory.has(State.GOLD_ORE),"special same physical belt, both gems intact, no ore spent or granted"):finish();return
 	pace(10)
 	if not ck(click("返回人物背包") and select_bag(next) and not bag().wear.disabled,"real repaired belt can be worn again"):finish();return
 	bag().wear.pressed.emit()

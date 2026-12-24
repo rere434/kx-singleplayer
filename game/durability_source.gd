@@ -24,6 +24,7 @@ var weapon_items={}
 var weapon_graded_items={}
 var weapon_advanced_items={}
 var quality=Quality.new()
+var special_terms=preload("res://game/special_repair_terms.gd").new()
 var ore={}
 var error=""
 func fail(why:String)->bool:
@@ -36,6 +37,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
+	special_terms=preload("res://game/special_repair_terms.gd").new()
 	root=path;files=[];items={};advanced_accessory_items={};converted_items={};belt_items={};boots_items={};robe_items={};armor_graded_items={};weapon_items={};weapon_graded_items={};weapon_advanced_items={};ore={};error="";quality=Quality.new();belt_source=Armor.new();robe_source=Robe.new();weapon_source=Weapon.new()
 	if not path.is_absolute_path():return fail("缺本机展开原表。")
 	var db=DB.new();db.root_path=root
@@ -121,6 +123,16 @@ func weapon_id(id:String)->bool:return weapon_items.has(id) or weapon_graded_ite
 func has(id:String)->bool:return item_current(id)
 func role_issue(p:Dictionary,id:String)->String:
 	return robe_source.role_issue(p,id) if robe_source.rows.has(id) else ""
+func special_grade(id:String,deep:=false)->Dictionary:
+	if not item_current(id,deep) or not special_terms.checked(root,deep):return {}
+	# Do not derive native quality from the item's last digit or the physical '+N' mark.
+	var r={}
+	if weapon_id(id):
+		var g=weapon_source.grade_source
+		if g.has(id) and g.current(deep):r=g.row(id)
+	elif quality.entry_current(id,deep):r=quality.entry(id)
+	if not State.number(r.get("quality_rank"),0,4):return {}
+	return {"grade":int(r.quality_rank),"terms_sha":special_terms.snapshot.sha}
 func transfer_issue(src:String,dest:String,lost:int)->String:
 	if not current(true) or not item_current(src,true) or not item_current(dest,true):return "原耐久字段缺证，不能迁移该标记个体。"
 	if lost>=int(row(src).max) or lost>=int(row(dest).max):return "耐久已耗尽，不能借升级/品改恢复；先特修。"

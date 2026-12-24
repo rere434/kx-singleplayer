@@ -9,6 +9,7 @@ var system=Service.new()
 var profile:Dictionary
 var persist_profile:=Callable()
 var ordinary_shop:=false
+var counter_name:="杂货商"
 var chosen=""
 var page:=0
 var ids:Array=[]
@@ -45,7 +46,7 @@ func setup(p:Dictionary,source:String)->void:
 	name="RepairSmith";profile=p;system.setup(source)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
-	var header=HBoxContainer.new();add_child(header);art.txt(header,"杂货商　·　普通修理" if ordinary_shop else "装备修理　·　普通 / 特殊",23).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(header,"返回杂货商" if ordinary_shop else "返回人物背包",close)
+	var header=HBoxContainer.new();add_child(header);art.txt(header,counter_name+"　·　普通修理" if ordinary_shop else "人物背包　·　修理代办",23).size_flags_horizontal=SIZE_EXPAND_FILL;art.action(header,"返回"+counter_name if ordinary_shop else "返回人物背包",close)
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var col=VBoxContainer.new();scroll.add_child(col);col.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();col.add_child(center);var row=HBoxContainer.new();center.add_child(row);row.add_theme_constant_override("separation",16)
@@ -78,7 +79,7 @@ func setup(p:Dictionary,source:String)->void:
 	ore_button=art.action(ops,"采购品质10金矿",request.bind("buy"));ore_button.visible=not ordinary_shop;confirm=art.action(ops,"确认",accept);cancel=art.action(ops,"取消确认",discard)
 	detail=art.txt(col,"",15);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	status=art.txt(col,"",14,Color("#c6eccd"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	status.text=("此店只修尚有剩余耐久的装备，按既有本机银价逐件收费。零耐久请另行特修。" if ordinary_shop else "普通修理恢复非零耐久；耐久为0时本件整套属性失效，须一块品质10金矿特修。此处费用/磨损速度为本机约定。");refresh()
+	status.text=("此店只修尚有剩余耐久的装备，按既有本机银价逐件收费。零耐久请另行特修。" if ordinary_shop else "这里是本机代办，不是补天仙的现场柜台。耐久为零请特修：凡品只收工钱；良品以上已接品质10金矿必成。银费和磨损速度为本机可调。");refresh()
 func close():system.cancel();back_requested.emit()
 func clear():chosen="";discard()
 func discard():
@@ -102,9 +103,14 @@ func refresh():
 	var name_=str(f.row(chosen).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	icon(ore_slot,State.GOLD_ORE if ore>0 else "","持有×%d"%ore if ore>0 else "未持有")
 	var durability=State.durability_text(profile,chosen,f.row(chosen));inset.text=durability if durability!="" else "请选择已核实的饰品、防具或主手武器"
-	var n=system.preview(profile,"normal",chosen);var s=system.preview(profile,"special",chosen)
-	for b in [[ore_button,"buy"],[normal_button,"normal"],[special_button,"special"]]:
-		var ready=system.preview(profile,b[1],chosen);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
+	var n=system.preview(profile,"normal",chosen);var s={}
+	normal_button.disabled=token!=0 or not n.ok;normal_button.tooltip_text=n.message
+	if not ordinary_shop:
+		s=system.preview(profile,"special",chosen);var o=system.preview(profile,"buy",chosen)
+		special_button.disabled=token!=0 or not s.ok;special_button.tooltip_text=s.message
+		ore_button.disabled=token!=0 or not o.ok;ore_button.tooltip_text=o.message
+	else:
+		ore_button.disabled=true;special_button.disabled=true
 	ore_button.text="采购品质10金矿 · %s银"%str(system.policy.get("ore_silver","—"))
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if token!=0:confirm.text={"buy":"确认采购金矿","normal":"确认普通修理","special":"确认特殊修理"}[system.pending.quote.op]

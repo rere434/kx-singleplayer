@@ -680,12 +680,14 @@ func show_sighting(i:int)->void:
 func show_journal_pet(i:int)->void:
 	if i<0 or i>=journal_pets.item_count:return
 	journal_seen.deselect_all();journal_choice=journal_pets.get_item_metadata(i);journal_focus=journal_choice.uid
-	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location in ["archive","home","classroom"]
+	journal_detail.text=Journal.detail(journal_choice);journal_jump.disabled=journal_choice.location in ["archive","home","classroom","barracks","city"]
 	if journal_choice.location=="home":journal_detail.text+="\n当前在本机房屋幻兽仓库；探索 → 地图 → 本机房屋管理取出。";journal_jump.tooltip_text="非当前随身个体，先到本机房屋管理取出"
-	if journal_choice.location=="classroom":journal_detail.text+="\n在课堂托管；幻化炉 → 家长管理完成或早退，同一格仍占用。";journal_jump.tooltip_text="课堂托管个体不在出征名单"
+	elif journal_choice.location=="city":journal_detail.text+="\n在仙隐城白大姐的公共幻兽仓库，不在本机房屋。";journal_jump.tooltip_text="到公共仓取出"
+	elif journal_choice.location=="classroom":journal_detail.text+="\n在课堂托管；幻化炉 → 家长管理完成或早退，同一格仍占用。";journal_jump.tooltip_text="课堂托管个体不在出征名单"
+	elif journal_choice.location=="barracks":journal_detail.text+="\n已驻扎兵营；幻化炉 → 兵营取回，返还原随身或原房仓。";journal_jump.tooltip_text="兵营驻扎个体不在出征名单"
 	else:journal_jump.tooltip_text=""
 func jump_journal()->void:
-	if journal_choice.is_empty() or journal_choice.location in ["archive","home","classroom"]:return
+	if journal_choice.is_empty() or journal_choice.location in ["archive","home","classroom","barracks","city"]:return
 	var key=journal_choice.key
 	if journal_choice.location=="cage":picked_cage=key;select_tab(1);pick_cage_card(key);return
 	picked_pet=key;select_tab(2)

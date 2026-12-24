@@ -51,15 +51,17 @@ func run():
 	if not ck(click("饰品铺 · 单机试营业"),"real merchant entry"):finish();return
 	shop=merchant()
 	if not ck(click("修理"),"native-style merchant repair entrance"):finish();return
+	var ordinary=shop.repair_view
+	if not ck(is_instance_valid(ordinary) and ordinary.ordinary_shop and choose(ordinary,base) and ordinary.normal_button.disabled and not ordinary.special_button.visible and click("返回饰品铺") and click("返回人物背包") and click("装备修理 · 耐久"),"closed native ordinary counter, broken item needs the separate local specialist"):finish();return
 	pg=ui.body.find_child("RepairSmith",true,false)
-	if not ck(choose(pg,base) and pg.normal_button.disabled and pg.special_button.disabled and not pg.ore_button.disabled,"zero rejects normal; special requires actual gold ore"):finish();return
-	if not ck(perform(pg,pg.ore_button) and disk().profile.inventory.get(State.GOLD_ORE)==1 and not pg.special_button.disabled,"quality10 gold ore purchased for real earned silver"):finish();return
+	if not ck(choose(pg,base) and pg.normal_button.disabled and not pg.special_button.disabled and not pg.ore_button.disabled,"zero rejects normal; native grade zero needs only wages, not a mineral"):finish();return
+	if not ck(perform(pg,pg.ore_button) and disk().profile.inventory.get(State.GOLD_ORE)==1 and not pg.special_button.disabled,"one true gold ore purchased separately and not required for this grade"):finish();return
 	old=FileAccess.get_file_as_bytes(SLOT);pg.special_button.pressed.emit();ck(pg.confirm.visible and old==FileAccess.get_file_as_bytes(SLOT),"special preview untouched")
 	pg.persist_profile=func(_p):return {"ok":false}
 	pg.confirm.pressed.emit();pg.persist_profile=writer
 	# writer was bound to the former repair scene's same expected mode and root, not that freed page.
 	ck(old==FileAccess.get_file_as_bytes(SLOT) and disk().profile.inventory.get(State.GOLD_ORE)==1,"special write failure no debit")
-	if not ck(perform(pg,pg.special_button) and not disk().profile.inventory.has(State.GOLD_ORE) and State.record(disk().profile,base).wear==0 and State.record(disk().profile,base).rank==1 and State.record(disk().profile,base).socket.gem==State.MANA_GEM and State.record(disk().profile,base).uid==uid,"special 100% repairs exactly same UID, stone and gem intact"):finish();return
+	if not ck(perform(pg,pg.special_button) and disk().profile.inventory.get(State.GOLD_ORE)==1 and State.record(disk().profile,base).wear==0 and State.record(disk().profile,base).rank==1 and State.record(disk().profile,base).socket.gem==State.MANA_GEM and State.record(disk().profile,base).uid==uid,"special 100% repairs exactly same UID, stone and gem intact"):finish();return
 	if not ck(click("返回人物背包") and select_bag(base) and not bag().wear.disabled,"now repair restores wear permission"):finish();return
 	bag().wear.pressed.emit();pace(0)
 	if not ck(click("返回探索") and await reload_host() and click("进入斗法"),"cold restart real actual ordinary battle"):finish();return
@@ -81,5 +83,5 @@ func run():
 	if not ck(q.ok and q.wear_mark.uid==State.record(ui.profile,plain).uid and q.total<q.unit and q.message.contains("标记磨损件") and not shop.sell.disabled,"quote identifies selected used physical piece and proportionally lowered price"):finish();return
 	shop.sell.pressed.emit();ck(shop.sale_confirm.visible,"ordinary resale asks confirmation of selected UID");shop.sale_confirm.pressed.emit()
 	ck(int(disk().profile.inventory[plain])==1 and State.record(disk().profile,plain).is_empty() and int(disk().profile.gold)==cash+q.total and State.record(disk().profile,base).uid==uid,"sale consumes exactly one marked used item and leaves ordinary spare")
-	measures={"source_rows":85,"uid":uid,"max_original":800,"normal_fee":40,"special_ore":50,"special_fee":20,"zero_attack":damaged_atk,"zero_mana":damaged_mp,"same_level_full_attack":normal_atk,"same_level_full_mana":normal_mp,"repaired_actual_atk":atk,"repaired_actual_mana":mp,"repaired_vs_zero_attack":atk-sim_bad.units.hero1.atk,"repaired_vs_zero_mana":mp-sim_bad.units.hero1.max_mp,"worn_resale":q.total,"ordinary_resale":q.unit,"wins":ui.profile.wins}
+	measures={"source_rows":85,"uid":uid,"max_original":800,"normal_fee":40,"purchased_optional_ore_silver":50,"special_ore_consumed":0,"special_fee":20,"zero_attack":damaged_atk,"zero_mana":damaged_mp,"same_level_full_attack":normal_atk,"same_level_full_mana":normal_mp,"repaired_actual_atk":atk,"repaired_actual_mana":mp,"repaired_vs_zero_attack":atk-sim_bad.units.hero1.atk,"repaired_vs_zero_mana":mp-sim_bad.units.hero1.max_mp,"worn_resale":q.total,"ordinary_resale":q.unit,"wins":ui.profile.wins}
 	finish()

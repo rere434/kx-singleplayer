@@ -119,7 +119,36 @@ func add_grid(frame:Control,shelf:bool):
 		else:
 			pos(b,32+(i%8)*35,43+floori(i/8.)*35,33,33);bag_buttons.append(b);b.pressed.connect(select_bag.bind(i))
 			var q=txt(b,"",10,Color.WHITE);q.add_theme_constant_override("outline_size",3);q.add_theme_color_override("font_outline_color",Color("#382e28"));q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;pos(q,1,12,29,20);badges.append(q)
-func vendor_text()->Dictionary:return {"policy": "user://jewelry_shop.local.json", "title": "饰品试营业", "note": "原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。", "help": "本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。人物背包入口开的饰品铺左下可选修理；功能只在此柜台已接通时显示。", "status": "选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。", "caption": "依普通商店实图重排；并非饰品NPC原拍。", "shop_tip": "查看本机饰品店说明"}
+var repair_view
+var kept_visible:Array[Control]=[]
+func repair_counter_name()->String:return "饰品铺"
+# Both the portable shop and the same-cell original merchant use THIS page.
+# Keep its parent/position/original writer alive; never invent a generic shop receipt.
+func _enter_ordinary_repair():
+	if is_instance_valid(repair_view) or not system.loaded or not persist_profile.is_valid() or not is_visible_in_tree() or is_queued_for_deletion():return
+	system.cancel();discard_sale();token=0
+	kept_visible.clear()
+	for child in get_children():
+		if child is Control and child.visible:
+			kept_visible.append(child);child.hide()
+	repair_view=load("res://app/repair_page.gd").new()
+	repair_view.ordinary_shop=true;repair_view.counter_name=repair_counter_name()
+	add_child(repair_view)
+	repair_view.persist_profile=_repair_write.bind(repair_view,source)
+	repair_view.back_requested.connect(_resume_counter)
+	repair_view.setup(profile,source)
+func _repair_write(candidate:Dictionary,v,original_source:String)->Dictionary:
+	if not is_instance_valid(v) or not is_same(v,repair_view) or not v.is_visible_in_tree() or is_queued_for_deletion() or source!=original_source or not persist_profile.is_valid():
+		return {"ok":false,"message":repair_counter_name()+"修理已关闭或原位置无效；未写档。"}
+	return persist_profile.call(candidate)
+func _resume_counter():
+	if not is_instance_valid(repair_view):return
+	var v=repair_view;repair_view=null;v.system.cancel();v.persist_profile=Callable();v.hide();v.queue_free()
+	for node in kept_visible:
+		if is_instance_valid(node):node.show()
+	kept_visible.clear();refresh()
+	status.text="已返回"+repair_counter_name()+"。修理不会变更货架或购买物品。"
+func vendor_text()->Dictionary:return {"policy": "user://jewelry_shop.local.json", "title": "饰品试营业", "note": "原档：仙隐城饰品商 · 本机远程试营业，不是在原NPC面前。", "help": "本机饰品试营业：左货架、右行囊。可提前购入；未到原表等级不可穿。柜台左下只能普通修理，关闭后回到这一家店。", "status": "选左侧饰品看同部位与原数值。可预购高等级装备，须达到等级才能穿。", "caption": "依普通商店实图重排；并非饰品NPC原拍。", "shop_tip": "查看本机饰品店说明"}
 func setup(p:Dictionary,root_dir:String)->Dictionary:
 	var labels=vendor_text()
 	profile=p;source=root_dir;resolver.root_path=source;size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
@@ -147,7 +176,8 @@ func setup(p:Dictionary,root_dir:String)->Dictionary:
 	pos(help,14,11,29,26);help.tooltip_text=labels.shop_tip
 	var xbtn=action(left,"×",close);pos(xbtn,219,11,29,26);xbtn.tooltip_text=exit_label
 	var leftbadge=txt(left,("%d 件陈列"%system.ids.size()) if system.loaded else "货架未连接",13,Color("#ffedbd"));leftbadge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;pos(leftbadge,78,239,105,22)
-	if not get_signal_connection_list("repair_requested").is_empty():
+	if system.loaded and persist_profile.is_valid():
+		if not repair_requested.is_connected(_enter_ordinary_repair):repair_requested.connect(_enter_ordinary_repair)
 		var repair=action(left,"修理",func():system.cancel();discard_sale();token=0;repair_requested.emit());pos(repair,16,282,72,28)
 	var right=Control.new();row.add_child(right);right.custom_minimum_size=Vector2(344,324);picture(right,"Pack_BG",Vector2(344,312),"背包");add_grid(right,false)
 	gold=txt(right,"",13,Color("#3e2419"));pos(gold,51,224,80,19)

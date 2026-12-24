@@ -270,11 +270,12 @@ def main():
    if not idset or k.partition(':')[0] in idset:needed.update(x['name'] for x in r['groups'])
  admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
 
- # Exact source model/action 401 associations for the four Bamboo Trial foes.
+ # Exact source model/action 401 associations for Bamboo Trial and verified
+ # local tribulation replacement bodies (not a reconstructed original roster).
  # These may not be referenced by MagicType; don't invent a group by appearance.
  action_ini=choose(root,'ini/Action3DEffect.ini')
  if action_ini is not None and action_ini.is_file() and action_ini.stat().st_size<=2097152:
-  keys={look+'.0401.000.999' for look in ('0146','0400','0469','0480')}; found={}; seen=set()
+  keys={look+'.0401.000.999' for look in ('0146','0400','0469','0480','0101','0404','0429','0443')}; found={}; seen=set()
   for line in action_ini.read_text(encoding='ascii',errors='replace').splitlines():
    key,eq,name=line.strip().partition('=')
    if not eq or key not in keys:continue

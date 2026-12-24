@@ -28,7 +28,7 @@ func run():
 		if a.begins_with("--asset-root="):external=a.trim_prefix("--asset-root=")
 	if not home.get_file().begins_with("kx-belt-gems-guard-") or not ProjectSettings.globalize_path("user://").begins_with(home+"/") or not external.is_absolute_path():quit(2);return
 	var src=ProjectSettings.globalize_path("user://belt_fixture")
-	for parts in [["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","EquipConvert.ini"],["ini","EquipImprove.dat"],["ini","shop.dat"]]:
+	for parts in [["version.dat"],["ini","StrRes.ini"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","EquipConvert.ini"],["ini","EquipImprove.dat"],["ini","shop.dat"]]:
 		var rel="/".join(parts);var dest=src.path_join(rel);DirAccess.make_dir_recursive_absolute(dest.get_base_dir());ck(DirAccess.copy_absolute(external.path_join(rel),dest)==OK,"temporary copy "+rel)
 	var s=Socket.new();var repairer=Repair.new()
 	if not s.setup(src) or not repairer.setup(src):printerr(s.facts.error," ",repairer.facts.error);quit(3);return

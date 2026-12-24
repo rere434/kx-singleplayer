@@ -128,12 +128,12 @@ static func prepare(p:Dictionary,b,op:String,id:String="",uid:String="")->Dictio
 			local[Add.KEY]=local_a;local.inventory[id]=maxi(1,int(local.inventory.get(id,0)))
 			var service=load("res://game/durability_smith.gd").new();service.facts=b.wear_source;service.policy=service.settings()
 			var mode="special" if int(v.wear)==int(source.max) else "normal"
-			payment=service.preview(local,mode,id)
+			payment=service.preview(local,mode,id,true)
 			if not payment.ok:return payment
 			c.gold=int(c.gold)-int(payment.cost);v.wear=0
 			if v.has("mark"):v.mark.wear=0
-			if mode=="special":
-				var after=a.duplicate(true);var ore=int(after[Add.REPAIR_SUPPLY])-1;after[Add.REPAIR_SUPPLY]=ore
+			if int(payment.ore_count)>0:
+				var after=a.duplicate(true);var ore=int(after.get(Add.REPAIR_SUPPLY,0))-int(payment.ore_count);after[Add.REPAIR_SUPPLY]=ore
 				if ore==0:c.inventory.erase(Add.GOLD_ORE)
 				else:c.inventory[Add.GOLD_ORE]=ore
 				c[Add.KEY]=after

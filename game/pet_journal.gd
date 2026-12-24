@@ -148,12 +148,16 @@ static func project(p:Dictionary,ledger)->Dictionary:
 		if not seal.is_empty():sealed["装备#"+str(marks.pieces[id].uid)]=seal.pet
 	var school=p.get("local_pet_classroom_v1",{})
 	var studying=school.get("active",{}) if school is Dictionary else {}
-	for sid in ["cage","roster","home","sealed","classroom"]:
-		var pets=p.get("capture",{}).get("cages",{}) if sid=="cage" else (p.get("pets",{}) if sid=="roster" else (held if sid=="home" else (sealed if sid=="sealed" else studying)))
+	var barracks=p.get("local_pet_barracks_v1",{})
+	var stationed=barracks.get("stationed",{}) if barracks is Dictionary else {}
+	var city=p.get("local_city_pet_keeper_v1",{});var keept=city.get("pets",{}) if city is Dictionary else {}
+	for sid in ["cage","roster","home","sealed","classroom","barracks","city"]:
+		var pets=p.get("capture",{}).get("cages",{}) if sid=="cage" else (p.get("pets",{}) if sid=="roster" else (held if sid=="home" else (sealed if sid=="sealed" else (studying if sid=="classroom" else stationed))))
+		if sid=="city":pets=keept
 		if not pets is Dictionary:continue
 		for k in pets:
 			var q=pets[k]
-			if sid in ["cage","classroom"]:q=q.get("pet",{}) if q is Dictionary else {}
+			if sid in ["cage","classroom","barracks"]:q=q.get("pet",{}) if q is Dictionary else {}
 			if not q is Dictionary:continue
 			var x=individual(q,str(k),ledger,sid!="cage")
 			var r={"key":str(k),"type":str(q.get("type_id","")),"name":str(q.get("name","未命名")),"born":{},"acq":{},"released":sid!="cage","entered":false,"wins":0,"earned":0}
@@ -179,8 +183,10 @@ static func project(p:Dictionary,ledger)->Dictionary:
 	return {"seen":seen,"individuals":out,"intact":intact,"full":j.individuals.size()>=LIMIT or j.seen.size()>=LIMIT}
 static func tag(r:Dictionary)->String:
 	if r.location=="cage":return "笼中"
+	if r.location=="city":return "仙隐城公共幻兽仓库"
 	if r.location=="home":return "房屋仓库"
 	if r.location=="classroom":return "幻兽课堂托管"
+	if r.location=="barracks":return "幻兽兵营驻扎"
 	if r.location=="sealed":return "已封印 · "+str(r.key)
 	if r.location=="archive":return "已不在当前名册" if r.released else "曾入笼"
 	if r.deployed:return "当前出征"

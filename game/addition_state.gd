@@ -135,7 +135,11 @@ static func pet_uid_present(p:Dictionary,uid:String)->bool:
 	var cages=p.get("capture",{})
 	var school=p.get("local_pet_classroom_v1",{})
 	if not school is Dictionary or (p.has("local_pet_classroom_v1") and not school.get("active") is Dictionary):return true
-	var groups=[p.get("pets",{}),home.get("pets",{}) if home is Dictionary else {},cages.get("cages",{}) if cages is Dictionary else {},school.get("active",{})]
+	var barracks=p.get("local_pet_barracks_v1",{})
+	if not barracks is Dictionary or (p.has("local_pet_barracks_v1") and not barracks.get("stationed") is Dictionary):return true
+	var city=p.get("local_city_pet_keeper_v1",{})
+	if not city is Dictionary or (p.has("local_city_pet_keeper_v1") and (city.get("v")!=1 or not city.get("pets") is Dictionary or city.pets.size()>30)):return true
+	var groups=[p.get("pets",{}),home.get("pets",{}) if home is Dictionary else {},cages.get("cages",{}) if cages is Dictionary else {},school.get("active",{}),barracks.get("stationed",{}),city.get("pets",{})]
 	for group in groups:
 		if not group is Dictionary:continue
 		for q in group.values():

@@ -22,7 +22,7 @@ func run():
 		if a.begins_with("--asset-root="):external=a.trim_prefix("--asset-root=")
 	if not home.get_file().begins_with("kx-durability-guard-") or not ProjectSettings.globalize_path("user://").begins_with(home+"/") or not external.is_absolute_path():quit(2);return
 	var src=ProjectSettings.globalize_path("user://durability_fixture")
-	for parts in Src.FILES+[["ini","EquipConvert.ini"],["ini","EquipImprove.dat"]]:
+	for parts in Src.FILES+[["ini","StrRes.ini"],["ini","EquipConvert.ini"],["ini","EquipImprove.dat"]]:
 		var rel="/".join(parts);var dest=src.path_join(rel);DirAccess.make_dir_recursive_absolute(dest.get_base_dir());ck(DirAccess.copy_absolute(external.path_join(rel),dest)==OK,"temporary copy "+rel)
 	var s=Smith.new()
 	if not s.setup(src):printerr(s.facts.error);quit(3);return
@@ -56,6 +56,18 @@ func run():
 	var fake=p.duplicate(true);fake.inventory[State.GOLD_ORE]=1
 	ck(not s.quote(fake,"special","121001").ok,"unproven ore cannot pay")
 	ck(transaction(s,p,"buy","",writer) and transaction(s,p,"special","121001",writer) and State.wear_lost(p,"121001")==0 and not p.inventory.has(State.GOLD_ORE) and State.record(p,"121001").uid==mark.uid,"verified gold ore repairs exactly same object")
+	var white=p.duplicate(true)
+	white[State.KEY].pieces["121001"].wear=0
+	white[State.KEY].pieces["121000"]={"uid":white[State.KEY].next,"points":0,"rank":0,"wear":800}
+	white[State.KEY].next+=1
+	var wages=s.quote(white,"special","121000");var old_white=white.duplicate(true)
+	ck(wages.ok and wages.cost==20 and wages.ore_count==0 and wages.grade_terms.grade==0 and not white.inventory.has(State.GOLD_ORE),"verified native grade zero owes earned wages only")
+	var termfile=src.path_join("ini/StrRes.ini");var original_terms=FileAccess.get_file_as_bytes(termfile);var changed=original_terms.duplicate()
+	changed.append_array("\n200563=contradictory duplicate\n".to_ascii_buffer());put(termfile,changed)
+	ck(not s.commit(white,wages.token,writer).ok and white==old_white,"changed native grade prompt cannot silently remove the cost")
+	var guarded=Smith.new();ck(guarded.setup(src) and not guarded.quote(white,"special","121000").ok,"duplicate threshold invalid; ordinary materials alone cannot admit a wage-only special repair")
+	put(termfile,original_terms)
+	ck(s.setup(src) and transaction(s,white,"special","121000",writer) and white.gold==old_white.gold-20 and not white.inventory.has(State.GOLD_ORE) and State.wear_lost(white,"121000")==0,"restored exact source admits wage-only confirmation exactly once")
 	var invalid=p.duplicate(true);invalid[State.KEY].pieces["121001"].wear=-1
 	ck(State.inspect(invalid).is_empty() and not s.quote(invalid,"buy").ok,"malformed raw loss rejected")
 	q=s.quote(p,"buy");before=p.duplicate(true);var path=src.path_join("ini/sdb_tsv/ItemType.tsv");var raw=FileAccess.get_file_as_bytes(path);var altered=raw.duplicate();altered.append_array("\n1040039\tinvalid\n".to_utf8_buffer());put(path,altered)

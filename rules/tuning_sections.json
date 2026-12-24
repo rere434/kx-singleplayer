@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "city_pet_keeper": {"base":"city_pet_keeper.json","file":"city_pet_keeper.local.json","fields":{"allow_offsite_test_counter":{"type":"bool","label":"本机异地公共宠仓测试柜台（非原玩法）","source":"默认关闭。原NPC白大姐在仙隐城，原资料不符始终不能操作。"},"allow_selected_batch":{"type":"bool","label":"允许手选多只安全批存取","source":"单机便捷选项。不会自动拆已登记梯队，不代表已还原二三梯成员。"}}},
     "immortal_points": {"base":"immortal_points.json","file":"immortal_points.local.json","fields":{"enabled":{"type":"bool","label":"原地仙属性次数本机独立分配"},"hp_per":{"type":"int","min":1,"max":1000,"label":"每次生命"},"mp_per":{"type":"int","min":1,"max":1000,"label":"每次法力"},"atk_per":{"type":"int","min":1,"max":1000,"label":"每次攻击"},"def_per":{"type":"int","min":1,"max":1000,"label":"每次防御"},"spd_per":{"type":"int","min":1,"max":1000,"label":"每次敏捷"}}},
     "local_immortal_progression": {"base":"local_immortal_progression.json","file":"local_immortal_progression.local.json","fields":{"enabled":{"type":"bool","label":"启用高级本机地仙试炼"},"allow_local":{"type":"bool","label":"允许真实原种替代（严格原服尚缺）"},"repeat_same_day":{"type":"bool","label":"单机今日可重复收集（默认每日16敌）"},"exchange_route":{"type":"enum","choices":["client_token","historical_banner"],"label":"5670飞升令或旧指南分阶应劫幡"},"stones_per_foe":{"type":"int","min":1,"max":5,"label":"每真击败敌人本机掉石，非原值"},"collect_slots":{"type":"int","min":1,"max":6,"label":"单机收石战敌人数量"},"trial_slots_base":{"type":"int","min":2,"max":6,"label":"二阶首战敌人数，随阶增长"},"hp_base":{"type":"int","min":1,"max":30000,"label":"本机敌人基础生命"},"hp_step":{"type":"int","min":0,"max":5000,"label":"随仙阶增加生命"},"atk_base":{"type":"int","min":1,"max":5000,"label":"本机敌人基础攻击"},"atk_step":{"type":"int","min":0,"max":1000,"label":"随阶攻击"},"def_base":{"type":"int","min":1,"max":3000,"label":"本机敌人基础防御"},"def_step":{"type":"int","min":0,"max":500,"label":"随阶防御"},"spd":{"type":"int","min":1,"max":1000,"label":"本机敌人速度"}}},
     "pet_roster_space": {"base":"pet_roster_space.json","file":"pet_roster_space.local.json","fields":{"new_adventure_mode":{"type":"enum","choices":["guide_progression","legacy_floor"],"label":"新冒险的随身幻兽容量","source":"原资料：13起、到等级逐格免费开启至31；旧本机选择沿用本机容量底线。只影响以后建角，不缩已建档，不改变战斗出阵位。"}}},
@@ -101,7 +102,7 @@
         "wear_per_victory_raw":{"type":"int","min":0,"max":2000,"label":"有效普通胜场每件扣原量纲","source":"本机约定。默认10对应显示1；0停止未来磨损。"},
         "silver_per_point":{"type":"int","min":1,"max":1000,"label":"普通修理每显示点银费","source":"本机费用，非原服价。"},
         "ore_silver":{"type":"int","min":1,"max":1000000,"label":"品质10金矿采购费","source":"本机费用，非原服价。"},
-        "special_silver":{"type":"int","min":1,"max":1000000,"label":"零耐久特殊修理银费","source":"本机费用，额外消耗一块真实品质10金矿。"}
+        "special_silver":{"type":"int","min":1,"max":1000000,"label":"零耐久特殊修理银费","source":"本机工钱，不是原服价。原条款：凡品不收矿；良品及以上支持消耗一块真实品质10金矿。"}
       }
     },
     "sparring": {
@@ -113,6 +114,12 @@
       "fields":{
         "enabled":{"type":"bool","label":"本机幻兽五维课程报名","source":"停止新报名不删除正在托管的幻兽"},
         "duration_seconds":{"type":"int","min":1,"max":2700,"label":"每堂课本机秒数","source":"官网45分钟=2700，本机可选快进；原100增量/2400上限/日5不改"}
+      }
+    },
+    "pet_barracks": {
+      "base":"local_pet_barracks.json","file":"local_pet_barracks.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"本机幻兽兵营新驻扎","source":"关闭新驻扎不删除或阻止取回现有原保管个体"}
       }
     },
     "pet_paradise": {
