@@ -3,6 +3,7 @@ extends RefCounted
 ## Source percentages are known, conversion to hit probability is explicitly
 ## a local policy: no invented basic miss pool or extra random draw.
 const StarMelee=preload("res://game/pet_star_melee.gd")
+const StarFirecloud=preload("res://game/pet_star_firecloud.gd")
 const SKEY="school_support_status"
 const UNIT="school_speed_delta"
 const DIRTY="school_speed_dirty"
@@ -48,6 +49,7 @@ static func chance_terms(u:Dictionary,v:Dictionary,skill:String)->Dictionary:
 		else:accuracy+=points
 		if id not in used:used.append(id)
 	var star=StarMelee.accuracy(u,skill)
+	if star.is_empty():star=StarFirecloud.accuracy(u,skill)
 	if not star.is_empty():
 		accuracy+=star.points
 		if not star.id in used:used.append(star.id)

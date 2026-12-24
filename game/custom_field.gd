@@ -102,7 +102,7 @@ func current(src:String,supplement:String,id:String)->bool:
 		var rel=str(path).trim_prefix(src.trim_suffix("/")+"/")
 		if safe_reader.locate(rel)!=path or FileAccess.get_sha256(path)!=art_hash[path]:return stop("明文物种、原模型、贴图或动作已变化，未开战。")
 	return true
-func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,supplement:String,id:String)->Dictionary:
+func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,supplement:String,id:String,entry_environment:Dictionary={})->Dictionary:
 	if not current(src,supplement,id):return {"ok":false,"message":why}
 	if book==null or book.encounter.is_empty() or not profile.get("pets") is Dictionary:return {"ok":false,"message":"普通战角色与规则不可用。"}
 	var next=preload("res://rules/rule_book.gd").new();book.snapshot_for_battle(next)
@@ -114,7 +114,7 @@ func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,supplement:Str
 		next.encounter.enemy_auto[foe.id]=foe.skills+["attack"]
 	var err=next._validate_encounter(next.encounter,next.catalog,ids.size())
 	if not err.is_empty():return {"ok":false,"message":"普通战规则不兼容："+str(err)}
-	sim.setup(next);sim.start(profile.duplicate(true),seed_)
+	sim.setup(next);sim.start(profile.duplicate(true),seed_,0,true,preload("res://game/pet_star_environment.gd").band_for_map(entry_environment,id))
 	var avatars={};for who in sim.units:avatars[who]=sim.units[who].source_appearance
 	var labels=[];for t in ids:labels.append(str(pool.rows[t].name))
 	phase="consumed"

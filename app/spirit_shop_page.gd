@@ -42,7 +42,8 @@ func original_control(parent:Control,section:String,caption:String,x:int,y:int,w
 	var b=Art.control(source,section,first.trim_suffix("normal.dds"),caption) if first.begins_with("data/interface/") and first.ends_with("normal.dds") else Button.new()
 	if b is Button:b.text=caption;b.add_theme_font_size_override("font_size",12)
 	b.focus_mode=FOCUS_NONE;b.pressed.connect(cb);parent.add_child(b);bounds(b,x,y,w,h);return b
-func setup(profile:Dictionary,root:String,book,commit:Callable)->void:
+func setup(profile:Dictionary,root:String,book,commit:Callable,births=null)->void:
+	model.crystal_births=births
 	p=profile;source=root;writer=commit;name="SpiritShop";size_flags_vertical=SIZE_EXPAND_FILL;size_flags_horizontal=SIZE_EXPAND_FILL;add_child(sheet);sheet.size=Vector2(711,580)
 	model.prepare(root,true,book)
 	icon_map=model.reader._ani("ani/ItemMinIcon.Ani")
@@ -121,7 +122,7 @@ func refresh()->void:
 		else:text_to(b,"原图缺",8,12,52,25,12)
 		text_to(b,str(r.szName),70,3,118,21,13)
 		text_to(b,str(r.price)+" 灵石",70,26,118,18,12,Color("#962e3c"))
-		text_to(b,"可购买" if r.route!="" else "仅查看",70,47,118,18,12,Color("#456631") if r.route!="" else Color("#815c48"))
+		text_to(b,("选择核验" if r.route=="crystal_review" else "可购买") if r.route!="" else "仅查看",70,47,118,18,12,Color("#456631") if r.route!="" else Color("#815c48"))
 func count_live()->int:
 	var k=0
 	for id in model.goods:
@@ -142,6 +143,8 @@ func inspect(id:String)->void:
 	var rows=VBoxContainer.new();modal.add_child(rows)
 	var title=Label.new();title.text="%s · 原价%d灵石"%[r.szName,r.price];title.add_theme_font_size_override("font_size",19);title.add_theme_color_override("font_color",Color("#713724"));rows.add_child(title)
 	var desc=Label.new();desc.custom_minimum_size.x=360;desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.text=str(r.strDesc).left(500)+"\n"+("仅消耗游戏内本机灵石 ×%d；交付一件实际原物。"%r.price if q.ok else str(q.message));desc.add_theme_color_override("font_color",Color("#713724"));rows.add_child(desc)
+	if id==Model.Crystal.BOX:desc.text+="\n仅普通水晶儿包；灵石只付一次。原包指向物种，精确蛋号用单项多表复核，非高修礼包。"
+	if id==Model.Purse.ID:desc.text+="\n"+Model.Purse.note(Model.Purse.config())
 	var bar=HBoxContainer.new();rows.add_child(bar)
 	var accept=Button.new();accept.text="确认购买";accept.name="ConfirmSpiritBuy";accept.disabled=not q.ok;accept.pressed.connect(do_buy.bind(id,token));bar.add_child(accept)
 	var close=Button.new();close.text="关闭";close.pressed.connect(dismiss);bar.add_child(close)

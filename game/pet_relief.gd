@@ -59,6 +59,10 @@ static func eligible(p:Dictionary,pet:Dictionary)->bool:
 	var lv=p.get("level");var pl=pet.get("level");var loy=pet.get("loyalty",70)
 	return Role._exact_int(lv,1,100000) and Role._exact_int(pl,1,100000) and int(pl)<=int(lv)+10 and Role._exact_int(loy,60,100)
 static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null)->String:
+	if pet.get("origin")=="original_quest_6133":
+		if egg_catalog==null or registry==null:return ""
+		var own=load("res://game/cultivation_fox_reward.gd").combat_pet(p,pet,egg_catalog.ledger)
+		return str(own.get("source_appearance","")) if not own.is_empty() else ""
 	if pet.get("origin")=="local_ascension_monkey":
 		if egg_catalog==null or registry==null:return ""
 		var own=preload("res://game/ascension_monkey_reward.gd").combat_pet(p,pet,egg_catalog.ledger)
@@ -124,7 +128,7 @@ func prepare(sim,p:Dictionary,registry)->bool:
 		var copy=p.duplicate(true)
 		for cid in copy.pets:copy.pets[cid].deployed=false
 		copy.pets[k].deployed=true;copy.pets[k].field_slot="pet1"
-		var dummy=sim.get_script().new().setup(sim.book);dummy.start(copy,1)
+		var dummy=sim.get_script().new().setup(sim.book);dummy.start(copy,1,0,true,sim.battle_environment)
 		var built=dummy.units.get("pet1",{});if built.get("source_pet_id")!=k or built.get("source_appearance")!=avatar or built.get("source_type")!=type:continue
 		for sid in dummy._pet_rows:sim._pet_rows[sid]=dummy._pet_rows[sid]
 		keys.append(k);affiliation[k]=true;bank[k]=built.duplicate(true)
@@ -148,6 +152,7 @@ func ready(sim)->bool:
 	return not policy.is_empty() and policy.manual and sim.result=="" and sim.actor=="hero1" and sim.units.hero1.hp>0 and int(sim.round_no)!=last_manual and not options(sim).is_empty()
 func _replace(sim,key:String,reason:String)->Dictionary:
 	var from:Dictionary=sim.units.pet1;var next:Dictionary=bank[key]
+	preload("res://game/paid_pet_guard.gd").leave(from)
 	if from.has(preload("res://game/pet_book_counter.gd").FLAG):preload("res://game/pet_book_counter.gd").leave(sim,from)
 	preload("res://game/frontback.gd").inherit_position(from,next)
 	bank.erase(key);bank[str(from.source_pet_id)]=from;sim.units.pet1=next;change_round=sim.round_no

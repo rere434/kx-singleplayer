@@ -1,6 +1,7 @@
 extends RefCounted
 const Weapons=preload("res://game/weapon_exchange.gd")
 const FrontBack=preload("res://game/frontback.gd")
+const BookGuard=preload("res://game/paid_pet_guard.gd")
 const ActiveProtect=preload("res://game/active_protect.gd")
 const GhostRev=preload("res://game/shura_ghost_revival.gd")
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
@@ -58,6 +59,9 @@ const PetSpring=preload("res://game/pet_spring_heal_art.gd")
 const PetVenom=preload("res://game/pet_venom_art.gd")
 const PetFortitude=preload("res://game/pet_fortitude_art.gd")
 const StarBite=preload("res://game/pet_star_bite.gd")
+const StarEnvironment=preload("res://game/pet_star_environment.gd")
+const StarFirecloud=preload("res://game/pet_star_firecloud.gd")
+var battle_environment:Dictionary={}
 var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -116,7 +120,8 @@ var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
-func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true,entry_environment:Dictionary={})->Dictionary:
+	battle_environment=entry_environment.duplicate(true) if StarEnvironment.band_ok(entry_environment) else {}
 	thorns_pending=[]
 	field_obstacle={}
 	weapon_pair={};weapon_base_attack=0;weapon_note=""
@@ -157,7 +162,11 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if not field.has(id):continue
 			active=field[id]
 			ref_id=active.id;disp=preload("res://game/pet_nickname.gd").display(active,str(active.get("name",disp)));source_type=str(active.get("type_id",""))
-			if active.get("origin")=="local_ascension_monkey":
+			if active.get("origin")=="original_quest_6133":
+				var fox=load("res://game/cultivation_fox_reward.gd").combat_pet(profile,active,book.pet_core.births)
+				if fox.is_empty():continue
+				t=t.duplicate(true);t.mp=fox.mp;auto_id=fox.auto_template;skills=fox.skills;visual=fox.source_appearance
+			elif active.get("origin")=="local_ascension_monkey":
 				var monkey=preload("res://game/ascension_monkey_reward.gd").combat_pet(profile,active,book.pet_core.births)
 				if monkey.is_empty():continue
 				t=t.duplicate(true);t.mp=monkey.mp;auto_id="ascension_monkey";skills=monkey.skills;visual=monkey.source_appearance
@@ -275,6 +284,9 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
 		if id in ["pet1","pet2"] and not active.is_empty():TemperingBattle.apply_entry(u,profile,ref_id,active,book.pet_core.births,temper_plan)
+		if id in ["pet1","pet2"]:
+			book.native_traits.star_environment.apply_entry(u,battle_environment)
+			if not active.is_empty():book.native_traits.star_firecloud.apply_entry(u,profile,ref_id,active,book.pet_core.births)
 		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
 		if id in ["pet1","pet2"] and active.get("type_id","") in preload("res://game/pet_book_counter.gd").NODES and not active.get("birth6",{}).is_empty():
@@ -322,6 +334,7 @@ func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if not field_obstacle.is_empty():info.local_field_obstacle=field_obstacle.duplicate(true)
+	if not battle_environment.is_empty():info.battle_environment=battle_environment.duplicate(true)
 	if not weapon_note.is_empty():info.weapon_exchange_note=weapon_note
 	if not weapon_pair.is_empty() and int(weapon_pair.serial)>0:info.weapon_exchange={"battle_id":battle_id,"owner":weapon_pair.owner,"initial":weapon_pair.initial,"secondary":weapon_pair.secondary,"active":weapon_pair.active,"serial":weapon_pair.serial}
 	if not frontback_note.is_empty():info.frontback_note=frontback_note
@@ -348,6 +361,7 @@ func snapshot()->Dictionary:
 	if not yuan_context.is_empty():info.yuanying={"record":yuan_context.record.duplicate(true),"hero_level":yuan_context.hero_level,"battle_id":battle_id,"active":yuan_active,"exclusive_breeder":false};info.yuan_reserve_alive=int(yuan_reserve.get("hp",0))>0
 	return info
 func _skill(id:String)->Dictionary:
+	if id==BookGuard.ID:return BookGuard.row(self)
 	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==HiddenGuard.ID or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
 	if id==Weapons.ID:return {"id":id,"name":"换兵器","description":"交换本人已登记的两把实物；仅持用的一把提供攻击。","target_kind":"self","cost":0}
@@ -369,12 +383,16 @@ func actions()->Array:
 	var a=[]
 	if result!="" or not units.has(actor):return a
 	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else [])+([FrontBack.ID] if FrontBack.can(self) else [])+([Weapons.ID] if Weapons.can(self) else []):
-		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
+		var row:=_skill(id)
+		if row.is_empty():continue
+		row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
 		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
+		if id==BookGuard.ID and BookGuard.targets(self).is_empty():row.enabled=false
 		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():row.enabled=false
 		a.append(row)
 	return a
 func targets(id:String)->Array:
+	if id==BookGuard.ID:return BookGuard.targets(self)
 	if id==Weapons.ID:return ["hero1"] if Weapons.can(self) else []
 	if id==FrontBack.ID:return ["pet1"] if FrontBack.can(self) else []
 	if id==ActiveProtect.ID:return ActiveProtect.targets(self)
@@ -443,20 +461,26 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
 	if v.has(preload("res://game/pet_book_counter.gd").FLAG):preload("res://game/pet_book_counter.gd").leave(self,v)
+	BookGuard.leave(v)
+	if v.get("id")=="hero1":BookGuard.clear_owner(self)
 	ActiveProtect.death(self,v)
 	StarBite.clear(v);PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	var survived=Core.try_revive(self,e,v)
 	if not survived and v.get("hp")==0:preload("res://game/grave_potions.gd").mark(self,v)
 	return survived
-func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={})->bool:
+func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={},paid_area:Dictionary={},actual_basic:bool=false)->bool:
 	if v.hp<=0:return false
+	if id==BookGuard.GROUP and BookGuard.protected_area_instance(self,v,paid_area):
+		_ev(e,"book_guard_area_immunity",v.id,v.id,id);e[-1].source_pet_uid=v.birth_source_uid;return false
 	var cut_limit=total if id==HeavenCut.ID else 0
 	var star_hit={}
-	if total>0 and u.has(preload("res://game/pet_star_melee.gd").KEY) and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)):
+	if total>0 and (u.has(preload("res://game/pet_star_melee.gd").KEY) or u.has(StarFirecloud.KEY)) and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)):
 		var terms=Accuracy.chance_terms(u,v,id)
 		if not terms.get("star_accuracy",{}).is_empty():star_hit={"proof":terms.star_accuracy,"final_evade_chance":terms.chance,"core_chance":terms.core,"school_dodge":terms.dodge,"total_accuracy":terms.accuracy}
 	if total>0 and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)) and Core.evades(self,e,u,v,id):return false
+	var star_human=StarFirecloud.primary_bonus(self,u,v,id,total,n,actual_basic)
+	if not star_human.is_empty():total=star_human.after
 	# Native weapon damage gems are flat additional damage, not base attack and
 	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
 	# before the existing defender reductions and hit segmentation.
@@ -493,15 +517,18 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		if total==0:_ev(e,"cut_zero",u.id,v.id,id,0);return true
 	var used:=0;var thorn_segments=[];var lethal_received=false
 	var observe_thorns=not PetThorns.state(v).is_empty()
+	var paid_guard=BookGuard.plan(self,u,v,id,paid_area) if active_order.is_empty() and total>0 else {}
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
 		var chunk:=sum_at_j-used;used=sum_at_j
-		if active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
+		if not paid_guard.is_empty():chunk-=BookGuard.transfer(self,e,u,v,paid_guard,id,chunk,paid_area)
+		elif active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
 		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":chunk})
 		_ev(e,"damage",u.id,v.id,id,actual)
 		if not star_hit.is_empty():e[-1].pet_star_hit=star_hit.duplicate(true)
+		if not star_human.is_empty():e[-1].pet_star_human=star_human.duplicate(true)
 		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
 		if not ghost.is_empty():e[-1].merge(ghost,true)
 		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)
@@ -536,6 +563,7 @@ func enable_yuanying(profile:Dictionary,source:String)->bool:
 func _swap_yuan()->bool:
 	expire_vitals()
 	if yuan_context.is_empty() or int(yuan_reserve.get("hp",0))<=0:return false
+	BookGuard.clear_owner(self)
 	var recalled=units.hero1
 	var had_early=thunder_sorted_round and Followup.ready_release(recalled,round_no)
 	var auto_dead=int(recalled.hp)<=0
@@ -705,6 +733,7 @@ func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 func act(id:String,target:String)->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
+	if id==BookGuard.ID:return BookGuard.command(self,target)
 	if id==Weapons.ID:
 		if target!="hero1" or not Weapons.can(self):return _err("本人的第二武器位不可切换。")
 		if weapon_pair.cost=="consume_turn" and Followup.ready_release(units.hero1,round_no):
@@ -868,10 +897,11 @@ func act(id:String,target:String)->Dictionary:
 				if not ResistBridge.school_negative(self,e,u,v,id):v.bind=_v.cc_turns;_ev(e,"bind",u.id,v.id,id,v.bind)
 			else:_ev(e,"resist",u.id,v.id,id,0)
 		"100008":
+			var paid_area=BookGuard.area(self,u,legal)
 			for uid in legal:
 				var enemy=units[uid];var sum_d:=clampi(roundi(enemy.max_hp*_v.hp_wave_ratio),_v.hp_wave_min,_v.hp_wave_max)
 				if enemy.guard:sum_d=roundi(sum_d*_v.guard_factor)
-				_apply(e,u,enemy,id,sum_d,int(sk.hits))
+				_apply(e,u,enemy,id,sum_d,int(sk.hits),{},paid_area)
 		"100003":
 			if sk.get("learned_sword",false):Sword.cast(self,e,u,v,sk)
 			else:_apply(e,u,v,id,_damage(u,v,_v.sword_power),int(sk.get("hits",1)))
@@ -887,7 +917,7 @@ func act(id:String,target:String)->Dictionary:
 			var dmg:=_damage(u,v,ratio,guard_proof)
 			var old_hp:int=v.hp
 			var first_hit=e.size()
-			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)),active_order)
+			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)),active_order,{},id=="attack")
 			ActiveProtect.finish(self,active_order,landed)
 			if id=="attack":
 				if landed:HiddenGuard.tag(e,first_hit,guard_proof)
@@ -928,6 +958,8 @@ func act(id:String,target:String)->Dictionary:
 		if effect.has("local_guard_break"):last_message+=" · 本机防御破坏（仅基础防御动作倍率）"
 		if effect.kind=="local_wood_guard":last_message+=" · 单机木甲抵消"+str(effect.amount)+"点"
 		if local_boss_armor_pct>0 and effect.kind=="defeat" and effect.target=="enemy2":last_message+=" · 护卫倒下，木甲解除"
+		if effect.kind=="book_guard_transfer":last_message+=" · 兽诀忠心护主："+str(effect.amount)+"，主人溢伤"+str(effect.owner_overflow)
+		if effect.kind=="book_guard_area_immunity":last_message+=" · 护主宠不重复承受这次群攻"
 		if effect.kind=="active_interpose" and units.has(effect.actor) and units.has(effect.target):last_message+=" · "+str(units[effect.actor].name)+"为"+str(units[effect.target].name)+"挡下普攻"
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)

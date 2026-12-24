@@ -23,10 +23,22 @@ func update_pet(db,pet:Dictionary)->void:
 		more.show()
 		natural.text="普通特性 · %d★（原存%d★）｜命中+%d%%"%[n,LocalStar.base_star(pet),row.accuracy]+(" · 追击%d%%"%row.counter if row.counter>0 else "")
 		details.text="原档%d★ · 疾奔［%s］→ %s；嗅觉［%s］→ %s。普通特性按本机明示星级来源，不扣银、不赋星/飞升或内丹；实战须本宠合法出生、原身体及同UID。命中参与现有一次命中判定；追击仅真实近身普攻有损后一次概率，不和旧本机通用反击重复。原技能占位901不启用，实际本人401普通动作仅本机适配。"%[row.gate,row.trait_run,row.accuracy_id,row.trait_scent,row.counter_id]
+		var environment=db.star_environment.description(species,row.gate)
+		if environment!="":details.text+="\n"+environment
 		if species=="401800" and n>=5:
 			var bite=db.star_bite;var root=bite.root_for(n)
 			var r=bite.admitted.get(root,{})
 			details.text+="\n撕咬原普通星级主动："+ ("版本冲突锁定或原技能未核" if r.is_empty() else str(r.description))+"；实际当前个体的原身体、UID和星档仍须成立。"
+		return
+	if species=="200110" and not db.star_firecloud.nodes.is_empty():
+		show();more.show()
+		var model=db.star_firecloud
+		var stars=LocalStar.effective(pet) if model.policy.get("star_basis")=="effective_local" else LocalStar.base_star(pet)
+		if _key!=species:details.hide();more.text="查看特性、技能与内丹的区别";_key=species
+		natural.text="普通特性 · %d★（原存%d★）"%[stars,LocalStar.base_star(pet)]
+		var summary=model.description(stars)
+		details.text=summary if summary!="" else "未达到手/人族星档或原来源未就绪。"
+		details.text+="\n本人生命来源章、同UID和原身体须核实；主动神技与普通特性分别处理。降妖伏魔未证可用原鬼族实体，不借原怪或同名。"
 		return
 	if pet.get("origin","")!="local_native_starter":hide();_key="";return
 	show();var id=str(pet.get("type_id",""));var ordinary=pet.get("total_stars");var stars=LocalStar.effective(pet)

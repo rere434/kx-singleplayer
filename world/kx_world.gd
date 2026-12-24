@@ -832,6 +832,8 @@ func request_source_quest()->bool:
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	var cultivation=find_child("OriginalCultivationStory",true,false)
 	if cultivation!=null and cultivation.pending_at():return _request_original_dialogue()
+	var school_hearts=find_child("OriginalSchoolHearts",true,false)
+	if school_hearts!=null and school_hearts.pending_at():return _request_original_dialogue()
 	var dispatch=find_child("ReviewedNpcDispatch",true,false)
 	if dispatch!=null and dispatch.pending_at():return _request_original_dialogue()
 	var production=get_node_or_null("NativeProductionHost")

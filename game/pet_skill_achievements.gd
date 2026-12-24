@@ -50,7 +50,7 @@ func prepare(path:String)->bool:
 	valid=true
 	if not current(true):valid=false;return false
 	why="";return true
-func reserve(pet:Dictionary)->Dictionary:
+func reserve(pet:Dictionary,profile:Dictionary={})->Dictionary:
 	var uid=pet.get("birth6",{}).get("uid","")
 	if str(uid).is_empty():return {}
 	var d=pet.get(FIELD,{"version":1,"uid":uid,"type":pet.get("type_id",""),"points":0,"claims":{}})
@@ -58,12 +58,18 @@ func reserve(pet:Dictionary)->Dictionary:
 	for k in d.claims:
 		if not rows.has(k):return {}
 		var claim=d.claims[k];var r=rows[k]
-		if not claim is Dictionary or claim.size()!=5 or claim.get("fingerprint")!=r.fp or claim.get("skill")!=r.skill or not B.hexkey(claim.get("book_ticket")) or claim.get("book_ticket")!=pet.get(B.MARK,{}).get(r.book) or claim.get("points")!=r.points or not B.Role._exact_int(claim.get("level"),r.level,100000):return {}
+		if not claim is Dictionary:return {}
+		var paid=claim.get("book_ticket","");var retained=(paid==pet.get(B.MARK,{}).get(r.book))
+		if not retained and not profile.is_empty():
+			var stock=B.wallet(profile);var archive=B.Archive.index(profile,stock.get("tickets",{})) if not stock.is_empty() else {}
+			var old=archive.get("by",{}).get(paid,{})
+			retained=old.get("uid")==uid and old.get("book")==r.book
+		if not claim is Dictionary or claim.size()!=5 or claim.get("fingerprint")!=r.fp or claim.get("skill")!=r.skill or not B.hexkey(claim.get("book_ticket")) or not retained or claim.get("points")!=r.points or not B.Role._exact_int(claim.get("level"),r.level,100000):return {}
 	return d.duplicate(true)
 func inspect(p:Dictionary,key:String,a:String,ledger)->Dictionary:
 	if not on() or not current() or not rows.has(a):return no("规则关闭或原成就/书号未核，不领奖。")
 	var who=N.subject(p,key,ledger);if not who.ok:return who
-	var pet=p.pets[key];var stock=B.learned(p,pet,src);var account=reserve(pet);var row=rows[a]
+	var pet=p.pets[key];var stock=B.learned(p,pet,src);var account=reserve(pet,p);var row=rows[a]
 	if not stock.ok or account.is_empty() or not B.Role._exact_int(pet.get("level"),1,100000):return no("个体、学书、等级或成就账本不一致；保留原档。")
 	var learnt=stock.rows.has(row.book) and stock.rows[row.book].skill==row.skill
 	var claimed=account.claims.has(a);var enough=int(pet.level)>=row.level
@@ -79,9 +85,9 @@ func submit(p:Dictionary,token:int,l,writer:Callable)->Dictionary:
 	if q.is_empty() or q.token!=token or not is_same(p,bound) or not writer.is_valid():return no("请重新预览，尚未发点。")
 	var draft=q;cancel()
 	if p!=draft.before or not current(true) or inspect(p,draft.key,draft.a,l)!=draft.v:return no("个体、来源、学习状态或领奖资格改变，未写入。")
-	var row=rows[draft.a];var c=p.duplicate(true);var pet=c.pets[draft.key];var account=reserve(pet)
+	var row=rows[draft.a];var c=p.duplicate(true);var pet=c.pets[draft.key];var account=reserve(pet,c)
 	account.claims[draft.a]={"skill":row.skill,"fingerprint":row.fp,"book_ticket":pet[B.MARK][row.book],"points":row.points,"level":int(pet.level)}
 	account.points=int(account.points)+row.points;pet[FIELD]=account
-	if reserve(pet).is_empty():return no("候选成就凭据校验失败。")
+	if reserve(pet,c).is_empty():return no("候选成就凭据校验失败。")
 	var saved=writer.call(c);if not saved is Dictionary or not saved.get("ok",false):return no("存档写入失败，未发点。")
 	p.assign(c);return {"ok":true,"points":account.points,"message":"%s获得1点幻兽可分配点数。"%draft.v.name}

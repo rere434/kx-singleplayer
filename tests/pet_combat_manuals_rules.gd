@@ -14,7 +14,7 @@ func _initialize():
 	var raw=FileAccess.get_file_as_bytes(seed)
 	if not ck(not raw.is_empty(),"genuine seed required"):done();return
 	var p=JSON.parse_string(raw.get_string_from_utf8()).profile;var before=p.duplicate(true);var k="starter";var uid=p.pets[k].birth6.uid;var src=B.source(path);var b=B.new()
-	if not ck(src!=null and src.facts.size()==7,"seven original join chains including three new manuals"):print(src.facts if src!=null else {});done();return
+	if not ck(src!=null and src.facts.size()==8,"eight original join chains including three new manuals"):print(src.facts if src!=null else {});done();return
 	var award=Award.new();var m=Mall.new();var l=Birth.new();l.open(path)
 	if not ck(m.prepare(path,true) and award.prepare(path) and award.rows.size()==4 and B.N.subject(p,k,l).ok and Mall.ledger(p).balance==1544,"M76 true earned clone / exact pet / originals 66–69"):done();return
 	var balance=1544

@@ -664,7 +664,9 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if logical_id=="1000" and npc_id=="4882" and source_cell==Vector2i(266,232) and world_view.can_talk_source_quest(false) and world_view.state().map=="centercity03" and preload("res://game/pet_classroom.gd").npc_identity(source):
 		pet_classroom_page("npc");return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and is_instance_valid(story_journal.cultivation_followup) and story_journal.cultivation_followup.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.cultivation_story) and story_journal.cultivation_story.from_here(logical_id,npc_id,source_cell):return
+	if story_journal!=null and is_instance_valid(story_journal.school_hearts) and story_journal.school_hearts.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.multi_hunt) and story_journal.multi_hunt.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.glowcat) and story_journal.glowcat.contact(logical_id,npc_id,source_cell):return
@@ -1322,7 +1324,7 @@ func _start_configured_field(plan,drill:bool)->bool:
 	var herb=drill and gate.is_herb
 	if herb and not plan.authorize(profile):tell(plan.why);return false
 	var old_book=sim.book
-	var result=plan.make_battle(book,profile,sim,int(Time.get_unix_time_from_system())%2147483000,source,supplement,str(here.map))
+	var result=plan.make_battle(book,profile,sim,int(Time.get_unix_time_from_system())%2147483000,source,supplement,str(here.map),_battle_daylight())
 	if not result.ok:tell(str(result.message));return false
 	capture_world();battle_map_id=str(here.map)
 	field_previous={"book":old_book,"avatars":avatar_ids,"custom":true,"drill":drill}
@@ -1352,6 +1354,10 @@ func start_gather_encounter(raw_host,ticket:Dictionary)->bool:
 	enter_battle(false)
 	if screen=="battle" and gather_session.get("state") in ["battle","ready"]:return true
 	gather_session={};return false
+func _battle_daylight()->Dictionary:
+	if not is_instance_valid(world_view):return {}
+	var node=world_view.get_node_or_null("OriginalDaylight")
+	return node.battle_snapshot() if node!=null and node.has_method("battle_snapshot") else {}
 func enter_battle(as_quest:bool=false)->void:
 	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and (world_view.is_jumping() or world_view.flying()):tell("在空中，请落地后再进入斗法。");return
@@ -1375,7 +1381,7 @@ func enter_battle(as_quest:bool=false)->void:
 			field_catalog=preload("res://game/field_encounters.gd").new();var loaded=field_catalog.load_local(source)
 			if not loaded.ok:tell(str(loaded.message));field_catalog=null;return
 		var previous_book=sim.book
-		var r=field_catalog.make_battle(book,profile,battle_map_id,seed_,as_quest,sim)
+		var r=field_catalog.make_battle(book,profile,battle_map_id,seed_,as_quest,sim,_battle_daylight())
 		if not r.ok:tell(str(r.message));return
 		if as_quest:
 			var bound=journey.begin_battle(battle_map_id,r.sim.snapshot())
@@ -2170,7 +2176,7 @@ func spirit_page()->void:
 	shell("spirit");header_tag.text="OFFLINE  /  灵石商店"
 	var pg=preload("res://app/spirit_shop_page.gd").new();body.add_child(pg)
 	pg.back_requested.connect(enter_world if from_world else func():equipment_page(pg.last_bought))
-	pg.setup(profile,source,book,_commit_mode_candidate.bind("spirit",source))
+	pg.setup(profile,source,book,_commit_mode_candidate.bind("spirit",source),growth.initials)
 func grocery_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	shell("grocery");header_tag.text="OFFLINE  /  杂货商";var box=vbox(margin(panel(body),5),4);var pg=preload("res://app/grocery_shop_page.gd").new();pg.name="GroceryShop";box.add_child(pg)

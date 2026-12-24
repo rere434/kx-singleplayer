@@ -1,0 +1,584 @@
+{
+  "schema": "kx.cultivation-followup-evidence/1",
+  "version": "5670",
+  "quests": {
+    "6133": {
+      "name": "凝神吐纳",
+      "from": "1999",
+      "to": "1999",
+      "lv": 15,
+      "xp": 5000,
+      "gold": 3000,
+      "kind": "battle",
+      "species": "402100",
+      "item": "2010952",
+      "quantity": 2,
+      "gear": [
+        "181011",
+        "180011"
+      ],
+      "pet_stars": 10,
+      "target": [
+        2000,
+        176,
+        154
+      ],
+      "hashes": {
+        "prize": "2d33325e3ce0f1b48e82ed1add124f2c36797832db7b1fab47850eb03e4f9a8b",
+        "intentiondesp": "46dade94cc08bdb69277dc540a79a27285331ea3cdec869e12b92c44c00bfdb2",
+        "intention0": "69faa189995d630b45f113108d28e87ce4c2de8d837ae997b12c95aa8eba239d",
+        "content": "3bd6941e1e08d21f5e82ac492668c7cfe29112f76b1796313e8ffe7e841890c8",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6134": {
+      "name": "晶霞之洞（20级）",
+      "from": "1999",
+      "to": "1769",
+      "lv": 20,
+      "xp": 2000,
+      "gold": 5000,
+      "kind": "transfer",
+      "species": "",
+      "item": "",
+      "quantity": 0,
+      "gear": [
+        "160011",
+        "181011"
+      ],
+      "pet_stars": 0,
+      "target": [],
+      "hashes": {
+        "prize": "03017ece15e2a88f38b7b1aee2f143ffea1b51ea6645f7c25fcdd4ca9b0faca4",
+        "intentiondesp": "84b3a6e5326e74c6b1c45a4c066add4ea275684a6ca6c21c85b1a5b4c0062c20",
+        "intention0": "12d0a8cd3f130c73e5db69bcca5fc6070be081ab7d7d9eddb0fd23182692b713",
+        "content": "0f7b1454c96fd651941def40cb0a29bd7a78fadeda182f25ca72279672044aad",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6135": {
+      "name": "晶霞洞炼丹法则『壹』",
+      "from": "1769",
+      "to": "1769",
+      "lv": 20,
+      "xp": 9000,
+      "gold": 5000,
+      "kind": "battle",
+      "species": "402100",
+      "item": "2010953",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "75926a478315da8fa1990ad6f1423de5fd9f5f56c3481e28fcba59cc2ca4f86f",
+        "intentiondesp": "1a0b1b34d97297534580689d37910c0561068fe6549c360cc0b42e7d816474dc",
+        "intention0": "08d0009bd32a4af723c885bcd177bee2b5b73fae3ab5aebcd7bdc63b89e13667",
+        "content": "785274f3efee6a6b4f47e903da56641a5b995cf664380d50409f15c93c09f3a8",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6136": {
+      "name": "《自然经》",
+      "from": "1769",
+      "to": "1769",
+      "lv": 20,
+      "xp": 3000,
+      "gold": 5000,
+      "kind": "battle",
+      "species": "402100",
+      "item": "2010954",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "c5f6daa0f366496da9f3ae66d0e65ba678f5605b64a5088fcfb81ff2cc48e27c",
+        "intentiondesp": "56d03d02663bcc71bbcaed2100dc0f3739dbe3eb6f8e7d43c73957ff802e5dda",
+        "intention0": "c58b2796fec0e084692b3d761a0b35bcb6337ba847d0fbf817c5c51045f41a77",
+        "content": "f4d296854ea119b1620175127dc6c013c7d89646f5d4ed283cdc3ed48574f85e",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6137": {
+      "name": "晶霞洞炼丹法则『贰』",
+      "from": "1769",
+      "to": "1769",
+      "lv": 20,
+      "xp": 9000,
+      "gold": 5000,
+      "kind": "battle",
+      "species": "101300",
+      "item": "2010955",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "75926a478315da8fa1990ad6f1423de5fd9f5f56c3481e28fcba59cc2ca4f86f",
+        "intentiondesp": "1de0cd78755a19cf6988c2e8e1f0b89b98d7ac5221a897b1048d87fc97758fee",
+        "intention0": "2455950192e63f7ce87e20a54973ed311a759695b0f44a9ce6d124d057d08fb0",
+        "content": "870c3998ae80f89ea0f2d411ead9ef0c943879571849c3c0f4f205492db02140",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6138": {
+      "name": "《道成经》『壹』",
+      "from": "1769",
+      "to": "1770",
+      "lv": 20,
+      "xp": 3000,
+      "gold": 5000,
+      "kind": "courier",
+      "species": "",
+      "item": "2010956",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [],
+      "hashes": {
+        "prize": "c5f6daa0f366496da9f3ae66d0e65ba678f5605b64a5088fcfb81ff2cc48e27c",
+        "intentiondesp": "408d8cd7d4196684deb35066b4a04c415a267b93f8bee2d7a5e8824be3ffe567",
+        "intention0": "9adc3b9bfe7840402b4213ba94726d21736654ae3bbf458528dc3d1c5fed1912",
+        "content": "4014cf5801e90e93a37c81b2235b2c23ca135e046e24928b4a15392a129856a9",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6139": {
+      "name": "大力丸",
+      "from": "1770",
+      "to": "1770",
+      "lv": 20,
+      "xp": 3000,
+      "gold": 5000,
+      "kind": "battle",
+      "species": "402900",
+      "item": "2010957",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "c5f6daa0f366496da9f3ae66d0e65ba678f5605b64a5088fcfb81ff2cc48e27c",
+        "intentiondesp": "b586230dbcb6041db455accda31b238fd4b7490e55314e05322db733372662ba",
+        "intention0": "ed010519f29ca7964d9234314d6cec6ffec008af46f3219bf5fe2125ca560768",
+        "content": "859f9f4051ba7100755f72c8252061188b3ae04201df8513aeb2c13d404d64a5",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6140": {
+      "name": "《道成经》『贰』",
+      "from": "1770",
+      "to": "1769",
+      "lv": 20,
+      "xp": 3000,
+      "gold": 5000,
+      "kind": "courier",
+      "species": "",
+      "item": "2010958",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [],
+      "hashes": {
+        "prize": "c5f6daa0f366496da9f3ae66d0e65ba678f5605b64a5088fcfb81ff2cc48e27c",
+        "intentiondesp": "f2ca2b0433e118acf91703a82119a7ebc27c84b4c6c402f730e5c36f054219c0",
+        "intention0": "32dfc9e772525da5be0b1fc9eaf87d02d17e393f0d9c7a6187f2c9b8d1265076",
+        "content": "ec56287568494c44698f6b79fa8938be8e62cac0b0477ff2b5dde85ab2903ecc",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6141": {
+      "name": "晶霞洞炼丹法则『叁』",
+      "from": "1769",
+      "to": "1769",
+      "lv": 20,
+      "xp": 9000,
+      "gold": 5000,
+      "kind": "conflict",
+      "species": "101300",
+      "item": "2010959",
+      "quantity": 1,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "75926a478315da8fa1990ad6f1423de5fd9f5f56c3481e28fcba59cc2ca4f86f",
+        "intentiondesp": "ed68da19517a4c6908ccf1b978eaef6f8367be180b8e300a9d76a4fcf06a6b71",
+        "intention0": "e3014f87e1104f6041f79a76cd6aab83eb678106f6c37533bdec0d8eb35c1b8c",
+        "content": "77a697f8731b537faf7acfb8f70d86c66831ed362d8204f743bed34f228d56dd",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6142": {
+      "name": "丹霞之石",
+      "from": "1769",
+      "to": "1769",
+      "lv": 20,
+      "xp": 9000,
+      "gold": 5000,
+      "kind": "battle",
+      "species": "402100",
+      "item": "2010960",
+      "quantity": 2,
+      "gear": [],
+      "pet_stars": 0,
+      "target": [
+        2010,
+        79,
+        87
+      ],
+      "hashes": {
+        "prize": "75926a478315da8fa1990ad6f1423de5fd9f5f56c3481e28fcba59cc2ca4f86f",
+        "intentiondesp": "4031f79032eea3b1d654d0a2c03196a6cb13c59d0a1afa0b22136635b769d230",
+        "intention0": "c3010ed04594e28f50ef98b252623bab858990e827565a56112cdb4280a21b7e",
+        "content": "5c0584c0cd2d871652d69b5abcee968e5f1a7c61ab910977e4098385d19fedec",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    }
+  },
+  "items": {
+    "160011": {
+      "name": "织锦束带",
+      "row_sha": "2991b77224b7c1952885dac3e89c031c10377b17f05b9df72a1e8806e741ea7f",
+      "desc_sha": "545d91c9d3e702892603c921eaa2c024948871af5dfcfd1ae3d65fdacfd6a414",
+      "price": 468,
+      "level": 20,
+      "amount_limit": 500,
+      "pack_limit": 0,
+      "monopoly": 0,
+      "action": 0
+    },
+    "180011": {
+      "name": "苍翠竹屐",
+      "row_sha": "04b27367aa1dfb1878e63cba8ad30b842c3ea1fc08c2e05f0faeaa9a302a2d5a",
+      "desc_sha": "5121e78717263e4de977de24361b18619a762aa8af38c7b26bbeecb6e197a36e",
+      "price": 309,
+      "level": 17,
+      "amount_limit": 650,
+      "pack_limit": 0,
+      "monopoly": 0,
+      "action": 0
+    },
+    "181011": {
+      "name": "焦尾木屐",
+      "row_sha": "1bcba8c6f46c933d9d0cb6ccd7bbbb34d91db09e469973510fbcf66506db1167",
+      "desc_sha": "abe4f164b93965e6c84f9a5dc324bcf092a76473556684541aa97232100a3aff",
+      "price": 309,
+      "level": 17,
+      "amount_limit": 500,
+      "pack_limit": 0,
+      "monopoly": 0,
+      "action": 0
+    },
+    "2010952": {
+      "name": "凝神晶",
+      "row_sha": "31ffdf24a1e2b2aa33227d5b7743e720d1eea063e4f8ea0d78854f026e6126b5",
+      "desc_sha": "a74df0753935ed604fd3ca2b1422c7290ca7eb6d633c27dfa72afc79245be106",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 5,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010953": {
+      "name": "月魄内丹",
+      "row_sha": "3bf24830144bbba7ba7c18a7e63eaa6ba339c991bcf1612316aaa7d5fd43ffba",
+      "desc_sha": "a515accb32318f485206b0e6866ab70ed6fbcf36eab5fac6355d8213cdb70703",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010954": {
+      "name": "《自然经》",
+      "row_sha": "87d05f86a0c727198c2d46ef6c381ebe82c5b53714dfc23333480b51eae5174e",
+      "desc_sha": "491e9f1838b0e43d26c90a1d589fda1a07ff39105d6ad0d335d216fe5024a552",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 9200000
+    },
+    "2010955": {
+      "name": "海魂内丹",
+      "row_sha": "900bdf3be98546ace713824e2ddf31cdce653fd429cfe508d465806c53663c87",
+      "desc_sha": "013106632e15daa1fbb38e3dcb82f767ac90ed3996f4843a61de7ebbb6ceff99",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010956": {
+      "name": "阴阳镜",
+      "row_sha": "dd9042539c8522c6313710910d671f666b512a3369cab6a4db5f727296ae1422",
+      "desc_sha": "35c85884a1b706d0feb9a572bc0c646d65a6bf112606161707b5462857759574",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010957": {
+      "name": "大力丸",
+      "row_sha": "1012ec9fe78b560b177d22715f15c87e5c7223598ed888190df00e659bc80fd4",
+      "desc_sha": "e30b4850ff4e11f406d3e101eaabdff4842efda703194b1b037a2b15722a8fd8",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010958": {
+      "name": "《道成经》",
+      "row_sha": "dcde192c19441f90e07fc19ad34ab2f1a573888e59b0a2c6656654f68a36495a",
+      "desc_sha": "410d38e47942f129bcfe34efcf378e4c9a6328665a7191792cdc3f8e4ead246b",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 9200000
+    },
+    "2010959": {
+      "name": "风烈内丹",
+      "row_sha": "b27b9eadb54591bb86d8918d92fc107e4f02d315dd386dcf5a3c2f4c6c56a528",
+      "desc_sha": "505fac7c00223aec101743c509f022cbab9efd14c745ecc7403f529d43d176c4",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    },
+    "2010960": {
+      "name": "绿色丹霞石",
+      "row_sha": "00441adf6bb18e51156b70c49bf8af91fc4e35e176f2ffe418a1e5d5d2c8551f",
+      "desc_sha": "9b1b115ff6a3b989b3893263b0ce545cf50717ccf82ef9b406be548ac9d0b5f0",
+      "price": 0,
+      "level": 0,
+      "amount_limit": 1,
+      "pack_limit": 0,
+      "monopoly": 87,
+      "action": 0
+    }
+  },
+  "species": {
+    "402100": {
+      "pid": 32,
+      "name": "秘色狐",
+      "look": "401",
+      "art": "6103176",
+      "ranges": {
+        "hp": [
+          7,
+          252
+        ],
+        "mp": [
+          5,
+          100
+        ],
+        "atk": [
+          3,
+          100
+        ],
+        "def": [
+          1,
+          50
+        ],
+        "luck": [
+          0,
+          100
+        ],
+        "agi": [
+          2,
+          112
+        ]
+      },
+      "same_name_other_types": [
+        "420200",
+        "841600"
+      ],
+      "templates": [
+        "10003",
+        "20019",
+        "20051",
+        "23701",
+        "24997",
+        "25250",
+        "28347",
+        "28348",
+        "28349",
+        "28350"
+      ],
+      "template": "10003",
+      "template_sha": "aeca0745f9dcedec07732f7c75209f1e3c8a52aa86d1b56619be31c8875f8fd4"
+    },
+    "101300": {
+      "pid": 18,
+      "name": "小龙女",
+      "look": "444",
+      "art": "6101378",
+      "ranges": {
+        "hp": [
+          7,
+          252
+        ],
+        "mp": [
+          5,
+          100
+        ],
+        "atk": [
+          3,
+          100
+        ],
+        "def": [
+          1,
+          54
+        ],
+        "luck": [
+          0,
+          100
+        ],
+        "agi": [
+          1,
+          100
+        ]
+      },
+      "same_name_other_types": [
+        "225700",
+        "841900"
+      ],
+      "templates": [
+        "10028",
+        "24259",
+        "24323",
+        "24776",
+        "24780",
+        "24792",
+        "25252",
+        "28355"
+      ],
+      "template": "10028",
+      "template_sha": "d100bd714f13739b626ef9d32e25741f548be41040b20d2bd9b961e6a5496fa6"
+    },
+    "402900": {
+      "pid": 17,
+      "name": "椰子熊",
+      "look": "415",
+      "art": "6101354",
+      "ranges": {
+        "hp": [
+          7,
+          252
+        ],
+        "mp": [
+          5,
+          100
+        ],
+        "atk": [
+          3,
+          100
+        ],
+        "def": [
+          1,
+          54
+        ],
+        "luck": [
+          0,
+          100
+        ],
+        "agi": [
+          1,
+          100
+        ]
+      },
+      "same_name_other_types": [
+        "421500"
+      ],
+      "templates": [
+        "10091"
+      ],
+      "template": "10091",
+      "template_sha": "2144c1dfe0ff0a9f1664881130a92d382d0f365bff74cd3f9ce82c1f8317a33f"
+    },
+    "401800": {
+      "pid": 35,
+      "name": "酋长",
+      "look": "480",
+      "art": "6101360",
+      "ranges": {
+        "hp": [
+          7,
+          252
+        ],
+        "mp": [
+          5,
+          100
+        ],
+        "atk": [
+          3,
+          100
+        ],
+        "def": [
+          1,
+          54
+        ],
+        "luck": [
+          0,
+          100
+        ],
+        "agi": [
+          2,
+          125
+        ]
+      },
+      "same_name_other_types": [
+        "426100"
+      ],
+      "templates": [
+        "10007",
+        "10501",
+        "23838",
+        "24049",
+        "24082",
+        "24083",
+        "24244",
+        "24280",
+        "24316",
+        "27550",
+        "27596"
+      ],
+      "template": "10007",
+      "template_sha": "e54bf4b4a1ae7b868de86a2be958584408ee6099e870d0b87adcbc6101cfcb0b"
+    }
+  }
+}

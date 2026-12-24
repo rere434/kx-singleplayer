@@ -88,6 +88,8 @@ static func wallet(p:Dictionary,s)->Dictionary:
 	var serials={};var count={};var used={};var progress={};var extras={};var study=p.get("local_pet_book_stock_v1",{})
 	if not study is Dictionary:return {}
 	var learning=study.get("tickets",{});if not learning is Dictionary:return {}
+	var saved=preload("res://game/pet_book_archive.gd").index(p,learning);if saved.is_empty():return {}
+	var incarnation={}
 	for id in d.bought:
 		var r=d.bought[id]
 		if not hex64(id) or not r is Dictionary or r.size()!=3 or r.get("sku") not in MAT or not R._exact_int(r.get("serial"),1,1000000000) or serials.has(int(r.serial)) or r.get("signature")!=src.materials[r.sku].source_sig:return {}
@@ -97,13 +99,17 @@ static func wallet(p:Dictionary,s)->Dictionary:
 		var old=learning.get(row.learn,{});var key=row.uid;var sku=row.get("book",SKU);var add=sku!=SKU
 		var stages=src.stages if not add else Family.sources(s).get(sku,{})
 		if not old is Dictionary or old.get("book")!=sku or old.get("recipient")!=key or old.get("sig")!=s.facts[sku].sig:return {}
-		var per=extras.get(sku,{}) if add else progress;var pr=per.get(key,{"rank":1,"fails":0});var tier=int(pr.rank)
+		var per=extras.get(sku,{}) if add else progress;var pr=incarnation.get(row.learn,{"rank":1,"fails":0});var tier=int(pr.rank)
 		if (tier!=1 if add else tier>=9) or not stages.has(tier+1) or d.bought[row.coupon].sku!=book(tier) or row.get("rank")!=tier or row.get("failures")!=pr.fails or row.get("stage_sig")!=stages[tier].signature or not R._exact_int(row.get("base"),1,1000) or not R._exact_int(row.get("step"),1,1000):return {}
 		var chance=mini(1000,int(row.base)+int(pr.fails)*int(row.step))
 		var roll=draw(row.coupon,row.learn,tier,int(pr.fails));if row.get("chance")!=chance or row.get("draw")!=roll or not row.get("won") is bool or row.won!=(roll<chance) or (not add and tier==1 and row.step!=200):return {}
-		per[key]={"rank":tier+1 if row.won else tier,"fails":0 if row.won else int(pr.fails)+1}
+		incarnation[row.learn]={"rank":tier+1 if row.won else tier,"fails":0 if row.won else int(pr.fails)+1}
+		if not saved.by.has(row.learn):per[key]=incarnation[row.learn]
 		if add:extras[sku]=per
 		count[book(tier)]=int(count[book(tier)])-1;used[row.coupon]=true
+	for archived in saved.by:
+		var last=incarnation.get(archived,{"rank":1,"fails":0})
+		if last.rank!=1 or last.fails!=saved.by[archived].previous_fails:return {}
 	for id in MAT:
 		if not R._exact_int(p.inventory.get(id,0),0,99) or int(p.inventory.get(id,0))!=int(count.get(id,0)):return {}
 	return {"record":d.duplicate(true),"used":used,"progress":progress,"families":extras}

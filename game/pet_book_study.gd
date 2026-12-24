@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive=preload("res://game/pet_book_archive.gd")
 const S=preload("res://game/pet_book_source.gd")
 const React=preload("res://game/pet_book_counter.gd")
 const Double=preload("res://game/pet_book_double_strike.gd")
@@ -6,6 +7,7 @@ const N=preload("res://game/pet_nickname.gd")
 const Role=preload("res://game/role_creation.gd")
 const Rest=preload("res://game/local_rest.gd")
 const KEY="local_pet_book_stock_v1"
+const PaidGuard=preload("res://game/paid_pet_guard.gd")
 const MARK="local_learned_books_v1"
 const BASE="res://rules/pet_book_study.json"
 const LOCAL="user://pet_book_study.local.json"
@@ -34,11 +36,13 @@ static func wallet(p:Dictionary)->Dictionary:
 	var own=Rest.owner(p);if own=="" or not p.get("inventory") is Dictionary:return {}
 	var d=p.get(KEY,{"version":1,"owner":own,"tickets":{}})
 	if not d is Dictionary or d.size()!=3 or d.get("version")!=1 or d.get("owner")!=own or not d.get("tickets") is Dictionary or d.tickets.size()>4096:return {}
+	var ar=Archive.index(p,d.tickets);if ar.is_empty():return {}
 	var booked={};var onhand={};var unique={}
 	for k in d.tickets:
 		var t=d.tickets[k]
 		if not hexkey(k) or not t is Dictionary or t.size()!=4 or t.get("book") not in S.REF or not Role._exact_int(t.get("purchase"),1,1000000000) or unique.has(str(int(t.purchase))) or not hexkey(t.get("sig")) or not t.get("recipient") is String or t.recipient.length()>160:return {}
 		unique[str(int(t.purchase))]=true
+		if ar.by.has(k):continue # consumed original receipt, deliberately not an available inventory item or live skill
 		if t.recipient=="":onhand[t.book]=int(onhand.get(t.book,0))+1
 		else:
 			var target=t.book+"|"+t.recipient
@@ -55,18 +59,20 @@ static func register_after_debit(before:Dictionary,candidate:Dictionary,bid:Stri
 static func learned(p:Dictionary,pet:Dictionary,s)->Dictionary:
 	var m=pet.get(MARK,{});var uid=pet.get("birth6",{}).get("uid","");var stock=wallet(p)
 	if not m is Dictionary or m.size()>S.REF.size() or not uid is String or uid=="" or stock.is_empty() or s==null:return {"ok":false}
+	var ar=Archive.index(p,stock.tickets);if ar.is_empty():return {"ok":false}
 	var result={}
 	for bid in m:
-		if not s.facts.has(bid) or not hexkey(m[bid]):return {"ok":false}
+		if not s.facts.has(bid) or not hexkey(m[bid]) or ar.by.has(m[bid]):return {"ok":false}
 		var ticket=stock.tickets.get(m[bid],{})
 		if ticket.get("book")!=bid or ticket.get("recipient")!=uid or ticket.get("sig")!=s.facts[bid].sig:return {"ok":false}
 		result[bid]=s.facts[bid]
 	for k in stock.tickets:
 		var t=stock.tickets[k]
-		if t.recipient==uid and m.get(t.book,"")!=k:return {"ok":false}
+		if not ar.by.has(k) and t.recipient==uid and m.get(t.book,"")!=k:return {"ok":false}
 	return {"ok":true,"rows":result}
 func cancel():pending={};bound={}
 static func action_enabled(id:String)->bool:
+	if id==PaidGuard.SKU:return PaidGuard.settings().get("enabled",false)
 	if id==Double.SKU:return Double.settings().get("enabled",false)
 	if id==React.SKU:return React.settings().get("enabled",false)
 	return true
@@ -115,6 +121,8 @@ static func apply_entry(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledg
 	for bid in eligible.rows:
 		var r=eligible.rows[bid]
 		if u.get("native_shared_passives",{}).has(r.skill):continue # one actual spell, two provenance records, one application
+		if bid==PaidGuard.SKU:
+			PaidGuard.load_paid(u,pet,r,pet.get(MARK,{}).get(bid,""));continue
 		if bid==React.SKU:
 			React.attach(u,pet,r,pet.get(MARK,{}).get(bid,""));continue
 		if bid==Double.SKU:

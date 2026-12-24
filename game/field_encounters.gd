@@ -73,7 +73,7 @@ func inspect(map_id:String,quest_trial:bool=false)->Dictionary:
 	var scale=100 if quest_trial else int(rows[map_id].stat_percent)
 	var label=("四境传笺 · 指定试炼" if quest_trial else "本机普通遭遇 · "+str(MAPS[map_id]))+"　"+" / ".join(names)
 	return {"ok":true,"map":map_id,"types":ids,"looks":looks,"names":names,"baseline":benchmark,"percent":scale,"quest":quest_trial,"label":label}
-func make_battle(base,profile:Dictionary,map_id:String,seed_value:int=1,quest_trial:bool=false,live_sim=null)->Dictionary:
+func make_battle(base,profile:Dictionary,map_id:String,seed_value:int=1,quest_trial:bool=false,live_sim=null,entry_environment:Dictionary={})->Dictionary:
 	var row=inspect(map_id,quest_trial);if not row.ok:return row
 	# Recheck selected geometry/texture and four mandatory animations right before entry,
 	# even if the chosen asset root was reorganized after the first scan.
@@ -93,6 +93,6 @@ func make_battle(base,profile:Dictionary,map_id:String,seed_value:int=1,quest_tr
 			book.encounter.enemy_auto[foe.id]=foe.skills+["attack"]
 	var issues=book._validate_encounter(book.encounter,book.catalog)
 	if not issues.is_empty():return _bad("本机敌群配置无效："+str(issues))
-	var sim=live_sim if live_sim!=null else Sim.new();sim.setup(book);sim.start(profile.duplicate(true),seed_value)
+	var sim=live_sim if live_sim!=null else Sim.new();sim.setup(book);sim.start(profile.duplicate(true),seed_value,0,true,preload("res://game/pet_star_environment.gd").band_for_map(entry_environment,map_id))
 	var avatars={};for id in sim.units:avatars[id]=sim.units[id].source_appearance
 	row.merge({"sim":sim,"avatars":avatars,"mode":"quest_trial" if quest_trial else "ordinary","rewards":"ordinary"});return row

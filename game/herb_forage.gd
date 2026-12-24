@@ -195,9 +195,9 @@ func authorize(p:Dictionary)->bool:
 	if not r.ok:why=r.message;return false
 	authorized={"role":ROLE.get_role(p).duplicate(true),"spot":spot,"material":material,"output":r.output}
 	return true
-func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String)->Dictionary:
+func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String,entry_environment:Dictionary={})->Dictionary:
 	if authorized.is_empty() or authorized.role!=ROLE.get_role(profile) or authorized.spot!=spot or authorized.material!=material:return _no("请在选定采点亲自确认。")
-	var r=super.make_battle(book,profile,sim,seed_,src,extra,id)
+	var r=super.make_battle(book,profile,sim,seed_,src,extra,id,entry_environment)
 	if r.ok:
 		authorized.battle_id=sim.snapshot().battle_id
 		r.label="采药外勤 · "+site.name

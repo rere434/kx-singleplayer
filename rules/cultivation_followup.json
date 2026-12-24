@@ -1,0 +1,8 @@
+{
+  "schema": "kx.local-cultivation-followup/1",
+  "enabled": true,
+  "local_battle_enabled": false,
+  "local_link_enabled": false,
+  "enemy": {"hp": 220, "mp": 45, "atk": 28, "def": 15, "spd": 22},
+  "fox": {"hp": 180, "atk": 40, "def": 18, "spd": 35, "base_mp": 60, "loyalty": 75, "level": 1}
+}

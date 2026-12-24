@@ -74,6 +74,15 @@ func refresh():
 func _process(dt):
 	pulse-=dt
 	if pulse<=0:pulse=.3;refresh()
+# Separate gameplay admission: require a currently bound original map
+# domain with a real day/night switch. No inference from tint or time alone.
+func battle_snapshot()->Dictionary:
+	if not is_instance_valid(world) or not initialized or config_root!=str(world.state().get("source","")):return {}
+	var state=world.state();var bound=model.bound(state)
+	if not bound.get("ok",false) or bound.record.switch!=1:return {}
+	var phase=model.phase_at(now_seconds())
+	if phase.is_empty():return {}
+	return {"schema":"kx.battle-day-band/1","map":str(state.map),"phase":phase.phase,"band":phase.band,"clock":str(model.settings.clock_mode),"ids":bound.ids.duplicate(),"domain":str(bound.domain)}
 func summary()->Dictionary:return live.duplicate(true)
 func _exit_tree():
 	if is_instance_valid(sound):sound.stop();sound.stream=null

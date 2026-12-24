@@ -86,6 +86,7 @@ func show_():
 	win.popup(Rect2i(Vector2i(8,maxi(8,int(v.y)-dim.y-8)),dim));refresh()
 func open():
 	if not alive():return
+	if is_instance_valid(journal.cultivation_followup):journal.cultivation_followup.cancel()
 	if is_instance_valid(journal.npc_dispatch):journal.npc_dispatch.cancel()
 	if is_instance_valid(journal.multi_hunt):journal.multi_hunt.cancel()
 	journal._track_hunt=false;journal._track_story=false;journal.story_routing=false
@@ -104,14 +105,14 @@ func refresh():
 	var phase=int(q.get("phase",-1))
 	listing.add_item(("完成 " if phase>=2 else "当前 ")+"6131 修真之路")
 	listing.add_item(("完成 " if phase==5 else ("当前 " if phase>=2 else "前置 "))+"6132 收集灵气")
-	listing.add_item("未开放 6133 凝神吐纳")
+	listing.add_item("后段另页 6133 凝神吐纳")
 	if phase>=0 and phase<5:listing.select(0 if phase<2 else 1)
 	if scanning:body.text="正在核对真实原图、原任务NPC、两任务物及四原饰品；尚未写档。";reward.text="等待源资料。";hint.text=explain_domain();return
 	if not q.ok:
 		body.text="两条已审原修真主线。\n"+str(q.message)+"\n地图来源、目标树不足不得发奖。";reward.text="6131原经验1000／金币3000+两饰品；6132原经验5000／金币3000+两饰品。"
 		hint.text=note if note!="" else explain_domain();return
 	if q.done:
-		body.text="两段原主线已按顺序结算。6133尚未审核10星秘色狐奖，未跳过、未发放。"
+		body.text="两段原主线已按顺序结算。任务总览另有原6133后段；真实前置、原图和原狐齐才进入，不跳过或预发10星宠。"
 		reward.text="已领取原四饰品及各阶段本机报酬；独立任务发放签名保留。不追加旧UID或重领。"
 	else:
 		var r=s.facts[q.id];var t=q.target

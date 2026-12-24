@@ -4,8 +4,11 @@ signal profile_changed
 signal back_requested
 signal breeder_requested
 signal binding_requested(id)
+const PetBook=preload("res://game/pet_book_study.gd")
+var bag_pet_book_window:Window
 const EggPacks=preload("res://game/egg_package.gd")
 var egg_popup:Window
+var school_heart_popup:Window
 var family_egg_popup:Window
 const Medicine=preload("res://game/battle_medicine.gd")
 const Vital=preload("res://game/vital_draughts.gd")
@@ -24,6 +27,8 @@ var feed_row:Dictionary={}
 var ball_row:Dictionary={}
 var body_ball_popup:Window
 var raw_facts:Dictionary={}
+const Purse=preload("res://game/golden_purse.gd")
+var purse_popup:ConfirmationDialog
 const Pact=preload("res://game/pet_soul_pact.gd")
 var pact_window
 var binding_rows:Dictionary={}
@@ -398,6 +403,9 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _held_egg_name(id:String)->String:
+	if id==EggPacks.Crystal.EGG and profile.has(EggPacks.Crystal.KEY) and int(profile.get("inventory",{}).get(id,0))>0 and growth!=null and growth.initials!=null:
+		var verified=EggPacks.source(source,growth.initials)
+		return EggPacks.Crystal.NAME if not verified.crystal_binding.is_empty() and not verified.ledger(profile).is_empty() else ""
 	for box in EggPacks.City.ROUTES:
 		if EggPacks.City.ROUTES[box][1]==id and profile.has(EggPacks.GoldEgg.KEY) and growth!=null and growth.initials!=null and source!="" and int(profile.get("inventory",{}).get(id,0))>0:
 			var svc=EggPacks.source(source,growth.initials);return str(svc.facts.get(id,{}).get("name","")) if not svc.ledger(profile).is_empty() else ""
@@ -409,7 +417,13 @@ func _held_egg_name(id:String)->String:
 	if not purchased is Dictionary or not purchased.values().any(func(r):return r is Dictionary and r.get("id")==id):return ""
 	return str(EggPacks.source(source,growth.initials).facts.get(id,{}).get("name",""))
 func _name(id:String)->String:
+	if id==Purse.ID:return Purse.NAME
+	if id==EggPacks.Heart.PACK:return "五行蛋宠之心礼包"
+	if id==EggPacks.Heart.HEART:return "蛋宠之心"
 	if Pact.NAMES.has(id):return Pact.NAMES[id]
+	if PetBook.S.REF.has(id):
+		var c=PetBook.source(source)
+		if c!=null and c.facts.has(id):return str(c.facts[id].name)
 	if preload("res://game/city_fish_source.gd").EXPECTED.has(id):return preload("res://game/city_fish_source.gd").EXPECTED[id][0]
 	if id==preload("res://game/distilled_crystal.gd").ITEM and not preload("res://game/distilled_crystal.gd").inspect(profile).get("pieces",{}).is_empty():return "圣兽魔晶（提炼记录见幻兽喂食）"
 	if id==Immortal.GRASS:return "幻化幸运草"
@@ -506,8 +520,41 @@ func open_pact():
 	var w=preload("res://app/pet_soul_pact_window.gd").new();pact_window=w;add_child(w)
 	w.updated.connect(func(msg):receipt_item="";refresh();state_note.text=msg)
 	w.open(profile,source,growth.initials,selected,iron_save)
+func open_golden_purse()->void:
+	if selected!=Purse.ID or not iron_save.is_valid() or is_instance_valid(purse_popup) or not selected in _inventory():return
+	var svc=preload("res://game/local_spirit_shop.gd").new()
+	if not svc.prepare(source,false):state_note.text=svc.why;return
+	var q=Purse.redemption(profile,svc)
+	if not q.ok:state_note.text=q.message;return
+	var before=profile.duplicate(true);var id=q.uid;var amt=int(q.payout)
+	var d=ConfirmationDialog.new();purse_popup=d;d.name="RedeemGoldenPurse";d.title=Purse.NAME
+	d.dialog_text="打开后销毁这一个已签发的实物袋，增加 %d 普通银。\n原袋500万两；本机按购买时的折算，不产生灵石。"%amt
+	d.get_ok_button().text="确认开启";d.get_cancel_button().text="保留"
+	add_child(d);d.canceled.connect(d.queue_free);d.close_requested.connect(d.queue_free)
+	d.confirmed.connect(func():
+		var check=Purse.redemption(profile,svc)
+		if profile!=before or not check.ok or check.get("uid")!=id or check.get("payout")!=amt:state_note.text="确认已失效，不开袋。";d.queue_free();return
+		var result=iron_save.call(check.profile.duplicate(true))
+		if not result is Dictionary or not result.get("ok",false):state_note.text="保存失败，实物与银两不变。";d.queue_free();return
+		profile.clear();profile.merge(check.profile,true);receipt_item="";refresh();state_note.text="已打开实名黄金袋，普通银 +%d。"%amt;d.queue_free()
+	);d.popup_centered()
+func open_bag_pet_book():
+	if not iron_save.is_valid() or not PetBook.S.REF.has(selected) or selected not in _inventory() or is_instance_valid(bag_pet_book_window):return
+	bag_pet_book_window=preload("res://app/bag_pet_book_window.gd").new();add_child(bag_pet_book_window)
+	bag_pet_book_window.changed.connect(func(msg):refresh();state_note.text=msg)
+	bag_pet_book_window.open(profile,selected,source,growth.initials,growth.book.pet_core,iron_save)
+
 func apply_wear()->void:
+	if selected==Purse.ID:open_golden_purse();return
+	if selected==EggPacks.Heart.HEART:
+		state_note.text="实际携蛋宠之心至原仙隐城1000益悠(258,213)，按F兑换；不远程付费。";return
+	if selected==EggPacks.Heart.PACK:
+		if not iron_save.is_valid() or is_instance_valid(school_heart_popup):return
+		var w=preload("res://app/school_heart_pack_window.gd").new();school_heart_popup=w;add_child(w)
+		w.changed.connect(func(msg):receipt_item="";refresh();state_note.text=msg)
+		w.open(profile,source,iron_save);return
 	if Pact.NAMES.has(selected):open_pact();return
+	if PetBook.S.REF.has(selected):open_bag_pet_book();return
 	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
@@ -642,7 +689,10 @@ func refresh()->void:
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected in [Immortal.BOTTLE,Immortal.COOK_BUN] else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if Pact.NAMES.has(selected):
+	if selected==Purse.ID:
+		wear.text="打开";wear.disabled=not iron_save.is_valid() or not Purse.config().get("allow_earned_spirit",false);clear_wear.disabled=true
+		detail.text="右键打开购买时签发的实物；显示实际到账再确认。原袋500万两，不收取第二次灵石。"
+	elif Pact.NAMES.has(selected):
 		wear.text="使用";wear.disabled=not iron_save.is_valid() or not Pact.ledger(profile).get("held",{}).get(selected,0);wear.tooltip_text="右键或使用：选择真实出生个体，确认后只消费一份原物。";clear_wear.disabled=true;detail.text="%s · 不改变幻兽属性。待解约为5天，重新签订需再使用一份原血契。"%Pact.NAMES[selected]
 	elif selected==Immortal.GRASS:
 		wear.disabled=true;clear_wear.disabled=true;detail.text="幻化幸运草 ×%d · 只在真实确认额外幻化时消耗，不直接加经验或次数。"%int(profile.inventory.get(selected,0))
@@ -654,10 +704,19 @@ func refresh()->void:
 		detail.text="%s ×%d · 永久自由属性点+1 · %s\n每种每身体一次；确认后到人物或元婴配点。%s"%[fact[0],int(profile.inventory.get(selected,0)),"限人物" if fact[2]=="hero" else "人物／元婴","" if permanent_model.available_item(selected) else "原表或规则不符，未开放。"]
 	elif Permanent.PAUSED_PET.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 原物品写暂停使用。保留实物，不改幻兽出生值或成长。"%[Permanent.PAUSED_PET[selected],int(profile.inventory.get(selected,0))]
+	elif PetBook.S.REF.has(selected):
+		var bs=PetBook.source(source);var mapped=bs!=null and bs.facts.has(selected)
+		wear.text="选择幻兽";clear_wear.disabled=true;wear.disabled=not mapped or not iron_save.is_valid() or PetBook.wallet(profile).is_empty()
+		detail.text=("%s ×%d · 原幻兽技能书。右键或「选择幻兽」，点自己的实际宠物头像后，再确认消耗一本。不会扣第二次灵石。"%[bs.facts[selected].name,int(profile.inventory.get(selected,0))]) if mapped else "原书、物品或技能外键缺失；保留物品，暂不可学。"
+		wear.tooltip_text=detail.text
+	elif selected in [EggPacks.Heart.PACK,EggPacks.Heart.HEART]:
+		wear.text="使用" if selected==EggPacks.Heart.PACK else "兑换指引";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true
+		detail.text="真实原礼包×1，确认右键开启→5蛋宠之心；只可使用本人已得任务物。" if selected==EggPacks.Heart.PACK else "实际蛋心×%d；前往原仙隐1000益悠(258,213)，按F后明确本机价兑换。"%int(profile.inventory.get(selected,0))
 	elif EggPacks.is_pack(selected):
 		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择本包指定同一种蛋，确认开启。"
-		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.pack_info(selected).qty]
+		detail.text="普通水晶儿礼包 · 右键取得一枚原蛋，不重复收取灵石。" if selected==EggPacks.Crystal.BOX else "%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.pack_info(selected).qty]
 		if EggPacks.City.ROUTES.has(selected):detail.text="%s ×%d · 真实已付金币，右键拆包取得%s蛋×1。"%[_name(selected),int(profile.inventory.get(selected,0)),EggPacks.City.ROUTES[selected][2]]
+		if EggPacks.Heart.BOXES.has(selected):detail.text="%s · 真实已付蛋宠之心，右键拆包为该种原蛋1颗，不二次收费。"%_name(selected)
 	elif _held_egg_name(selected)!="":
 		wear.text="放入孵化所";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="右键默认将一枚已持有的蛋放入对应系，不收费。缺原类别或格满不消耗。";detail.text="%s ×%d · 右键：放一枚实物入对应系，不收费。也可在捕兽与出征→孵化所选择旧单枚位。"%[_name(selected),int(profile.inventory.get(selected,0))]
 	elif selected==Immortal.COOK_BUN:

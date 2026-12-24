@@ -131,7 +131,7 @@ func current(src:String,extra:String,id:String)->bool:
 		if not pool.source_current(look):return stop("敌人的原模型、贴图或动作已变化。")
 	return true
 
-func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String)->Dictionary:
-	var r=super.make_battle(book,profile,sim,seed_,src,extra,id)
+func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String,entry_environment:Dictionary={})->Dictionary:
+	var r=super.make_battle(book,profile,sim,seed_,src,extra,id,entry_environment)
 	if r.ok:r.label=("本机三敌挑战" if enemy_count==3 else "本机练功")+" · "+str(site.name)+"　"+" / ".join(r.names)
 	return r

@@ -10,6 +10,10 @@ const StarMelee=preload("res://game/pet_star_melee.gd")
 var star_melee=StarMelee.new()
 const StarBite=preload("res://game/pet_star_bite.gd")
 var star_bite=StarBite.new()
+const StarEnvironment=preload("res://game/pet_star_environment.gd")
+var star_environment=StarEnvironment.new()
+const StarFirecloud=preload("res://game/pet_star_firecloud.gd")
+var star_firecloud=StarFirecloud.new()
 var root_path="";var error="";var rows:Dictionary={};var traits:Dictionary={};var spells:Dictionary={};var cores:Dictionary={};var conflicts:Dictionary={};var stats:Dictionary={}
 var policy:Dictionary={};var c=Codec.new();var guardian=preload("res://game/native_pet_guard.gd").new()
 static func _bad(msg:String)->Dictionary:return {"ok":false,"message":msg}
@@ -31,7 +35,7 @@ func _policy()->Dictionary:
 func blob(path:String)->PackedByteArray:
 	return Role._read(c,path,6*1024*1024)
 ## Read non-ASCII descriptions only for explicitly wanted section keys. No source is executable.
-func sections(bytes:PackedByteArray,keys:Dictionary)->Dictionary:
+func sections(bytes:PackedByteArray,keys:Dictionary,extra_fields:Array=[])->Dictionary:
 	var out={};var pos=0;var key="";var dup={};var utf=c._utf8_probe(bytes)
 	while pos<bytes.size():
 		var end=bytes.find(10,pos);if end<0:end=bytes.size()
@@ -47,7 +51,7 @@ func sections(bytes:PackedByteArray,keys:Dictionary)->Dictionary:
 		var ln=c._decode(bytes.slice(start,end),utf).strip_edges();var j=ln.find("=")
 		if j<1:continue
 		var field=ln.left(j)
-		if not (field=="Name" or field=="NameChild" or field=="SkillAmount" or field.begins_with("Skill") or field.begins_with("Explain")):continue
+		if not (field in extra_fields or field=="Name" or field=="NameChild" or field=="SkillAmount" or field.begins_with("Skill") or field.begins_with("Explain")):continue
 		if out[key].has(field):dup[key]=true;out.erase(key);key="";continue
 		out[key][field]=ln.substr(j+1)
 	return out
@@ -73,7 +77,7 @@ func nodes(bytes:PackedByteArray,inner:bool,needed:Dictionary)->Dictionary:
 			for x in codes:needed[x]=true
 	return found
 func load_local(root:String)->Dictionary:
-	c.root_path=root;root_path=root;star_melee=StarMelee.new();star_bite=StarBite.new();rows={};traits={};spells={};cores={};conflicts={};stats={};error="";policy={}
+	c.root_path=root;root_path=root;star_melee=StarMelee.new();star_bite=StarBite.new();star_environment=StarEnvironment.new();star_firecloud=StarFirecloud.new();rows={};traits={};spells={};cores={};conflicts={};stats={};error="";policy={}
 	if not root.is_absolute_path():error="没有可用客户端目录";return _bad(error)
 	guardian.load_rules()
 	var pol=_policy()
@@ -81,6 +85,8 @@ func load_local(root:String)->Dictionary:
 	policy=pol.value;c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	star_melee.index(root,self)
 	star_bite.index(self,star_melee)
+	star_environment.index(self,star_melee)
+	star_firecloud.index(self)
 	var need_traits={};var need_packed={};rows=nodes(blob("ini/EudemonCharacter.ini"),false,need_traits)
 	traits=sections(blob("ini/EudemonCharacterExplain.ini"),need_traits)
 	for id in traits:

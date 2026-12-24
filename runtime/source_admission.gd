@@ -49,6 +49,11 @@ static func build(scan:Dictionary,book)->Dictionary:
 	rows.append(table_row("酋长原普通撕咬",star_bite.admitted.size(),"个独立原技能根","原表%d根；宝典与客户端耗蓝冲突明示%s政策，5/10★实际门槛与本人出征原体均须成立；不等于神技。"%[star_bite.source_rows.size(),star_bite.policy.get("cost_mode","锁")]))
 	var star_melee=book.native_traits.star_melee
 	rows.append(table_row("原普通星级命中/追击",star_melee.source_spells.size(),"个独立原技能根","酋长、孙悟空 %d 个实际源种；原普通星级，不等于神技、飞升或独立人类准入。已核原种仍需真实同UID、对应原身体与有效星级。"%star_melee.nodes.size()))
+	var star_env=book.native_traits.star_environment;var env_nodes=0
+	for v in star_env.nodes.values():env_nodes+=v.size()
+	rows.append(table_row("原普通星级夜行/疾奔敏捷",star_env.facts.size(),"个已核原被动根","两原种已核%d个真实星级节点；昼夜按当前实际原图域入场，速度独立；开关%s，未知原图保持中性；不统计为人类门派法术。"%[env_nodes,"开" if star_env.policy.get("enabled",false) else "关"]))
+	var star_fire=book.native_traits.star_firecloud
+	rows.append(table_row("火云原普通手/人族",star_fire.facts.size(),"个源根（含共享命中）","真实源星节点%d；6299053与既有普通命中共享，不是额外另一根；概率%s，法力%s，90★宝典703/原702分歧已核替代桥%s；本人真实星档与出生UID另验。"%[star_fire.nodes.size(),star_fire.policy.get("probability_mode","锁"),star_fire.policy.get("mana_mode","锁"),"可用" if star_fire.guide_mp_bridge else "缺"] ))
 	rows.append(table_row("独立幻兽神技来源",book.pet_arts.rows.size()+int(not book.pet_arts.native.grades.is_empty())+int(book.pet_arts.thorn.has_species("100700"))+int(not book.pet_arts.spring.species.is_empty() and not book.pet_arts.spring.grades.is_empty())+int(not book.pet_arts.venom.species.is_empty() and not book.pet_arts.venom.grades.is_empty())+int(not book.pet_arts.fortitude.species.is_empty() and not book.pet_arts.fortitude.grades.is_empty()),"个主要技能","主动与被动独立；六原生共一根仙神附体（当前原核%d种、%d阶）；魔灯荆棘被动原核%d阶，卜卜/海马共享春风拂体主动原核%d种/%d阶，鲶鱼卫/蛇女共享万毒攻心主动原核%d种/%d阶，蒙玛/蒙玛公主共享刚毅之躯原核%d种/%d阶可用（原证%d阶，版本%s）；自身实际出生、模型、研习记录仍须分别成立。"%[book.pet_arts.native.species.size(),book.pet_arts.native.grades.size(),book.pet_arts.thorn.grades.size(),book.pet_arts.spring.species.size(),book.pet_arts.spring.grades.size(),book.pet_arts.venom.species.size(),book.pet_arts.venom.grades.size(),book.pet_arts.fortitude.species.size(),book.pet_arts.fortitude.grades.size(),book.pet_arts.fortitude.source_grades.size(),book.pet_arts.fortitude.policy.get("duration_mode","锁")]))
 	rows.append(table_row("原普通饰品品质原表",book.quality_source.edges.size(),"升品边","经实际同品族、物品行和转换规则核验；防具和武器另行统计。"))
 	var ag=book.quality_source.armor_grade

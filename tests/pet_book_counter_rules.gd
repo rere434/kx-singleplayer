@@ -21,7 +21,7 @@ func _initialize():
 		if a.begins_with("--seed="):seed=a.trim_prefix("--seed=")
 	var raw=FileAccess.get_file_as_bytes(seed);if not ck(not raw.is_empty(),"illegal seed"):done();return
 	var p=JSON.parse_string(raw.get_string_from_utf8()).profile;var b=Birth.new();b.open(path);var st=B.new();var cat=Mall.new();var src=B.source(path);var k="starter";var uid=p.pets[k].birth6.uid
-	if not ck(src!=null and src.facts.size()==7 and src.facts.get(C.SKU,{}).get("skill")==C.ID and src.facts[C.SKU].percent==20 and src.facts[C.SKU].price==270 and src.facts[C.SKU].desc.contains("最多"),"paid 270 source, multiple native tables: second incoming, 20%, one"):done();return
+	if not ck(src!=null and src.facts.size()==8 and src.facts.get(C.SKU,{}).get("skill")==C.ID and src.facts[C.SKU].percent==20 and src.facts[C.SKU].price==270 and src.facts[C.SKU].desc.contains("最多"),"paid 270 source, multiple native tables: second incoming, 20%, one"):done();return
 	var good=C.settings();ck(good.enabled and good.window=="round" and good.melee_only and good.damage_pct==50,"baseline explicit local damage, scope, window")
 	var bas=JSON.parse_string(FileAccess.get_file_as_string(C.BASE))
 	for patch in [{"damage_pct":0},{"window":"infinite"},{"melee_only":1},{"chance":100}]:ck(C.config(bas,patch).is_empty(),"invalid local rule refuses "+str(patch))

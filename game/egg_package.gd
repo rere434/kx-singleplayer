@@ -1,6 +1,7 @@
 extends RefCounted
 ## Actual paid original native packs and held eggs; no direct silver sale.
 const Role=preload("res://game/role_creation.gd")
+const Heart=preload("res://game/school_heart_ledger.gd")
 const Links=preload("res://game/direct_egg_sources.gd")
 const StoneLedger=preload("res://game/pet_stone_ledger.gd")
 const SourcePathBatch=preload("res://runtime/source_path_batch.gd")
@@ -10,6 +11,8 @@ const OFFICE="2014804"
 const DIRECT_KEY="local_spirit_egg_purchases"
 const GoldEgg=preload("res://game/city_egg_trade.gd")
 const City=preload("res://game/city_egg_source.gd")
+const Crystal=preload("res://game/crystal_donor.gd")
+var crystal_binding=""
 var city_rows={}
 const DIRECT_RESERVE=["10200600","10202040","10403000","10403100","10201800","10200800"]
 # These three also require an explicit original SynPetEgg mapping at purchase time.
@@ -86,6 +89,7 @@ var source_defs={}
 var type_lookup={}
 var secret_binding={}
 var secret_bindings={}
+var heart_rows={}
 func egg_for_type(sid:String)->String:return str(type_lookup.get(sid,""))
 func direct_ids()->Array:
 	var out=DIRECT_CHOICES.duplicate();var ids=direct_rows.keys();ids.sort()
@@ -139,11 +143,15 @@ static func egg_for(sid:String)->String:
 	for id in EGGS:
 		if EGGS[id].type==sid:return id
 	return ""
-static func is_pack(id:String)->bool:return PACKS.has(id) or City.ROUTES.has(id)
+static func is_pack(id:String)->bool:return id==Crystal.BOX or PACKS.has(id) or City.ROUTES.has(id) or Heart.BOXES.has(id)
 static func pack_info(id:String)->Dictionary:
+	if id==Crystal.BOX:return {"name":"水晶儿蛋宠礼包","qty":1,"price":27}
+	if Heart.BOXES.has(id):return {"name":Heart.BOXES[id].name+"蛋宠礼包","qty":1,"price":0}
 	return {"name":City.ROUTES[id][2]+"蛋宠礼包","qty":1,"price":50000} if City.ROUTES.has(id) else PACKS.get(id,{})
 static func choices(id:String)->Array:
+	if id==Crystal.BOX:return [Crystal.EGG]
 	if City.ROUTES.has(id):return [City.ROUTES[id][1]]
+	if Heart.BOXES.has(id):return [Heart.BOXES[id].egg]
 	return OFFICE_CHOICES.duplicate() if id==OFFICE else (NATIVE_CHOICES.duplicate() if PACKS.has(id) else [])
 static func expected_look(sid:String)->String:
 	var e=egg_for(sid)
@@ -167,14 +175,33 @@ static func secret_nonce(p:Dictionary,egg:String)->String:
 		if q.get("egg")!=egg:continue
 		if int(q.get("hatch_serial",0))>0:used+=1
 		else:available.append(str(nonce))
-	if paid>int(held.get("started",{}).get(egg,0))-used:return ""
+	var heart=Heart.inspect(p)
+	if heart.is_empty() or paid>int(held.get("started",{}).get(egg,0))-used-int(heart.started_by_egg.get(egg,0)):return ""
 	available.sort()
 	return "" if available.is_empty() else available[0]
+# Heart-box supply has lowest priority after ordinary paid and expedition
+# sources. Do not take a new heart receipt while any older source is unused.
+static func heart_nonce(p:Dictionary,egg:String)->String:
+	var d=Heart.inspect(p);var q=Heart.held_receipt(p,egg)
+	if d.is_empty() or q.is_empty():return ""
+	var owned=p.get(KEY,{});var direct=p.get(DIRECT_KEY,{});var secret=p.get(SECRET_KEY,{})
+	if not owned is Dictionary or not direct is Dictionary or not secret is Dictionary or not owned.get("opened",{}) is Dictionary or not owned.get("started",{}) is Dictionary or not direct.get("receipts",{}) is Dictionary or not secret.get("receipts",{}) is Dictionary:return ""
+	var before=0
+	for id in owned.get("opened",{}):
+		if not owned.opened[id] is Dictionary:return ""
+		if PACKS.has(id) or City.ROUTES.has(id):before+=int(owned.opened[id].get(egg,0))*int(pack_info(id).qty)
+	for rec in direct.get("receipts",{}).values():
+		if rec is Dictionary and rec.get("id")==egg:before+=1
+	for rec in secret.get("receipts",{}).values():
+		if rec is Dictionary and rec.get("egg")==egg:before+=1
+	return q.uid if int(owned.get("started",{}).get(egg,0))-int(d.started_by_egg.get(egg,0))>=before else ""
 static func payment_nonce(p:Dictionary,egg:String)->String:
+	var crystal=Crystal.next_uid(p,egg);if crystal!="":return crystal
 	var city=GoldEgg.nonce(p,egg);if city!="":return city
 	var reward=secret_nonce(p,egg)
 	if reward!="":return reward
-	return paid_nonce(p,egg)
+	var heart=heart_nonce(p,egg)
+	return heart if heart!="" else paid_nonce(p,egg)
 static func paid_nonce(p:Dictionary,egg:String)->String:
 	if egg in DIRECT_CHOICES or p.get(DIRECT_KEY,{}).get("receipts",{}).values().any(func(r):return r is Dictionary and r.get("id")==egg):
 		var pack_key="local_immortal_office_pack_purchases" if egg in OFFICE_CHOICES else "local_immortal_pack_purchases"
@@ -199,7 +226,7 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={}
+	root=path;births=ledger;crystal_binding="";city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={};heart_rows={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var batch=SourcePathBatch.new(root);last_prepare_scans=0
@@ -208,6 +235,9 @@ func prepare(path:String,ledger)->bool:
 	var br=read(batch,"ini/SynPetEgg.ini",1024*1024);var bu=read(batch,"ini/BuyEggType.ini",1024*1024)
 	var checked=Links.parse(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
 	var listing=checked.listing;var explicit=checked.bridge
+	# Exactly one reviewed parcel route, not a rule about numeric egg IDs.
+	if listing.get(Crystal.EGG)==[Crystal.NAME,Crystal.EGG,"27"]:
+		source_defs[Crystal.EGG]={"name":Crystal.NAME,"type":Crystal.SPEC,"raw_emoney":"27"};type_lookup[Crystal.SPEC]=Crystal.EGG
 	# BuyEggType value zero is NOT a free spirit-store listing. Use the independent exact
 	# 50000-coin and native package route only; do not loosen Links.parse() for other eggs.
 	var city_defs=City.definitions(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
@@ -229,10 +259,13 @@ func prepare(path:String,ledger)->bool:
 	if ix.uID!=0:return false
 	var rows={};var bad={};var reward_ids={}
 	for box in City.ROUTES:reward_ids[box]=true
+	for box in Heart.BOXES:reward_ids[box]=true
+	reward_ids[Crystal.BOX]=true;var crystal_egg_count=0
 	for id in SECRET_ROUTES:
 		reward_ids[id]=true;reward_ids[SECRET_ROUTES[id][0]]=true
 	for ln in lines:
 		var id=ln.get_slice("\t",0)
+		if ln.get_slice("\t",ix.szName)=="水晶儿蛋":crystal_egg_count+=1
 		if not source_defs.has(id) and not PACKS.has(id) and not reward_ids.has(id):continue
 		var a=ln.trim_suffix("\r").split("\t",true)
 		if rows.has(id) or a.size()!=fields.size():bad[id]=true;continue
@@ -302,6 +335,18 @@ func prepare(path:String,ledger)->bool:
 		# Fail if another original mapped package with the same whole name/description
 		# and unit count appeared. A unique reviewed candidate is not name-only.
 		city_rows=City.source_rows(mapping,repeated,rows,bad,facts)
+		for box in Heart.BOXES:
+			var q=Heart.BOXES[box];var r=rows.get(box,{});var f=facts.get(q.egg,{})
+			if bad.has(box) or repeated.has(box) or not mapping.has(box) or Array(mapping[box])!=[box,"1",q.species] or f.get("type_id")!=q.species or f.get("name")!=q.name or not explicit.has(q.egg) or explicit[q.egg][0]!=q.species:continue
+			if r.get("szName")!=q.name+"蛋宠礼包" or r.get("strTypeDesc")!=r.szName or r.get("uIDAction")!=q.action or not str(r.get("strDesc","")).contains("打开后获得一只"+q.name+"幻兽蛋") or not str(r.get("strDesc","")).contains("孵化器") or r.get("uAmountLimit")!="1" or r.get("uEmoneyPrice")!=str(q.minimum):continue
+			var ok=true
+			for k in ["uGodBillPrice","uPrice","ucPackNumLimit","unMonopoly","ucUseRule","usRequiredLevel","ucRequiredSex","ucRequiredProfession","unReqStatus"]:ok=ok and r.get(k)=="0"
+			if ok:heart_rows[box]={"id":box,"egg":q.egg,"species":q.species,"binding":JSON.stringify([box,Array(mapping[box]),r,Array(explicit[q.egg]),f.fingerprint],"",true).sha256_text()}
+
+		var price_peer=read(batch,"ini/PetBuyPriceInfo.dat",2*1024*1024)
+		crystal_binding=Crystal.make_binding(mapping,repeated,bad,rows,facts,listing,db._decode(price_peer,db._utf8_probe(price_peer)) if not price_peer.has(0) else "",crystal_egg_count,db._decode(br,db._utf8_probe(br)))
+		if crystal_binding=="":facts.erase(Crystal.EGG);portraits.erase(Crystal.EGG)
+		direct_rows.erase(Crystal.EGG) # never charge a second 27 for the held parcel's egg.
 		var mapped_names={};var mapped_duplicates={}
 		for ln in lines:
 			var id=ln.get_slice("\t",0)
@@ -392,7 +437,7 @@ func ledger(p:Dictionary)->Dictionary:
 	if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or d.get("owner")!=owner or not d.get("opened") is Dictionary or not d.get("started") is Dictionary or not n(d.get("serial")) or not d.get("receipts") is Dictionary or d.receipts.size()>100000:return {}
 	var total=0;var earned={}
 	for id in d.opened:
-		if not is_pack(id) or not d.opened[id] is Dictionary or d.opened[id].is_empty():return {}
+		if (not PACKS.has(id) and not City.ROUTES.has(id) and id!=Crystal.BOX) or not d.opened[id] is Dictionary or d.opened[id].is_empty():return {}
 		for e in d.opened[id]:
 			var count=d.opened[id][e]
 			if e not in choices(id) or not n(count,1):return {}
@@ -411,6 +456,9 @@ func ledger(p:Dictionary)->Dictionary:
 		var already=0;for cnt in d.opened.get(box,{}).values():already+=int(cnt)
 		var left=int(coins.counts.get(box,0))-already
 		if left<0 or not n(p.inventory.get(box,0),0,1) or int(p.inventory.get(box,0))!=left:return {}
+	if p.has(Crystal.KEY) or p.inventory.has(Crystal.BOX) or d.opened.has(Crystal.BOX):
+		var wc=load(SPIRIT).ledger(p);var crystal=Crystal.account(p,crystal_binding,wc)
+		if crystal.is_empty() or not n(p.inventory.get(Crystal.BOX,0),0,1) or int(p.inventory.get(Crystal.BOX,0))!=crystal.receipts.size()-int(d.opened.get(Crystal.BOX,{}).get(Crystal.EGG,0)):return {}
 	var bought_direct=direct_ledger(p)
 	if bought_direct.is_empty():return {}
 	for e in bought_direct.counts:earned[e]=int(earned.get(e,0))+int(bought_direct.counts[e])
@@ -418,16 +466,22 @@ func ledger(p:Dictionary)->Dictionary:
 	if reward.is_empty():return {}
 	var paid_before=earned.duplicate(true)
 	for e in reward.counts:earned[e]=int(earned.get(e,0))+int(reward.counts[e])
-	var used={}
+	var hearts=Heart.inspect(p,heart_rows,d.receipts)
+	if hearts.is_empty():return {}
+	for rec in reward.record.receipts.values():
+		if int(rec.hatch_serial)>0 and hearts.serials.has(str(int(rec.hatch_serial))):return {}
+	for e in hearts.counts:earned[e]=int(earned.get(e,0))+int(hearts.counts[e])
+	var used={};var seen_uid={}
 	for serial in d.receipts:
 		var r=d.receipts[serial]
 		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1) or not r is Dictionary or r.size()!=3 or not source_defs.has(r.get("egg","")) or not r.get("uid") is String or r.uid.length()!=68 or not r.uid.begins_with("egg-") or not r.uid.substr(4).is_valid_hex_number() or not r.get("binding") is String or r.binding.length()!=64 or not r.binding.is_valid_hex_number():return {}
-		used[r.egg]=int(used.get(r.egg,0))+1
+		if seen_uid.has(r.uid):return {}
+		seen_uid[r.uid]=true;used[r.egg]=int(used.get(r.egg,0))+1
 	# JSON persists whole integers as numeric variants. Validate integer meaning,
 	# not Dictionary variant equality (int vs float), on cold restart.
 	if used.size()!=d.started.size():return {}
-	for e in reward.counts:
-		var paid_started=int(d.started.get(e,0))-int(reward.started_by_egg.get(e,0))
+	for e in reward.counts.keys()+hearts.counts.keys():
+		var paid_started=int(d.started.get(e,0))-int(reward.started_by_egg.get(e,0))-int(hearts.started_by_egg.get(e,0))
 		if paid_started<0 or paid_started>int(paid_before.get(e,0)):return {}
 	for e in used:
 		if not n(d.started.get(e),int(used[e]),int(used[e])):return {}
@@ -448,7 +502,13 @@ static func purchase_ready(path:String,p:Dictionary,growth,id:String)->bool:
 		if s.facts.has(e) and int(p.inventory.get(e,0))+PACKS[id].qty<=STOCK_CAP:return true
 	return false
 func quote(p:Dictionary,id:String,egg:String)->Dictionary:
-	if (not pack_rows.has(id) and not city_rows.has(id)) or not facts.has(egg) or egg not in choices(id):return no("该原礼包或原蛋资料未核，不消耗。")
+	if Heart.BOXES.has(id):
+		if not heart_rows.has(id) or not facts.has(egg) or heart_rows[id].egg!=egg or ledger(p).is_empty():return no("师门实物蛋礼包或当前来源不足；原物保留。")
+		var q=Heart.next_box(p,id)
+		if q.is_empty() or int(p.inventory.get(egg,0))>=STOCK_CAP:return no("未有此真实兑换包，或蛋库存已满。")
+		return {"ok":true,"pack":id,"egg":egg,"qty":1,"uid":q.uid,"index":q.index,"binding":heart_rows[id].binding,"message":"开启已兑原%s礼包→1颗原蛋；不会再扣蛋宠之心或其他币。"%facts[egg].name}
+	if id==Crystal.BOX and (not Crystal.enabled() or crystal_binding==""):return no("该原种到蛋需单项多源复核，不改既有实物。")
+	if (not pack_rows.has(id) and not city_rows.has(id) and id!=Crystal.BOX) or not facts.has(egg) or egg not in choices(id):return no("该原礼包或原蛋资料未核，不消耗。")
 	var d=ledger(p);if d.is_empty() or int(p.inventory.get(id,0))<1:return no("未持有该已付款原礼包，或实物账异常。")
 	var qty=int(pack_info(id).qty)
 	if int(p.inventory.get(egg,0))+qty>STOCK_CAP or int(d.serial)>=MAX:return no("蛋库存或礼包序号已满。")
@@ -457,6 +517,14 @@ func opened(p:Dictionary,q:Dictionary)->Dictionary:
 	if not fresh(true):return no("原资料发生变化，请重新打开。")
 	var current=quote(p,str(q.get("pack","")),str(q.get("egg","")))
 	if not current.ok:return current
+	if Heart.BOXES.has(current.pack):
+		for k in ["qty","uid","index","binding"]:
+			if q.get(k)!=current[k]:return no("师门兑换礼包确认已过期或已使用。")
+		var c=p.duplicate(true);var heart=Heart.inspect(c);var d=heart.record.duplicate(true)
+		d.trades[current.index].opened=true;c[Heart.KEY]=d
+		take(c,current.pack);c.inventory[current.egg]=int(c.inventory.get(current.egg,0))+1
+		if ledger(c).is_empty():return no("真实心包来源、蛋或其他购买/奖励余额不守恒。")
+		return {"ok":true,"profile":c,"message":"已拆真实兑换礼包为原%s蛋1颗，到孵化所领取；不扣第二次币。"%facts[current.egg].name}
 	for k in ["qty","serial","binding"]:
 		if q.get(k)!=current[k]:return no("礼包确认已使用或过期。")
 	var c=p.duplicate(true);var d=ledger(c);var id=current.pack;var e=current.egg
@@ -471,6 +539,7 @@ static func take(p:Dictionary,id:String)->void:
 	else:p.inventory[id]=left
 func start(p:Dictionary,e:String,serial:int,uid:String,binding:String)->bool:
 	var d=ledger(p)
+	if e==Crystal.EGG and not Crystal.enabled():return false
 	if d.is_empty() or not facts.has(e) or int(p.inventory.get(e,0))<1 or not n(serial,1) or d.receipts.has(str(serial)) or d.receipts.size()>=100000 or binding!=facts[e].fingerprint:return false
 	var reward=secret_nonce(p,e)
 	if reward!="":
@@ -479,10 +548,13 @@ func start(p:Dictionary,e:String,serial:int,uid:String,binding:String)->bool:
 		var rec=rd.record.receipts[reward]
 		if int(rec.hatch_serial)!=0 or rec.hatch_uid!="":return false
 		rec.hatch_serial=serial;rec.hatch_uid=uid;p[SECRET_KEY]=rd.record
+	else:
+		var nonce=heart_nonce(p,e)
+		if nonce!="" and not Heart.stage_hatch(p,e,serial,uid,nonce):return false
 	take(p,e);d.started[e]=int(d.started.get(e,0))+1;d.receipts[str(serial)]={"egg":e,"uid":uid,"binding":binding};p[KEY]=d
 	return not ledger(p).is_empty()
 func held(p:Dictionary)->Array:
-	if (not p.has(KEY) and not p.has(DIRECT_KEY) and not p.has(SECRET_KEY)) or ledger(p).is_empty():return []
+	if (not p.has(KEY) and not p.has(DIRECT_KEY) and not p.has(SECRET_KEY) and not p.has(Heart.KEY)) or ledger(p).is_empty():return []
 	var out=[]
 	for e in facts:
 		if int(p.inventory.get(e,0))>0:out.append(facts[e].duplicate(true))
@@ -496,9 +568,11 @@ func receipt_valid(p:Dictionary,j:Dictionary)->bool:
 	for nonce in p.get(SECRET_KEY,{}).get("receipts",{}):
 		var rec=p[SECRET_KEY].receipts[nonce]
 		if int(rec.hatch_serial)==int(serial):expected=nonce
-	if str(a.get("secret_parcel_receipt",""))!=expected:return false
+	if str(a.get("secret_parcel_receipt",""))!=expected or str(a.get("school_heart_receipt",""))!=Heart.claimed_nonce(p,int(serial)):return false
 	var egg=str(a.get("egg_item_id",""));var city=GoldEgg.hatch_witness(p,egg,int(serial))
 	if (GoldEgg.box_for_egg(egg)!="" and city.length()!=64) or str(a.get("city_coin_receipt",""))!=city:return false
+	var crystal=Crystal.witness(p,egg,int(serial))
+	if (egg==Crystal.EGG and crystal.length()!=64) or str(a.get("ordinary_crystal_receipt",""))!=crystal:return false
 	return not f.is_empty() and j.pet.name==f.name and j.pet.avatar==f.avatar and j.pet.type_id==f.type_id and j.fingerprint==f.fingerprint and r=={"egg":a.get("egg_item_id"),"uid":j.pet.birth6.uid,"binding":a.get("egg_binding")} and f.fingerprint==a.get("egg_binding")
 
 

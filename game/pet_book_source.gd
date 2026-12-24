@@ -5,6 +5,7 @@ const DB=preload("res://runtime/content_db.gd")
 const Helper=preload("res://game/native_pet_traits.gd")
 const FILES=["version.dat","ini/EmoneyShop.dat","ini/sdb_tsv/ItemType.tsv","ini/sdb_tsv/MagicType.tsv","ini/MagicExplain.ini","ini/sdb_tsv/SkillStatus.tsv","ini/PetSkillSuggest.ini"]
 const REF={
+	"2000001":["6100021","忠心护主","承担所有伤害","active_guard",100,"当主人受到攻击时，由宠物承担全部伤害，直至宠物阵亡。","当主人受到攻击时,由宠物承担100％伤害",270,"3000112"],
 	"2000041":["6100035","反击","反击几率和反击次数","second_counter",20,"幻兽第二次受击后有20%几率进行反击，最多可反击1次。","受击后可转守为攻,第二次受击20%的几率反击,反击次数+1",270,"3000187"],
 	"2000060":["6100011","二连击","普通攻击","double_basic",10,"学习后幻兽普通攻击有10%几率进行2次连击。","幻兽如猛兽般追袭,使普通攻击有10%机率连击2次。",270,"3000206"],
 	"2000017":["6100083","强化生命","HP上限","max_hp",10,"使幻兽自身生命上限提高10%。","可使宠物如沐春风,可使幻兽自身HP上限提高10%",25,"3000128"],
@@ -68,11 +69,11 @@ func prepare(base:String)->bool:
 	var items=subset(2,"uID",ids,["szName","uEmoneyPrice","strTypeDesc","strDesc","uAmountLimit","ucPackNumLimit","uIDAction","ucUseRule"])
 	var magic=subset(3,"idType",spell,["uLevel","idBookItem","strUsrOrPet","dwCostMp","nUsingType","uBatTypeLimit","uSort"])
 	var states=subset(5,"dwSkillID",sts,["strStatusName","strStatusDesc"])
-	var h=Helper.new();h.c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));var ex=h.sections(FileAccess.get_file_as_bytes(marks[4].path),wanted)
+	var h=Helper.new();h.c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));var ex=h.sections(FileAccess.get_file_as_bytes(marks[4].path),wanted,["EffectStr"])
 	for bid in ids:
 		var r=REF[bid];var sid=r[0];var item=items.get(bid,{});var sk=magic.get(sid,{});var st=states.get(sid+"01",{});var exp_=ex.get(sid,{})
 		if not cat or can_learn.get(sid,0)!=1 or sku.get(bid,0)!=1 or item.get("szName")!="兽诀·"+r[1] or item.get("strTypeDesc")!="技能书" or item.get("uEmoneyPrice")!=str(r[7]) or not str(item.get("strDesc","")).contains(r[2]) or item.get("uAmountLimit")!="1" or item.get("ucPackNumLimit")!="0" or item.get("uIDAction")!=r[8] or item.get("ucUseRule")!="4":continue
-		if sk!={"uLevel":"1","idBookItem":bid,"strUsrOrPet":"E","dwCostMp":"0","nUsingType":("1" if bid in ["2000060","2000041"] else "2"),"uBatTypeLimit":"1","uSort":"1001"} or exp_.get("Name")!="1级"+r[1] or exp_.get("Explain1")!=r[5] or st.get("strStatusName")!=r[1] or st.get("strStatusDesc")!=r[6]:continue
+		if sk!={"uLevel":"1","idBookItem":bid,"strUsrOrPet":"E","dwCostMp":"0","nUsingType":("1" if bid in ["2000060","2000041"] else "2"),"uBatTypeLimit":"1","uSort":("1002" if bid=="2000001" else "1001")} or (bid=="2000001" and exp_.get("EffectStr")!="伤害减免0%") or exp_.get("Name")!="1级"+r[1] or exp_.get("Explain1")!=r[5] or st.get("strStatusName")!=r[1] or st.get("strStatusDesc")!=r[6]:continue
 		facts[bid]={"id":bid,"name":item.szName,"price":r[7],"skill":sid,"title":r[1],"attr":r[3],"percent":r[4],"desc":r[5],"sig":(bid+":"+sid+":"+item.szName+":"+str(exp_.Explain1)+":"+st.strStatusDesc).sha256_text()}
 	if facts.is_empty():return fail("没有原货架、物品、技能书外键和原效果均匹配的兽诀。")
 	return current(true)

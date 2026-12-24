@@ -10,6 +10,10 @@ const ProofBatch=preload("res://game/spirit_shop_proof_batch.gd")
 const Quality=preload("res://game/quality_smith.gd")
 const Add=preload("res://game/addition_smith.gd")
 const Potion=preload("res://game/double_experience_potion.gd")
+const Crystal=preload("res://game/crystal_donor.gd")
+var crystal_births
+var crystal_eggs
+const Purse=preload("res://game/golden_purse.gd")
 const KEY="local_spirit_shop"
 const BASE="res://rules/local_spirit_shop.json"
 const LOCAL="user://local_spirit_shop.local.json"
@@ -70,7 +74,7 @@ static func digit(s:String,lo:int,hi:int)->bool:return s.is_valid_int() and str(
 func fail(msg:String)->bool:
 	why=msg;categories={};goods={};entries={};source_files=[];return false
 func prepare(path:String,consumers:bool=true,book=null)->bool:
-	root=path;reader.open(path);var checked=config_result();policy=checked.get("values",{});categories={};goods={};entries={};source_files=[];cancel()
+	root=path;reader.open(path);crystal_eggs=null;var checked=config_result();policy=checked.get("values",{});categories={};goods={};entries={};source_files=[];cancel()
 	if not checked.ok:return fail(str(checked.message))
 	if not policy.enabled:return fail("本机灵石商城配置 enabled=false，已关闭（已有存档余额不改）。")
 	if not path.is_absolute_path():return fail("缺本机原资源。")
@@ -123,6 +127,9 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		var r={}
 		for k in ix:r[k]=a[ix[k]]
 		found[id]=true
+		if id==Purse.ID:
+			for k in ["ucUseRule","uIDAction","uPrice"]:
+				if hd.count(k)==1:r[k]=a[hd.find(k)]
 		for k in CAT_FIELDS.slice(3):
 			if not digit(r[k],0,MAX):return fail("商城原物品数值错误。")
 		goods[id].merge(r,true)
@@ -135,6 +142,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		why="已核原商城目录。";return true
 	var pet_book_policy=PetBook.settings();pet_book_source=PetBook.source(root) if pet_book_policy.get("enabled",false) else null
 	var rank_cfg=PetRank.settings();pet_rank_source=PetRank.source(pet_book_source) if rank_cfg.get("enabled",false) else {}
+	var purse_cfg=Purse.config()
 	var proof_batch=ProofBatch.new(root)
 	var prior=book.socket_source if book!=null else null
 	var use_prior=proof_batch.socket_reusable(prior)
@@ -170,6 +178,8 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		elif id=="2002352" and r.price==980 and golden_source!=null:r.route="golden_token"
 		elif not pet_rank_source.is_empty() and PetRank.available_material(rank_cfg,id) and r.price==pet_rank_source.materials[id].price:r.route="pet_rank"
 		elif pet_book_source!=null and pet_book_source.facts.has(id) and PetBook.action_enabled(id) and r.price==pet_book_source.facts[id].price:r.route="pet_book"
+		elif id==Crystal.BOX and Crystal.enabled() and Crystal.shelf(self):r.route="crystal_review"
+		elif id==Purse.ID and purse_cfg.get("allow_earned_spirit",false) and Purse.exact(self):r.route="purse"
 		elif id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
@@ -253,6 +263,13 @@ static func stage_win(before:Dictionary,candidate:Dictionary,snap:Dictionary,roo
 func cancel()->void:bound={};pending={}
 func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 	var r=goods.get(id,{})
+	if id==Crystal.BOX:
+		if r.get("route","")!="crystal_review":return no("原普通水晶儿实物桥未开放。")
+		if crystal_births==null or crystal_births.root_path!=root:
+			crystal_births=load("res://game/pet_birth_stats.gd").new();crystal_births.open(root)
+		crystal_eggs=load("res://game/egg_package.gd").source(root,crystal_births,deep)
+		return Crystal.can_buy(p,self,crystal_eggs,deep)
+	if id==Purse.ID:return Purse.can_buy(p,self) if r.get("route","")=="purse" else no(Purse.note(Purse.config()))
 	if r.get("route","")=="heaven_token":
 		if id!="2001994" or r.price!=980 or heaven_source==null:return no("原天仙令消费者未核。")
 		return heaven_source.preview(p,"source_spirit",deep)
@@ -301,6 +318,8 @@ func quote(p:Dictionary,id:String)->Dictionary:
 	var c=inventory_candidate(p,id)
 	if not c.ok:return c
 	serial+=1;bound=p;pending={"serial":serial,"snap":p.duplicate(true),"id":id,"price":r.price}
+	if id==Purse.ID:pending.divisor=c.divisor
+	if id==Crystal.BOX:pending.crystal_binding=c.binding
 	return {"ok":true,"token":serial,"id":id,"price":r.price,"name":r.szName}
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or p!=pending.snap or not writer.is_valid():
@@ -329,7 +348,18 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if not r.ok:return r
 	var debit=debit_verified(p,q.id,int(q.price),t)
 	if not debit.ok:return debit
-	var c=r.profile;c[KEY]=debit.record
+	var c:Dictionary
+	if q.id==Crystal.BOX:
+		if q.get("crystal_binding")!=r.binding:return no("水晶儿原来源变更，未扣灵石。")
+		var parcel=Crystal.issue(p,self,crystal_eggs,debit.record)
+		if not parcel.ok:return parcel
+		c=parcel.profile
+	elif q.id==Purse.ID:
+		var issued=Purse.issue(p,self,debit.record,int(q.get("divisor",0)))
+		if not issued.ok:return issued
+		c=issued.profile
+	else:
+		c=r.profile;c[KEY]=debit.record
 	if goods[q.id].route=="pet_rank" and not PetRank.register(p,c,q.id,pet_book_source):return no("宝典实物收据失效，未扣灵石。")
 	if goods[q.id].route=="pet_book" and not PetBook.register_after_debit(p,c,q.id,pet_book_source):return no("原书收据与实物不符，未扣灵石。")
 	var saved=writer.call(c.duplicate(true))
