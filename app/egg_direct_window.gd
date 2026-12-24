@@ -37,12 +37,13 @@ func open(p:Dictionary,root:String,births,sink:Callable)->void:
 	var heading=Label.new();heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.text="原蛋货目 · 真实已赚灵石";heading.add_theme_font_size_override("font_size",20);heading.add_theme_color_override("font_color",INK);top.add_child(heading)
 	var check_rows=button(top,"本机全目录 · 查缺项",open_audit);check_rows.name="EggOfferCheck";check_rows.size_flags_horizontal=Control.SIZE_SHRINK_END
 	balance=Label.new();balance.add_theme_color_override("font_color",INK);base.add_child(balance)
+	var optional=Label.new();optional.text="旗1补完非原已证限购：默认关闭；开发参数表可独立启用普通/坐骑储备。";optional.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;optional.add_theme_color_override("font_color",INK);base.add_child(optional)
 	selection=ItemList.new();selection.name="DirectEggChoices";selection.size_flags_vertical=Control.SIZE_EXPAND_FILL;selection.fixed_icon_size=Vector2i(48,48);selection.max_columns=2;selection.same_column_width=true
 	selection.add_theme_stylebox_override("panel",box(Color("#fff2d5")));selection.add_theme_color_override("font_color",INK);base.add_child(selection)
 	for e in model.direct_ids():
-		var r=model.direct_rows.get(e,{});var f=model.facts.get(e,{})
+		var r=model.offer_for(e);var f=model.facts.get(e,{})
 		var icon=model.portrait(e) if not f.is_empty() else null
-		var i=selection.add_item(str(model.source_defs[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件"),icon)
+		var i=selection.add_item(str(model.source_defs[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件")+(" · 本机补完" if model.limited_rows.has(e) else ""),icon)
 		selection.set_item_metadata(i,e);var reason=model.disabled_reason(e);selection.set_item_disabled(i,r.is_empty() or reason!="");selection.set_item_tooltip(i,reason if reason!="" else "原专用购蛋名录与物品同价；缺原身体或技能证据不能冒充完整战宠。")
 	selection.item_selected.connect(func(_i):quote={};sync_presets();refresh())
 	var line=HBoxContainer.new();base.add_child(line)
@@ -64,6 +65,8 @@ func selected_egg()->String:
 	return "" if ids.is_empty() else str(selection.get_item_metadata(ids[0]))
 func sync_presets()->void:
 	var e=selected_egg();var cap=model.available_direct_batch(profile,e) if e!="" else 0
+	if quantity!=null:
+		quantity.max_value=maxi(1,cap if model.limited_rows.has(e) else Packs.batch_limit());quantity.value=mini(quantity.value,quantity.max_value);quantity.editable=quantity.max_value>1
 	for n in presets:presets[n].disabled=cap<2 or (int(n)>0 and int(n)>cap)
 func quantity_preset(n:int)->void:
 	var cap=model.available_direct_batch(profile,selected_egg())
@@ -73,9 +76,10 @@ func refresh(msg:String="")->void:
 	var w=load(Packs.SPIRIT).ledger(profile)
 	balance.text="持有实际已赚灵石：%d（不联网、不充值）"%int(w.get("balance",0))
 	var ids=selection.get_selected_items()
-	preview.disabled=ids.is_empty();preview.visible=quote.is_empty()
+	var e=selected_egg();var limited=model.limited_rows.has(e);var left=model.limited_remaining(e,profile) if limited else 1
+	preview.disabled=ids.is_empty() or (limited and left<1);preview.visible=quote.is_empty()
 	confirm.disabled=quote.is_empty();confirm.visible=not quote.is_empty();cancel.disabled=quote.is_empty();cancel.visible=not quote.is_empty()
-	feedback.text=msg if msg!="" else (str(quote.message) if not quote.is_empty() else "按原购蛋表与物品表的同价，买到实际持蛋；回孵化位逐枚使用，不再扣银两。")
+	feedback.text=msg if msg!="" else (str(quote.message) if not quote.is_empty() else ("本机补完：此人物本种终身可购余%d枚（非原服限购）。"%left if limited else "按原购蛋表与物品表的同价，买到实际持蛋；回孵化位逐枚使用，不再扣银两。"))
 func check()->void:
 	var ids=selection.get_selected_items();if ids.is_empty():return
 	quote={}

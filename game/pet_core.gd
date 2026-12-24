@@ -361,7 +361,7 @@ func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictio
 static func heal(sim,events:Array,actor:Dictionary,patient:Dictionary,row:Dictionary):
 	# The source gives a maximum, not a lower amount equation; this is the
 	# disclosed local full-missing-heal up to the configured original cap.
-	var got=mini(int(patient.max_hp)-int(patient.hp),int(row.heal_cap))
+	var got=mini(int(patient.max_hp)-int(patient.hp),load("res://game/pet_batch_art_effects.gd").heal(patient,int(row.heal_cap)))
 	patient.hp+=maxi(0,got);sim._ev(events,"heal",actor.id,patient.id,row.id,maxi(0,got))
 static func resists_sleep(sim,events:Array,attacker:Dictionary,target:Dictionary,spell:String)->bool:
 	var pct=int(target.get("core_sleep_resist",0))
@@ -381,7 +381,7 @@ static func reduce_damage(v:Dictionary,n:int)->int:
 static func tick(sim,e:Array,v:Dictionary):
 	var cap=int(v.get("core_regen",0))
 	if cap<=0 or v.hp<=0 or v.hp>=v.max_hp:return
-	var n=mini(v.max_hp-v.hp,mini(cap,roundi(v.max_hp*.20)))
+	var n=mini(v.max_hp-v.hp,load("res://game/pet_batch_art_effects.gd").heal(v,mini(cap,roundi(v.max_hp*.20)),"regen"))
 	if n<=0:return
 	v.hp+=n;sim._ev(e,"heal",v.id,v.id,str(v.core_regen_id),n);e[-1].phase="core_regen";e[-1].core_source_type=v.source_type;e[-1].core_actor_appearance=v.source_appearance
 

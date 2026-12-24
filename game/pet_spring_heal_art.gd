@@ -163,6 +163,6 @@ static func cast(sim,e:Array,u:Dictionary,target:String,sk:Dictionary)->void:
 		var base=maximum if sk.policy.hp_basis=="maximum" else before if sk.policy.hp_basis=="current" else gap
 		var raw=float(base)*int(sk.percent)/100.
 		var request=roundi(raw) if sk.policy.rounding=="nearest" else floori(raw)
-		var got=clampi(request,0,gap);v.hp+=got
+		var got=clampi(load("res://game/pet_batch_art_effects.gd").heal(v,request),0,gap);v.hp+=got
 		sim._ev(e,"heal",u.id,key,ID,got)
 		e[-1].merge(proof,true);e[-1].merge({"target_body":v.source_appearance,"target_id":key,"hp_before":before,"hp_after":int(v.hp),"max_hp":maximum,"hp_basis":base,"requested_heal":request},true)

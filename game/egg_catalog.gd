@@ -313,7 +313,7 @@ func held_body(sid:String)->Dictionary:
 	var pack=load("res://game/egg_package.gd")
 	var source=pack.source(root_path,ledger)
 	var e=source.facts.get(source.egg_for_type(sid),{})
-	if e.is_empty():return {}
+	if e.is_empty() or e.get("reviewed_reserve_only",false):return {}
 	var look=str(e.look)
 	var source_pool=pool
 	if not _index_ready():

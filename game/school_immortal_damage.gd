@@ -179,7 +179,7 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 	var s=state(v)
 	if s.is_empty():clear(v);return false
 	var r=s.duplicate(true);var requested=wound_raw(v,r)
-	var loss=mini(int(v.hp),sim.core_reduce_damage(v,requested));v.hp-=loss
+	var loss=mini(int(v.hp),load("res://game/pet_batch_art_effects.gd").reduce(v,sim.core_reduce_damage(v,requested),"periodic"));v.hp-=loss
 	sim._ev(e,"damage",str(r.source_id),str(v.id),TIGER,loss)
 	e[-1].merge(r,true);e[-1].merge({"phase":"tick","source_status_group":"NULL","source_event_group":"NULL","raw_max_hp_damage":requested,"max_hp_basis":int(v.max_hp) if r.basis=="live_max" else int(r.max_hp_at_cast)},true)
 	s.turns=int(s.turns)-1

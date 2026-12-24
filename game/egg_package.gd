@@ -4,6 +4,7 @@ const Role=preload("res://game/role_creation.gd")
 const Heart=preload("res://game/school_heart_ledger.gd")
 const Links=preload("res://game/direct_egg_sources.gd")
 const ReviewedLinks=preload("res://game/reviewed_dedicated_egg_links.gd")
+const AmountOne=preload("res://game/reviewed_amount1_egg.gd")
 const StoneLedger=preload("res://game/pet_stone_ledger.gd")
 const SourcePathBatch=preload("res://runtime/source_path_batch.gd")
 const DB=preload("res://runtime/content_db.gd")
@@ -88,6 +89,9 @@ var portraits={}
 var direct_rows={}
 var reviewed_links={}
 var reviewed_link_reader
+var limited_link_reader
+var limited_reviewed={}
+var limited_rows={}
 var source_defs={}
 var type_lookup={}
 var secret_binding={}
@@ -98,13 +102,31 @@ func direct_ids()->Array:
 	var out=DIRECT_CHOICES.duplicate();var ids=direct_rows.keys();ids.sort()
 	for e in ids:
 		if not out.has(e):out.append(e)
+	# The separate optional catalogue is not added to the old/default menu.
+	var local_ids=limited_rows.keys();local_ids.sort()
+	for e in local_ids:
+		if disabled_reason(e)=="" and not out.has(e):out.append(e)
 	return out
+func offer_for(e:String)->Dictionary:return direct_rows.get(e,limited_rows.get(e,{}))
+func limited_reason(e:String)->String:
+	if not limited_reviewed.has(e):return ""
+	if not facts.has(e):return "该旗1候选的两表现价、原物品限制、双外观或原头像未全核。"
+	return AmountOne.reason(limited_reviewed[e],AmountOne.cfg())
+func limited_remaining(e:String,p:Dictionary,ledger_:Dictionary={})->int:
+	if not limited_rows.has(e):return STOCK_CAP
+	var c=AmountOne.cap(limited_reviewed[e],AmountOne.cfg())
+	var d=ledger_ if not ledger_.is_empty() else direct_ledger(p)
+	return 0 if d.is_empty() else maxi(0,c-int(d.counts.get(e,0)))
+func limited_guard(e:String,p:Dictionary,d:Dictionary)->Dictionary:
+	if not limited_rows.has(e):return {}
+	var policy=AmountOne.cfg()
+	return {"kind":limited_reviewed[e].kind,"lifetime_cap":AmountOne.cap(limited_reviewed[e],policy),"already_bought":int(d.counts.get(e,0)),"left":limited_remaining(e,p,d)}
 func disabled_reason(e:String)->String:
 	var mode=Links.policy()
 	if mode=="":return "本机购蛋准入参数无效；原持蛋保留。"
 	if mode=="disabled":return "本机已关闭新的灵石购蛋；原持蛋保留。"
 	if mode=="reviewed_only" and e not in DIRECT_CHOICES:return "本机仅允许此前人工核验的九项，未开放自动购蛋。"
-	return ""
+	return limited_reason(e)
 static func n(v,lo:int=0,hi:int=MAX)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func digest(b:PackedByteArray)->String:
@@ -137,7 +159,7 @@ func fresh(deep:bool=false)->bool:
 			if resolved!=r.path:return false
 		if r.path=="":continue
 		if not FileAccess.file_exists(r.path) or FileAccess.get_size(r.path)!=r.size or FileAccess.get_modified_time(r.path)!=r.mtime or (deep and FileAccess.get_sha256(r.path)!=r.sha):return false
-	return reviewed_link_reader==null or reviewed_link_reader.current(deep)
+	return (reviewed_link_reader==null or reviewed_link_reader.current(deep)) and (limited_link_reader==null or limited_link_reader.current(deep))
 static func source(path:String,ledger,deep:bool=false):
 	if cache==null or cache.root!=path or cache.births!=ledger or not cache.fresh(deep):
 		cache=load("res://game/egg_package.gd").new();cache.prepare(path,ledger)
@@ -229,7 +251,7 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;crystal_binding="";city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};reviewed_links={};reviewed_link_reader=null;source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={};heart_rows={}
+	root=path;births=ledger;crystal_binding="";city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};reviewed_links={};reviewed_link_reader=null;limited_reviewed={};limited_rows={};limited_link_reader=null;source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={};heart_rows={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var batch=SourcePathBatch.new(root);last_prepare_scans=0
@@ -267,6 +289,23 @@ func prepare(path:String,ledger)->bool:
 		else:
 			source_defs[e]={"name":z.name,"type":z.type,"raw_emoney":listing[e][2]};type_lookup[z.type]=e
 		reviewed_links[e]=z
+	# The separate amount=1 review remains a source classification even when
+	# the player has disabled new local offers. Paid eggs survive policy changes.
+	limited_link_reader=AmountOne.new()
+	var optional=limited_link_reader.identities(births,syn_text,buy_text,trade_text)
+	var mount_groups={}
+	if not optional.is_empty():
+		var mount_raw=read(batch,"ini/MountScale.ini",2*1024*1024)
+		if not mount_raw.has(0):mount_groups=AmountOne.riding_groups(mount_raw.get_string_from_ascii())
+	for e in optional:
+		var z=optional[e]
+		if source_defs.has(e):
+			if source_defs[e].type!=z.type or source_defs[e].name!=z.name or not explicit.has(e):continue
+		elif type_lookup.has(z.type) or PACKS.has(e):continue
+		else:
+			source_defs[e]={"name":z.name,"type":z.type,"raw_emoney":listing[e][2]};type_lookup[z.type]=e
+		z.hold=AmountOne.source_reason(z,mount_groups)
+		limited_reviewed[e]=z
 	var b=read(batch,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
 	if b.is_empty() or b.has(0):return false
 	var lines=b.get_string_from_utf8().split("\n",false)
@@ -291,6 +330,9 @@ func prepare(path:String,ledger)->bool:
 		if City.ROUTES.has(id):
 			for tag in ["uIntegralPrice","unArenaTLPrice","unMedalPrice","unContributionPrice","unExploitPrice"]:
 				if fields.count(tag)==1:r[tag]=a[fields.find(tag)]
+		if limited_reviewed.has(id):
+			for tag in ["uIntegralPrice","unArenaTLPrice","unMedalPrice","unContributionPrice","unExploitPrice","ucOnSale"]:
+				r[tag]=a[fields.find(tag)] if fields.count(tag)==1 else "missing"
 		rows[id]=r
 	for id in PACKS:
 		if bad.has(id) or not rows.has(id):continue
@@ -316,26 +358,44 @@ func prepare(path:String,ledger)->bool:
 		# One reviewed additional original flag=1, not a global relaxation
 		# or an inferred per-account purchase rule.
 		var princess=id=="10413500" and sid=="413500" and f.name=="蒙玛公主" and explicit.get(id)==["413500","6","150","10413500"] and listing.get(id)==["蒙玛公主","10413500","2"]
-		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice==str(f.get("raw_silver","0")) and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" or princess else "0")
+		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice==str(f.get("raw_silver","0")) and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" or princess or limited_reviewed.has(id) else "0")
 		for k in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
+		if limited_reviewed.has(id):
+			for k in ["uIntegralPrice","unArenaTLPrice","unMedalPrice","unContributionPrice","unExploitPrice","ucOnSale"]:ok=ok and r[k]=="0"
 		if not ok or initial.is_empty() or dup.has(sid) or not found.has(sid):continue
 		if not EGGS.has(id) and initial.local_bounds.get("hp",[0,0])[1]<=0:continue
 		var raw=found[sid];var t=raw.row
 		if not EGGS.has(id) and t.size()>=81 and Links.digits(t[79],4) and t[79]==t[80]:look=t[79]
 		if princess and look!="589":continue
 		if reviewed_links.has(id) and reviewed_links[id].look!=look:continue
+		if limited_reviewed.has(id):
+			var option=limited_reviewed[id]
+			if option.look!=look or t.size()!=86 or t[84]!=option.mount:continue
 		if look=="" or raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
 		var rel=face_path(faces,look);if rel=="":continue
 		var face=read(batch,rel,1024*1024);var img=Image.new()
 		if face.size()<128 or face.slice(0,4).get_string_from_ascii()!="DDS " or face.decode_u32(12)>512 or face.decode_u32(16)>512 or img.load_dds_from_buffer(face)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():continue
 		portraits[id]=rel
 		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
+		if limited_reviewed.has(id):
+			var option=limited_reviewed[id]
+			facts[id].reviewed_amount1_kind=option.kind
+			facts[id].reviewed_reserve_only=option.mount!="0"
+			if option.mount!="0":facts[id].reason="原坐骑线索个体，仅支持储备培养；原骑乘/特殊出征另待真实规则，不能借普通模型。"
 	# The original dedicated incubator buy list is distinct from EmoneyShop.dat.
 	# Do not admit a price from the generic item table alone, nor fabricate a row.
 	for e in listing:
 		var fact=facts.get(e,{});var row=listing[e]
 		if fact.is_empty() or row.is_empty() or row[0]!=fact.name or row[2]!=fact.raw_emoney:continue
 		var evidence=[row,fact.fingerprint]
+		if limited_reviewed.has(e):
+			var option=limited_reviewed[e]
+			# Do not let a future explicit workshop pair silently authorize a
+			# formerly separate optional restricted route; keep its receipt stable.
+			if option.hold=="":
+				evidence.append(AmountOne.evidence(e,option))
+				limited_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
+			continue
 		# Legacy explicit and six manually reviewed bindings remain identical.
 		# A reviewed alias is only accepted when the same current files still
 		# independently support the reviewed identity and the identical real item.
@@ -625,8 +685,8 @@ func direct_ledger(p:Dictionary)->Dictionary:
 	var counts={};var total=0;var nonce={}
 	for serial in state.receipts:
 		var r=state.receipts[serial]
-		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1,int(w.count)) or not r is Dictionary or r.size()!=5 or not direct_rows.has(r.get("id","")) or not n(r.get("time"),1,int(w.last)) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number() or nonce.has(r.uid):return {}
-		var fact=direct_rows[r.id]
+		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1,int(w.count)) or not r is Dictionary or r.size()!=5 or offer_for(str(r.get("id",""))).is_empty() or not n(r.get("time"),1,int(w.last)) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number() or nonce.has(r.uid):return {}
+		var fact=offer_for(r.id)
 		if not n(r.get("price"),fact.price,fact.price) or (r.get("binding")!=fact.binding and not fact.get("aliases",[]).has(r.get("binding"))):return {}
 		if int(serial)==int(w.count):
 			var last=w.purchase
@@ -636,13 +696,20 @@ func direct_ledger(p:Dictionary)->Dictionary:
 	return {"record":state.duplicate(true),"counts":counts}
 func quote_direct(p:Dictionary,e:String)->Dictionary:
 	var stopped=disabled_reason(e);if stopped!="":return no(stopped)
-	if not direct_rows.has(e) or not facts.has(e):return no("原购蛋目录、物种或头像未核。")
+	if offer_for(e).is_empty() or not facts.has(e):return no("原购蛋目录、物种或头像未核。")
 	var cfg=load("res://game/egg_hatch.gd").rules()
 	if cfg.is_empty() or not cfg.enabled or not wallet_ready():return no("本机孵化或真实已赚灵石体系未就绪。")
-	var own=ledger(p);var d=direct_ledger(p);var w=load(SPIRIT).ledger(p);var r=direct_rows[e]
+	var own=ledger(p);var d=direct_ledger(p);var w=load(SPIRIT).ledger(p);var r=offer_for(e)
 	if own.is_empty() or d.is_empty() or w.is_empty():return no("原实物或已赚灵石账本不一致，未消费。")
 	if Rest.now()<int(w.last) or int(w.balance)<r.price or int(w.count)>=1000000000 or int(p.inventory.get(e,0))>=STOCK_CAP or d.record.receipts.size()>=100000:return no("真实灵石不足、库存已满或时间不符。")
-	return {"ok":true,"egg":e,"price":r.price,"binding":r.binding,"serial":int(w.count),"stock":int(p.inventory.get(e,0)),"message":"确认用已赚灵石%d购%s蛋×1，再持蛋孵化；无银两费用。"%[r.price,facts[e].name]}
+	var q={"ok":true,"egg":e,"price":r.price,"binding":r.binding,"serial":int(w.count),"stock":int(p.inventory.get(e,0)),"message":"确认用已赚灵石%d购%s蛋×1，再持蛋孵化；无银两费用。"%[r.price,facts[e].name]}
+	if limited_rows.has(e):
+		var guard=limited_guard(e,p,d)
+		if guard.left<1:return no("本机保守补完：此人物已购本种 %d 枚，达到终身额度 %d；不是原服限购断言。"%[guard.already_bought,guard.lifetime_cap])
+		q.optional_guard=guard
+		q.message+=" 本机补完（非原已证限购）：本种终身可购余%d枚。"%guard.left
+		if guard.kind=="riding":q.message+=" 此坐骑线索个体仅储备，暂不支持骑乘/特殊出征。"
+	return q
 func purchase_direct(p:Dictionary,q:Dictionary)->Dictionary:
 	if q.has("count"):return no("批量确认不能拆为单枚提交。")
 	if not fresh(true) or not wallet_ready(true):return no("原购蛋或钱包源发生变化；未扣灵石。")
@@ -650,6 +717,7 @@ func purchase_direct(p:Dictionary,q:Dictionary)->Dictionary:
 	if not current.ok:return current
 	for k in ["price","binding","serial","stock"]:
 		if q.get(k)!=current[k]:return no("原灵石购蛋确认已过期。")
+	if q.get("optional_guard",{})!=current.get("optional_guard",{}):return no("本机补完额度或策略已变，重新确认。")
 	return _stage_direct_units(p,current,1)
 
 const BATCH_POLICY="res://rules/dedicated_egg_batch.json"
@@ -672,7 +740,7 @@ func available_direct_batch(p:Dictionary,e:String)->int:
 	var q=quote_direct(p,e)
 	if not q.ok:return 0
 	var w=load(SPIRIT).ledger(p);var d=direct_ledger(p)
-	return maxi(0,mini(mini(cap,int(int(w.balance)/int(q.price))),mini(STOCK_CAP-int(q.stock),mini(1000000000-int(w.count),100000-d.record.receipts.size()))))
+	return maxi(0,mini(limited_remaining(e,p,d),mini(mini(cap,int(int(w.balance)/int(q.price))),mini(STOCK_CAP-int(q.stock),mini(1000000000-int(w.count),100000-d.record.receipts.size())))))
 func quote_direct_batch(p:Dictionary,e:String,amount)->Dictionary:
 	var cap=batch_limit()
 	if cap==0:return no("本机批量参数无效；可按原单价购买一枚。")
@@ -680,10 +748,14 @@ func quote_direct_batch(p:Dictionary,e:String,amount)->Dictionary:
 	var q=quote_direct(p,e)
 	if not q.ok:return q
 	var w=load(SPIRIT).ledger(p);var d=direct_ledger(p);var count=int(amount);var total=int(q.price)*count
+	if count>limited_remaining(e,p,d):return no("超过本机此人物本种的剩余终身补完额度；整笔未扣灵石。")
 	if int(w.balance)<total:return no("整批需要%d灵石，实际持有%d；不会只买一部分。"%[total,int(w.balance)])
 	if int(q.stock)+count>STOCK_CAP or int(w.count)+count>1000000000 or d.record.receipts.size()+count>100000:return no("整批超出库存或收据容量；没有购买任何蛋。")
 	q.merge({"count":count,"total":total,"limit":cap,"owner":str(w.owner),"balance":int(w.balance),"offer_mode":Links.policy()})
 	q.message="确认用实得灵石购买%s蛋：%d枚 × %d = %d灵石；扣后余%d，每枚单独记账。"%[facts[e].name,count,int(q.price),total,int(w.balance)-total]
+	if q.has("optional_guard"):
+		q.message+=" 本机补完，非原已证限购；购买后终身额度余%d枚。"%(int(q.optional_guard.left)-count)
+		if q.optional_guard.kind=="riding":q.message+=" 仅储备，骑乘/特殊出征仍锁。"
 	return q
 func purchase_direct_batch(p:Dictionary,q:Dictionary)->Dictionary:
 	if not fresh(true) or not wallet_ready(true):return no("原购蛋或钱包源已变化，整批未购买。")
@@ -691,6 +763,7 @@ func purchase_direct_batch(p:Dictionary,q:Dictionary)->Dictionary:
 	if not current.ok:return current
 	for k in ["price","binding","serial","stock","owner","count","total","limit","balance","offer_mode"]:
 		if q.get(k)!=current[k]:return no("整批确认已过期，请重新核对。")
+	if q.get("optional_guard",{})!=current.get("optional_guard",{}):return no("本机补完额度或策略已变，重新确认。")
 	return _stage_direct_units(p,current,int(current.count))
 # Stages *one* completed profile. Neither the originals nor the live save are
 # mutated here. Each unit goes through the shared earned-wallet receipt code.

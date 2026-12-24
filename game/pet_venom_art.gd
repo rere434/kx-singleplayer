@@ -204,6 +204,7 @@ static func tick(sim,e:Array,v:Dictionary,phase:String="personal_turn")->bool:
 	var raw=float(base)*int(r.percent)/100.
 	var requested=roundi(raw) if r.policy.rounding=="nearest" else floori(raw)
 	var mitigated=sim.core_reduce_damage(v,requested) if r.policy.mitigation=="core_and_family" else requested
+	mitigated=load("res://game/pet_batch_art_effects.gd").reduce(v,mitigated,"periodic")
 	var before=int(v.hp);var loss=clampi(mitigated,0,before);v.hp-=loss
 	var meta=r.duplicate(true);meta.merge({"phase":"venom_tick","tick_timing":phase,"hp_basis":base,"hp_before":before,"hp_after":int(v.hp),"requested_damage":requested,"remaining_after":int(r.turns)-1},true)
 	sim._ev(e,"damage",str(r.source_id),v.id,ID,loss);e[-1].merge(meta,true)

@@ -60,6 +60,9 @@ const PetThorns=preload("res://game/pet_thorns_art.gd")
 const PetSpring=preload("res://game/pet_spring_heal_art.gd")
 const PetVenom=preload("res://game/pet_venom_art.gd")
 const PetFortitude=preload("res://game/pet_fortitude_art.gd")
+const Batch=preload("res://game/pet_batch_arts.gd")
+const BatchC=preload("res://game/pet_batch_art_contract.gd")
+const BatchEffects=preload("res://game/pet_batch_art_effects.gd")
 const StarBite=preload("res://game/pet_star_bite.gd")
 const StarEnvironment=preload("res://game/pet_star_environment.gd")
 const StarFirecloud=preload("res://game/pet_star_firecloud.gd")
@@ -270,6 +273,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.fortitude.combat_row(u,profile,ref_id,active,book.pet_core.births)
+			if BatchC.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code not in BatchC.IDS)
+			if art.is_empty():art=book.pet_arts.batch.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			book.native_traits.star_melee.apply_start(u,profile,ref_id,active,book.pet_core.births)
 			u.skills=u.skills.filter(func(code):return code not in StarBite.IDS)
 			var rend=book.native_traits.star_bite.row_for(u)
@@ -421,6 +426,7 @@ func targets(id:String)->Array:
 	if cast_obstacle(id,units[actor],sk)!="":return []
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal":return PetSpring.eligible(self,units[actor],sk)
 	if id==PetVenom.ID and sk.get("kind")=="owned_divine_venom":return PetVenom.eligible(self,units[actor],sk)
+	if id in BatchC.IDS:return Batch.eligible(self,units[actor],sk)
 	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
 	if id==GhostRev.ID:return units.keys().filter(func(k):return GhostRev.eligible(units[k],sk)) if actor=="hero1" else []
@@ -440,6 +446,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id in BatchC.IDS and not Batch.stamp_ok(u,sk):return "本宠原神技阶、本人真实身份或实际配方不符。"
 	if id in StarBite.IDS and not StarBite.stamp_ok(u,sk):return "本宠原普通撕咬星档、实际个体或版本不符。"
 	if id==PetFortitude.ID and (not PetFortitude.stamp_ok(u,sk) or not CapLayer.set_status(u.duplicate(true),id,int(sk.turns),int(sk.percent),sk.policy.refresh=="replace",PetFortitude.identity_proof(u,sk)).get("ok",false)):return "本宠刚毅之躯实际原本阶、个体或上限账不符。"
 	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
@@ -484,7 +491,7 @@ func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictiona
 	if v.get("id")=="hero1":BookGuard.clear_owner(self)
 	ActiveProtect.death(self,v)
 	DaoControl.clear(v)
-	StarBite.clear(v);PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	StarBite.clear(v);PetVenom.clear(v);BatchEffects.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	var survived=Core.try_revive(self,e,v)
 	if not survived and v.get("hp")==0:preload("res://game/grave_potions.gd").mark(self,v)
@@ -547,11 +554,13 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		var chunk:=sum_at_j-used;used=sum_at_j
 		if not paid_guard.is_empty():chunk-=BookGuard.transfer(self,e,u,v,paid_guard,id,chunk,paid_area)
 		elif active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
-		var actual:=mini(v.hp,chunk)
+		var protected_amount=BatchEffects.reduce(v,chunk,"direct")
+		var actual:=mini(v.hp,protected_amount)
 		v.hp-=actual
-		received+=actual;pre_received+=chunk
-		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":chunk})
+		received+=actual;pre_received+=protected_amount
+		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":protected_amount})
 		_ev(e,"damage",u.id,v.id,id,actual)
+		if protected_amount<chunk:e[-1].divine_shield_reduction=chunk-protected_amount;e[-1].divine_shield_rank=int(BatchEffects.state(v,BatchC.SHIELD).get("rank",0))
 		if not star_hit.is_empty():e[-1].pet_star_hit=star_hit.duplicate(true)
 		if not star_human.is_empty():e[-1].pet_star_human=star_human.duplicate(true)
 		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
@@ -670,7 +679,7 @@ func _advance(e:Array):
 		Traps.thaw(self,e,u)
 		if u.bleed>0:
 			u.bleed-=1
-			var loss:=mini(u.hp,core_reduce_damage(u,PetArt.incoming(u,int(u.bleed_power))));u.hp-=loss
+			var loss:=mini(u.hp,BatchEffects.reduce(u,core_reduce_damage(u,PetArt.incoming(u,int(u.bleed_power))),"periodic"));u.hp-=loss
 			_ev(e,"bleed",u.get("bleed_from",""),u.id,"6101360",loss)
 			if u.hp<=0:
 				_defeat(e,str(u.get("bleed_from","")),u,"6101360")
@@ -736,10 +745,11 @@ func _advance(e:Array):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
-func _age(u,fresh_array:int=0,fresh_demon:bool=false,fresh_fortitude:bool=false):
+func _age(u,fresh_array:int=0,fresh_demon:bool=false,fresh_fortitude:bool=false,fresh_batch:String=""):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
 	Support.age(u)
+	BatchEffects.age(u,fresh_batch)
 	CapLayer.age(u,PetFortitude.ID if fresh_fortitude else "")
 	Accuracy.age(u)
 	Dual.age(u)
@@ -782,6 +792,7 @@ func act(id:String,target:String)->Dictionary:
 	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
 	var u:Dictionary=units[actor];var sk:=_skill(id)
 	if u.mp<sk.cost:return _err("法力不足。")
+	if id in BatchC.IDS and Batch.chosen(self,u,target,sk).is_empty():return _err("原神技实际对象/站位不符，未耗法力。")
 	var e:Array=[]
 	if id in Traps.IDS:
 		if not Traps.place(self,e,u,target,sk):return _err("原陷阱或地格已不可用。")
@@ -798,7 +809,7 @@ func act(id:String,target:String)->Dictionary:
 		active_order=ActiveProtect.intercept(self,e,u,v)
 		if not active_order.is_empty():v=active_order.by
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false;var fresh_fortitude=false
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false;var fresh_fortitude=false;var fresh_batch=""
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if not active_order.is_empty():e[-1].intended_target=intended.id;e[-1].actual_target=v.id
@@ -825,6 +836,7 @@ func act(id:String,target:String)->Dictionary:
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
 		"6101362":PetVenom.cast(self,e,u,target,sk)
 		"6101363":fresh_fortitude=PetFortitude.cast(self,e,u,sk)
+		"6101365","6101361","6101354","6101359","6101380","6101358":fresh_batch=Batch.cast(self,e,u,target,sk)
 		"6100178","6200178":StarBite.cast(self,e,u,v,sk)
 		"protect":ActiveProtect.install(self,e,u,v)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
@@ -918,7 +930,7 @@ func act(id:String,target:String)->Dictionary:
 				var patients=[target]
 				if not legal.is_empty():patients.append(legal[0])
 				for uid in patients:
-					var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,roundi(patient.max_hp*_v.heal_rate))
+					var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,BatchEffects.heal(patient,roundi(patient.max_hp*_v.heal_rate)))
 					patient.hp+=got;_ev(e,"heal",u.id,uid,id,got)
 		"6100321":
 			if rng.randf()<_v.bind_chance:
@@ -964,7 +976,7 @@ func act(id:String,target:String)->Dictionary:
 			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):StarBite.clear_if_legacy(v);v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
-	_age(u,fresh_array,fresh_demon,fresh_fortitude)
+	_age(u,fresh_array,fresh_demon,fresh_fortitude,fresh_batch)
 	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
@@ -1054,6 +1066,9 @@ func auto_step()->Dictionary:
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
 	if u.has(PetSpring.KEY) and PetSpring.ID in u.skills and PetSpring.stamp_ok(u,_skill(PetSpring.ID)):priority=[PetSpring.ID]+priority.filter(func(code):return code!=PetSpring.ID)
 	if u.has(PetVenom.KEY) and PetVenom.ID in u.skills and PetVenom.stamp_ok(u,_skill(PetVenom.ID)) and targets(PetVenom.ID).any(func(k):return PetVenom.state(units[k]).is_empty()):priority=[PetVenom.ID]+priority.filter(func(code):return code!=PetVenom.ID)
+	if u.has(BatchC.KEY):
+		var code=str(u[BatchC.KEY].get("id",""))
+		if code in BatchC.IDS and Batch.stamp_ok(u,_skill(code)):priority=[code]+priority.filter(func(k):return k!=code)
 	var heal_threshold=int(u.get("core_auto_heal",0))
 	if heal_threshold>0:
 		var raised=targets("6197191")
@@ -1070,6 +1085,8 @@ func auto_step()->Dictionary:
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
 		if id==PetVenom.ID:pool=pool.filter(func(k):return PetVenom.state(units[k]).is_empty())
+		if id in [BatchC.SHIELD,BatchC.WOUND]:pool=pool.filter(func(k):return BatchEffects.state(units[k],id).is_empty())
+		if id==BatchC.CLEANSE:pool=pool.filter(func(k):return not Recovery.removable(units[k],true).is_empty())
 		if id in ["400306","400304"]:pool=pool.filter(func(x):return ControlFollowups.condition_met(units[x],sk.condition))
 		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())
 		if id=="200012":pool=pool.filter(func(x):return not Recovery.removable(units[x],sk.cleanse_bleed).is_empty())

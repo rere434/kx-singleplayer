@@ -99,6 +99,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	if include_bleed and u.has("pet_venom_dot_v1") and not load("res://game/pet_venom_art.gd").state(u).is_empty():out.append("6101362")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
 	if not preload("res://game/shura_ghost_curse.gd").state(u).is_empty():out.append("300012")
+	if not load("res://game/pet_batch_art_effects.gd").state(u,"6101358").is_empty():out.append("6101358")
 	for id in Accuracy.NEGATIVE:
 		if not Accuracy.state(u,id).is_empty():out.append(id)
 	if not Dual.state(u).is_empty():out.append(Dual.ID)
@@ -111,6 +112,9 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":["pet_stun_proof"],"weak":[],"huabing":["huabing_pct","huabing_proof"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
+		if k=="6101358":
+			if not load("res://game/pet_batch_art_effects.gd").remove(u,k):failed.append(k)
+			continue
 		if k in ["6100178","6200178"]:
 			load("res://game/pet_star_bite.gd").clear(u);continue
 		if k=="6101362":
@@ -144,6 +148,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			for suffix in extras.get(k,[]):u.erase(suffix)
 	return removed.filter(func(k):return k not in failed)
 static func clear_on_revive(u:Dictionary):
+	load("res://game/pet_batch_art_effects.gd").clear(u)
 	if u.erase("formation_state"):
 		u.erase("formation_speed_pct");u.erase("formation_speed_rounding")
 	Accuracy.clear(u)
@@ -213,7 +218,7 @@ static func tick(sim,e:Array,v:Dictionary):
 	for id in active:
 		var r=Mechanism.state(v,id)
 		if independent or id==strongest:
-			var n=mini(int(v.max_hp)-int(v.hp),potential(v,r));n=maxi(0,n)
+			var n=mini(int(v.max_hp)-int(v.hp),load("res://game/pet_batch_art_effects.gd").heal(v,potential(v,r),"regen"));n=maxi(0,n)
 			v.hp+=n;sim._ev(e,"heal",str(r.source_id),v.id,id,n);e[-1].phase="tick";e[-1].percent=int(r.percent);e[-1].merge(Mechanism.stored_proof(r))
 		else:
 			# Both source statuses share the exact original visual layer; this

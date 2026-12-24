@@ -116,6 +116,18 @@ func setup(root_path:String,cache_path:String,manifest:Dictionary)->void:
 		var leaves=expand(actual.definitions,parent)
 		if not leaves.is_empty() and same_rows(leaves,p.get("leaves")):plans[parent]=leaves
 	failure="original composite source not in current prepared selection or direct/C3 collision"
+# Reuse the existing exact source/atlas verifier for the independent direct
+# pet media profile. No change to the explicit composite lifecycle contract.
+func setup_pet_direct(root_path:String,cache_path:String,profile:Dictionary,material_policy:String)->void:
+	source_root=root_path;cache_root=ProjectSettings.globalize_path(cache_path);proof.clear();proof_results.clear()
+	if material_policy!="exact_embedded_name_only" or profile.get("schema")!="kx.pet-batch-media-source/1" or profile.get("scope")!="independent_pet_source_candidates_only":return
+	var names=profile.get("required_groups");var rows=profile.get("media_proofs")
+	if not names is Array or names.size()>16 or not rows is Dictionary or rows.size()!=names.size():return
+	var seen={}
+	for k in names:
+		if not name_ok(k) or k in seen or not rows.get(k) is Dictionary:return
+		seen[k]=true
+	proof=rows.duplicate(true)
 func is_composite(key:String)->bool:return known.has(key)
 
 # Only exact actual original MagicType 500052 return phase. Do not turn an

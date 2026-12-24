@@ -53,7 +53,7 @@ static func harm(sim,e:Array,r:Dictionary,v:Dictionary,raw:int,phase:String)->in
 	# One actual trap HP loss per contact/tick, not attacker crit/outgoing
 	# multipliers, normal missile hit rolls or a second original spell.
 	if sim.has_method("core_reduce_damage"):amount=sim.core_reduce_damage(v,amount)
-	var loss=mini(int(v.hp),maxi(0,amount));v.hp-=loss
+	var loss=mini(int(v.hp),maxi(0,load("res://game/pet_batch_art_effects.gd").reduce(v,amount,"periodic" if phase=="tick" else "direct")));v.hp-=loss
 	sim._ev(e,"damage",str(r.owner),str(v.id),L.FIRE,loss);e[-1].merge(metadata(r));e[-1].phase=phase;e[-1].target_body=str(v.source_appearance)
 	if v.hp<=0:
 		clear(v)

@@ -40,7 +40,7 @@ func build(root:String,index:String)->bool:
 		for id in P.PACKS:
 			if model.pack_rows.has(id) and e in P.choices(id):
 				packs.append({"id":id,"name":P.PACKS[id].name,"qty":P.PACKS[id].qty,"yuan":P.PACKS[id].price})
-		var direct=model.direct_rows.get(e,{})
+		var direct=model.offer_for(e)
 		positive[pid]={"egg":e,"species":s.type_id,"name":s.name,"family":s.family,"pid":s.pid,"bounds":b.local_bounds.duplicate(true),"direct":int(direct.price) if not direct.is_empty() else -1,"packs":packs}
 	message="本机证据与购买额度分开；点击查看不消费。";return true
 func describe(p:Dictionary)->Dictionary:
@@ -58,7 +58,7 @@ func describe(p:Dictionary)->Dictionary:
 	if s.direct>0:
 		lines.append("已核专用购蛋价：%d 灵石 / 枚（非普通灵石商店）。"%s.direct)
 		lines.append("入口：地图 → 捕兽与出征 → 孵化所 → 原灵石购蛋。" if why=="" else "本机当前未开放新购："+why)
-	else:lines.append("未核实可用的专用灵石单买价，不作免费。")
+	else:lines.append("仅核原表候选，当前未开放："+why if why!="" and model.limited_reviewed.has(s.egg) else "未核实可用的专用灵石单买价，不作免费。")
 	for box in s.packs:lines.append("组合取得：%s，原包%d仙元；背包右键可选本种，一包%d枚。入口：今日推荐 → 仙元实际兑换。"%[box.name,box.yuan,box.qty])
 	var controls=F.cfg();var fr=families.admission_reason(s.egg)
 	if controls.is_empty() or not controls.enabled:fr="本机并孵配置停用或无效。"

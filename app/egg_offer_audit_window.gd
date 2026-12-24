@@ -103,7 +103,12 @@ func show_evidence():
 		var v=r.bounds.get(keys[i],[]);if v.size()==2:stats.append(labels[i]+" %d–%d"%[v[0],v[1]])
 	lines.append("客户端初始上下限（不是成长率，不覆盖宝典）："+("；".join(stats) if not stats.is_empty() else "未核／占位"))
 	lines.append("真实头像："+("已解码" if r.face else ("未能解码" if r.look!="" else "无可信外观，不猜")))
-	if r.amount!="":lines.append("原物品限制 uAmountLimit="+r.amount+"（非推算购买上限）")
+	if r.amount!="":lines.append("原物品字段 uAmountLimit="+r.amount+"（不能推算购买上限）")
+	if not r.optional.is_empty():
+		var category={"ordinary":"普通身份","riding":"坐骑储备","premium_hold":"较高价特殊候选"}.get(r.optional.kind,"未核")
+		lines.append("本机可选补完："+category+"，原字段1并不证明限购。")
+		if r.optional.mount!="0":lines.append("原坐骑配置线索 "+r.optional.mount+"，骑乘/特殊出征仍锁。")
+		lines.append(r.optional.reason if r.optional.reason!="" else "已允许本机按人物/物种终身额度尝试购买；非原服规则。")
 	if not r.limit_info.is_empty():lines.append("不同于普通支持项的原限制："+"，".join(r.limit_info))
 	if not r.item_info.is_empty():lines.append("需留意的其他原物品字段："+"，".join(r.item_info))
 	for tag in r.tags:lines.append("• "+A.EXPLAIN.get(tag,tag))

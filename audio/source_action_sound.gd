@@ -13,6 +13,7 @@ var sections:Dictionary={}
 var bad_sections:Dictionary={}
 var section_seen:Dictionary={}
 var settings:Dictionary={}
+var _numeric_only:=false
 var _files:Dictionary={}
 var _cursor:Dictionary={}
 var receipts:Array=[]
@@ -59,13 +60,15 @@ static func parse_actions(text:String)->Dictionary:
 		if not safe_token(token,false) and not safe_token(token,true):bad[key]=true;continue
 		out[key]=token
 	return {"rows":out,"bad":bad}
-static func parse_sections(text:String)->Dictionary:
+static func numeric_key(value:String)->bool:
+	return value.is_valid_int() and int(value)>0 and int(value)<=999999 and str(int(value))==value
+static func parse_sections(text:String,numeric_only:bool=false)->Dictionary:
 	var out={};var bad={};var seen={};var key=""
 	for raw in text.split("\n",false):
 		var line=raw.strip_edges()
 		if line.begins_with("[") and line.ends_with("]"):
 			key=normalize(line.substr(1,line.length()-2))
-			if not safe_token(key,false):key="";continue
+			if not (numeric_key(key) if numeric_only else safe_token(key,false)):key="";continue
 			if seen.has(key):bad[key]=true
 			else:seen[key]=true;out[key]=[]
 			continue
@@ -78,13 +81,18 @@ static func parse_sections(text:String)->Dictionary:
 	for token in seen:
 		if out[token].is_empty() or bad.has(token):bad[token]=true;out.erase(token)
 	return {"rows":out,"bad":bad,"seen":seen}
-func setup(source:String)->void:
+func setup(source:String,numeric_only:bool=false)->void:
+	_numeric_only=numeric_only
 	root=source.replace("\\","/").simplify_path() if not source.is_empty() else "";reader.open(root)
-	settings=config();_files.clear();_cursor.clear();receipts.clear()
-	var act=reader._bytes("ini/ActionSound.ini",2*1024*1024)
+	# UI clicks have their own numeric source table and the existing global
+	# KXSound volume, not the battle-only action/reaction preference.
+	settings={"enabled":true,"require_complete_variants":true} if numeric_only else config()
+	_files.clear();_cursor.clear();receipts.clear();actions={};bad_actions={}
+	if not numeric_only:
+		var act=reader._bytes("ini/ActionSound.ini",2*1024*1024)
+		var a=parse_actions(act.get_string_from_ascii() if not act.has(0) else "");actions=a.rows;bad_actions=a.bad
 	var res=reader._bytes("ini/SoundRes.ini",2*1024*1024)
-	var a=parse_actions(act.get_string_from_ascii() if not act.has(0) else "");actions=a.rows;bad_actions=a.bad
-	var s=parse_sections(res.get_string_from_ascii() if not res.has(0) else "");sections=s.rows;bad_sections=s.bad;section_seen=s.seen
+	var s=parse_sections(res.get_string_from_ascii() if not res.has(0) else "",numeric_only);sections=s.rows;bad_sections=s.bad;section_seen=s.seen
 func _file(ref:String)->Dictionary:
 	# First batch deliberately only original, validated PCM WAV. Source OGG
 	# declarations remain known but unplayed; no music or file substitution.
@@ -107,6 +115,10 @@ func _file(ref:String)->Dictionary:
 	_files[ref]={"stamp":stamp,"sha":sha,"proof":p}
 	return p
 func _declared(token:String)->Dictionary:
+	if _numeric_only:
+		# No numeric-stem file guessing: an explicit unique source section
+		# must exist and all members must be valid original WAV references.
+		return {"refs":sections[token].duplicate(),"basis":"gui_soundres"} if numeric_key(token) and sections.has(token) and not bad_sections.has(token) else {}
 	if safe_token(token,true):return {"refs":[token],"basis":"direct_action"}
 	if not safe_token(token,false):return {}
 	if bad_sections.has(token):return {}

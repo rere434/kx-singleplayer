@@ -84,7 +84,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 			if id==TIGER:event.merge(provenance,true);event.target_body=str(v.get("source_appearance",""));event.phase="initial"
 		if event.kind=="defeat":defeated=true
 	if id==DRAIN:
-		var gain=mini(u.max_hp-u.hp,percent_loss(actual,int(sk.secondary_pct),sk.rounding))
+		var gain=mini(u.max_hp-u.hp,load("res://game/pet_batch_art_effects.gd").heal(u,percent_loss(actual,int(sk.secondary_pct),sk.rounding),"drain"))
 		u.hp+=gain;sim._ev(e,"heal",u.id,u.id,id,gain);e[-1].phase="drain";e[-1].actual_initial_loss=actual
 		return
 	if v.hp<=0 or defeated:clear(v);return
@@ -107,7 +107,7 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 	var r=Support.state(v,TIGER)
 	if r.is_empty():return false
 	var source_id=str(r.source_id);var source_body=str(r.source_body)
-	var loss=mini(int(v.hp),sim.core_reduce_damage(v,int(r.power)));v.hp-=loss
+	var loss=mini(int(v.hp),load("res://game/pet_batch_art_effects.gd").reduce(v,sim.core_reduce_damage(v,int(r.power)),"periodic"));v.hp-=loss
 	sim._ev(e,"damage",source_id,v.id,TIGER,loss);e[-1].phase="tick";e[-1].source_body=source_body
 	for key in ["rank","source_id","source_body","source_appearance","source_pet_key","source_pet_uid"]:e[-1][key]=r.get(key,1 if key=="rank" else str(r.get("source_body","")) if key=="source_appearance" else "")
 	e[-1].target_body=str(v.get("source_appearance",""));e[-1].source_status_group=str(r.get("status_group","buff_542"));e[-1].source_event_group=str(r.get("tick_group","beat_300"))

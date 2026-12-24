@@ -64,7 +64,9 @@ func offer(service,p:Dictionary,s,id:String,target:String,key:String,root:String
 	if item.get("stat")!=stat or item.get("amount")!=spec[1] or int(p.inventory.get(id,0))<1:return service.err("背包没有此原药或本机客户端记录不符。")
 	var before=v.get(stat,-1);var cap=v.get("max_"+stat,0)
 	if not Role._exact_int(cap,1,1000000000) or not Role._exact_int(before,0,int(cap)) or before>=cap:return service.err("所选目标已经满值或记录异常，不扣药。")
-	var n=mini(int(cap)-int(before),maxi(1,floori(int(spec[1])*int(opts.local_ally_recovery_pct)*.01)))
+	var requested=maxi(1,floori(int(spec[1])*int(opts.local_ally_recovery_pct)*.01))
+	if stat=="hp":requested=load("res://game/pet_batch_art_effects.gd").heal(v,requested,"medicine")
+	var n=mini(int(cap)-int(before),requested)
 	return {"ok":true,"living_ally":true,"who":refs[slot].identity.name,"identity":refs[slot].identity.duplicate(true),"stat":stat,"from":int(before),"to":int(before)+n,"gain":n,"nominal":spec[1],"name":item.name,"actor":s.actor,"target":slot,"pct":opts.local_ally_recovery_pct}
 func execute(service,p:Dictionary,s,id:String,target:String,key:String,root:String,ordinary:bool,write:Callable)->Dictionary:
 	var a=offer(service,p,s,id,target,key,root,ordinary)

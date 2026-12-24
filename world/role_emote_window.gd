@@ -1,5 +1,6 @@
 extends Control
 ## Runtime-bound native Chat_FaceBtn and 315 panel art. Row packing adapts the unlisted individual positions.
+const GuiSound=preload("res://audio/native_gui_sound.gd")
 const Art=preload("res://app/breeder_art.gd")
 const Slot=preload("res://app/source_slot_button.gd")
 const Detail=preload("res://world/field_shortcut_detail.gd")
@@ -9,6 +10,7 @@ var page=0;var back;var next;var marker;var w;var hud;var launcher:BaseButton;va
 func setup(owner_hud,world):
 	hud=owner_hud;w=world;name="EmoteControl";mouse_filter=Control.MOUSE_FILTER_IGNORE;set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	launcher=Art.control(w._root,"Chat_FaceBtn","data/interface/chat/facebtn","动作");add_child(launcher);launcher.name="FieldEmote";launcher.tooltip_text="人物动作（场外 Alt+D）";launcher.size=Vector2(29,28);launcher.pressed.connect(toggle)
+	if "host" in hud and is_instance_valid(hud.host):GuiSound.wire(launcher,hud.host,w._root,"145-1096","Chat_FaceBtn",toggle)
 	add_child(win);win.name="Native315";win.mouse_filter=Control.MOUSE_FILTER_STOP;win.size=Vector2(195,205)
 	var tex=tex0("chat_DialogActBG","data/interface/chat/chataction/dialogactbg.dds")
 	if tex!=null:

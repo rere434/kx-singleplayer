@@ -23,3 +23,14 @@ SoundRes多值是同一原节的真正合法备选，拒绝重复节／非法路
 `tests/fx/source_action_sound_guard.gd` 使用隔离HOME（前缀kx-action-sound-），参数 `--asset-root=实际已解包目录`。实际原 SoundRes/ActionSound、C3 0003／101、用户原WAV、Godot Dummy audio stream 和受控两身体舞台，无完整游戏宿主或已有玩家档。检查全部7580键、显式扩展/变体/别名、坏文件、独立循环、严格模式、过期清单、错误SHA、实际普通非致死/致死 BattleSim.act 的真正401/320/330原音收据、拒NULL外伪补、重复倒地、同名异体动作拒绝、实际战斗RNG与HP结果原样。未测人耳或原服音频时序。
 
 Godot 4.6 headless 实证26/26，调参CLI 28/28，参数目录3/3；既有客户端混合编码的非音频表载入仍有UTF-8兼容提示，动作音键严格ASCII，不把替换字符当作原路径。
+
+## 独立下一检查点：三个真实 GUI ClickSound
+
+仅实际等价的原默认皮肤控件 `ini/skin/default/GUI.ini` 原父子ID + AniSection + ClickSound 三重完全匹配：
+- `130-1507 / Main_TaskBtn / 22`：原任务按钮 → SoundRes 数字段22 → 本机 `sound/Mission_open.wav`。
+- `130-1013 / Main_PetOfficialBtn / 34`：原幻兽官职按钮 → 本机 `sound/shop_open.wav`（原字段虽名 shop，不能由文件名推别的商店声）。
+- `145-1096 / Chat_FaceBtn / 2`：原聊天表情按钮 → 本机 `sound/Object_Click.wav`。
+
+`audio/native_gui_sound.gd`只认上述三实际控件，不按相同图标名推广其它ID；完整数字原组和同SHA合法PCM字节才能播放，不猜数字文件、重复/冲突字段或其他近名声。独立数字解析模式严格完整，原动作模式与MagicType路径不变。现有全局KXSound管理GUI音量，不把战斗专用native_action_sound开关扩大成关闭所有GUI。实际BaseButton.pressed绑定一次，原业务回调保留，悬停、右键、拖出取消、disabled均不播；原快捷键直接业务仍独立，尚不推断原键盘声。音频节点位于当前app owner，官职页面切换释放旧HUD时可正常结束短声。源根变化不播放旧绑定；源数据重新载入请重启/重新进入正确源。其它公共Close、商城背景、窗口、声场和音乐未更改，不新增音频。
+
+实际 `tests/fx/native_gui_sound_guard.gd -- --asset-root=用户实际解包目录`：隔离HOME、Godot Dummy真实Viewport鼠标，21/21。三原WAV真实PCM、SHA、对应源ID及同一KXSound，模拟缺原SoundRes原业务仍有效，实际重建一次、旧控件/未绑定/悬停/错误源不播放；未做完整Windows UI或人耳试听。

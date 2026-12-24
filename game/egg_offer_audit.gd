@@ -8,7 +8,7 @@ const Roster=preload("res://game/native_roster_discovery.gd")
 const S=preload("res://game/source_encounters.gd")
 const FIELDS=["uID","szName","strTypeDesc","strDesc","uEmoneyPrice","uPrice","uGodBillPrice","uIDAction","uAmountLimit","ucPackNumLimit","unMonopoly","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]
 const EXPLAIN={
- "admitted":"本次原件核对允许出售","unreadable_bridge":"整份工坊表缺失或不可读，无法断言原版没有外键","missing_bridge":"没有确定的蛋→物种外键","ambiguous":"重复、缺字段或不唯一","price_diff":"两表灵石价不同","zero":"原表标零；不作免费","item":"物品类别、名称、其他货币或用途不符","limit":"包含不适用普通自动规则的原物品限制（可能另有缺项）","limit_only":"其余资料已对齐；单因未实现的原限制暂停","initial":"出生六维缺失或占位","species":"物种名称或双外观不一致","portrait":"原头像缺失或解码失败","no_art":"原体／动作文件不齐","nine":"九个文件在盘（不等于已验证可出战）","unknown_art":"无可信物种外观，无法判断原体","hold":"当前来源未通过交易规则","policy":"本机参数停新购"}
+ "admitted":"本次原件核对允许出售","unreadable_bridge":"整份工坊表缺失或不可读，无法断言原版没有外键","missing_bridge":"没有确定的蛋→物种外键","ambiguous":"重复、缺字段或不唯一","price_diff":"两表灵石价不同","zero":"原表标零；不作免费","item":"物品类别、名称、其他货币或用途不符","limit":"包含不适用普通自动规则的原物品限制（可能另有缺项）","limit_only":"其余资料已对齐；单因未实现的原限制暂停","initial":"出生六维缺失或占位","species":"物种名称或双外观不一致","portrait":"原头像缺失或解码失败","no_art":"原体／动作文件不齐","nine":"九个文件在盘（不等于已验证可出战）","unknown_art":"无可信物种外观，无法判断原体","hold":"当前来源未通过交易规则","policy":"本机参数停新购","optional_source":"原旗1身份已逐项复核，仅本机可选补完（非原已证限购）","optional_hold":"原特殊身份或用途仍待验证，不进入可购货架"}
 var rows={}
 var counts={}
 var error=""
@@ -34,7 +34,12 @@ func txt(rel:String,cap:int)->String:
 static func snapshot(source_model)->Dictionary:
 	if source_model==null or source_model.births==null:return {}
 	# Immutable plain metadata, no live scene nodes, save profile or wallet passed to a worker.
-	return {"root":source_model.root,"version":source_model.births.version,"birth_rows":source_model.births.rows.duplicate(true),"approved":source_model.direct_rows.duplicate(true),"reviewed":source_model.reviewed_links.duplicate(true),"mode":Links.policy()}
+	var reviewed=source_model.reviewed_links.duplicate(true);var optional={}
+	for e in source_model.limited_reviewed:
+		var q=source_model.limited_reviewed[e]
+		reviewed[e]=q.duplicate(true)
+		optional[e]={"kind":q.kind,"eligible":source_model.limited_rows.has(e),"reason":source_model.limited_reason(e),"mount":q.mount}
+	return {"root":source_model.root,"version":source_model.births.version,"birth_rows":source_model.births.rows.duplicate(true),"approved":source_model.direct_rows.duplicate(true),"reviewed":reviewed,"optional":optional,"mode":Links.policy()}
 func init(source_model)->bool:return build(snapshot(source_model))
 func build(evidence:Dictionary)->bool:
 	captured=evidence;root_path=str(evidence.get("root",""));rows={};counts={};paths={};dup_dirs={};checked_visual={};bodies=null;error="";unkeyed=0;source_notes=[]
@@ -58,7 +63,7 @@ func build(evidence:Dictionary)->bool:
 		var id=str(a[1])
 		if rows.has(id):rows[id].duplicate_list=true;continue
 		if rows.size()>=4096:error="专用名录超过安全上限，未展示截短数据。";rows={};return false
-		rows[id]={"id":id,"name":str(a[0]).left(128),"list_price":price(a[2]) if a.size()==3 else -1,"item_price":-1,"duplicate_list":false,"link":"none","sid":"","look":"","bounds":{},"face":false,"stock_source":false,"buy":false,"amount":"","limit_info":[],"item_info":[],"art":"unmapped","folder":"","missing":[],"tags":[]}
+		rows[id]={"id":id,"name":str(a[0]).left(128),"list_price":price(a[2]) if a.size()==3 else -1,"item_price":-1,"duplicate_list":false,"link":"none","sid":"","look":"","bounds":{},"face":false,"stock_source":false,"buy":false,"amount":"","limit_info":[],"item_info":[],"optional":{},"art":"unmapped","folder":"","missing":[],"tags":[]}
 	var item_data=raw("ini/sdb_tsv/ItemType.tsv",24<<20);var items={};var pos={};var bad_header=false
 	if not item_data.is_empty() and not item_data.has(0):
 		var lines=item_data.get_string_from_utf8().split("\n",false)
@@ -103,6 +108,7 @@ func build(evidence:Dictionary)->bool:
 	_index_folders()
 	for id in rows:
 		var r=rows[id];var item=items.get(id,{})
+		r.optional=captured.get("optional",{}).get(id,{})
 		if r.duplicate_list or r.list_price<0 or item.is_empty():note(r,"ambiguous")
 		if not item.is_empty():
 			r.amount=item.uAmountLimit;r.item_price=price(item.uEmoneyPrice)
@@ -114,7 +120,7 @@ func build(evidence:Dictionary)->bool:
 				var expected={"szName":r.name+"蛋","strTypeDesc":"宠物蛋","strDesc":"无","uPrice":"0","uGodBillPrice":"0","uIDAction":"0"}
 				if item[k]!=expected[k]:note(r,"item");r.item_info.append(k+"="+str(item[k]).left(48))
 			for k in ["uAmountLimit","ucPackNumLimit","unMonopoly","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:
-				var special_amount=r.sid=="312000" or (id=="10413500" and r.sid=="413500" and captured.approved.has(id))
+				var special_amount=r.sid=="312000" or (id=="10413500" and r.sid=="413500" and captured.approved.has(id)) or not r.optional.is_empty()
 				var expected="16" if k=="unMonopoly" else ("1" if (k=="uAmountLimit" and special_amount) else "0")
 				if item[k]!=expected:note(r,"limit");r.limit_info.append(k+"="+str(item[k]).left(48))
 		if r.sid!="":
@@ -131,9 +137,12 @@ func build(evidence:Dictionary)->bool:
 				if not r.face:note(r,"portrait")
 		_art_status(r)
 		if r.link in ["explicit","reviewed"] and not captured.approved.has(id) and r.face and not r.bounds.is_empty() and "limit" in r.tags and r.tags.all(func(k):return k in ["limit","no_art","nine"]):note(r,"limit_only")
-		r.stock_source=captured.approved.has(id)
-		r.buy=r.stock_source and (captured.mode=="explicit_and_reviewed" or (captured.mode=="reviewed_only" and id in Packs.DIRECT_CHOICES))
-		if r.stock_source:note(r,"admitted")
+		var legacy=captured.approved.has(id)
+		var optional_ready=r.optional.get("eligible",false)==true
+		r.stock_source=legacy or optional_ready
+		r.buy=(legacy or (optional_ready and r.optional.get("reason")=="")) and (captured.mode=="explicit_and_reviewed" or (captured.mode=="reviewed_only" and id in Packs.DIRECT_CHOICES))
+		if not r.optional.is_empty():note(r,"optional_source" if optional_ready else "optional_hold")
+		if legacy or r.buy:note(r,"admitted")
 		if r.stock_source and not r.buy:note(r,"policy")
 		if not r.stock_source and r.tags.all(func(k):return k in ["no_art","nine","unknown_art"]):note(r,"hold")
 		for tag in r.tags:counts[tag]=int(counts.get(tag,0))+1

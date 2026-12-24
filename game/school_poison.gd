@@ -136,7 +136,7 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 		# One centralized personal mitigation applies both family and Dao. Never
 		# multiply the already-derived outgoing wound or apply sea reduction twice.
 		var after=sim.core_reduce_damage(v,raw)
-		var loss=mini(int(v.hp),after);v.hp-=loss
+		var loss=mini(int(v.hp),load("res://game/pet_batch_art_effects.gd").reduce(v,after,"periodic"));v.hp-=loss
 		sim._ev(e,"damage",str(r.source_id),str(v.id),id,loss)
 		var meta={"phase":"tick","source_body":str(r.source_body),"source_pet_key":str(r.source_pet_key),"source_pet_uid":str(r.source_pet_uid)}
 		if r.has("rank"):

@@ -74,10 +74,11 @@ static func protected_area_instance(s,u:Dictionary,area_:Dictionary)->bool:
 	return not area_.is_empty() and area_.get("also_targeted",false) and area_.get("covered",false) and is_same(u,area_.pet) and u.get("birth_source_uid","")==area_.uid and is_same(s.units.get(u.id),u)
 static func transfer(s,e:Array,att:Dictionary,to:Dictionary,pet:Dictionary,id:String,amount:int,area_:Dictionary)->int:
 	if amount<=0 or pet.is_empty() or not owner(s) or to.id!="hero1" or not known(s,pet) or not pet[FLAG].active:return 0
-	var taken=mini(amount,int(pet.hp));var hp=int(pet.hp);pet.hp-=taken
+	var claimed=mini(amount,int(pet.hp));var taken=load("res://game/pet_batch_art_effects.gd").reduce(pet,claimed,"direct");var hp=int(pet.hp);pet.hp-=taken
 	if not area_.is_empty():area_.covered=true
 	s._ev(e,"book_guard_transfer",pet.id,to.id,ID,taken)
-	e[-1].merge({"owner":"hero1","uid":pet[FLAG].uid,"coupon":pet[FLAG].coupon,"original_share":100,"original_reduction":0,"owner_overflow":amount-taken,"source_skill":id,"pet_before":hp,"pet_after":int(pet.hp)})
+	e[-1].merge({"owner":"hero1","uid":pet[FLAG].uid,"coupon":pet[FLAG].coupon,"original_share":100,"original_reduction":0,"owner_overflow":amount-claimed,"source_skill":id,"pet_before":hp,"pet_after":int(pet.hp)})
 	s._ev(e,"damage",att.id,pet.id,id,taken);e[-1].phase="paid_book_guard";e[-1].guard_skill=ID;e[-1].source_pet_uid=pet[FLAG].uid
+	if taken<claimed:e[-1].divine_shield_reduction=claimed-taken
 	if pet.hp==0:s._defeat(e,att.id,pet,id,{"phase":"paid_book_guard"})
-	return taken
+	return claimed

@@ -77,18 +77,27 @@ def report(root,codex):
         item=one(items[e])
         eq={"szName":name+"蛋","strTypeDesc":"宠物蛋","strDesc":"无","uIDAction":"0","uGodBillPrice":"0","uPrice":"0","uEmoneyPrice":price,"ucPackNumLimit":"0","unMonopoly":"16","ucUseRule":"0","usRequiredLevel":"0","ucRequiredProfession":"0","ucRequiredSex":"0","unReqStatus":"0"}
         if not item or not price.isascii() or not price.isdigit() or not 0<int(price)<=1000000 or any(item.get(k)!=v for k,v in eq.items()):continue
-        if item.get("uAmountLimit")=="1":flagged[e]=record;continue
+        if item.get("uAmountLimit")=="1":
+            if len(c)!=86 or any(item.get(k)!="0" for k in ("uIntegralPrice","unArenaTLPrice","unMedalPrice","unContributionPrice","unExploitPrice","ucOnSale")):continue
+            mount=c[84]
+            if not mount.isascii() or not mount.isdigit():continue
+            kind="premium_hold" if int(price)!=3 else ("ordinary" if mount=="0" else "riding")
+            flagged[e]={**record,"mount":mount,"price":int(price),"kind":kind}
+            continue
         if item.get("uAmountLimit")!="0":continue
         candidates[e]=record
         if e!=CRYSTAL:review[e]=record
-    return {"identity_candidates":len(identity),"positive_flag0":len(candidates),"flag1_still_locked":len(flagged),"flag1_ids":sorted(flagged),"crystal_preserved":CRYSTAL in candidates,"rows":dict(sorted(review.items()))}
+    return {"identity_candidates":len(identity),"positive_flag0":len(candidates),"flag1_still_locked":len(flagged),"flag1_ids":sorted(flagged),"flag1_rows":dict(sorted(flagged.items())),"crystal_preserved":CRYSTAL in candidates,"rows":dict(sorted(review.items()))}
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--asset-root",required=True,type=pathlib.Path);p.add_argument("--codex-zip",required=True,type=pathlib.Path);p.add_argument("--check",type=pathlib.Path)
+    p.add_argument("--asset-root",required=True,type=pathlib.Path);p.add_argument("--codex-zip",required=True,type=pathlib.Path);p.add_argument("--check",type=pathlib.Path);p.add_argument("--check-amount1",type=pathlib.Path)
     args=p.parse_args();r=report(args.asset_root,args.codex_zip)
     if args.check:
         expected=json.loads(args.check.read_text("utf-8"))
         r["exact_review_match"]=expected=={"schema":"kx.reviewed-dedicated-egg-links/1","client":"5670","rows":r["rows"]}
+    if args.check_amount1:
+        expected=json.loads(args.check_amount1.read_text("utf-8"))
+        r["exact_amount1_match"]=expected=={"schema":"kx.reviewed-amount1-egg-links/1","client":"5670","rows":r["flag1_rows"]}
     print(json.dumps(r,ensure_ascii=False,indent=2))
-    if args.check and not r["exact_review_match"]:raise SystemExit(1)
+    if (args.check and not r["exact_review_match"]) or (args.check_amount1 and not r["exact_amount1_match"]):raise SystemExit(1)
 if __name__=="__main__":main()

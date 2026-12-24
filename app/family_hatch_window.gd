@@ -119,7 +119,7 @@ func show_family(f:String):
 	family=f;active_idx=-1;selected_binding={};end_hover();cancel_offer();entry.clear()
 	var es=hub.families.by_egg.keys();es.sort()
 	for egg in es:
-		if hub.eligible_family(egg)!=f or (not model.direct_rows.has(egg) and int(profile.inventory.get(egg,0))<1):continue
+		if hub.eligible_family(egg)!=f or ((model.offer_for(egg).is_empty() or model.disabled_reason(egg)!="") and int(profile.inventory.get(egg,0))<1):continue
 		var data=hub.families.by_egg[egg];entry.add_item(data.name);entry.set_item_metadata(entry.item_count-1,egg)
 	if entry.item_count:entry.select(0)
 	quantity.value=1;refresh()
@@ -141,7 +141,7 @@ func refresh():
 	if not claim or not is_instance_valid(claim):return
 	var state=hub.state(profile);var records=state.get("slots",{});var t=hub.now();var egg=select_egg();var available=hub.empty_slots(profile,family).size();var funds=load(Service.P.SPIRIT).ledger(profile)
 	cash.text="已赚灵石：%d　|　空格：%d"%[int(funds.get("balance",0)),available]
-	var r=model.direct_rows.get(egg,{});var held=int(profile.inventory.get(egg,0));var offer=hub.families.by_egg.get(egg,{})
+	var r=model.offer_for(egg);var held=int(profile.inventory.get(egg,0));var offer=hub.families.by_egg.get(egg,{})
 	source_line.text=("%s蛋　持有%d\n%s　原价%s"%[offer.get("name",""),held,family,str(r.price) if not r.is_empty() else "未核"]) if egg!="" else "此系暂无可核实的蛋。"
 	if egg!="" and Service.P.GoldEgg.box_for_egg(egg)!="" and held>0 and r.is_empty():source_line.text="%s蛋　持有%d\n%s　金币礼包已付款，入格不再收费。"%[offer.get("name",""),held,family]
 	source_line.tooltip_text=str(offer.get("basis",hub.families.catalog.status))
@@ -149,6 +149,10 @@ func refresh():
 	preview_held.text="放入 %d 枚已持蛋"%int(quantity.value)
 	preview_exchange.text=("兑换 %d 枚（%d灵石）"%[int(quantity.value),int(r.price)*int(quantity.value)]) if not r.is_empty() else "兑换并入格"
 	preview_held.disabled=held<int(quantity.value) or available<int(quantity.value);preview_exchange.disabled=r.is_empty() or available<int(quantity.value) or model.disabled_reason(egg)!=""
+	if model.limited_rows.has(egg):
+		var left=model.limited_remaining(egg,profile);preview_exchange.disabled=preview_exchange.disabled or left<int(quantity.value)
+		preview_exchange.tooltip_text="本机补完：本种终身可购余%d枚（非原已证限购）。"%left
+	else:preview_exchange.tooltip_text=""
 	var cap=mini(available,model.available_direct_batch(profile,egg)) if egg!="" else 0
 	for n in shortcuts:shortcuts[n].disabled=cap<1 or (int(n)>0 and int(n)>cap)
 	for f in tabs:tabs[f].text=("● " if f==family else "")+f

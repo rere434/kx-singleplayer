@@ -5,6 +5,7 @@ signal asset_missing(skill_id: String, field: String, name: String, reason: Stri
 const ExternalAudio = preload("res://audio/external_audio.gd")
 const EffectLists=preload("res://fx/native_effect_lists.gd")
 var effect_lists=EffectLists.new()
+var pet_direct_media=EffectLists.new()
 var _presentation_scale=1.0
 var audio := ExternalAudio.new()
 var routes := {}
@@ -33,11 +34,14 @@ func setup(asset_root: String, cache_dir: String = "") -> bool:
 	var result: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	if not result is Dictionary or result.get("version", 0) != 1:
 		effect_lists.setup(asset_root,cache_root,{})
+		pet_direct_media.setup_pet_direct(asset_root,cache_root,{},"")
 		audio.setup(asset_root)
 		return false
 	routes = result.get("routes", {})
 	groups = result.get("groups", {})
 	effect_lists.setup(asset_root,cache_root,result)
+	var pet_profile=result.get("petBatchMediaCandidates",{})
+	pet_direct_media.setup_pet_direct(asset_root,cache_root,pet_profile if pet_profile is Dictionary else {},str(result.get("materialPolicy","")))
 	audio.setup(asset_root,result.get("audio", {}))
 	return not routes.is_empty()
 

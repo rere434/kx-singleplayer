@@ -58,7 +58,7 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 		if r.is_empty():continue
 		var amount=Family.incoming(v,int(r.power))
 		if sim.has_method("core_reduce_damage"):amount=sim.core_reduce_damage(v,amount)
-		var actual=mini(int(v.hp),maxi(0,amount));v.hp-=actual
+		var actual=mini(int(v.hp),maxi(0,load("res://game/pet_batch_art_effects.gd").reduce(v,amount,"periodic")));v.hp-=actual
 		sim._ev(e,"damage",str(r.source_id),str(v.id),id,actual);e[-1].merge(Support.stored_proof(r));e[-1].merge({"phase":"tick","source_status_group":r.status_group,"source_event_group":r.tick_group,"target_body":str(v.source_appearance)})
 		r.turns=int(r.turns)-1
 		if v.hp<=0:

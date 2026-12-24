@@ -58,3 +58,27 @@ static func validate(src,codec)->Dictionary:
 	var order=original.keys();order.sort();var serial=PackedStringArray()
 	for k in order:serial.append(original[k])
 	return result if "\n".join(serial).sha256_text()==SIG else {}
+
+const Native=preload("res://game/personal_depot_native_grade.gd")
+static func custody_candidate(id)->bool:return Native.weapon(id)
+static func custody_issued(p:Dictionary,id:String,uid:int)->bool:
+	if not custody_candidate(id):return false
+	var role=School.Role.get_role(p)
+	var school=1 if id.begins_with("420") else int(School.Src.CLASSES.get(id.left(3),[0])[0])
+	if role.is_empty() or int(role.school_id)!=school:return false
+	var titles=load("res://game/premium_weapon_title.gd")
+	if p.has(titles.KEY):
+		var info=titles.state(p)
+		if info.is_empty():return false
+		# The source title survives bank custody; it is not an inventory
+		# receipt and must be checked against the stored physical UID.
+		var matches=[]
+		for who in info.titles:
+			var t=info.titles[who]
+			if t.item==id or who==str(uid):matches.append([who,t.item])
+		if not matches.is_empty():
+			return matches.size()==1 and uid>0 and matches[0]==[str(uid),id]
+	if id==Paid.ID:return Paid.verify(p,uid)
+	var key=Paid.LICENSE if school==1 else School.RECEIPTS
+	var license=p.get(key,{})
+	return license is Dictionary and Add.number(license.get(id),1,1)

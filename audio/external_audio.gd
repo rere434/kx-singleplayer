@@ -89,13 +89,13 @@ func shutdown() -> void:
 func _exit_tree() -> void:
 	shutdown()
 
-func setup(asset_root: String, audio_index: Dictionary = {}) -> void:
+func setup(asset_root: String, audio_index: Dictionary = {}, discover_if_empty:bool=true) -> void:
 	shutdown()
 	closed = false
 	source_root = asset_root.simplify_path()
 	if source_root.is_empty(): return
 	inventory = audio_index.duplicate()
-	if inventory.is_empty():
+	if inventory.is_empty() and discover_if_empty:
 		for sub in ["sound", "music"]:
 			var dir := DirAccess.open(source_root.path_join(sub))
 			if dir:

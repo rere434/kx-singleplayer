@@ -14,10 +14,14 @@ const WEAR_TYPES=["131","132","133","134","135","136","160","161","180","181"]
 const Expand=preload("res://game/personal_depot_expansion.gd")
 const Tabs=preload("res://game/personal_depot_tabs.gd")
 const Wpn=preload("res://game/personal_depot_weapon.gd")
+const Native=preload("res://game/personal_depot_native_grade.gd")
 const OPTION_FILES=["ini/shop.dat","ini/skin/default/GUI.ini","ani/Control.Ani","ini/WeaponSkillName.ini"]
 # Single-root cache of verified table facts only; no transactions, player inventory,
 # live world, pending tickets or texture objects cross between windows.
 static var last_catalog={}
+static var last_native=null
+var native=null
+var native_attempted=false
 var cache_hit=false
 const BASE_SLOTS=40
 const BASE="res://rules/personal_item_depot.json"
@@ -82,7 +86,7 @@ func _catalog_stamp(reader)->Dictionary:
 	return snapshot
 func open(base:String)->bool:
 	root=base;source.open(base);last_error="";records={};names={};max_wear={};art={};wear_sources=[];wear_notice="";weapon_files={};cancel()
-	cache_hit=false
+	cache_hit=false;native=null;native_attempted=false
 	var sig=_catalog_stamp(source)
 	if not sig.is_empty() and last_catalog.get("root") == root and last_catalog.get("stamp")==sig:
 		records=last_catalog.records.duplicate(true);names=last_catalog.names.duplicate();max_wear=last_catalog.max_wear.duplicate();art=last_catalog.art.duplicate();wear_sources=last_catalog.wear_sources.duplicate(true);wear_notice=last_catalog.wear_notice;weapon_files=last_catalog.weapon_files.duplicate(true)
@@ -165,6 +169,11 @@ static func wearable_id(id)->bool:
 	return id is String and id.length()==6 and id.left(3) in WEAR_TYPES and id.right(3) in ["000","010","020","030"]
 static func is_worn(p:Dictionary,id:String)->bool:
 	if preload("res://game/second_weapon_guard.gd").held(p,id):return true
+	# A later/corrupt reserve registration must not allow the same high
+	# weapon to cross into the warehouse even though current Alt+X is narrow.
+	if Wpn.custody_candidate(id) and p.has("singleplayer_second_weapon_slot_v1"):
+		var reserve=p["singleplayer_second_weapon_slot_v1"]
+		if not reserve is Dictionary or reserve.get("item")==id:return true
 	for key in ["equipment_slots",Armor.KEY]:
 		var slots=p.get(key,{})
 		if not slots is Dictionary or id in slots.values():return true
@@ -183,34 +192,73 @@ static func state(p:Dictionary)->Dictionary:
 	if not st is Dictionary or st.size()!=4 or st.get("schema")!=1 or st.get("owner")!=o or not Add.number(st.get("rev"),0,2147483647) or not st.get("slots") is Dictionary or st.slots.size()>capacity:return {}
 	var occupied={};var weapons={}
 	for m in a.pieces.values():
+		if occupied.has(int(m.uid)):return {}
 		occupied[int(m.uid)]=true
 		var donor=m.get("advanced_add",{}).get("promotion",{}).get("donor_uid",0)
-		if int(donor)>0:occupied[int(donor)]=true
+		if int(donor)>0:
+			if occupied.has(int(donor)):return {}
+			occupied[int(donor)]=true
 	for j in paired.pieces.values():
+		if occupied.has(int(j.uid)):return {}
 		occupied[int(j.uid)]=true
 		var donor=j.get("mark",{}).get("advanced_add",{}).get("promotion",{}).get("donor_uid",0)
-		if int(donor)>0:occupied[int(donor)]=true
+		if int(donor)>0:
+			if occupied.has(int(donor)):return {}
+			occupied[int(donor)]=true
 	for idx in st.slots:
 		var item=st.slots[idx]
-		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,capacity) or not item is Dictionary or item.size()!=2 or (not item.get("id") in Gear.IDS and not wearable_id(item.get("id")) and not Wpn.candidate(item.get("id"))) or not plain_mark(item.get("mark")):return {}
-		if Wpn.candidate(item.id):
-			if weapons.has(item.id) or not Wpn.issued(p,item.id,int(item.mark.uid)):return {}
+		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,capacity) or not item is Dictionary or item.size()!=2 or not Native.candidate(item.get("id")) or (not plain_mark(item.get("mark")) and not Native.shape(p,item.id,item.mark)):return {}
+		if Wpn.custody_candidate(item.id):
+			if weapons.has(item.id) or not Wpn.custody_issued(p,item.id,int(item.mark.uid)) or not Add.number(p.inventory.get(item.id,0),0,0):return {}
 			weapons[item.id]=true
 		var uid=int(item.mark.uid)
 		if uid>=int(a.next) or occupied.has(uid):return {}
 		occupied[uid]=true
+		var donor=int(item.mark.get("advanced_add",{}).get("promotion",{}).get("donor_uid",0))
+		if donor>0:
+			if occupied.has(donor) or donor>=int(a.next):return {}
+			occupied[donor]=true
 	return st
 static func blocked(p:Dictionary)->bool:
 	for key in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 		if p.has(key) and not ((p[key] is Dictionary or p[key] is Array) and p[key].is_empty()):return true
 	return false
 func cancel():pending={};who={}
+func ensure_native(p:Dictionary,extra:String="")->void:
+	# Retain the fast common path: an ordinary character with no enhanced or
+	# higher-grade inventory/warehouse never loads the full secondary catalog.
+	var ids={};var a=Add.inspect(p);var bank=p.get(KEY,{})
+	if a.is_empty() or not p.get("inventory") is Dictionary or not bank is Dictionary or not bank.get("slots",{}) is Dictionary:return
+	for id in p.inventory:
+		if id is String and Native.candidate(id) and (not names.has(id) or (a.get("pieces",{}).has(id) and not plain_mark(a.pieces[id]) and (native==null or not native.rows.has(id)))):ids[id]=true
+	for item in bank.get("slots",{}).values():
+		if item is Dictionary and Native.candidate(item.get("id")) and (not names.has(item.id) or (not plain_mark(item.get("mark")) and (native==null or not native.rows.has(item.id)))):ids[item.id]=true
+	if extra!="" and Native.candidate(extra) and not names.has(extra):ids[extra]=true
+	if ids.is_empty():return
+	if native==null:
+		if native_attempted:return # missing/partial source does not retry on hover
+		native_attempted=true
+		if last_native!=null and last_native.root==root and last_native.reusable():
+			# Share only already verified immutable rows, never an old window's
+			# per-transaction child proof after its source might have changed.
+			native=Native.new();native.root=root;native.proof=last_native.proof;native.rows=last_native.rows.duplicate(true)
+		else:
+			var n=Native.new()
+			if not n.load_source(root):return
+			native=n
+			if n.reusable():
+				last_native=Native.new();last_native.root=root;last_native.proof=n.proof;last_native.rows=n.rows.duplicate(true)
+	for id in ids:
+		if native.row_current(id,false):
+			var row=native.rows[id]
+			names[id]=str(row.get("szName",row.get("name",id)));max_wear[id]=Add.wear_cap(row)
 func options(p:Dictionary)->Array:
 	var st=state(p);var opts=[]
+	if not st.is_empty():ensure_native(p)
 	if st.is_empty():return opts
 	for id in names:
 		if not Add.number(p.inventory.get(id),1,999999):continue
-		if not Wpn.candidate(id) or Wpn.issued(p,id,int(Add.record(p,id).get("uid",0)) if id==Wpn.Paid.ID else 0):opts.append(id)
+		if not Wpn.custody_candidate(id) or Wpn.custody_issued(p,id,int(Add.record(p,id).get("uid",0))):opts.append(id)
 	return opts
 func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	if not current(false):return no("原资料变化，未存取。")
@@ -218,9 +266,10 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	if cfg.is_empty():return no("物仓调参无效，请先恢复设置。")
 	if st.is_empty() or st.rev>=2147483647 or blocked(p):return no("人物、背包、物仓、锁定或UID记录异常，不转移。")
 	if not Add.number(idx,1,Expand.cap(p)):return no("仓位不得超过实际已开的容量。")
-	if Wpn.candidate(id):
+	ensure_native(p,id)
+	if Wpn.custody_candidate(id):
 		var signing=Add.record(p,id) if op=="deposit" else st.slots.get(str(idx),{}).get("mark",{})
-		if not Wpn.issued(p,id,int(signing.get("uid",0))) or not Add.number(p.inventory.get(id,0),1 if op=="deposit" else 0,1 if op=="deposit" else 0):return no("本门普通武器须已有唯一签发记录和相符的实物数量，不能覆盖、重购或进错仓。")
+		if not Wpn.custody_issued(p,id,int(signing.get("uid",0))) or not Add.number(p.inventory.get(id,0),1 if op=="deposit" else 0,1 if op=="deposit" else 0):return no("本门普通武器须已有唯一签发记录和相符的实物数量，不能覆盖、重购或进错仓。")
 		if op=="deposit":
 			for item in st.slots.values():
 				if item.id==id:return no("此唯一武器已在仓内。")
@@ -234,11 +283,15 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 		if is_worn(p,id):return no("请先卸下该ID的实际佩戴件。")
 		var mark=a.pieces.get(id,{})
 		if not mark.is_empty():
-			if not plain_mark(mark) or int(mark.get("wear",-1))>int(max_wear.get(id,0)):return no("本阶段只收普通或仅有磨损的实物；强化、绑定、镶嵌或封印件留在原处。")
+			if int(mark.get("wear",0))>int(max_wear.get(id,0)):return no("本件磨损超出原物品耐久。")
 			m=mark.duplicate(true);after.pieces.erase(id)
 		else:
 			if int(a.next)>=1000000000:return no("实物编号已满。")
 			m={"uid":int(a.next),"rank":0,"points":0,"wear":0};after.next=int(a.next)+1
+		if (not mark.is_empty() and not plain_mark(mark)) or (not id in Gear.IDS and not wearable_id(id) and not Wpn.candidate(id)):
+			if native==null:return no("本件增强或非旧普通货位，需当前原品级来源。")
+			var issue=native.issue(p,id,mark)
+			if issue!="":return no(issue)
 		y.slots[key]={"id":id,"mark":m}
 		c.inventory[id]=int(p.inventory[id])-1
 		if c.inventory[id]==0:c.inventory.erase(id)
@@ -246,13 +299,17 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 		if not y.slots.has(key) or y.slots[key].id!=id or not names.has(id) or not Add.number(p.inventory.get(id,0),0,999998):return no("所选仓位或背包状态已变，不能取出。")
 		if a.pieces.has(id) or is_worn(p,id):return no("背包中同ID已有独立标记件或已佩戴；先处理该件，不能覆盖或暗换。")
 		m=y.slots[key].mark.duplicate(true)
-		if int(m.wear)>int(max_wear.get(id,0)):return no("仓中磨损超出这件原装备耐久。")
+		if int(m.get("wear",0))>int(max_wear.get(id,0)):return no("仓中磨损超出这件原装备耐久。")
+		if not plain_mark(m) or (not id in Gear.IDS and not wearable_id(id) and not Wpn.candidate(id)):
+			if native==null:return no("已存原增强装备保留，需恢复当前原资料后领取。")
+			var issue=native.issue(p,id,m)
+			if issue!="":return no(issue)
 		y.slots.erase(key);after.pieces[id]=m
 		c.inventory[id]=int(p.inventory.get(id,0))+1
 	else:return no("未知操作。")
 	c[Add.KEY]=after;y.rev=int(y.rev)+1;c[KEY]=y
 	if state(c).is_empty():return no("个体账不平，未移动。")
-	return {"ok":true,"candidate":c,"uid":int(m.uid),"wear":int(m.wear),"rev":int(st.rev),"message":"%s %s（UID %d，磨损 %d），第%d格。" % [("存入" if op=="deposit" else "取回"),names[id],int(m.uid),int(m.wear),idx]}
+	return {"ok":true,"candidate":c,"uid":int(m.uid),"wear":int(m.get("wear",0)),"rev":int(st.rev),"message":"%s %s（UID %d，磨损 %d），第%d格。" % [("存入" if op=="deposit" else "取回"),names[id],int(m.uid),int(m.get("wear",0)),idx]}
 func quote(p:Dictionary,op:String,id:String,idx:int,here:Callable)->Dictionary:
 	cancel()
 	if not here.is_valid() or not here.call():return no("须在实际秦老板柜台。")

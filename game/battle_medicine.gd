@@ -129,7 +129,9 @@ func preview(p:Dictionary,sim,id:String,target:String,token:String,root:String,o
 	if int(p.inventory.get(id,0))<1:return err("实际背包没有这件药。")
 	var with_=int(u[key]);var highest=int(u["max_"+key])
 	if with_<0 or highest<=0 or with_>=highest:return err("当前数值已满或无效，不浪费药，也不消耗行动。")
-	var delta=mini(highest-with_,int(item.amount))
+	var nominal=int(item.amount)
+	if key=="hp":nominal=load("res://game/pet_batch_art_effects.gd").heal(u,nominal,"medicine")
+	var delta=mini(highest-with_,nominal)
 	return {"ok":true,"name":item.name,"stat":key,"from":with_,"to":with_+delta,"gain":delta,"nominal":item.amount,"actor":target}
 func use(p:Dictionary,sim,id:String,target:String,token:String,root:String,ordinary:bool,write:Callable)->Dictionary:
 	var plan=preview(p,sim,id,target,token,root,ordinary)

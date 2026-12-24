@@ -73,6 +73,7 @@ func setup(profile:Dictionary,root_:String,world,save_cb:Callable)->bool:
 	if not is_instance_valid(world) or world.state().get("source")!=root_ or not save_cb.is_valid() or not Depot.onsite(world.state(),world.can_talk_source_quest(false)):return false
 	p=profile;host_world=world;write=save_cb
 	if not system.open(root_):return false
+	system.ensure_native(p)
 	expansion.d=system
 	name="PersonalItemDepot";title="秦老板 · 个人物品仓库";transient=true;exclusive=true;size=Vector2i(710,408);min_size=Vector2i(690,402)
 	content=HBoxContainer.new();add_child(content);content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);content.add_theme_constant_override("separation",10)
@@ -120,7 +121,7 @@ func rebuild()->void:
 	draw_generation+=1
 	for child in item_list.get_children():item_list.remove_child(child);child.queue_free()
 	var view=active();var st=view.state(p);var records=st.get("slots",{})
-	catalog_title.text="人物背包　·　"+{"regular":"已核普通装备","food":"可作原菜谱投入的食材","herb":"原草药（按原ID逐份存取）"}[tab]
+	catalog_title.text="人物背包　·　"+{"regular":"已核装备","food":"可作原菜谱投入的食材","herb":"原草药（按原ID逐份存取）"}[tab]
 	for mode in tab_buttons:tab_buttons[mode].disabled=(mode==tab)
 	var n_regular=Depot.state(p).get("slots",{}).size();var n_herb=Depot.Tabs.herbs(p).get("slots",{}).size()
 	var n_food=Depot.Tabs.foods(p).get("slots",{}).size();var can=live() and not st.is_empty();group.text="%d/%d　%d/%d"%[n_regular+n_herb+n_food,Depot.Expand.cap(p),page+1,last_page()+1];more.disabled=not can;group.tooltip_text="本机保守合计：常规%d格，草药%d格，烹饪%d格；未推定每类各40格。"%[n_regular,n_herb,n_food];left_arrow.disabled=page==0;right_arrow.disabled=page>=last_page()
@@ -173,7 +174,18 @@ func detail(id:String,idx:int,row:Dictionary,bag:bool,icon)->Dictionary:
 			fields.append({"label":"个体UID","value":m.get("uid","未核")});fields.append({"label":"追加","value":"+%s"%m.get("rank",0)})
 		fields.append({"label":"已记录磨损/原耐久","value":"%s / %s"%[m.get("wear",0),system.max_wear.get(id,"未核")]})
 		if bag and Depot.is_worn(p,id):why="该ID正在佩戴／预留，先主动卸下。"
-		elif not m.is_empty() and not Depot.plain_mark(m):why="强化或特殊标记件不属于当前普通仓范围。"
+		elif not m.is_empty() and not Depot.plain_mark(m):
+			if m.has("binding") or m.has("seal") or m.has("soul_offer"):why="绑定、封印或待选择附灵件不可转移。"
+			elif system.native==null or not system.native.rows.has(id):why="增强原来源尚未核，保留原实体。"
+		if system.native!=null and system.native.rows.has(id):
+			var fact=system.native.rows[id]
+			fields.append({"label":"需求等级/品质","value":"Lv.%s / %s"%[fact.get("usRequiredLevel",fact.get("level","")),fact.get("quality_rank","")]})
+			fields.append({"label":"原属性","value":system.native.proof.statline(id)})
+		if m.has("socket"):fields.append({"label":"已开孔/宝石","value":"%s / %s"%[m.socket.get("holes",0),"、".join(PackedStringArray(Depot.Add.socket_gems(m)))]})
+		var special=PackedStringArray()
+		for k in ["refine","soul","nimbus","dragon","advanced_add"]:
+			if m.has(k):special.append({"refine":"精炼","soul":"附灵","nimbus":"灵气","dragon":"龙魂","advanced_add":"高级追加"}[k])
+		if not special.is_empty():fields.append({"label":"保留独立原记录","value":"、".join(special)})
 	else:fields.append({"label":"原单格上限","value":Depot.Tabs.limit(id)})
 	if Depot.blocked(p):why="人物存在异常锁定／绑定记录，暂不移动。"
 	return {"title":str(active().names.get(id,id)),"icon":icon,"subtitle":{"regular":"人物普通装备","food":"烹饪材料","herb":"原草药"}[tab],"rows":fields,"description":"真实存取保留物品身份，一次仅移动一件／一单位；无银两消耗。","reason":why,"right_hint":"右键快捷存入1件（同ID可叠格优先）" if bag else "右键取回1件（不改变个体UID）"}

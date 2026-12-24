@@ -1,0 +1,1 @@
+{"schema":"kx.pet-batch-divine/1","adjacency":"nearest_euclidean","cleanse_chance":"per_target","refresh":"replace","damage_scope":"direct_and_periodic","heal_scope":"skills_and_regen","rounding":"nearest"}

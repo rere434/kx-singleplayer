@@ -159,6 +159,7 @@ static func tick(sim,e:Array,v:Dictionary,timing:String="personal_turn")->bool:
 	var base=int(v.max_hp) if r.policy.hp_basis=="current_maximum" else int(r.cast_maximum)
 	var requested=roundi(float(base)*int(r.bleed_pct)/100.) if r.policy.rounding=="nearest" else floori(float(base)*int(r.bleed_pct)/100.)
 	var pending=sim.core_reduce_damage(v,requested) if r.policy.mitigation=="core_and_family" else requested
+	pending=load("res://game/pet_batch_art_effects.gd").reduce(v,pending,"periodic")
 	var old=int(v.hp);var actual=clampi(pending,0,old);v.hp-=actual
 	var meta=r.duplicate(true);meta.merge({"phase":"rend_tick","tick_timing":timing,"hp_basis":base,"hp_before":old,"hp_after":v.hp,"requested_damage":requested,"remaining_after":int(r.turns)-1},true)
 	sim._ev(e,"damage",r.source_seat,v.id,r.skill,actual);e[-1].merge(meta,true)

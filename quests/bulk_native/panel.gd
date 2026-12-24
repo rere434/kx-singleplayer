@@ -35,14 +35,17 @@ var slot=""
 var profile_owner={}
 var confirm:ConfirmationDialog
 var intent={}
+var cemetery_link
 func setup(j,a):
 	name="BulkNativeQuest";journal=j;app=a;world=j.world;source=a.source;slot=a.SLOT;profile_owner=a.profile
 	world.map_changed.connect(func(_id):routed="";if rules!=null:rules.cancel())
+	cemetery_link=preload("res://quests/local_routes/cemetery_story_host.gd").new();add_child(cemetery_link);cemetery_link.setup(self)
 func alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and app.source==source and app.SLOT==slot and is_same(app.profile,profile_owner) and not app.training and not app.block_save and world.state().external and not world.state().tour and not (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")
 func _exit_tree():
 	if worker!=null:worker.wait_to_finish();worker=null
 func cancel():
+	if is_instance_valid(cemetery_link):cemetery_link.close()
 	routed="";intent={};pending=""
 	if rules!=null:rules.cancel()
 	if is_instance_valid(confirm):confirm.hide()
@@ -83,6 +86,7 @@ func create():
 	go=button(a,"BulkWalk","走向原NPC",walk)
 	act=button(a,"BulkConfirm","本人确认",preview)
 	button(a,"BulkRescan","重读本机",read_);
+	button(a,"BulkCemeteryLink","墓地行旅",cemetery_link.open)
 	button(a,"BulkClose","关闭",cancel)
 	confirm=ConfirmationDialog.new();confirm.title="本人明确确认";confirm.ok_button_text="确认";confirm.cancel_button_text="取消";win.add_child(confirm);confirm.confirmed.connect(commit);confirm.canceled.connect(func():intent={})
 func show_():
@@ -195,7 +199,9 @@ func refresh():
 			var here_=rules.actual(world,n)
 			go.disabled=not here_ and not local_map_allowed(n)
 			go.text="走向当前原NPC" if here_ else "前往本机原图并寻路"
-			if go.disabled:text_+="共享物理图须既有可靠原域入口，不能从普通图名赋域。\n"
+			if go.disabled:
+				text_+="共享物理图须既有可靠原域入口，不能从普通图名赋域。\n"
+				if n.domain=="2120":text_+="可用下方墓地行旅：原2110→2120，选用独立本机路径、双原图真实验证。\n"
 			act.disabled=rules.witness.get("id")!=selected or not rules.here(world,n)
 			act.text="当面接取" if real.phase==0 else "当面交付一次"
 			text_+="实际原图就绪；本人到真实原NPC格F后才能确认。"

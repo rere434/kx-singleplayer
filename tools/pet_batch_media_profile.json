@@ -1,0 +1,472 @@
+{
+  "schema": "kx.pet-batch-media-source/1",
+  "client": "5670",
+  "scope": "independent_pet_source_candidates",
+  "skills": {
+    "6101365": {
+      "species": {
+        "200710": "109"
+      },
+      "source_motion": 401,
+      "target_motion": 320,
+      "name_group": "magicname_6101365",
+      "ranks": {
+        "1": {
+          "magic_sha256": "6a1495828e0a0e7b80e9ca27612e606ae3b58048588fa841fe241d1accf67651",
+          "explain_sha256": "a0bd28da56ce803b97588d949809120f6f719084735c4de4bd0aabf5152f1bd7",
+          "status_sha256": null
+        },
+        "2": {
+          "magic_sha256": "4a85ba2113db00581903af48773c104e517923e5f572086c5a861aef90b3ff72",
+          "explain_sha256": "92f02035cea9062a429488d4828bac792428bab345bf775a7c495fa7ebf43dbe",
+          "status_sha256": null
+        },
+        "3": {
+          "magic_sha256": "6f71cd82b6c3a94d682a9a65350ab0de6552a09858df4f8d7d9275794dd464d7",
+          "explain_sha256": "7a9d1d9e87383a9bf94fe7ace13bfcb2c3bbb27a5cdbcfbbcd66d9da05207b43",
+          "status_sha256": null
+        },
+        "4": {
+          "magic_sha256": "c39d067fb585a89031f41d2a52fbb8d06fb45a401eb01500620cfbd4877ccc8b",
+          "explain_sha256": "8f4bce904e97637dbb98cc193197b65163a091652dedb49cecec97086f503728",
+          "status_sha256": null
+        },
+        "5": {
+          "magic_sha256": "77d0a20fa136f895392e59cb8f398993c2031ed95187b95a8c09d4493253397e",
+          "explain_sha256": "37a17c9061b165ed1c7c0f709bcbc41705076af0ada0c852e5c7e16fda354cdb",
+          "status_sha256": null
+        },
+        "6": {
+          "magic_sha256": "699982567f48c89610bd106982b85984b60cc08aa11fec104f2129db16c582ea",
+          "explain_sha256": "1e9807bfe78d5ad5be4872cc8f22f2cf04c0aa175daaa714883065f7560d6389",
+          "status_sha256": null
+        },
+        "7": {
+          "magic_sha256": "df81f5e81c63df65e3e247818bf10110a72985140ba1cec8e61555db2dc67671",
+          "explain_sha256": "2e6f25cc63276da4b8b1394c274930cc7e4226c67888731eb87e3d5f9e057264",
+          "status_sha256": null
+        },
+        "8": {
+          "magic_sha256": "a9a7a5ba08b28008644c6df97f131eed48b8136ea38c2714f9011d4b0b351e39",
+          "explain_sha256": "2054a1e5a7bc826a159166f14ab46207b647c1e5ffaa7b72e98af8ba5a18f6d9",
+          "status_sha256": null
+        },
+        "9": {
+          "magic_sha256": "b18cf7fb46b807bb081040da03ffd09083f4b48d54ec77fe72e8a2258b82d1d8",
+          "explain_sha256": "b1b2b1fc5291c43ee2c2571acd25d4dc87664ad4845d0374cc52cedad8c9a6fe",
+          "status_sha256": null
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "hfol_chrose"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "magicpet_shot_ac2"
+        }
+      ],
+      "inactive_groups": [
+        {
+          "phase": "intone",
+          "anchor": "caster",
+          "field": "strIntoneEffect",
+          "name": "pet_fire"
+        }
+      ],
+      "status_group": "NULL",
+      "event_group": "NULL"
+    },
+    "6101361": {
+      "species": {
+        "401700": "412"
+      },
+      "source_motion": 401,
+      "target_motion": 320,
+      "name_group": "magicname_6101361",
+      "ranks": {
+        "1": {
+          "magic_sha256": "74b0244a74b83fbaa008328f5a3e3ee51376b35f53993382e37bdb4e7df52e11",
+          "explain_sha256": "5e7efbf684c65e3c048d2978ebea569e766ea204f3e95579e077ab952f18ece1",
+          "status_sha256": null
+        },
+        "2": {
+          "magic_sha256": "465afe295bedc73a2cffb60baa18eaa41cba5e9f55a213c602f48ab90bf2b7d4",
+          "explain_sha256": "573eae78520c62b3d1faa0e0c9e5817f52ab2b434f34bcbad796b76b74a1cd72",
+          "status_sha256": null
+        },
+        "3": {
+          "magic_sha256": "1b5fb228f431cce64445ec8c5ffd11cd2e4c5219126d67760edba1734f07a308",
+          "explain_sha256": "5d1fffb01295ce5ccd35f8a459b021bca449cf66434d77948321db12b97ff60e",
+          "status_sha256": null
+        },
+        "4": {
+          "magic_sha256": "5537882a90f95a89639764f42ea3040d1b2f0b220aa50f78468155e8b9e735b1",
+          "explain_sha256": "87bf1eac113119bdb7550cca96b691dbd306daab1ff292d32cbac89161690673",
+          "status_sha256": null
+        },
+        "5": {
+          "magic_sha256": "0cdd994d6a1e0a8bc12e6dbe46854a42e4666645994447dff6f53ef30467b900",
+          "explain_sha256": "8303a3cab4c0529360c59d9f5eb203ec0678d6709dace91e994d79516625f803",
+          "status_sha256": null
+        },
+        "6": {
+          "magic_sha256": "0f8270d0c4146a35a1e17ac1fe38b2569b26569a218cddb8db5f15d4070d1109",
+          "explain_sha256": "3f288acf24bb824e5ce35b847b998cd977f95e3b2fe7dee068d9c3c45d229208",
+          "status_sha256": null
+        },
+        "7": {
+          "magic_sha256": "336fba602c2912bfe197fb1d443c19be0d52024e374c0277eac1db6e383dd8ef",
+          "explain_sha256": "df629813e52bcb39b6e874710c240c63be18bb7619fd2b0c86d0321c0b86f5eb",
+          "status_sha256": null
+        },
+        "8": {
+          "magic_sha256": "bd983f5543be04ff0c7ccf87816e064f1871316bd061b4f27b61de24a3326dac",
+          "explain_sha256": "87e938b5e608c7a20a74585dc57d54e682393af6286cccb53fce291f43bd5e65",
+          "status_sha256": null
+        },
+        "9": {
+          "magic_sha256": "2eaa0ac35da5ff1d5f81174595a9fd26b35cca0bee862a104237cad08e3336bb",
+          "explain_sha256": "ffbff81bd5f0373e9a965d63e249b9c41c1eda34353640f0a5ef93535b8a08c1",
+          "status_sha256": null
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "birth411"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "jumpbody_water"
+        }
+      ],
+      "inactive_groups": [
+        {
+          "phase": "intone",
+          "anchor": "caster",
+          "field": "strIntoneEffect",
+          "name": "pet_fire"
+        }
+      ],
+      "status_group": "NULL",
+      "event_group": "NULL"
+    },
+    "6101354": {
+      "species": {
+        "201100": "105",
+        "201700": "500"
+      },
+      "source_motion": 401,
+      "target_motion": 320,
+      "name_group": "magicname_6101354",
+      "ranks": {
+        "1": {
+          "magic_sha256": "bdc31047287fd471e4acb0c40c6c92a18aa67b259e42e89031835c45de181b9c",
+          "explain_sha256": "f675d6ae355b237a04679da79049f0edec330bff2a5d5fe22508ee1791544bf5",
+          "status_sha256": null
+        },
+        "2": {
+          "magic_sha256": "4e3ba4ca909cba5a3af4977269085c62eacfc6bedf2a6dc841c6477bdd14c947",
+          "explain_sha256": "4970302c2ebafe66789ed7ef26936f416a85d40fe02112084f9f504ee3a067d7",
+          "status_sha256": null
+        },
+        "3": {
+          "magic_sha256": "05125e29dce9bb70ce620ef080a6213c6d42ab667180a3b20e7cb409e46918a3",
+          "explain_sha256": "6c08a216569aeb29eb55cbba7c24d98e1be35e9f17e856cb9275aa5b89173389",
+          "status_sha256": null
+        },
+        "4": {
+          "magic_sha256": "ee0ae28e992b5e189d47dab39bd3dc4569215bd6e811e98fad8b5011d5e2bd49",
+          "explain_sha256": "9b0ae99116b86149b58908189808d01647f55fd6b6861c994e518c1dc8c90ab3",
+          "status_sha256": null
+        },
+        "5": {
+          "magic_sha256": "6d80c40b0f454598c34360e148490842801af68366121af9acef54d01ac29687",
+          "explain_sha256": "a9ac1be85b53cadc17e150be9ec64b1b46b4f48152d26eb8b33290ac008a5ed1",
+          "status_sha256": null
+        },
+        "6": {
+          "magic_sha256": "36dd822324f52f5e54e3cdefc5cb490534b609117fc14e0ba6141575da01b160",
+          "explain_sha256": "8c5f0ac12eb7e1780b2e0b76903765d4c82213eaff3e0d4d4b7d454e82d87b5f",
+          "status_sha256": null
+        },
+        "7": {
+          "magic_sha256": "9fecdc1d53aba65444e3259ff7f41b938f80ce9f0c3201282ceb8048d8731fcc",
+          "explain_sha256": "8c52a6231cd9357a7991e78d5d92b0b5450e979fd89a8c9fd0183c2860674b69",
+          "status_sha256": null
+        },
+        "8": {
+          "magic_sha256": "814e139f0c99e954f7e7e78457ffd75255430c5bd039d117ad767badb79eabec",
+          "explain_sha256": "baa328ec2b43f36e9538fc206f87ed70a9bc81bfceb2cbecb8a4e4a00e789284",
+          "status_sha256": null
+        },
+        "9": {
+          "magic_sha256": "4ce51be897ee95695a94989a4cc6770eba33075ae47f5c11496d7397bee1fab7",
+          "explain_sha256": "02a24f0cc8f261b4f00263638da71087fb00372246fa435c1944eb562c733174",
+          "status_sha256": null
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "monster104_401"
+        },
+        {
+          "phase": "hit",
+          "anchor": "screen",
+          "field": "strGScreenEffect",
+          "name": "elementabsorb_destroy"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "eud_skill_61101401_start"
+        }
+      ],
+      "inactive_groups": [],
+      "status_group": "NULL",
+      "event_group": "NULL"
+    },
+    "6101359": {
+      "species": {
+        "100800": "465"
+      },
+      "source_motion": 950,
+      "target_motion": 0,
+      "name_group": "magicname_6101359",
+      "ranks": {
+        "1": {
+          "magic_sha256": "dc7df18486b1a6f4cfdadd770c2bd079a84939246874ab91ddfef80a6ba240a6",
+          "explain_sha256": "b954de0aade90472069f3229f76bc1c64fb2e841c9633f4493eb51ca1e415b61",
+          "status_sha256": "dddfd2c6db1a7d35dfad2c3765269833cbcd538fb49fa5b1f1f3a31d388be94d"
+        },
+        "2": {
+          "magic_sha256": "0b1fa7ef68b31b55c12d659b8d40557988abaa4bc236e638b698943233fc7d0c",
+          "explain_sha256": "b849d8d8f495d75b9645fa173aa54c728ffa7a5713ba8d03554621d034afbca6",
+          "status_sha256": "8804b4b078462b6f44e9c0f4eaddc2d12812380692c8962a482db470a73de594"
+        },
+        "3": {
+          "magic_sha256": "dea90b79d0eb72ee4a88728ac3ea28b87f7bf8be185e2770a4c8cbb6fce38c30",
+          "explain_sha256": "eb4b7c047c33ba4b73a7d883e69724d2eb3a2873b160d2b857e12c107be93ee8",
+          "status_sha256": "a0a3de7fdefd0743774fa5a26d7b72329380b9f43c5e75dfbfdfc142c9d26ada"
+        },
+        "4": {
+          "magic_sha256": "e17bcb45a257fb3bd7f958e30fdb93906f9908b1fa9226ee860212b47eefd939",
+          "explain_sha256": "2ac91715b8b5c5c0f0c1c7d491793908f83f7f2bdc0369c872fbfa5001a24dc6",
+          "status_sha256": "ae61c54025e6be8e538275b5e395397a0d9c33809368ff821f7e709244861431"
+        },
+        "5": {
+          "magic_sha256": "a0787db07b27bf6b4cbabbc64c33d454f94ef92e2d6e52dc48e37e5d943b1637",
+          "explain_sha256": "9cef63b2221c3c4e1ff51464cc5af89df9c1fc9f7582333dc7e744685a5dbbca",
+          "status_sha256": "2f7477e3a50a774641690e89424448d957e8b4c308049ef62e8d6be7b94986d9"
+        },
+        "6": {
+          "magic_sha256": "685f83c78cec3d6952d13153c72a827277b743cba30016003bd990700fc1d056",
+          "explain_sha256": "fe2d1a4971a3ff28ce27dbc827833edea7f22f096192ea80d5f2181a8a1e2e60",
+          "status_sha256": "ac538b9d77569394672aab86b2da7769e0baf8fb6433d5dcbb45e316d9520596"
+        },
+        "7": {
+          "magic_sha256": "a0ab8c9bf5985839475d3dff4ad92888b69415f26f4efc3cce487464cadf03d9",
+          "explain_sha256": "721ec4b365a64e3eb154379de2330f3b79d6cf7eb04aa0ff0347141b3a061be6",
+          "status_sha256": "c504d1489ff2c57bc5fa8b787f7ea2dfa9ffb6b96904ffb38aff26d641811ac9"
+        },
+        "8": {
+          "magic_sha256": "30298a74deed0840e949b91ffd3e08a734d427583942a602534cae6317609f14",
+          "explain_sha256": "03b771b969875a9eec323b8b31935608586add48ff968784539ce0005d361581",
+          "status_sha256": "86c27fc06aef13ea3a95f48cfb6cdcd3803affcc83435834ffa925e64596fc70"
+        },
+        "9": {
+          "magic_sha256": "22c1abd4151eb94e2eb2989145ce17cfb3ed054ba3d2fead86054cbc109735e7",
+          "explain_sha256": "e3bb84c8b54708719bcb048a05b46b2ab9bf428c0e85b3002cda5acb60f642c8",
+          "status_sha256": "023bf336afae240b263e8025cff5d94c89a176e65eeaa096ecf3c7668c880c71"
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "tj-lijing"
+        },
+        {
+          "phase": "hit",
+          "anchor": "screen",
+          "field": "strGScreenEffect",
+          "name": "magic_200084_screen"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "skill233"
+        }
+      ],
+      "inactive_groups": [],
+      "status_group": "beat_607s",
+      "event_group": "NULL"
+    },
+    "6101380": {
+      "species": {
+        "403000": "501"
+      },
+      "source_motion": 950,
+      "target_motion": 0,
+      "name_group": "magicname_6101380",
+      "ranks": {
+        "1": {
+          "magic_sha256": "04bfa691be353dca74f19930b20f3e63d951743569da9651155f3e6b82fbecd1",
+          "explain_sha256": "b5694ee5c67e534b0316f59d51fdc45e40b54ca42212d36cb73d30bb9d000f72",
+          "status_sha256": null
+        },
+        "2": {
+          "magic_sha256": "82e9c0a9e329f3d983e9fee5193c36cbcb6802b63040e043947fb1151d6ee126",
+          "explain_sha256": "e723c8244feb4a1cedcb2ea72ded003424e3c56fbf499f151c71f14d7fe4555b",
+          "status_sha256": null
+        },
+        "3": {
+          "magic_sha256": "56e7b3ea32d2a31d1167cfb416ba88cb0f6d454c7335b1b7782532ea952eeeea",
+          "explain_sha256": "ad3e96a011f9ceb4edd75705b2d034ce99ecebb365953e9c82e6be3e2ce7d922",
+          "status_sha256": null
+        },
+        "4": {
+          "magic_sha256": "949fa7f53cf66f26e906e4163c691032e99947026b0cd3287b0dd5e63ec93f04",
+          "explain_sha256": "c912a593fdc9190bb4ba33582f2c68926b4094447a8704628766ad4569f8edbc",
+          "status_sha256": null
+        },
+        "5": {
+          "magic_sha256": "a58696f9243814bbc4e050fa69a9c689d543ab21e6c15c5202ee6b7066b81b4c",
+          "explain_sha256": "bd2773ffc50f06b596763588784d771997b202a42f635fa54e63145945e5ae17",
+          "status_sha256": null
+        },
+        "6": {
+          "magic_sha256": "b2f7bb03494b640bfb3e38e761a5ddbea29c2377046dbb9b22fe43bcc87eb6d8",
+          "explain_sha256": "3011520066ac2e1480cf8eeac135112effd654d55c40394699c6a23982749e76",
+          "status_sha256": null
+        },
+        "7": {
+          "magic_sha256": "8584bdb6720a33a17b86f72a819ae9bf14e5de7b3b214d06d46f8d1d53ffb414",
+          "explain_sha256": "cfca2e3244468ce0ab494901cf9bd5d4a130943f25f410a799c091b51876c6db",
+          "status_sha256": null
+        },
+        "8": {
+          "magic_sha256": "802e0601d3988fc791c7fa8a674f30d08157068b0b37ea72fcd79aab128b3ae2",
+          "explain_sha256": "b3709884029fe9299f87a8cc8d33479088f6926c857ed913b4eff08ba15774e5",
+          "status_sha256": null
+        },
+        "9": {
+          "magic_sha256": "eb13160d44b2244f6ad966f2a3dbabd5e6f25dbc711b83a45c293f0e490b5b88",
+          "explain_sha256": "4521c468dbbac1d3aa7c7ec7fbc83feba0666d16a8adc0f20d46a0c88262d5e1",
+          "status_sha256": null
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "magic_fz_discharge"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "magic_200012"
+        }
+      ],
+      "inactive_groups": [],
+      "status_group": "NULL",
+      "event_group": "NULL"
+    },
+    "6101358": {
+      "species": {
+        "300200": "446"
+      },
+      "source_motion": 950,
+      "target_motion": 0,
+      "name_group": "magicname_6101358",
+      "ranks": {
+        "1": {
+          "magic_sha256": "baaffc4d4542df38c80cc609f43f03c4bc7c7c00b47f82ee3b5ec18bc906803f",
+          "explain_sha256": "b8bf366f1be27282fb7ff269a5ffbbb73d0bb3a45d92866ac24542529349957c",
+          "status_sha256": "6b01746d75e05bb98bfd17c5dcab177337f552b545a8beb3d99e1df45e4560bd"
+        },
+        "2": {
+          "magic_sha256": "e3f9a5be03829d0e19ef650f03576b6404cc43769dc08c7ef07bcb56c221529a",
+          "explain_sha256": "fb6f100e3f44453942b893b5c78c8d998de109a27f9fe984f52fcb21e1a89542",
+          "status_sha256": "1a061712d11683e7c9c96311cc58fa81e69bec788dcc32ce0ef5142d09c57f79"
+        },
+        "3": {
+          "magic_sha256": "b8928c421fa6826574a0e58a5def6c6f2169465ff79eb2e10145218ff7bb0e63",
+          "explain_sha256": "d7ffb064108fe40afeb14336d008e66a2951d905717e612073cc1d97bcacb88c",
+          "status_sha256": "bc2e87a6e9bfa32a93baba1462d7e2ccee213329d695892092630d0f0aa20bdb"
+        },
+        "4": {
+          "magic_sha256": "03b3b8910f0d1c2cb5d7d6515615df96b028657b5f171661a385e745550b1096",
+          "explain_sha256": "0a7e670aab5316c9aa1649c5c5e172bf9eac32fd55aa47cdadde06e358e7ab44",
+          "status_sha256": "2af0773438d19e33357c09e19e149cc04b383894c0eda27b82f6a63b31f4cf2e"
+        },
+        "5": {
+          "magic_sha256": "83d237b3c948d03eba3c9deb503171f652f83166c41134102eb3cf4cafda11f2",
+          "explain_sha256": "59fe00fb7de90fe6537a21acccd8586e9b1c91c14b65c8b08e77f52127848de5",
+          "status_sha256": "ddc4957e4439f5c0d81ddf87cdd206618cc574cdc583d5de91c12864c06cf1ff"
+        },
+        "6": {
+          "magic_sha256": "a50914d4588d1a1c59a42a7bf0182a34b41eecd720d7a766672213a26f7fdd48",
+          "explain_sha256": "017ff26f5edb644958e926565105ff91eaca25052cdbc64e5f2845f1e5b26856",
+          "status_sha256": "f82404d50e8c5a829c1bf9f0fd758b7591038ab82cf94d8c7be8f51a22e098e7"
+        },
+        "7": {
+          "magic_sha256": "2a256164f445511f9c5773df0e144e565d6ee001e5d18a1034c42d27340392c4",
+          "explain_sha256": "26771f964c7b75fec4b3fc0e534d61b503da8cb94a9541e3420b584c499e5c58",
+          "status_sha256": "29826b221f40848c7c4c6e1dc0a3b91a856330c464acd3c8fcad55d98568882a"
+        },
+        "8": {
+          "magic_sha256": "34f54b99ff68bdd5ad518f51f98585b3cdf42c262ad2e1fc64df4f93c4c724bf",
+          "explain_sha256": "479d76ff759f7fa9908a28d50295f06f5264129a8f56f995a8ad1255588936ad",
+          "status_sha256": "e484a8c8e11241a57489d483f30c7bd789afbacbbe20838f9d3c1a983a9211ad"
+        },
+        "9": {
+          "magic_sha256": "3ceda6d6af6e22313995b1c8cdde1eed7b25c3e9dec2f7468d836cb6d0da59b7",
+          "explain_sha256": "05d6cd12cb8772d04b2c8baa4f6b6b3cc2526731f58287ccc2c26f1a4a765af8",
+          "status_sha256": "8c54d501c9734ac7079d8e1f2a6e73ce94ff5c44d8953f62352fab220a33503b"
+        }
+      },
+      "active_groups": [
+        {
+          "phase": "attack",
+          "anchor": "caster",
+          "field": "strAtkEffect",
+          "name": "mouse_magic"
+        },
+        {
+          "phase": "hit",
+          "anchor": "screen",
+          "field": "strGScreenEffect",
+          "name": "magic_300010_screen_5"
+        },
+        {
+          "phase": "hit",
+          "anchor": "target",
+          "field": "strHitEffect",
+          "name": "magicpet_shot_ac2"
+        }
+      ],
+      "inactive_groups": [],
+      "status_group": "eudskill_dead_cyc",
+      "event_group": "NULL"
+    }
+  }
+}

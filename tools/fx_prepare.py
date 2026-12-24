@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import stat, gzip
 from fx_group_cache import Cache, scan_sources, source_record, canonical, filehash, path_guard, atomic_json, guard
+import pet_batch_media
 import atexit
 from plain_config import choose
 from fx_baker import c3, bake
@@ -286,6 +287,11 @@ def main():
     fortitude_seen.add(lv);fortitude_source[lv]=r
 
  if not a.formation_media_only and idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
+ # Reviewed pet source candidates are independent of human skill admission
+ # and personal pet acquisition/payment. Failure leaves their precise
+ # candidates absent without weakening other source preparations.
+ pet_batch_selection=[] if a.formation_media_only else (a.skills or None)
+ pet_batch=pet_batch_media.audit_or_empty(root,pet_batch_selection)
  # Static selection is frozen from the actual Godot source admission (not a
  # list of all spells). Accept only exact route hashes in this user's source.
  selection=Path(__file__).with_name('fx_admitted_rows.json')
@@ -344,7 +350,11 @@ def main():
  else:
   for k,r in routes.items():
    if not idset or k.partition(':')[0] in idset:needed.update(x['name'] for x in r['groups'])
- admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'independent_owned_pet_heal_source_ranks':len(spring_keys) if a.admitted_only else 0,'independent_owned_pet_venom_source_ranks':len(venom_keys) if a.admitted_only else 0,'independent_owned_pet_fortitude_source_ranks':len(fortitude_keys) if a.admitted_only else 0,'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
+ # Only exact, enabled independent routes and same-rank original status
+ # references are admitted by this profile. Dormant intone/name groups do
+ # not enter the admitted-only path via these pet candidates.
+ needed.update(pet_batch['required_groups'])
+ admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'independent_owned_pet_heal_source_ranks':len(spring_keys) if a.admitted_only else 0,'independent_owned_pet_venom_source_ranks':len(venom_keys) if a.admitted_only else 0,'independent_owned_pet_fortitude_source_ranks':len(fortitude_keys) if a.admitted_only else 0,'independent_owned_pet_batch_source_ranks':len(pet_batch['matched']),'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
 
  # Exact source model/action 401 associations for Bamboo Trial and verified
  # local tribulation replacement bodies (not a reconstructed original roster).
@@ -368,6 +378,7 @@ def main():
   # Runtime separately validates species, rank, payment and original body.
   status.update(status_dependencies(root,{'6101385'}))
   status.update({k:v for k,v in fortitude_status.items() if (k if ':' in k else k+':1') in fortitude_keys})
+ status.update(pet_batch['status_dependencies'])
  for refs in status.values():needed.update(refs)
  selected_routes=(r for key,r in routes.items() if key in active_keys) if a.admitted_only else (r for key,r in routes.items() if not idset or key.partition(':')[0] in idset)
  indices={r['actions']['uFlyIndex'] for r in selected_routes if r['actions']['bHasFly']=='1' and r['actions']['uFlyIndex'].isdecimal() and int(r['actions']['uFlyIndex'])>0}
@@ -390,7 +401,7 @@ def main():
 
  # Existing priority source holes are explicit, never filled by similarly named groups.
  # Prioritize actual admitted cast/status/flight/array/trap dependencies even in full-table mode.
- priority=ranked_needed|{'magic_100003_3','conjure-moon'}|set(attachments.get('private_candidate_bake_groups',[]))
+ priority=ranked_needed|set(pet_batch['required_groups'])|{'magic_100003_3','conjure-moon'}|set(attachments.get('private_candidate_bake_groups',[]))
  for k,refs in status.items():
   if (k if ':' in k else k+':1') in active_keys:priority.update(refs)
  for k,refs in arrays.items():
@@ -415,7 +426,7 @@ def main():
  raw_status=raw_status_media.collect(root) if full_table else raw_status_media.empty("not_selected")
  raw_status_keys=set(raw_status['groups'])
  needed.update(raw_status_keys)
- texture_only_keys=compound_leaf_keys|raw_status_keys
+ texture_only_keys=compound_leaf_keys|raw_status_keys|set(pet_batch['required_groups'])
  compound_texture_only=composites.texture_only_dirs(sources,texture_only_keys,dirs)
  def expected_missing():
   out=defaultdict(list);mp=root/'_manifest/manifest_full.tsv.gz'
@@ -491,17 +502,20 @@ def main():
   if composites.load(root)!=compound_meta:raise ValueError('compound source definitions changed during preparation')
   if composites.texture_only_dirs(sources,texture_only_keys,latest)!=compound_texture_only:raise ValueError('candidate DDS-only paths changed during preparation')
   if full_table and raw_status_media.collect(root)!=raw_status:raise ValueError('raw SkillStatus candidate source changed during preparation')
+  if pet_batch_media.audit_or_empty(root,pet_batch_selection)!=pet_batch:raise ValueError('independent pet media source changed during preparation')
   raw_status_out=raw_status_media.attach_prepared(raw_status,groups,runtime_needed,cache)
   # Candidate-only art lives in Cache's content-addressed private work
   # records, but is deliberately absent from effects.json/groups.
   groups={key:value for key,value in groups.items() if key in runtime_needed}
   compound_out=composites.finalize(compound_meta,compound_plans,groups,verified,sources,strict,cache)
   stats=gc.stats()
+  pet_batch['media_proofs']=pet_batch_media.prepared_proofs(pet_batch,groups,verified,sources,strict,cache)
   if direct_stage is not None:
    for g in groups.values():
     if 'src' in g:g['src']='atlases/'+filehash(cache/g['src'])+'.webp'
   if a.formation_media_only:routes={k:v for k,v in routes.items() if k in arrays}
-  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,rawStatusCandidates=raw_status_out,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,runtime_needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed',effectLists=compound_out)
+  pet_batch['prepared_group_states']={n:groups.get(n,{}).get('status','not_prepared') for n in pet_batch['required_groups']}
+  result=dict(version=1,routes=routes,audio=audio,groups=groups,petBatchMediaCandidates=pet_batch,statusDependencies=status,rawStatusCandidates=raw_status_out,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,runtime_needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed',effectLists=compound_out)
  if a.formation_media_only:result.update(runtimePlayback='not_enabled',candidateSchema='kx.formation_effect_candidates/1')
  atomic_json((resume if direct_stage is not None else cache)/('formation-effects.json' if a.formation_media_only else 'effects.json'),result)
  if direct_stage is not None:

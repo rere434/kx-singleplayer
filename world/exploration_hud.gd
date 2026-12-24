@@ -2,6 +2,7 @@ extends Control
 ## Local exploration overlay. Geometry is referenced to two original game screenshots;
 ## calls and numbers come from this project's playable route, not online character state.
 signal quest_journal_requested
+const GuiSound=preload("res://audio/native_gui_sound.gd")
 const AVATAR=preload("res://units/unit_avatar.gd")
 const INK=Color("#231d2cf1")
 const LINE=Color("#c39c63")
@@ -155,6 +156,8 @@ func setup(app,world)->void:
 		var b=_button(str(row[0]),row[4],true);b.name="Action"+str(bottom.size());b.tooltip_text=row[1];b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size",12);b.add_theme_color_override("font_color",Color.TRANSPARENT);b.add_theme_color_override("font_hover_color",Color.TRANSPARENT);b.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)
 		shelf.add_child(b)
+		if row[2]=="Main_TaskBtn":GuiSound.wire(b,host,w._root,"130-1507",row[2],row[4])
+		elif row[2]=="Main_PetOfficialBtn":GuiSound.wire(b,host,w._root,"130-1013",row[2],row[4])
 		var glyph=TextureRect.new() if skin.has(row[2]) else _label(16,GOLD);b.add_child(glyph);glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		if glyph is TextureRect:
 			var tex:Texture2D=skin[row[2]];var atlas=AtlasTexture.new();atlas.atlas=tex;atlas.region=Rect2(tex.get_image().get_used_rect()) if row[2] in ["Shop_CleverRockBtn","Status_OnLinePraNormalIco"] else Rect2(1,5,49,56)

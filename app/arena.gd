@@ -33,6 +33,7 @@ const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
 const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
 const FortitudePresentation=preload("res://fx/pet_fortitude_presentation.gd")
+const BatchPetPresentation=preload("res://fx/pet_batch_presentation.gd")
 const StarBitePresentation=preload("res://fx/pet_star_bite_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -219,6 +220,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge({"6101362":true,"6101363":true,"6101364":true,"6100178":true,"6200178":true})
+	source_skills.merge(BatchPetPresentation.NAMES)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true,"300012":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
@@ -500,6 +502,11 @@ func _sync_control_layers()->void:
 		if not fortitude_ref.is_empty():
 			var key=uid+":"+str(fortitude_ref.name)+":"+str(_seat_generation.get(uid,0))
 			_trap_layer(key,"6101363",fortitude_ref,_chest(uid),wanted)
+		for batch_id in ["6101359","6101358"]:
+			var batch_ref=BatchPetPresentation.status_ref(self,u,batch_id)
+			if batch_ref.is_empty():continue
+			var key=uid+":"+batch_id+":"+str(_seat_generation.get(uid,0))
+			_trap_layer(key,batch_id,batch_ref,_chest(uid),wanted)
 		for id in SecondarySchool.lasting_states(u):
 			var rank_=SecondarySchool.state_rank(u,id)
 			var ref=_exact_status_ref(id,rank_)
@@ -678,6 +685,12 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if BatchPetPresentation.NAMES.has(s) or (e.get("art_scope")=="owned_divine_batch" and BatchPetPresentation.NAMES.has(e.get("incoming_skill",""))):
+			if k=="cast":BatchPetPresentation.present(self,events,event_i)
+			# Real diverted HP loss without a matching source receipt remains
+			# numeric UI only. Never consume it as an additional native hit.
+			elif k=="damage" and e.get("art_scope")!="owned_divine_batch" and amount>0 and actors.has(dst):_pop(dst,"−%d"%amount,Color("#ffde59"))
+			continue
 		if k=="god_power_gain":
 			if actors.has(dst):
 				var gp_note=ImmortalSever.gain_label(source_state,actor_sources,events,event_i)
@@ -1545,6 +1558,7 @@ func _skill_name(id:String)->String:
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
+	if BatchPetPresentation.NAMES.has(id):return str(BatchPetPresentation.NAMES[id])
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])
@@ -1678,6 +1692,8 @@ func paint(c:Node2D,front:bool):
 		if star_melee_label!="":state_labels.append(star_melee_label)
 		var rend_label=preload("res://game/pet_star_bite.gd").label(u)
 		if rend_label!="":state_labels.append(rend_label)
+		var batch_label=preload("res://game/pet_batch_art_effects.gd").label(u)
+		if batch_label!="":state_labels.append(batch_label)
 		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
 		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))

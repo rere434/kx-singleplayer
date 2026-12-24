@@ -233,4 +233,5 @@ static func heal_amount(u:Dictionary,v:Dictionary,base:int,cap:int=0,revive:bool
 	var extra=extra_heal(u,revive)
 	var val=base+extra
 	if cap>0 and not u.get("local_pet_office",{}).get("heal_above_cap",true):val=mini(val,cap)
+	if not revive:val=load("res://game/pet_batch_art_effects.gd").heal(v,val)
 	return clampi(val,0,maxi(0,int(v.max_hp)-(0 if revive else int(v.hp))))
