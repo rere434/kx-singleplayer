@@ -111,6 +111,7 @@ var faces:Dictionary={}
 var face_cache:Dictionary={}
 var control_faces:Dictionary={}
 var control_textures:Dictionary={}
+var tile_sources:Dictionary={};var tile_textures:Dictionary={}
 var _layout_done=false
 var journal_view={}
 var journal_header:Label
@@ -202,25 +203,35 @@ func fill_cage_slots()->void:
 	if cage_grid==null:return
 	for old in cage_grid.get_children():
 		cage_grid.remove_child(old);old.queue_free()
-	var cap=int(system.cfg.local.cage_capacity)
-	cage_capacity_label.text="牢笼空间　%d / %d　　　剩余空间　%d"%[cage_rows.size(),cap,maxi(0,cap-cage_rows.size())]
-	# This demo's 6 slots are two rows of three (the reference shows five columns / 10).
+	var info=system.cage_space(user_profile);var ok=info.get("ok",false);var cap=int(info.get("limit",0));var use_guide=ok and not info.legacy
+	var slots=maxi(cage_rows.size(),10 if use_guide else cap)
+	cage_grid.columns=5 if use_guide else 3
+	cage_capacity_label.text=("牢笼空间　%d / %d　　　剩余空间　%d"%[cage_rows.size(),cap,maxi(0,cap-cage_rows.size())]) if ok else str(info.message)
+	if use_guide and cap<10:cage_capacity_label.tooltip_text="原资料提示通过任务扩至10；对应原任务未核实，本机不会满笼自动开。"
+	else:cage_capacity_label.tooltip_text=""
 	if selected(cage_rows,picked_cage).is_empty():picked_cage="" if cage_rows.is_empty() else str(cage_rows[0].id)
-	for i in mini(cap,36):
+	for i in mini(slots,36):
 		var p:Dictionary=cage_rows[i] if i<cage_rows.size() else {}
-		var id=str(p.get("id",""))
-		var b=Button.new();b.custom_minimum_size=Vector2(100,52);b.size_flags_horizontal=SIZE_EXPAND_FILL;paint_button(b);cage_grid.add_child(b)
-		b.text="空位　%02d"%(i+1) if p.is_empty() else str(p.name);b.icon=face_for(p);b.add_theme_constant_override("icon_max_width",41);b.disabled=p.is_empty();b.toggle_mode=not p.is_empty()
+		var id=str(p.get("id",""));var group=VBoxContainer.new();group.size_flags_horizontal=SIZE_EXPAND_FILL;cage_grid.add_child(group)
+		var b=Button.new();b.custom_minimum_size=Vector2(60,48);b.size_flags_horizontal=SIZE_EXPAND_FILL;paint_button(b);group.add_child(b)
+		b.text=("待扩充" if i>=cap else "空位　%02d"%(i+1)) if p.is_empty() else str(p.name);b.icon=face_for(p);b.add_theme_constant_override("icon_max_width",32);b.disabled=p.is_empty();b.toggle_mode=not p.is_empty()
 		b.set_pressed_no_signal(not p.is_empty() and id==picked_cage);b.set_meta("cage_id",id)
-		if not p.is_empty():b.tooltip_text="选定笼中幻兽 "+str(p.name);b.pressed.connect(pick_cage_card.bind(id))
-	if cap>36:cage_capacity_label.text+="　（每页 36，更多见名单）"
-	if cap>36:
+		if not p.is_empty():
+			b.tooltip_text="选定笼中幻兽 "+str(p.name);b.pressed.connect(pick_cage_card.bind(id))
+			var batch=system.ledger(user_profile).cages[id];var put=Button.new();put.text="放 出";put.set_meta("release_cage_id",id);put.tooltip_text="只放出本格："+str(p.name)+" "+id;group.add_child(put)
+			put.disabled=not system.release_preview(user_profile,id).get("ok",false)
+			put.accessibility_name="放出 "+str(p.name)+" "+id;set_tile_image(put,0)
+			put.mouse_entered.connect(set_tile_image.bind(put,3));put.mouse_exited.connect(set_tile_image.bind(put,0));put.button_down.connect(set_tile_image.bind(put,1));put.button_up.connect(set_tile_image.bind(put,0))
+			put.pressed.connect(open_tile.bind(id,str(batch.battle_id),str(p.get("birth6",{}).get("uid","")) if p.get("birth6") is Dictionary else ""))
+	if slots>36:cage_capacity_label.text+="　（每页 36，更多见名单）"
+	if slots>36:
 		# Only a custom capacity above demo policy needs the complete accessible list.
 		cage_picker.show();picked_cage=fill_list(cage_picker,cage_rows,picked_cage,true)
 	else:cage_picker.hide()
 func pick_cage_card(id:String)->void:
 	picked_cage=id
-	for b in cage_grid.get_children():
+	for b in cage_grid.find_children("*","Button",true,false):
+		if not b.has_meta("cage_id"):continue
 		b.set_pressed_no_signal(id!="" and str(b.get_meta("cage_id",""))==id)
 	render_details()
 func choose_cage_frame(state:int=0)->void:
@@ -376,7 +387,7 @@ func redraw_reserve():
 			b.disabled=not valid or (key=="" and (not is_first or not allowed))
 			b.tooltip_text=("第%d格 · "%(i+1)+str(q.get("name",key))+" · Lv."+str(q.get("level","?"))) if key!="" else ("先选储备宠，点此指定空格" if is_first else "按副将空位顺序登记")
 func index_portraits()->void:
-	type_looks.clear();faces.clear();face_cache.clear();control_faces.clear();control_textures.clear()
+	type_looks.clear();faces.clear();face_cache.clear();control_faces.clear();control_textures.clear();tile_sources.clear();tile_textures.clear()
 	if root_path=="":return
 	var bytes=read_limited("ini/EudemonType.ini",3*1024*1024)
 	for l in bytes.get_string_from_ascii().split("\n",false):
@@ -393,6 +404,9 @@ func index_portraits()->void:
 	for l in read_limited("ani/Control.Ani",3*1024*1024).get_string_from_ascii().split("\n",false):
 		var t=l.strip_edges()
 		if t.begins_with("["):key=t.trim_prefix("[").trim_suffix("]")
+		elif key=="skill_Use_Button" and t.begins_with("Frame"):
+			var f=t.split("=",true,1);var expected={"Frame0":"usenormal","Frame1":"useclick","Frame2":"useunclick","Frame3":"useemboss"}
+			if f.size()==2 and expected.has(f[0]) and not tile_sources.has(f[0]) and str(f[1]).replace("\\","/").to_lower()=="data/interface/skill/"+str(expected[f[0]])+".dds":tile_sources[f[0]]=str(f[1]).replace("\\","/").to_lower()
 		elif key=="Public_UseBtn" and t.begins_with("Frame"):
 			var pair=t.split("=",true,1)
 			if pair.size()==2 and pair[0] in ["Frame0","Frame1","Frame2","Frame3"]:
@@ -401,6 +415,8 @@ func index_portraits()->void:
 	for i in 4:
 		var rel=str(control_faces.get("Frame"+str(i),""))
 		if rel!="":control_textures[i]=read_dds(rel,true)
+		var small=str(tile_sources.get("Frame"+str(i),""))
+		if small!="":tile_textures[i]=read_dds(small,true)
 func read_limited(rel:String,limit:int)->PackedByteArray:
 	if rel.is_absolute_path() or rel.contains(":") or rel.contains(".."):return PackedByteArray()
 	var full=preload("res://runtime/local_path.gd").file(root_path,rel) if rel.get_slice("/",0).to_lower()=="ini" else root_path.path_join(rel)
@@ -494,6 +510,17 @@ func turn(action:String):
 		if action=="weaken":pulse("hit")
 		elif action=="capture":pulse("cast" if r.get("success") else "walk")
 	refresh()
+func set_tile_image(b:Button,state:int):
+	var face=tile_textures.get(2 if b.disabled else state,null)
+	if not face is Texture2D:return
+	b.text="";b.icon=face;b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;b.expand_icon=false;b.add_theme_constant_override("icon_max_width",61)
+func open_tile(id:String,event:String,uid:String):
+	if not attached:return
+	var c=system.ledger(user_profile).cages.get(id,{})
+	if not c is Dictionary or c.get("battle_id")!=event or not c.get("pet") is Dictionary:return
+	var real=str(c.pet.get("birth6",{}).get("uid","")) if c.pet.get("birth6") is Dictionary else ""
+	if real!=uid:return
+	picked_cage=id;open_cage()
 func open_cage():
 	if not attached or picked_cage.is_empty():return
 	var r:Dictionary=system.transact(user_profile,"release_cage",[picked_cage],persist_profile)
@@ -544,7 +571,7 @@ func refresh():
 	var party=system.field_party(user_profile);deployed_slots={}
 	for entry in party:
 		deployed_slots[str(entry.id)]={"pet1":"出征①","pet2":"出征②"}.get(str(entry.get("field_slot","")),"出征")
-	meta.text="笼 %d/%d　·　出征 %d/%d"%[cage_rows.size(),cfg.cage_capacity,party.size(),cfg.field_slots]
+	meta.text="笼 %d/%d　·　出征 %d/%d"%[cage_rows.size(),system.cage_space(user_profile).get("limit",0),party.size(),cfg.field_slots]
 	fill_cage_slots();picked_pet=fill_list(pet_picker,roster_rows,picked_pet,false)
 	redraw_seats(party);journal_view=Journal.project(user_profile,birth_ledger);render_journal();render_details()
 func pct(bp)->String:

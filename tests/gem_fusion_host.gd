@@ -21,7 +21,7 @@ func run():
 		if not ck(await duel(),"legitimate ordinary victory "+str(14+i)):finish();return
 	if not ck(int(ui.profile.gold)==310 and int(ui.profile.wins)==17 and open_bag(),"four real victories fund original ten stone input at default prices"):finish();return
 	var p=open_fusion()
-	if not ck(p!=null and p.art.diagnostics.OriginalFusionDialog.loaded and p.art.diagnostics.OriginalFusionChoice.loaded and p.family_buttons.size()==7 and p.family_buttons["8001001"].disabled and not p.family_buttons["8001010"].disabled and p.actual_npc().contains("鲁广智"),"original dialog background/choice seven kinds, actual NPC source, experience supported, unsupported power disabled"):finish();return
+	if not ck(p!=null and p.art.diagnostics.OriginalFusionDialog.loaded and p.art.diagnostics.OriginalFusionChoice.loaded and p.family_buttons.size()==7 and not p.family_buttons["8001001"].disabled and not p.family_buttons["8001010"].disabled and p.actual_npc().contains("鲁广智"),"original dialog background/choice seven kinds, actual NPC source, experience supported, power applies only to wearer score"):finish();return
 	p.family_buttons[lo].pressed.emit();p.tier_buttons[0].pressed.emit()
 	if not ck(p.fuse_button.disabled and not p.buy_button.disabled and p.economy.text.contains("240银") and p.stock.text.contains("0 / 10"),"original ten requirement and explicit cheaper local mid direct retail"):finish();return
 	var mark=State.record(ui.profile,weapon).duplicate(true);var armor_mark=State.record(ui.profile,robe).duplicate(true)

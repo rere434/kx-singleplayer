@@ -6,6 +6,7 @@ const Service=preload("res://game/socket_smith.gd")
 const State=preload("res://game/addition_state.gd")
 # Actual official gen05.jpg choice order, two columns. Unimplemented uses remain visible.
 const ORDER=[["8001001","战斗力"],["8001004","加伤害"],["8001007","减伤害"],["8001010","经验"],["8001013","生命"],["8001016","敏捷"],["8001019","法力"]]
+var onsite:=false
 var art=Art.new()
 var chrome=DialogArt.new()
 var system=Service.new()
@@ -64,13 +65,13 @@ func setup(p:Dictionary,source:String,proof=null):
 	art.resolver.root_path=source;art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);var title=art.txt(top,"宝石融合",23);title.size_flags_horizontal=SIZE_EXPAND_FILL
-	wallet=art.txt(top,"",15);art.action(top,"返回人物背包",close)
+	wallet=art.txt(top,"",15);art.action(top,"返回鲁广智" if onsite else "返回人物背包",close)
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var root=VBoxContainer.new();sc.add_child(root);root.size_flags_horizontal=SIZE_EXPAND_FILL;root.add_theme_constant_override("separation",12)
 	var center=CenterContainer.new();root.add_child(center)
 	var panel=PanelContainer.new();center.add_child(panel);panel.custom_minimum_size=Vector2(710,320);panel.add_theme_stylebox_override("panel",box_style())
 	var col=VBoxContainer.new();panel.add_child(col);col.add_theme_constant_override("separation",6)
-	var nm=label(col,actual_npc(),20,Color("#943a2f"));nm.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var nm=label(col,"宝石工匠 · 鲁广智" if onsite else actual_npc(),20,Color("#943a2f"));nm.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	# Native NPC portrait is not independently tied to 8298 in the sample; no substitute face.
 	label(col,"原工匠立绘未核；本机菜单按原宝石七种选项。",12,Color("#8f6f56"))
 	label(col,"同一种宝石，10枚初级可融合1枚中级；30枚中级可融合1枚高级。请选择宝石类别。",18)
@@ -119,7 +120,7 @@ func refresh():
 	for i in 2:tier_buttons[i].disabled=token!=0 or chosen_family=="" or f.fusion_recipe(str(int(chosen_family)+i)).is_empty()
 	tier_buttons[0].text=("◆ " if chosen_tier==1 else "")+"10初 → 1中"
 	tier_buttons[1].text=("◆ " if chosen_tier==2 else "")+"30中 → 1高"
-	var fuse=system.preview(profile,"fuse","",id);var buy=system.preview(profile,"buy_fusion_input","",id)
+	var fuse=system.preview(profile,"fuse","",id);var buy=system.preview(profile,"buy_fusion_input","",id) if not onsite else {"ok":false,"message":""};buy_button.visible=not onsite
 	fuse_button.disabled=token!=0 or not fuse.ok;buy_button.disabled=token!=0 or not buy.ok
 	confirm.visible=token!=0;cancel.visible=token!=0
 	if recipe.is_empty():
@@ -132,7 +133,8 @@ func refresh():
 		stock.text="%s %d / %d　→　%s +1（现有%d）"%[State.gem_name(id),owned,need,State.gem_name(output),has_output]
 		var fee=int(system.policy.get("fusion_silver",0));var cost=need*system.material_price(id)+fee;var direct=system.material_price(output)
 		economy.text="每次融合工费 %d 本机银。"%fee
-		if system.policy.get("allow_direct_high_tiers",true):economy.text+="本机直购%s%d银，全部采购融合需%d银（不是原服经济）。"%[State.gem_name(output),direct,cost]
+		if onsite:economy.text+="本柜不售宝石，数量以手中同种同阶实物为准。"
+		elif system.policy.get("allow_direct_high_tiers",true):economy.text+="本机直购%s%d银，全部采购融合需%d银（不是原服经济）。"%[State.gem_name(output),direct,cost]
 		else:economy.text+="本机中高级直购已关闭；已有石及真实融合不受影响。"
 		buy_button.text="本机补购缺少%d枚"%maxi(0,need-owned)
 		fuse_button.text="消耗%d枚，融合1枚"%need
@@ -142,7 +144,7 @@ func refresh():
 		detail.text=system.pending.quote.message
 	elif recipe.is_empty():detail.text="明确选定同种类、同品质后才可核对材料。"
 func request(op:String):
-	if token!=0:return
+	if token!=0 or (onsite and op!="fuse"):return
 	var q=system.quote(profile,op,"",input_id())
 	if q.ok:token=q.token
 	status.text="" if q.ok else q.message;refresh()

@@ -13,7 +13,7 @@ static func shape(mark)->bool:
 		if not hole is Dictionary or hole.has("method"):return false
 		for key in ["gem","gem2"]:
 			var stone=hole.get(key,"")
-			if stone!="" and (not Add.gem_id(stone) or (int(stone) not in range(8001007,8001013) and int(stone) not in range(8001016,8001022))):return false
+			if stone!="" and (not Add.gem_id(stone) or (int(stone) not in range(8001001,8001004) and int(stone) not in range(8001007,8001013) and int(stone) not in range(8001016,8001022))):return false
 	return true
 static func project(p:Dictionary,id:String,mark:Dictionary)->Dictionary:
 	# Strict copy for validating / evaluating one target only. This is not a new player's save or a tradable extra item.
@@ -37,7 +37,7 @@ static func native_issue(p:Dictionary,b,id:String,mark:Dictionary,deep:bool)->St
 		if not b.socket_source.current(deep) or not b.socket_source.item_current(id,deep) or not b.socket_source.piece_ok(id,mark):return "未核本件原孔以及本件宝石。"
 		for gem in Add.socket_gems(mark):
 			var m=b.socket_source.row(id).gems.get(gem,{})
-			if not b.socket_source.material_current(gem,deep) or not m.get("live",false) or m.get("kind","") not in ["mana","speed","reduction","experience"]:return "缺少该实物部位对应的可用原宝石或原效果。"
+			if not b.socket_source.material_current(gem,deep) or not m.get("live",false) or m.get("kind","") not in ["mana","speed","reduction","experience","power"]:return "缺少该实物部位对应的可用原宝石或原效果。"
 	if mark.has("nimbus") and not b.socket_source.nimbus_current(deep):return "原累计灵气资料未核。"
 	if mark.has("soul"):
 		var service=load("res://game/equipment_attach_smith.gd")

@@ -32,7 +32,7 @@ func run():
 		var rel="/".join(parts);var dest=src.path_join(rel);DirAccess.make_dir_recursive_absolute(dest.get_base_dir());ck(DirAccess.copy_absolute(external.path_join(rel),dest)==OK,"temporary copy "+rel)
 	var s=Socket.new();var repairer=Repair.new()
 	if not s.setup(src) or not repairer.setup(src):printerr(s.facts.error," ",repairer.facts.error);quit(3);return
-	ck(s.facts.items.size()==85 and s.facts.belt_items.size()==8 and repairer.facts.belt_items.size()==8 and s.facts.materials.size()==17,"85 accessories + exactly eight distinct original belt rows; 15 real usable stones")
+	ck(s.facts.items.size()==85 and s.facts.belt_items.size()==8 and repairer.facts.belt_items.size()==8 and s.facts.materials.size()==20,"85 accessories + exactly eight distinct original belt rows; 18 real usable stones")
 	if not errors.is_empty():print("BELT_GEMS_GUARD ",JSON.stringify({"checks":n,"errors":errors}));quit(1);return
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.armor.load_local(src)
 	var role=Role.new();role.load_local(external);var g=Growth.new().setup(b);var p=role.candidate(g,1,0,"验带").profile
@@ -41,7 +41,7 @@ func run():
 	var writer=func(_p):return {"ok":true}
 	var baseline=model(b,p)
 	var facts=s.facts
-	ck(facts.row(base).gems.size()==12 and facts.row(agility).gems.size()==12 and facts.has(shoe) and not facts.compatible(shoe,"8001013") and not facts.compatible(charm,"8001013") and not facts.compatible(mirror,"8001013") and not facts.compatible(base,"8001007"),"only verified belt original slots support life, no copied reduction, no boots or accessory life")
+	ck(facts.row(base).gems.size()==15 and facts.row(agility).gems.size()==15 and facts.has(shoe) and not facts.compatible(shoe,"8001013") and not facts.compatible(charm,"8001013") and not facts.compatible(mirror,"8001013") and not facts.compatible(base,"8001007"),"only verified belt original slots support life, no copied reduction, no boots or accessory life")
 	for id in ["8001013","8001014","8001015"]:
 		var spec=facts.gem_catalog[id];var fx=State.gem_effects({"socket":{"gem":id}},{"socket_gems":facts.row(base).gems})
 		ck(fx.life==spec.value and spec.source_numeric,"native belt HP"+str(spec.value))
@@ -82,6 +82,6 @@ func run():
 	ck(offer.ok and offer.wear_mark.uid==State.record(p,agility).uid and offer.total<offer.unit and resale.commit(p,offer.token,writer).ok and p.inventory[agility]==1 and State.record(p,agility).is_empty() and int(p.gold)==cash+offer.total and State.record(p,next).uid==uid,"ordinary belt resale consumes only the selected worn UID, retains ordinary twin and unrelated upgraded belt")
 	var shopfile=src.path_join("ini/shop.dat");var raw=FileAccess.get_file_as_bytes(shopfile);var changed=raw.duplicate();changed.append_array("\n[Shop4]\n".to_utf8_buffer());put(shopfile,changed)
 	ck(not facts.item_current(next,true) and not facts.piece_ok(next,State.record(p,next)) and not repairer.facts.item_current(next,true),"stale belt-specific merchant evidence rejects actual state")
-	ck(s.setup(src) and s.facts.belt_items.is_empty() and s.facts.items.size()==85 and s.facts.materials.size()==17 and s.facts.robe_items.size()==24,"missing Shop4 disables both shoes and belts, preserves 85 accessories and robe life gems")
+	ck(s.setup(src) and s.facts.belt_items.is_empty() and s.facts.items.size()==85 and s.facts.materials.size()==20 and s.facts.robe_items.size()==24,"missing Shop4 disables both shoes and belts, preserves 85 accessories and robe life gems")
 	put(shopfile,raw);ck(s.setup(src) and s.facts.belt_items.size()==8,"restored original independently")
 	print("BELT_GEMS_GUARD ",JSON.stringify({"checks":n,"errors":errors,"restored_life_delta":1000,"restored_mana_delta":400,"source_belts":8}));quit(0 if errors.is_empty() else 1)

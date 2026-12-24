@@ -3,15 +3,16 @@ extends RefCounted
 const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"3":["Shop2","服装商","NPCIco_DressIco","可购买服装","服装店老板",24,"robe"],"5":["Shop4","防具商","NPCIco_DefendIco","可购买防具","防具店老板",16,"armor"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
-const SOCKET_ROUTES={"1668":["装备灵气","同类品质装备","灵宝仙"],"1688":["装备开洞","血脂石","玲珑巧手仙"]}
+const SOCKET_ROUTES={"8298":["宝石镶嵌","宝石工匠","镶嵌"],"1668":["装备灵气","同类品质装备","灵宝仙"],"1688":["装备开洞","血脂石","玲珑巧手仙"]}
 const ARTISANS={
+	"8298":["鲁广智","宝石工匠","material1600","宝石工匠","gem_worker","宝石镶嵌／替换／融合"],
 	"1668":["灵宝仙","灵宝仙","material1600","装备灵气开洞","nimbus_smith","装备灵气融合"],
 	"1688":["齐大师","玲珑巧手仙","NPCIco_WeaponPunchIco","武器开洞","weapon_holes","主手武器开洞"],
 	"1009":["花儿","圣兽魔晶提炼师","material1100","可提炼圣兽魔晶","crystal_refinery","提炼圣兽魔晶"],
 	"10706":["童小灵","等级锻造大师","NPCIco_EquipIco","可提升装备等级","level_smith","等级锻造"],
 	"10705":["华宝真人","品质改良大师","NPCIco_TraitIco","可提升装备品质","quality_smith","品质改良"],
 	"1006":["神工","灰熊神工","material1600","可进行装备追加","addition_smith","装备追加"]}
-const SERVICE_KINDS=["nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
+const SERVICE_KINDS=["gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
 const WITNESS={"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
@@ -151,17 +152,18 @@ func load_facts(base:String)->void:
 		if SOCKET_ROUTES.has(id):
 			var route=SOCKET_ROUTES[id];var endpoint=_one(destinations,"sect",route[0]);approach=_cell(str(endpoint.get("pos","")))
 			var note=str(endpoint.get("mark",""));var near=approach.size()==2 and maxi(absi(approach[0]-pos[0]),absi(approach[1]-pos[1]))<=5
-			if not near or endpoint.get("npcid")!=id or endpoint.get("mapid")!=DOMAIN or endpoint.get("type")!="25" or not (note.contains(route[1]) and note.contains(route[2]) and note.contains("开洞")):
+			if not near or endpoint.get("npcid")!=id or endpoint.get("mapid")!=DOMAIN or endpoint.get("type")!="25" or not (note.contains(route[1]) and note.contains(route[2]) and note.contains("镶嵌" if id=="8298" else "开洞")):
 				issues[id]="原导航用途、附近落点或NPC号未与实际原格闭合";continue
 		for q in quests:
 			if q.id==id:ends.append(q.v)
-		if ends!=[expected]:issues[id]="锻造师原任务终点不唯一或与原格不一致";continue
-		records[id]={"id":id,"nickname":npc.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":a[1],"kind":a[4],"quest":WITNESS[id][0],"label":a[5]}
+		if id!="8298" and ends!=[expected]:issues[id]="锻造师原任务终点不唯一或与原格不一致";continue
+		records[id]={"id":id,"nickname":npc.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":a[1],"kind":a[4],"quest":WITNESS[id][0] if WITNESS.has(id) else "","label":a[5]}
 		if not approach.is_empty():records[id]["approach"]=approach
 func current(deep:=false,kind:String="shop")->bool:
 	var needed=TABLES.duplicate()
 	if kind in SERVICE_KINDS:needed.erase("shop.dat") # no sale; never require or invent matching merchandise
-	if kind in ["nimbus_smith","weapon_holes"]:needed.append("MapDestination.ini")
+	if kind=="gem_worker":needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
+	if kind in ["nimbus_smith","weapon_holes","gem_worker"]:needed.append("MapDestination.ini")
 	for key in needed:
 		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)

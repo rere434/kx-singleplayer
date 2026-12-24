@@ -64,7 +64,7 @@ func run():
 	if not ck(open_.ok and not hub.can_open(p,"5").ok and hub.forge_source.rows.size()==480 and hub.forge_source.equip.size()==480 and hub.forge_source.prices.size()==5,"actual original construction and 480×13 equipment rows/5 prices verified"):print(open_);print(hub.forge_source.error if hub.forge_source!=null else "missing forge");end();return
 	var forge=hub.forge_source
 	ck(forge.prices["1"].coins==10 and forge.prices["5"].coins==160 and forge.prices["4"].summon_raw==40 and forge.rows["600011"]["0"]==[0,500,72],"actual source price differs historical screen; raw summon cost not silently charged")
-	ck(not hub.quote(p,"3").ok and not hub.quote(p,"8").ok,"unrestored ascension/quality facilities remain blocked")
+	ck(not hub.quote(p,"8").ok,"unrestored quality facility remains blocked; stone workshop has separate actual guard")
 	paradise.build_button.pressed.emit();paradise.verify.get_ok_button().pressed.emit();paradise.verify.hide();await process_frame
 	if not ck(hub.can_open(p,"5").ok and int(p.gold)==gold-100 and W.ledger(p).balance==balance and not p.has(F.KEY),"real paid original forge building no fake reward"):print(paradise.note.text);end();return
 	var facility=func(candidate):return hub.can_open(candidate,"5").ok

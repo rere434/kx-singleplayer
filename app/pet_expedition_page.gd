@@ -138,7 +138,7 @@ func _rewards(d:Dictionary)->void:
 		var l=Label.new();l.text="#"+str(k)+"  "+str(logic.items[k])+" ×"+str(int(d.parcels[k]));l.add_theme_color_override("font_color",Color("#754421"));l.size_flags_horizontal=Control.SIZE_EXPAND_FILL;line.add_child(l)
 		if Secret.Eggs.SECRET_ROUTES.has(k):
 			var b=Button.new();b.name="SecretOpenCroc" if k==Secret.Eggs.SECRET_PARCEL else "SecretOpen_"+k;b.text="开启一包（已核本机对应）";b.pressed.connect(_egg.bind(k));line.add_child(b);b.disabled=not eligible.get(k,false) or not persist_profile.is_valid()
-	text(wrap,"十种已核本机对应蛋包可开；诸葛亮、其他包、原星级经验包、石进阶仍待核。锻造另使用真实乐园币，不混入角色金币。",31,446,858,37,13)
+	text(wrap,"十种已核本机对应蛋包可开；诸葛亮、其他包、原星级经验包及未知包仍待核；真实神石结晶到飞升台提炼/合成。币石独立，不混入人物金币。",31,446,858,37,13)
 	note=text(wrap,feedback,18,500,904,29,13)
 func _start()->void:
 	if start_btn.disabled:return

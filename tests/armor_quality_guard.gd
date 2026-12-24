@@ -66,7 +66,7 @@ func run():
 	ck(quote.ok and not q.commit(p,quote.token,fail).ok and p==old,"failed upgrade writer retains stone, both gem sockets, loss and inventory")
 	quote=q.quote(p,"mend",robe)
 	ck(quote.ok and q.commit(p,quote.token,w).ok and State.record(p,"131001")==mark and p.inventory[robe]==1 and State.record(p,robe).is_empty() and b.armor.worn(p,"robe")=="131001","marked exact physical grade1, ordinary twin untouched")
-	ck(facts.statline("131001")=="防御 +16% / +9" and s.facts.row("131001").gems.size()==12 and s.facts.row("181001").gems.size()==9 and not s.facts.compatible("181001","8001013"),"real new grade stat and gem slot restrictions")
+	ck(facts.statline("131001")=="防御 +16% / +9" and s.facts.row("131001").gems.size()==15 and s.facts.row("181001").gems.size()==12 and not s.facts.compatible("181001","8001013"),"real new grade stat and gem slot restrictions")
 	var occupied=p.duplicate(true);occupied.inventory["131002"]=1;occupied.armor_worn_v1.robe="131002"
 	ck(stone(q,occupied,w) and not q.preview(occupied,"mend","131001").ok,"new marked grade cannot silently replace a worn target ordinary duplicate")
 	occupied=p.duplicate(true);occupied.inventory["131011"]=1;occupied.armor_worn_v1.robe="131011"

@@ -15,7 +15,7 @@ func run():
 	var values=[["8001010",5,2],["8001011",8,3],["8001012",10,4]]
 	for index in values.size():
 		var val=values[index];var id=val[0];var pg=open_socket()
-		if not ck(pg!=null and pg.system.facts.materials.size()==23 and choose(pg,weapon) and set_gem(pg,id),"actual native XP gem grade "+str(index+1)):finish();return
+		if not ck(pg!=null and pg.system.facts.materials.size()==26 and choose(pg,weapon) and set_gem(pg,id),"actual native XP gem grade "+str(index+1)):finish();return
 		pg.second_slot.pressed.emit()
 		if not ck(perform(pg,pg.gem_button) and perform(pg,pg.replace_button) and State.record(disk().profile,weapon).uid==1 and State.record(disk().profile,weapon).rank==2 and State.record(disk().profile,weapon).socket.gem== "8001004" and State.record(disk().profile,weapon).socket.gem2==id and not ui.profile.inventory.has(id),"actual same UID replace second hole with XP tier "+str(index+1)):finish();return
 		if not ck(click("返回人物背包") and select_bag(weapon) and bag().detail.text.contains("升级经验 +%d%%"%val[1]) and click("返回探索") and click("进入斗法"),"original item tooltip and actual ordinary fight "+str(index+1)):finish();return

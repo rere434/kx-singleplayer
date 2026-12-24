@@ -35,7 +35,7 @@ func run():
 		var rel="/".join(parts);var dest=src.path_join(rel);DirAccess.make_dir_recursive_absolute(dest.get_base_dir());ck(DirAccess.copy_absolute(external.path_join(rel),dest)==OK,"temporary copy "+rel)
 	var s=Smith.new();if not s.setup(src):printerr(s.facts.error);quit(3);return
 	var catalog=s.facts.gem_catalog
-	ck(catalog.size()==21 and s.facts.items.size()==85 and s.facts.materials.size()==14,"all original 21, 12 live plus true tools, 85 forms")
+	ck(catalog.size()==21 and s.facts.items.size()==85 and s.facts.materials.size()==17,"all original 21, 15 live plus true tools, 85 forms")
 	for i in range(8001001,8001022):ck(catalog.has(str(i)),"actual native gem "+str(i))
 	if not errors.is_empty():print("NATIVE_GEMS_GUARD ",JSON.stringify({"checks":n,"errors":errors,"catalog":catalog.keys()}));quit(1);return
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_additions(src);b.load_sockets(src)
@@ -51,8 +51,8 @@ func run():
 		if not spec.live:continue
 		var slot_id=charm if spec.kind=="reduction" else wrist
 		var effects=State.gem_effects({"socket":{"gem":id}},b.catalog.items[slot_id])
-		ck(effects[spec.kind]==spec.value,"actual runtime accessor applies exact native "+spec.name)
-	ck(not s.quote(p,"buy_gem",wrist,"8001004").ok and not s.quote(p,"buy_gem",wrist,"8001013").ok and s.quote(p,"buy_gem",wrist,"8001010").ok and not s.quote(p,"buy_gem",wrist,"8001001").ok,"damage/life/power unsupported in fixture, XP is live by actual source")
+		ck(effects[spec.kind]==int(spec.value)+(1 if spec.kind=="power" and int(spec.rank)==3 else 0),"actual native amount including separate universal high-rank point "+spec.name)
+	ck(not s.quote(p,"buy_gem",wrist,"8001004").ok and not s.quote(p,"buy_gem",wrist,"8001013").ok and s.quote(p,"buy_gem",wrist,"8001010").ok and s.quote(p,"buy_gem",wrist,"8001001").ok,"damage/life unsupported in fixture, power and XP is live by actual source")
 	ck(transaction(s,p,"buy_drill2","",writer) and not s.quote(p,"open2",wrist).ok,"real second tool held but cannot skip first")
 	ck(transaction(s,p,"buy_drill","",writer) and transaction(s,p,"open",wrist,writer),"native first hole")
 	var uid=State.record(p,wrist).uid

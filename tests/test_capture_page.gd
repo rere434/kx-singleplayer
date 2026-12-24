@@ -60,7 +60,7 @@ func run():
 	ck(press(u.btn_capture) and u.response.code=="caught" and u.cage_rows.size()==1 and dirty==1,"success creates single saved cage")
 	var id=str(u.picked_cage);ck(not p.pets.has(id) and u.btn_capture.disabled and u.btn_next.visible,"caught is not owned yet")
 	ck(press(u.btn_next) and u.tab_idx==1 and u.cage_stats.text.contains("火云老道"),"see selected cage identity")
-	ck(u.cage_grid.get_child_count()==6 and u.cage_capacity_label.text.contains("1 / 6") and press(u.cage_grid.get_child(0)) and u.picked_cage==id,"actual six-cell grid chooses captured pet, empty cells disabled")
+	ck(u.cage_grid.get_child_count()==6 and u.cage_capacity_label.text.contains("1 / 6") and press(u.cage_grid.get_child(0).get_child(0)) and u.picked_cage==id,"actual six-cell grid chooses captured pet, empty cells disabled")
 	ck(press(u.btn_open) and u.cage_rows.is_empty() and not p.pets[id].deployed and dirty==2,"selected cage moves to reserves only")
 	ck(press(u.btn_roster) and u.tab_idx==2 and u.picked_pet==id and u.btn_deploy.disabled and u.pet_reason.text.contains("已满"),"captured reserve preselected; full slots visibly blocked")
 	ck(choose(u.pet_picker,"pet1") and press(u.btn_recall) and u.btn_recall.text=="仍要召回" and dirty==2 and p.pets.pet1.deployed,"unsafe-to-redeploy starter requires second confirmation")

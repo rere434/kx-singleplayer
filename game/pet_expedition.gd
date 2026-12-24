@@ -7,6 +7,7 @@ const Role=preload("res://game/role_creation.gd")
 const Rest=preload("res://game/local_rest.gd")
 const Star=preload("res://game/local_star_assessment.gd")
 const Eggs=preload("res://game/egg_package.gd")
+const StoneLedger=preload("res://game/pet_stone_ledger.gd")
 const Barracks=preload("res://game/pet_barracks.gd")
 const KEY="local_pet_expedition_v1"
 const SCHEMA="kx.local-pet-expedition/1"
@@ -151,7 +152,7 @@ func ledger(p:Dictionary)->Dictionary:
 	var owner=Rest.owner(p);var held=camp.ledger(p) if camp!=null else {}
 	if owner=="" or signature=="" or held.is_empty() or not Role._exact_int(p.get("gold"),0,LIMIT):return {}
 	var d=p.get(KEY,{"schema":SCHEMA,"owner":owner,"source":signature,"active":{},"earned":0,"spent":0,"coins":0,"stones":{},"parcels":{},"completed":0,"aborted":0,"last":{}})
-	if not d is Dictionary or d.size()!=(13 if d.has("parcel_history") else 12) or d.get("schema")!=SCHEMA or d.get("owner")!=owner or d.get("source")!=signature or not d.get("active") is Dictionary or d.active.size()>10 or not d.get("stones") is Dictionary or not d.get("parcels") is Dictionary or not d.get("last") is Dictionary:return {}
+	if not d is Dictionary or d.size()!=12+int(d.has("parcel_history"))+int(d.has("stone_history")) or d.get("schema")!=SCHEMA or d.get("owner")!=owner or d.get("source")!=signature or not d.get("active") is Dictionary or d.active.size()>10 or not d.get("stones") is Dictionary or not d.get("parcels") is Dictionary or not d.get("last") is Dictionary:return {}
 	for k in ["earned","spent","coins","completed","aborted"]:
 		if not Role._exact_int(d.get(k),0,LIMIT):return {}
 	if int(d.coins)!=int(d.earned)-int(d.spent):return {}
@@ -159,6 +160,8 @@ func ledger(p:Dictionary)->Dictionary:
 		if not stones.has(k) or not Role._exact_int(d.stones[k],1,LIMIT):return {}
 	for k in d.parcels:
 		if not items.has(k) or not Role._exact_int(d.parcels[k],1,LIMIT):return {}
+	var stone_check=StoneLedger.validate(p,d,owner)
+	if stone_check.is_empty():return {}
 	if d.has("parcel_history"):
 		var ph=d.parcel_history
 		if not ph is Dictionary or ph.size()!=2 or not ph.get("received") is Dictionary or not ph.get("opened") is Dictionary:return {}
@@ -168,17 +171,20 @@ func ledger(p:Dictionary)->Dictionary:
 		for k in d.parcels:
 			if not ph.received.has(k):return {}
 		for k in ph.opened:
-			if not Eggs.SECRET_ROUTES.has(k) or not ph.received.has(k) or not Role._exact_int(ph.opened[k],1,int(ph.received[k])):return {}
+			if (not Eggs.SECRET_ROUTES.has(k) and not StoneLedger.CRYSTALS.has(k)) or not ph.received.has(k) or not Role._exact_int(ph.opened[k],1,int(ph.received[k])):return {}
 		var redemption=p.get(Eggs.SECRET_KEY,{})
 		if not redemption is Dictionary or not redemption.get("receipts",{}) is Dictionary:return {}
 		var count={}
 		for a in redemption.get("receipts",{}).values():
 			if not a is Dictionary or not Eggs.SECRET_ROUTES.has(a.get("parcel")):return {}
 			count[a.parcel]=int(count.get(a.parcel,0))+1
+		for k in stone_check.opened:
+			if count.has(k):return {}
+			count[k]=stone_check.opened[k]
 		if count.size()!=ph.opened.size():return {}
 		for k in ph.opened:
 			if int(count.get(k,0))!=int(ph.opened[k]):return {}
-	elif p.has(Eggs.SECRET_KEY):return {}
+	elif p.has(Eggs.SECRET_KEY) or not stone_check.opened.is_empty():return {}
 	var used={};var tasks={}
 	for id in d.active:
 		var a=d.active[id]
@@ -254,7 +260,11 @@ func settle(p:Dictionary,q:Dictionary,t:int,writer:Callable)->Dictionary:
 	var d=q.ledger.duplicate(true);d.active.erase(q.uid)
 	var x=p.duplicate(true);x.gold=int(x.gold)-int(q.fee)
 	d.earned=int(d.earned)+int(q.coins);d.coins=int(d.coins)+int(q.coins)
-	for k in q.stones:d.stones[k]=int(d.stones.get(k,0))+int(q.stones[k])
+	for k in q.stones:
+		d.stones[k]=int(d.stones.get(k,0))+int(q.stones[k])
+		if d.has("stone_history"):
+			if int(d.stone_history.received.get(k,0))+int(q.stones[k])>LIMIT:return no("石累计实得账户达到容量；原任务保留。")
+			StoneLedger.add(d.stone_history.received,k,int(q.stones[k]))
 	# The real prior unopened account is the only admissible migration baseline.
 	if not d.has("parcel_history"):d.parcel_history={"received":d.parcels.duplicate(true),"opened":{}}
 	for k in q.parcels:

@@ -63,7 +63,7 @@ static func preview(p:Dictionary,main:String,donor:String,cfg:Dictionary,facts)-
 	# Do not infer that high-grade or rare unidentified objects are disposable.
 	# Current catalog contains only known normal types, but its fourth quality
 	# rank is valuable; require default policy to avoid silently sacrificing it.
-	if donor.ends_with("4") and not cfg.get("donor_allow_top_quality",false):return no("原提示极品物件需专门确认；本机默认保护极品副件，可在参数中明确授权放开。","valuable")
+	if donor.ends_with("4") and not cfg.get("donor_allow_top_quality",false):return no("原有贵重副件确认提示；本机默认保护品质4副件，可在参数中明确授权放开。","valuable")
 	for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 		if p.has(k):
 			var unknown=p[k]

@@ -80,10 +80,10 @@ func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
 	if str(source.rows.get(id,"")).left(3)=="141" and not cfg.allow_native_ring_variant:return no("已关闭这类戒指的5670属性解释；已有的仍可穿戴和反换。","disabled_ring")
 	var dest=live_pair(id)
 	if dest=="" or (deep and not deep_items(id,dest)):return no("该真实原兑换边两端还没有完整已核可穿、原追加/孔和耐久来源，不兑换。","route")
-	if not State.number(p.inventory.get(id),1,999999) or not State.number(p.inventory.get(dest,0),0,999998) or int(p.level)<int(item(id).level) or not id.ends_with("4"):return no("需要持有、等级可穿、原要求极品装备及可用目标库存。","item")
+	if not State.number(p.inventory.get(id),1,999999) or not State.number(p.inventory.get(dest,0),0,999998) or int(p.level)<int(item(id).level) or not id.ends_with("4"):return no("需要持有、等级可穿、原要求%s装备及可用目标库存。"%source.grade_label(),"item")
 	if State.move_issue(p,id,dest)!="":return no(State.move_issue(p,id,dest),"collision")
 	var m=a.pieces.get(id,{})
-	if m.is_empty() or int(m.rank)<int(source.requirement.Addition) or int(m.get("socket",{}).get("holes",0))<int(source.requirement.HoleAmount):return no("原要求极品、+9以上、至少一孔。","requirement")
+	if m.is_empty() or int(m.rank)<int(source.requirement.Addition) or int(m.get("socket",{}).get("holes",0))<int(source.requirement.HoleAmount):return no("原要求%s、+9以上、至少一孔。"%source.grade_label(),"requirement")
 	if not State.usable(p,id,item(id)) or book.addition_source.role_issue(p,id,deep)!="" or book.addition_source.role_issue(p,dest,deep)!="":return no("原体形/职业、当前耐久或目标身份不合法。","role")
 	for k in ["bound_items","item_locks","locked_items","equipment_bindings"]:
 		if p.has(k):

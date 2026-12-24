@@ -97,7 +97,7 @@ func capture_preview(p:Dictionary,snapshot:Dictionary,target_id:String)->Diction
 	if target_id!="wild":return _r(false,"target","所选目标不是本地演练的许可目标；不可捕捉。")
 	if int(p.level)<int(cfg.local.min_hero_level):return _r(false,"level","等级不足。")
 	if int(p.gold)<int(cfg.local.fee_silver):return _r(false,"fee","银两不足，未计次。")
-	if ledger(p).cages.size()>=cfg.local.cage_capacity:return _r(false,"cage_full","牢笼已满，先使用笼中的幻兽。")
+	var space=cage_room(p);if not space.ok:return _r(false,"cage_full",space.message)
 	var r:=_r(true,"eligible","仅此原创演练允许捕捉。")
 	r.chance_bp=mini(10000,int(cfg.local.base_bp)+int(_session.weakens)*int(cfg.local.weaken_bonus_bp));r.fee=int(cfg.local.fee_silver);r.type_id=cfg.local.pet.type_id
 	return r
@@ -147,6 +147,8 @@ func cages(p:Dictionary)->Array:
 func carry_view(p:Dictionary)->Dictionary:
 	if cfg.is_empty():return {"ok":false,"message":"随身容量配置无效。"}
 	return preload("res://game/pet_roster_space.gd").inspect(p,int(cfg.local.pet_capacity))
+func cage_space(p:Dictionary)->Dictionary:return preload("res://game/capture_cage_space.gd").inspect(p,int(cfg.local.cage_capacity))
+func cage_room(p:Dictionary)->Dictionary:return preload("res://game/capture_cage_space.gd").room(p,int(cfg.local.cage_capacity))
 func carry_room(p:Dictionary)->Dictionary:
 	if cfg.is_empty():return {"ok":false,"message":"随身容量配置无效。"}
 	return preload("res://game/pet_roster_space.gd").room(p,int(cfg.local.pet_capacity))

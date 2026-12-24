@@ -142,9 +142,9 @@ static func reduction_pct(parts:Array,policy_:Dictionary)->float:
 	if policy_.reduction_stack=="multiply_remaining":value=100.*(1.-remaining)
 	return clampf(value,0.,float(policy_.reduction_cap))
 static func effect_text(spec:Dictionary)->String:
-	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"本人普通胜利分流后升级经验 +%d%%","power":"战斗力 +%d（待接入）","damage":"直接附加伤害 +%d","life":"生命上限 +%d"}.get(spec.get("kind"),"")
+	var label={"mana":"法力上限 +%d","speed":"敏捷 +%d","reduction":"承受直接伤害 -%d%%","experience":"本人普通胜利分流后升级经验 +%d%%","power":"本人装备战力 +%d（不直接加伤害）","damage":"直接附加伤害 +%d","life":"生命上限 +%d"}.get(spec.get("kind"),"")
 	if label=="":return ""
-	return label%int(spec.value)+("，原高级另+1战斗力（仅记录）" if int(spec.rank)==3 else "")
+	return label%int(spec.value)+("，原高级另+1装备战力" if int(spec.rank)==3 else "")
 func quote(p:Dictionary,op:String,id:String="",gem:String="",hole:int=1)->Dictionary:
 	cancel();var r=preview(p,op,id,gem,hole)
 	if not r.ok:return r

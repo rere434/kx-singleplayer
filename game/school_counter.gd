@@ -32,7 +32,10 @@ static func setup(sim,p:Dictionary)->Dictionary:
 	var cfg=Lessons.settings()
 	if cfg.is_empty() or Role.get_role(p).is_empty() or not sim.units.has("hero1"):return {}
 	var h=sim.units.hero1
-	var score=Power.read(p,sim.book,sim.units,cfg)
+	var socket=Power.SocketPower.capture(p,sim.book)
+	if socket.ok:h.socket_recorded_power=int(socket.total)
+	else:h.erase("socket_recorded_power")
+	var score=Power.read(p,sim.book,sim.units,cfg,socket)
 	if not score.is_empty():h[Power.KEY]=score
 	for id in (Lessons.IDS if cfg.enabled else []):
 		var r=sim._school_rows.get(id,{})

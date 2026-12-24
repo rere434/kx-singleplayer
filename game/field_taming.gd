@@ -90,7 +90,7 @@ func turn(w:Dictionary,p:Dictionary,action:String,save_candidate:Callable)->Dict
 	if action!="catch" or not save_candidate.is_valid():return out(false,"command","未选择合法捕获，或无法保存。")
 	var next=p.duplicate(true);var cap=Cap.new()
 	if not cap.attach_profile(next).ok:return out(false,"save","本地牢笼记录无效。")
-	if next.capture.cages.size()>=int(cap.cfg.local.cage_capacity):return out(false,"full","牢笼已满；先腾出位置。")
+	var space=cap.cage_room(next);if not space.ok:return out(false,"full",space.message)
 	var prior=rng.state;var r=rng.randi_range(0,9999)
 	if r>=chance():attempts+=1;return out(true,"miss","它挣脱了。没有扣银两、物品或笼位，可继续安抚。")
 	var n=int(next.capture.serial);var key:String

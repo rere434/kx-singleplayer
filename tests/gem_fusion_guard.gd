@@ -14,7 +14,7 @@ func run():
 			total+=1
 			ck(not recipe.is_empty() and recipe.kind==item.kind and recipe.output==str(int(gem)+1) and recipe.quantity==(10 if int(item.rank)==1 else 30),"original exact same kind/rank fusion "+gem)
 		else:ck(recipe.is_empty(),"unimplemented or highest quality does not fuse "+gem)
-	ck(total==12 and s.facts.gem_catalog.size()==21,"six current families twelve routes, all seven original group entries")
+	ck(total==14 and s.facts.gem_catalog.size()==21,"seven native families fourteen routes, all seven original group entries")
 	ck(s.facts.fusion_recipe(State.BLOOD).is_empty() and s.facts.fusion_recipe(Proof.STONE).is_empty(),"white jade and blood stones are not fusion inputs")
 	var b=Book.new();b.setup();b.load_accessories(external);b.load_quality(external);b.load_sockets(external);b.load_durability(external)
 	var role=Role.new();role.load_local(external);var p=role.candidate(Growth.new().setup(b),1,0,"合石","adventure").profile

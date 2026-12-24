@@ -10,7 +10,7 @@ func run():
 	if not s.setup(external,book.socket_source):printerr(s.facts.error);quit(3);return
 	var low="8001010";var mid="8001011";var high="8001012"
 	ck(s.facts.gem_catalog[low].value==5 and s.facts.gem_catalog[mid].value==8 and s.facts.gem_catalog[high].value==10,"native original 5/8/10 descriptions")
-	ck(s.facts.materials.size()==23 and s.facts.fusion_recipe(low).quantity==10 and s.facts.fusion_recipe(mid).quantity==30 and not s.facts.gem_catalog["8001001"].live,"18 active, original XP fusion, power still not fabricated")
+	ck(s.facts.materials.size()==26 and s.facts.fusion_recipe(low).quantity==10 and s.facts.fusion_recipe(mid).quantity==30 and s.facts.gem_catalog["8001001"].live,"21 active, original XP fusion, power sourced without damage conversion")
 	for id in ["121000","110010","133000","161000","181000","431000","431001"]:
 		ck(s.facts.compatible(id,low) and s.facts.compatible(id,mid) and s.facts.compatible(id,high),"source all originally permitted gear "+id)
 	ck(XP.compute(45,5,160,"floor").bonus==2 and XP.compute(45,8,160,"floor").bonus==3 and XP.compute(45,10,160,"floor").bonus==4,"whole percent calculation once, native single values")

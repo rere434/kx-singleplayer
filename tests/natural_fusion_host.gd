@@ -31,7 +31,7 @@ func released(id:String,deploy:bool,recall_starter:bool=false)->bool:
 	var page=cap_page()
 	if page==null or not page.system.ledger(ui.profile).cages.has(id):return false
 	var chosen=false
-	for b in page.cage_grid.get_children():
+	for b in page.cage_grid.find_children("*","Button",true,false):
 		if str(b.get_meta("cage_id",""))==id and not b.disabled:b.pressed.emit();chosen=true;break
 	if not chosen:page.pick_cage_card(id) # same actual item selection callback
 	if not click_access("放出") or not ui.profile.pets.has(id):return false

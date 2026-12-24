@@ -2,6 +2,7 @@ extends RefCounted
 ## Actual paid original native packs and held eggs; no direct silver sale.
 const Role=preload("res://game/role_creation.gd")
 const Links=preload("res://game/direct_egg_sources.gd")
+const StoneLedger=preload("res://game/pet_stone_ledger.gd")
 const SourcePathBatch=preload("res://runtime/source_path_batch.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
@@ -319,18 +320,28 @@ func bought(p:Dictionary,id:String)->int:
 func secret_supply(p:Dictionary,started_receipts:Dictionary)->Dictionary:
 	var owner=Rest.owner(p);var secret=p.get("local_pet_expedition_v1",{});var raw=p.get(SECRET_KEY,{"schema":SECRET_SCHEMA,"owner":owner,"receipts":{}})
 	if owner=="" or not secret is Dictionary or not raw is Dictionary or raw.size()!=3 or raw.get("schema")!=SECRET_SCHEMA or raw.get("owner")!=owner or not raw.get("receipts") is Dictionary or raw.receipts.size()>100000:return {}
-	var history=secret.get("parcel_history",{});var opened=history.get("opened",{}) if history is Dictionary else null
-	if not opened is Dictionary:return {}
-	var total=0
-	for parcel in opened:
-		if not SECRET_ROUTES.has(parcel) or not n(opened[parcel],1,MAX):return {}
-		total+=int(opened[parcel])
+	var history=secret.get("parcel_history",{});var all_opened=history.get("opened",{}) if history is Dictionary else null
+	if not all_opened is Dictionary:return {}
+	var stone=StoneLedger.validate(p,secret,owner)
+	if stone.is_empty():return {}
+	var opened={};var total=0
+	# Shared real reward account has independent egg and stone consumers.
+	# Crystal receipts never become held-egg supply, but must validate
+	# independently and match all actual consumed source parcels.
+	if not all_opened.is_empty():
+		if secret.get("schema")!="kx.local-pet-expedition/1" or secret.get("owner")!=owner or not secret.get("parcels") is Dictionary or not history.get("received") is Dictionary:return {}
+	for parcel in all_opened:
+		var count=all_opened[parcel]
+		if not n(count,1,MAX) or not n(history.received.get(parcel),int(count),MAX) or not n(secret.parcels.get(parcel,0),0,MAX) or int(history.received[parcel])-int(count)!=int(secret.parcels.get(parcel,0)):return {}
+		if SECRET_ROUTES.has(parcel):
+			opened[parcel]=count;total+=int(count)
+		elif not StoneLedger.CRYSTALS.has(parcel) or int(stone.opened.get(parcel,0))!=int(count):return {}
+	for parcel in stone.opened:
+		if int(all_opened.get(parcel,0))!=int(stone.opened[parcel]):return {}
 	if total!=raw.receipts.size():return {}
 	if raw.receipts.is_empty():
 		return {} if p.has(SECRET_KEY) else {"record":raw,"count":0,"started":0,"counts":{},"started_by_egg":{}}
 	if secret.get("schema")!="kx.local-pet-expedition/1" or secret.get("owner")!=owner or not secret.get("parcels") is Dictionary or not history.get("received") is Dictionary:return {}
-	for parcel in opened:
-		if not n(history.received.get(parcel),int(opened[parcel]),MAX) or not n(secret.parcels.get(parcel,0),0,MAX) or int(history.received[parcel])-int(opened[parcel])!=int(secret.parcels.get(parcel,0)):return {}
 	var seen={};var used=0;var parcel_counts={};var egg_counts={};var egg_started={}
 	for nonce in raw.receipts:
 		var q=raw.receipts[nonce]

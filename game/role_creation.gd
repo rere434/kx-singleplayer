@@ -217,6 +217,8 @@ func candidate(growth,k:int,leader:int,name_:String,opening:String="experience")
 	if int(policy.level)-int(p.level)>int(field.cfg.guide.deploy_level_lead_max) or int(policy.loyalty)<int(field.cfg.guide.loyalty_min):return _fail("本机原生宠起始等级或忠诚不符合出征条件，请先调整建角规则。")
 	var role={"version":VERSION,"name":name_,"avatar":AVATARS[leader],"leader":leader,"school_id":k,"school_name":s.name,"starter_type":s.type_id,"opening_mode":opening}
 	p.created_role=role
+	var cage_birth=preload("res://game/capture_cage_space.gd").mark_new(p,int(field.cfg.local.cage_capacity))
+	if not cage_birth.ok:return _fail(cage_birth.message)
 	var room_birth=preload("res://game/pet_roster_space.gd").mark_new(p,int(field.cfg.local.pet_capacity))
 	if not room_birth.ok:return _fail(room_birth.message)
 	if growth.book!=null and growth.book.hero_training!=null and growth.book.hero_training.has_method("at_birth"):growth.book.hero_training.at_birth(p)

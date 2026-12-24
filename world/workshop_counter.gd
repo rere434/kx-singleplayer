@@ -2,10 +2,10 @@ extends VBoxContainer
 ## Display only the established trades of this independently verified original NPC.
 ## All pricing, source checks, item identity and mutation remain in each existing service.
 signal back_requested
-const MODES={"level_smith":["level","lower"],"quality_smith":["quality"],"addition_smith":["addition","high_add"]}
-const PAGES={"level":preload("res://app/equipment_forge_page.gd"),"lower":preload("res://app/equipment_downgrade_page.gd"),
+const MODES={"gem_worker":["jewel","fusion"],"level_smith":["level","lower"],"quality_smith":["quality"],"addition_smith":["addition","high_add"]}
+const PAGES={"jewel":preload("res://app/socket_page.gd"),"fusion":preload("res://app/gem_fusion_page.gd"),"level":preload("res://app/equipment_forge_page.gd"),"lower":preload("res://app/equipment_downgrade_page.gd"),
 	"quality":preload("res://app/quality_page.gd"),"addition":preload("res://app/addition_page.gd"),"high_add":preload("res://app/equipment_high_add_page.gd")}
-const LABEL={"level":"提升装备等级","lower":"降低装备所需等级","quality":"改良装备品质","addition":"普通装备追加","high_add":"高级装备追加"}
+const LABEL={"jewel":"宝石镶嵌／替换","fusion":"宝石融合","level":"提升装备等级","lower":"降低装备所需等级","quality":"改良装备品质","addition":"普通装备追加","high_add":"高级装备追加"}
 var service=""
 var p:Dictionary
 var path:String
@@ -34,6 +34,7 @@ func setup(kind:String,p_:Dictionary,s:String,b,here:Callable,save:Callable):
 	var col=VBoxContainer.new();panel.add_child(col)
 	notice=Label.new();notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;notice.add_theme_color_override("font_color",Color("#693723"));notice.text="材料须另备。选下方项目先看装备和消耗，确认后才办理。";col.add_child(notice)
 	option_grid=GridContainer.new();option_grid.columns=2;col.add_child(option_grid)
+	if kind=="gem_worker":notice.text="想镶嵌、替换已有孔的宝石，还是融合手中同种同阶的石？开洞请找对应工匠。"
 	var items:Array=MODES.get(kind,[]).duplicate()
 	if kind=="level_smith":items=["level","exchange","lower"]
 	items.append("exit")
@@ -52,6 +53,7 @@ func open(op:String)->void:
 	child.size_flags_horizontal=SIZE_EXPAND_FILL;child.size_flags_vertical=SIZE_EXPAND_FILL
 	child.persist_profile=_save.bind(visit);child.back_requested.connect(_back.bind(visit))
 	match op:
+		"jewel","fusion":child.setup(p,path,book.socket_source)
 		"quality":child.setup(p,path,book.quality_source,book.socket_source)
 		"addition":child.setup(p,path,book.addition_source)
 		_:child.setup(p,path,book)

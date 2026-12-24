@@ -6,12 +6,13 @@ const Add=preload("res://game/addition_state.gd")
 const Iron=preload("res://game/iron_weapon.gd")
 const Policy=preload("res://game/school_counter_passives.gd")
 const Aid=preload("res://game/school_assistance.gd")
+const SocketPower=preload("res://game/equipment_socket_power.gd")
 const KEY="local_battle_power"
 static func natural(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func part(id:String,level,quality,rank,source_power,settings:Dictionary)->Dictionary:
 	if not natural(level,0,9999) or not natural(quality,0,4) or not natural(rank,0,Add.HIGH_MAX) or not natural(source_power,0,1000000):return {}
 	return {"id":id,"level":int(level),"quality":int(quality),"addition":int(rank),"raw_power":int(source_power),"points":floori(float(level)/float(settings.gear_level_divisor))+int(quality)*int(settings.quality_points)+int(rank)*int(settings.addition_points)+int(source_power)}
-static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictionary:
+static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary,prepared:Dictionary={})->Dictionary:
 	if settings.is_empty() or not settings.enabled or Role.get_role(p).is_empty() or not natural(p.get("level"),1,9999) or not p.get("inventory") is Dictionary or Add.inspect(p).is_empty():return {}
 	var eq=[];var seen={}
 	var leveled=int(p.level)*int(settings.level_points)
@@ -51,12 +52,18 @@ static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictio
 		active_ids[pk]=true;var n=stars*int(settings.pet_star_points);pts+=n;pets.append({"name":str(a.get("name","")),"key":pk,"uid":uuid,"stars":stars,"points":n})
 	var equip=0
 	for a in eq:equip+=int(a.points)
-	var gems=int(Gear.socket_effects(p,book.catalog.items).get("power",0))
+	var sockets=SocketPower.capture(p,book) if prepared.is_empty() else prepared
+	if not sockets.get("ok",false):return {}
+	var gems=int(sockets.total)
 	var officer=int(units.get("hero1",{}).get("local_pet_office",{}).get("power",0))
-	return {"schema":"kx.local-battle-power/1","total":leveled+equip+pts+gems+officer,"offices":officer,"level":leveled,"equipment":equip,"pets":pts,"gems":gems,"parts":eq,"pet_parts":pets}
+	return {"schema":"kx.local-battle-power/1","total":leveled+equip+pts+gems+officer,"offices":officer,"level":leveled,"equipment":equip,"pets":pts,"gems":gems,"socket_components":sockets.duplicate(true),"parts":eq,"pet_parts":pets}
 static func text(power:Dictionary)->String:
 	if power.is_empty():return "本机战斗力未核；原服公式未知。"
 	var rows=[]
 	for a in power.parts:rows.append("%s · 等级%d / 品质%d / 追加%d / 原表战力%d = %d"%[a.id,a.level,a.quality,a.addition,a.raw_power,a.points])
 	for a in power.pet_parts:rows.append("%s · 当前出征个体本机%d星 = %d"%[a.name,a.stars,a.points])
-	return "本机战斗力 %d（非原服公式）\n人物等级 %d + 实际佩戴 %d + 已核出征幻兽 %d + 原战斗力宝石 %d + 圣使战力 %d\n开战锁定本次出征与实际佩戴，不随死亡/召回临时变；未核体、装备不计。\n%s"%[power.total,power.level,power.equipment,power.pets,power.gems,power.get("offices",0),"\n".join(rows)]
+	var socket:Dictionary=power.get("socket_components",{})
+	if socket.get("ok",false):
+		rows.append("宝石本值 %d + 高级宝石额外 %d + 主手原开孔 %d"%[int(socket.base_gems),int(socket.high_bonuses),int(socket.weapon_holes)])
+		for r in socket.rows:rows.append("  %s #%d · %d点"%[str(r.id),int(r.uid),int(r.points)])
+	return "本机战斗力 %d（非原服公式）\n人物等级 %d + 实际佩戴 %d + 已核出征幻兽 %d + 宝石/主手孔 %d + 圣使战力 %d\n开战锁定本次出征与实际佩戴，不随死亡/召回临时变；未核体、装备不计。\n%s"%[power.total,power.level,power.equipment,power.pets,power.gems,power.get("offices",0),"\n".join(rows)]

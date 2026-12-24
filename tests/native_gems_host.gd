@@ -33,7 +33,7 @@ func run():
 	bag().wear.pressed.emit()
 	if not ck(click("返回探索") and await duel() and open_bag(),"natural second normal win creates wear marker"):finish();return
 	var pg=open_socket()
-	if not ck(pg!=null and pg.system.facts.gem_catalog.size()==21 and pg.system.facts.materials.size()==23 and pg.gem_picker.item_count==21 and choose(pg,base) and pg.open2_button.disabled,"all 21 sources, 9 accessory gems plus 3 belt life types, cannot skip first"):finish();return
+	if not ck(pg!=null and pg.system.facts.gem_catalog.size()==21 and pg.system.facts.materials.size()==26 and pg.gem_picker.item_count==21 and choose(pg,base) and pg.open2_button.disabled,"all 21 stones verified, slot and source restrictions still applied, cannot skip first"):finish();return
 	if not ck(perform(pg,pg.drill_button) and perform(pg,pg.open_button) and perform(pg,pg.gem_button) and perform(pg,pg.inlay_button),"real earned 74 silver initial hole and initial mana"):finish();return
 	var uid=int(State.record(ui.profile,base).uid)
 	if not ck(int(disk().profile.inventory[base])==2 and State.wear_lost(ui.profile,base)==10 and State.record(ui.profile,base).socket.gem==State.MANA_GEM and click("返回人物背包") and click("返回探索") and await duel() and open_bag(),"first gem UID and wear preserved, win earns second"):finish();return
@@ -87,5 +87,5 @@ func run():
 	var impact=model(ui.profile);var raw=no_gems(charm)
 	var incoming1=direct(raw,1000);var incoming2=direct(impact,1000)
 	ck(ui.sim.units.hero1.socket_reduce_pct==2 and incoming1==1000 and incoming2==980 and ui.sim.units.hero1.max_mp-no_gems(graded).units.hero1.max_mp==500,"actual source-linked direct hit 1000->980; high mana and speed unaffected")
-	measures={"source_gems":21,"live_gems":9,"uid":uid,"order_before":order_before,"order_after":order_after,"speed_before":speed_low,"speed_after":speed_high,"medium_mana_delta":mid,"high_mana_delta":high,"incoming_before":incoming1,"incoming_after":incoming2,"wins":ui.profile.wins}
+	measures={"source_gems":21,"live_gems":21,"uid":uid,"order_before":order_before,"order_after":order_after,"speed_before":speed_low,"speed_after":speed_high,"medium_mana_delta":mid,"high_mana_delta":high,"incoming_before":incoming1,"incoming_after":incoming2,"wins":ui.profile.wins}
 	finish()

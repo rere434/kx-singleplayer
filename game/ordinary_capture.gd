@@ -80,7 +80,7 @@ func quota_reason()->String:
 		if int(rec.at_win)>=int(profile.wins):return "上次入笼后须先赢一场普通斗法；离场重开不能再领。"
 	var cages=profile.get("capture",{});if not cages is Dictionary or not cages.get("cages",{}) is Dictionary:return "牢笼记录无效。"
 	if cap.cfg.is_empty():return "本机捕兽规则异常。"
-	if cages.get("cages",{}).size()>=int(cap.cfg.local.cage_capacity):return "牢笼已满。"
+	var space=cap.cage_room(profile);if not space.ok:return space.message
 	return ""
 func condition()->String:
 	if cfg.is_empty() or not cfg.enabled or sim==null or sim.result!="" or sim.battle_id!=battle_id or sim.actor!="hero1" or int(sim.units.hero1.hp)<=0:return "仅限正式普通战且轮到主角。"

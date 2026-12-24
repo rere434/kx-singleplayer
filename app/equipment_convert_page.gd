@@ -51,7 +51,7 @@ func setup(p:Dictionary,path:String,book):
 	var original=Control.new();original.custom_minimum_size=Vector2(295,326)*SCALE;row.add_child(original);art.picture(original,"Equip_ExchangeBG",original.custom_minimum_size,"装备兑换")
 	main_btn=button(original,"物品放置",clear,[34,58,98,99]);preview_btn=button(original,"兑换预览",func():pass,[156,89,98,98]);preview_btn.disabled=true
 	material_btn=button(original,"材料",func():pass,[57,216,45,46]);material_btn.disabled=true
-	panel_info=words(original,"原要求极品／+9以上／至少一孔",[112,199,156,64],12)
+	panel_info=words(original,"原要求%s／+9以上／至少一孔"%system.source.grade_label(),[112,199,156,64],12)
 	convert_btn=button(original,"兑换",request.bind("convert"),[48,288,66,27]);var icon=art._tex(art._frame0(art.art_text,"Equip_ExchangeBtn","data/interface/"),true)
 	if icon!=null:convert_btn.icon=icon;convert_btn.text="";convert_btn.expand_icon=true;convert_btn.accessibility_name="兑换"
 	button(original,"关闭",clear,[175,288,65,27])
@@ -81,7 +81,7 @@ func refresh():
 	item(main_btn,chosen,system.display_name(chosen,"物品放置")+State.display(profile,chosen))
 	item(preview_btn,dest,system.display_name(dest,"兑换预览（原目标尚缺完整资料）"))
 	var n=int(profile.inventory.get(SRC.MATERIAL,0));item(material_btn,SRC.MATERIAL if n>0 else "","易元石 ×%d"%n)
-	panel_info.text="极品 · +9以上 · ≥一孔\n易元石 %d · %d银"%[n,int(profile.gold)]
+	panel_info.text="%s · +9以上 · ≥一孔\n易元石 %d · %d银"%[system.source.grade_label(),n,int(profile.gold)]
 	var q=system.preview(profile,"convert",chosen);var buy=system.preview(profile,"buy")
 	buy_btn.text="采购易元石 · %d银"%int(system.cfg.get("stone_silver",0));buy_btn.disabled=token!=0 or not buy.ok
 	convert_btn.disabled=token!=0 or not q.ok;confirm.visible=token!=0;cancel.visible=token!=0

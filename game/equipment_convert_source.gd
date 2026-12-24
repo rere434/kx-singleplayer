@@ -12,9 +12,13 @@ var rows={}
 var material={}
 var skin={} # Original ANI skins are verified; exact control coordinates are not.
 var requirement={}
+var grade_names_verified:=false
+func grade_label()->String:
+	if not requirement.has("Quality"):return "品质未核"
+	return "仙品（品质4）" if grade_names_verified and int(requirement.Quality)==4 else "品质%d（名称未核）"%int(requirement.Quality)
 var classes={}
 var error=""
-func fail(s:String)->bool:error=s;files=[];rows={};material={};skin={};requirement={};classes={};return false
+func fail(s:String)->bool:error=s;files=[];rows={};material={};skin={};requirement={};grade_names_verified=false;classes={};return false
 func current(deep:=false)->bool:
 	if files.size()!=PATHS.size():return false
 	var db=DB.new();db.root_path=root
@@ -23,7 +27,7 @@ func current(deep:=false)->bool:
 		if f==null or path!=a.path or f.get_length()!=a.size or FileAccess.get_modified_time(path)!=a.mtime or (deep and FileAccess.get_sha256(path)!=a.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];rows={};material={};skin={};requirement={};classes={};error=""
+	root=path;files=[];rows={};material={};skin={};requirement={};grade_names_verified=false;classes={};error=""
 	if not root.is_absolute_path():return fail("缺本机展开原资料。")
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var src=[]
@@ -40,6 +44,7 @@ func load_local(path:String)->bool:
 			if requirement.has(x[0]) or not Parser.num(x[1],10000000):return fail("原兑换条件重复/缺损。")
 			requirement[x[0]]=int(x[1])
 	if requirement!={"Quality":4,"Addition":9,"HoleAmount":1,"NeedItem":int(MATERIAL)}:return fail("原兑换品质、追加、孔、材料条件不同。")
+	grade_names_verified=not preload("res://game/refinery_top_grade.gd").label_attestation(src[4]).is_empty()
 	var sort=[]
 	for line in parser.section(src[1],"ItemSort").split("\n",false):
 		var x=line.strip_edges()

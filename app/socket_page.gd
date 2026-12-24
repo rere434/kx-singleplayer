@@ -5,6 +5,7 @@ const Art=preload("res://app/jewelry_shop_page.gd")
 const Service=preload("res://game/socket_smith.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
+var onsite:=false
 var art=Art.new()
 var system=Service.new()
 var profile:Dictionary
@@ -60,13 +61,13 @@ func button(n:Control,s:String,cb:Callable,x,y,w,h)->Button:
 func solid(n:Control,x,y,w,h,bg:Color,edge:Color,stroke:=2)->void:
 	var p=Panel.new();n.add_child(p);place(p,x,y,w,h);p.mouse_filter=MOUSE_FILTER_IGNORE
 	var skin=StyleBoxFlat.new();skin.bg_color=bg;skin.border_color=edge;skin.set_border_width_all(stroke);skin.set_corner_radius_all(6);p.add_theme_stylebox_override("panel",skin)
-func setup(p:Dictionary,source:String)->void:
-	name="SocketSmith";profile=p;system.setup(source)
+func setup(p:Dictionary,source:String,proof=null)->void:
+	name="SocketSmith";profile=p;system.setup(source,proof)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
-	var header=HBoxContainer.new();add_child(header);art.txt(header,"宝石开孔与镶嵌",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(header,"宝石融合",func():system.cancel();fusion_requested.emit())
-	art.action(header,"返回人物背包",close)
+	var header=HBoxContainer.new();add_child(header);art.txt(header,"宝石工匠 · 镶嵌与替换" if onsite else "宝石开孔与镶嵌",23).size_flags_horizontal=SIZE_EXPAND_FILL
+	var switcher=art.action(header,"宝石融合",func():system.cancel();fusion_requested.emit());switcher.visible=not onsite
+	art.action(header,"返回鲁广智" if onsite else "返回人物背包",close)
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var col=VBoxContainer.new();scroll.add_child(col);col.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();col.add_child(center);var row=HBoxContainer.new();center.add_child(row);row.add_theme_constant_override("separation",16)
@@ -166,8 +167,8 @@ func refresh():
 	var info=State.record(profile,chosen);var socket=info.get("socket",{});var name_=str(f.row(chosen).get("name","放入装备"))
 	icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	var holes=int(socket.get("holes",0));var is_weapon=f.weapon_id(chosen)
-	blood_frame.visible=is_weapon;blood_box.visible=is_weapon
-	for control in [drill_button,drill2_button,open_button,open2_button]:control.visible=not is_weapon
+	blood_frame.visible=is_weapon and not onsite;blood_box.visible=blood_frame.visible
+	for control in [drill_button,drill2_button,open_button,open2_button]:control.visible=not is_weapon and not onsite
 	if selected_hole>maxi(1,holes):selected_hole=1
 	var first=str(socket.get("gem",""));var second=str(socket.get("gem2",""))
 	icon(socket_slot,first,State.gem_name(first) if first!="" else ("空孔" if holes>=1 else "未开启"))
@@ -185,9 +186,11 @@ func refresh():
 		stock_note.text="血脂石×%d\n%s×%d"%[State.socket_quantity(supply,State.BLOOD),State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
 		blood_note.text="原血脂石×%d；三宝礼包×%d；至尊包×%d。需确实持有血脂石方可开孔。"%[State.socket_quantity(supply,State.BLOOD),State.socket_quantity(supply,State.BLOOD3),State.socket_quantity(supply,State.BLOOD10)]
 	for q in [[buy3,"buy_blood3"],[unpack3,"open_blood3"],[buy10,"buy_blood10"],[unpack10,"open_blood10"],[weapon1,"open_weapon"],[weapon2,"open_weapon2"]]:
+		if onsite:continue
 		var ready=system.preview(profile,q[1],chosen,chosen_gem,selected_hole);q[0].disabled=token!=0 or not ready.ok;q[0].tooltip_text=ready.message
 	buy3.text="采购三宝礼包 · %d银"%system.material_price(State.BLOOD3);buy10.text="采购至尊包 · %d银"%system.material_price(State.BLOOD10)
 	for b in [[drill_button,"buy_drill"],[drill2_button,"buy_drill2"],[gem_button,"buy_gem"],[open_button,"open"],[open2_button,"open2"],[inlay_button,"inlay"],[replace_button,"replace"]]:
+		if onsite and b[1] not in ["inlay","replace"]:b[0].hide();continue
 		var ready=system.preview(profile,b[1],chosen,chosen_gem,selected_hole);b[0].disabled=token!=0 or not ready.ok;b[0].tooltip_text=ready.message
 	drill_button.text="采购宝锥 · %d银"%system.material_price(State.DRILL)
 	drill2_button.text="采购宝钻 · %d银"%system.material_price(State.DRILL2)
@@ -197,8 +200,12 @@ func refresh():
 	detail.text=name_+State.display(profile,chosen)+"\n"+(system.pending.quote.message if token!=0 else (system.preview(profile,"inlay",chosen,chosen_gem,selected_hole).message+"\n"+system.preview(profile,"replace",chosen,chosen_gem,selected_hole).message if holes>0 else system.preview(profile,"open_weapon" if is_weapon else "open",chosen).message))+"\n不用装备时停止加成，原孔及宝石不移动。"
 	var spec=f.gem_catalog.get(chosen_gem,{})
 	catalog_note.text=("原表已核 %d/21 种；本机当前 %d 种可采购镶嵌。%s · 适用：%s"%[f.gem_catalog.size(),f.gem_catalog.values().filter(func(v):return v.live).size(),Service.effect_text(spec),spec.get("where","未核")])
+	if onsite:
+		stock_note.text="%s ×%d"%[State.gem_name(chosen_gem),State.socket_quantity(supply,chosen_gem)]
+		if holes==0 and f.has(chosen):inset.text="此实物尚未开孔；请先找对应工匠。";detail.text=inset.text
+		catalog_note.text="本柜仅处理已有孔和已持有、适用的原宝石。不同种类的部位要求不同。"
 func request(op:String):
-	if token!=0:return
+	if token!=0 or (onsite and op not in ["inlay","replace"]):return
 	var q=system.quote(profile,op,chosen,chosen_gem,selected_hole)
 	if q.ok:token=q.token
 	status.text="" if q.ok else q.message;refresh()

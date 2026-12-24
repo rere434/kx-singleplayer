@@ -142,6 +142,15 @@
         "abort_gold_divisor":{"type":"int","min":1,"max":1000000,"label":"原终止金币费用折算银两","source":"原终止金币保留，默认本机10000:1"}
       }
     },
+    "pet_stone_workshop": {
+      "base":"local_pet_stone.json","file":"local_pet_stone.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"本机飞升石新增提炼/合成","source":"不清除现有真实余额或晶石"},
+        "refine_yield":{"type":"int","min":1,"max":100,"label":"每枚同阶原晶石的本机提炼石数","source":"原ItemType证提炼入飞升台，产量未知，本机默认1"},
+        "merge_bp_per_stone":{"type":"int","min":1,"max":10000,"label":"每投入1枚本机合成成功基点","source":"原四投入格及50%示例，不明原公式，本机2500/枚"},
+        "merge_fail_consumes":{"type":"bool","label":"本机合成失败是否消耗投入","source":"原失败扣除规则未知，本机默认消耗；上限四枚"}
+      }
+    },
     "pet_forging": {
       "base":"local_pet_forging.json","file":"local_pet_forging.local.json",
       "fields":{
@@ -1398,6 +1407,7 @@
         }
       }
     },
+    "capture_cage_space": {"base":"capture_cage_space.json","file":"capture_cage_space.local.json","fields":{"new_adventure_capacity":{"type":"int","min":1,"max":10,"label":"新冒险档初始牢笼格数（历史默认5；不更改旧档）","source":"官网上限10；历史初始5；其他起始值是本机设计，仅建角时记录。"}}},
     "capture_tug": {"base":"capture_tug.json","file":"capture_tug.local.json","fields":{"enabled":{"type":"bool","label":"允许战场右下拖动捕捉","source":"5670 reminder.dat r10和官网捕捉指南。"},"travel_permille":{"type":"int","min":25,"max":120,"label":"触发距离占视口短边千分比","source":"本机交互适配，不改捕捉概率。"},"axis_min_pct":{"type":"int","min":20,"max":70,"label":"横纵各占触发距离下限%","source":"本机容差，不冒称原版参数。"},"tap_slop_px":{"type":"int","min":2,"max":12,"label":"单击允许晃动像素","source":"本机输入适配。"}}},
     "ordinary_capture": {
       "file": "ordinary_capture.local.json",

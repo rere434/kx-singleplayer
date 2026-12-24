@@ -112,7 +112,7 @@ func claim(id:String)->Dictionary:
 	var next=profile.duplicate(true);var c=CAP.new()
 	var attached=c.attach_profile(next)
 	if not attached.ok:return _r(false,"save","已有捕兽记录不兼容，未改档。")
-	if next.capture.cages.size()>=int(c.cfg.local.cage_capacity):return _r(false,"full","牢笼已满；先从牢笼取宠，待领记录不会丢。")
+	var space=c.cage_room(next);if not space.ok:return _r(false,"full",str(space.message)+" 待领记录不丢。")
 	var a:Dictionary=table[id];var local:Dictionary=a.local;var serial=int(next.capture.serial);var kid=""
 	while true:
 		serial+=1;kid="captured_"+str(serial)

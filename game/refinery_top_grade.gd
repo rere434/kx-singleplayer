@@ -8,6 +8,17 @@ const GROUPS=[10076,160000,200578]
 var root=""
 var files=[]
 var stamps={}
+static func label_attestation(raw_text:String)->Array:
+	var labels={};var found={};var fixed=[]
+	for first in GROUPS:
+		for i in LABELS.size():labels[str(first+i)]=LABELS[i];fixed.append(str(first+i)+"="+LABELS[i])
+	for line in raw_text.replace("\r","").split("\n"):
+		var key=line.get_slice("=",0)
+		if not labels.has(key):continue
+		if found.has(key) or line!=key+"="+labels[key]:return []
+		found[key]=true
+	if found.size()!=labels.size():return []
+	return fixed
 func valid_path(deep:=false)->bool:
 	if files.size()!=PATHS.size():return false
 	var db=DB.new();db.root_path=root
@@ -27,15 +38,8 @@ func load_local(base:String)->bool:
 		files.append({"path":path,"size":raw.size(),"time":FileAccess.get_modified_time(path),"sha":ctx.finish().hex_encode()})
 		text.append(db._decode(raw,false).replace("\r",""))
 	if text[0].strip_edges()!="5670":return false
-	var labels={};var found={};var fixed=[]
-	for first in GROUPS:
-		for i in LABELS.size():labels[str(first+i)]=LABELS[i];fixed.append(str(first+i)+"="+LABELS[i])
-	for line in text[1].split("\n"):
-		var key=line.get_slice("=",0)
-		if not labels.has(key):continue
-		if found.has(key) or line!=key+"="+labels[key]:return false
-		found[key]=true
-	if found.size()!=labels.size():return false
+	var fixed=label_attestation(text[1])
+	if fixed.is_empty():return false
 	var where="";var pairs={};var top=false;var sections={}
 	for raw in text[3].split("\n",false):
 		var line=raw.strip_edges()

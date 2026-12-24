@@ -1904,12 +1904,12 @@ func jewelry_page()->void:
 	pg.changed.connect(func():tell("本机交易或穿戴已写入存档。"));pg.back_requested.connect(func():equipment_page(pg.last_bought));pg.setup(profile,source)
 
 func pet_paradise_page()->void:
-	if screen not in ["pets","pet_classroom","pet_barracks","pet_expedition","pet_forging"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if screen not in ["pets","pet_classroom","pet_barracks","pet_expedition","pet_forging","pet_stone"] or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("pet_paradise");header_tag.text="OFFLINE  /  幻兽乐园"
 	var pg=preload("res://app/pet_paradise_page.gd").new();body.add_child(pg)
 	pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
-	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.expedition_requested.connect(pet_expedition_page.bind("remote"));pg.forging_requested.connect(pet_forging_page);pg.setup(profile,source)
+	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.expedition_requested.connect(pet_expedition_page.bind("remote"));pg.forging_requested.connect(pet_forging_page);pg.stone_requested.connect(pet_stone_page);pg.setup(profile,source)
 
 func roster_bath_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not hunt_session.is_empty() or not sparring_backup.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
@@ -1991,6 +1991,14 @@ func pet_forging_page()->void:
 	shell("pet_forging");header_tag.text="OFFLINE  /  幻兽锻造坊"
 	var pg=preload("res://app/pet_forging_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	pg.back_requested.connect(pet_paradise_page);pg.setup(profile,source,hub,_commit_mode_candidate.bind("pet_forging",source))
+
+func pet_stone_page()->void:
+	if screen!="pet_paradise" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
+	var hub=preload("res://game/pet_paradise.gd").shared(source)
+	if not hub.can_open(profile,"3").ok:return
+	shell("pet_stone");header_tag.text="OFFLINE  /  幻兽飞升台"
+	var pg=preload("res://app/pet_stone_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	pg.back_requested.connect(pet_paradise_page);pg.setup(profile,source,hub,_commit_mode_candidate.bind("pet_stone",source))
 
 func pet_page()->void:
 	shell("pets")
