@@ -7,6 +7,7 @@ from fx_group_cache import Cache, scan_sources, source_record, canonical, fileha
 import atexit
 from plain_config import choose
 from fx_baker import c3, bake
+import native_effect_lists as composites
 from native_action_attachment_audit import audit as action_attachment_audit, normalize as action_attachment_queries
 from formation_media_audit import audit as formation_media_audit, FORMS as FORMATION_ROOTS
 
@@ -329,6 +330,15 @@ def main():
  prior_indices={routes[k]['actions']['uFlyIndex'] for k in active_keys if routes[k]['actions']['bHasFly']=='1'}
  for k,refs in flight.items():
   if k in prior_indices:priority.update(refs)
+ # Original list parents may have no direct C3 directory. Their child
+ # groups are selected/prepared through the same strict per-group cache.
+ compound_meta=composites.load(root)
+ compound_plans,needed=composites.prepare(compound_meta,needed,dirs,not (a.formation_media_only or a.skills or a.admitted_only or a.action_attachment))
+ for parent,plan in compound_plans.items():
+  needed.add(parent)
+  if parent in priority:priority.update(x['group'] for x in plan['leaves'])
+ compound_leaf_keys={x['group'] for p in compound_plans.values() for x in p['leaves']}
+ compound_texture_only=composites.texture_only_dirs(sources,compound_leaf_keys,dirs)
  def expected_missing():
   out=defaultdict(list);mp=root/'_manifest/manifest_full.tsv.gz'
   if not mp.is_file() or mp.is_symlink() or mp.stat().st_size>32<<20:return out
@@ -365,7 +375,12 @@ def main():
   for n in sorted(needed,key=lambda x:(0 if x in ('magic_100003_3','conjure-moon') else 1 if x in priority else 2,x)):
    if not re.fullmatch(r'[A-Za-z0-9_+.-]{1,120}',n) or n in ('.','..'):continue
    opt=sorted(dirs.get(n,[]));present_candidates[n]=opt
-   if not opt:groups[n]={'status':'source_group_missing','expected_files':sorted(expected[n])};continue
+   if n in compound_plans:
+    groups[n]={'status':compound_plans[n]['status'],'composite_parent':True};continue
+   if not opt:
+    groups[n]={'status':'source_texture_only_no_c3' if n in compound_texture_only else 'source_group_missing','expected_files':sorted(expected[n])}
+    if n in compound_texture_only:groups[n]['texture_only_candidates']=compound_texture_only[n]
+    continue
    si,d=opt[0]
    if len([q for q in opt if q[0]==si])>1:groups[n]={'status':'source_directory_ambiguous'};continue
    try:
@@ -395,12 +410,15 @@ def main():
   if any(sorted(latest.get(k,[]))!=v for k,v in present_candidates.items()):raise ValueError('effect group directories changed during preparation; resume with current source')
   for k,(si,d,rows) in verified.items():
    if source_record(sources[si],d)!=rows:raise ValueError('effect group source changed during preparation: '+k)
+  if composites.load(root)!=compound_meta:raise ValueError('compound source definitions changed during preparation')
+  if composites.texture_only_dirs(sources,compound_leaf_keys,latest)!=compound_texture_only:raise ValueError('composite child DDS-only paths changed during preparation')
+  compound_out=composites.finalize(compound_meta,compound_plans,groups,verified,sources,strict,cache)
   stats=gc.stats()
   if direct_stage is not None:
    for g in groups.values():
     if 'src' in g:g['src']='atlases/'+filehash(cache/g['src'])+'.webp'
   if a.formation_media_only:routes={k:v for k,v in routes.items() if k in arrays}
-  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed')
+  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed',effectLists=compound_out)
  if a.formation_media_only:result.update(runtimePlayback='not_enabled',candidateSchema='kx.formation_effect_candidates/1')
  atomic_json((resume if direct_stage is not None else cache)/('formation-effects.json' if a.formation_media_only else 'effects.json'),result)
  if direct_stage is not None:

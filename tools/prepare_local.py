@@ -107,7 +107,7 @@ def verify_recipes(root,expected):
 def fingerprint(catalog,extra,skills):
     h=hashlib.sha256(b'kx.prepare/3\0'); h.update(str(catalog['root_id']).encode())
     h.update(json.dumps(recipe_catalog(catalog),sort_keys=True,ensure_ascii=True).encode())
-    for src in [HERE/'fx_prepare.py',HERE/'fx_group_cache.py',HERE/'fx_admitted_rows.json',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
+    for src in [HERE/'fx_prepare.py',HERE/'fx_group_cache.py',HERE/'native_effect_lists.py',HERE/'fx_admitted_rows.json',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
         h.update(filehash(src).encode())
     for k,v in sorted(catalog['entries'].items()):
         lower=k.casefold()

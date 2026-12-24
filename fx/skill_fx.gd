@@ -3,6 +3,9 @@ extends Node2D
 signal action_cue(skill_id: String, phase: String, source_action: int)
 signal asset_missing(skill_id: String, field: String, name: String, reason: String)
 const ExternalAudio = preload("res://audio/external_audio.gd")
+const EffectLists=preload("res://fx/native_effect_lists.gd")
+var effect_lists=EffectLists.new()
+var _presentation_scale=1.0
 var audio := ExternalAudio.new()
 var routes := {}
 var groups := {}
@@ -29,10 +32,12 @@ func setup(asset_root: String, cache_dir: String = "") -> bool:
 	var path := cache_root.path_join("effects.json")
 	var result: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	if not result is Dictionary or result.get("version", 0) != 1:
+		effect_lists.setup(asset_root,cache_root,{})
 		audio.setup(asset_root)
 		return false
 	routes = result.get("routes", {})
 	groups = result.get("groups", {})
+	effect_lists.setup(asset_root,cache_root,result)
 	audio.setup(asset_root,result.get("audio", {}))
 	return not routes.is_empty()
 
@@ -42,25 +47,37 @@ func describe(id: Variant, level: int = 1) -> Dictionary:
 func material_notice(id:Variant,level:int=1)->String:
 	var route:=describe(id,level)
 	if route.is_empty():return "无本机技能缓存"
-	var absent=0;var unpainted=0;var part=0;var unique={}
+	var absent=0;var unpainted=0;var part=0;var unique={};var notes=[]
 	for ref in route.get("groups",[]):
 		var name_=str(ref.name)
 		if unique.has(name_):continue
 		unique[name_]=true
+		if effect_lists.is_composite(name_):
+			var layers=effect_lists.phase_leaves(str(id),level,ref,route)
+			if layers.is_empty():notes.append("原组合未核/未准备："+name_)
+			else:
+				var available=0
+				for leaf in layers:
+					if effect_lists.check_child(leaf.group,groups).get("ok",false) and _material_texture(str(leaf.group))!=null:
+						available+=1
+						part+=groups[leaf.group].get("missing",[]).size()
+				if available<layers.size():notes.append("原组合%s：%d/%d子组可绘"%[name_,available,layers.size()])
+			continue
 		var info:Dictionary=groups.get(name_,{})
 		if not info.has("src"):
 			if info.get("status","")=="no_renderable_material" and not info.get("missing",[]).is_empty():unpainted+=1
 			else:absent+=1
 		else:part+=info.get("missing",[]).size()
+	var unavailable=[]
 	if unpainted:
-		var unavailable=[]
 		if absent:unavailable.append("缺%d组原演出"%absent)
 		unavailable.append("%d组有动作、无可用贴图"%unpainted)
 		if part:unavailable.append("另缺%d层材质"%part)
-		return " / ".join(unavailable)
-	if absent and part:return "缺%d组 / %d层材质"%[absent,part]
-	if absent:return "缺%d组原演出"%absent
-	return "缺%d层材质"%part if part else ""
+	elif absent and part:unavailable.append("缺%d组 / %d层材质"%[absent,part])
+	elif absent:unavailable.append("缺%d组原演出"%absent)
+	elif part:unavailable.append("缺%d层材质"%part)
+	notes.append_array(unavailable)
+	return " / ".join(notes)
 
 func missing_audio_refs(id:Variant,level:int=1)->Array:
 	var missing:Array=[]
@@ -90,6 +107,9 @@ func _material_texture(key:String):
 
 func _push_layer(id:String,ref:Dictionary,pos:Vector2)->bool:
 	var key:=str(ref.name)
+	if effect_lists.is_composite(key):
+		_missing(id,str(ref.field),key,"composite parent is not a direct atlas")
+		return false
 	var g:Dictionary=groups.get(key,{})
 	if not g.has("src"):
 		_missing(id,str(ref.field),key,g.get("status","not prepared"))
@@ -102,6 +122,31 @@ func _push_layer(id:String,ref:Dictionary,pos:Vector2)->bool:
 	issued_fx += 1
 	queue_redraw()
 	return true
+
+# Child layers inherit the original phase's exact positional anchor. They
+# are only art, never additional source actions, sounds, hits or game state.
+func _push_phase_ref(sid:String,level:int,ref:Dictionary,pos:Vector2,caster:Vector2,target:Vector2,route:Dictionary)->bool:
+	var parent=str(ref.name)
+	if not effect_lists.is_composite(parent):return _push_layer(sid,ref,pos)
+	var leaves=effect_lists.phase_leaves(sid,level,ref,route)
+	if leaves.is_empty():
+		_missing(sid,str(ref.field),parent,effect_lists.failure);return false
+	var shown=false
+	for leaf in leaves:
+		var key=str(leaf.group);var verified=effect_lists.check_child(key,groups)
+		if not verified.get("ok",false):
+			_missing(sid,str(ref.field),key,str(verified.get("reason","original composite child unavailable")));continue
+		if _material_texture(key)==null:
+			_missing(sid,str(ref.field),key,"original composite child atlas unreadable");continue
+		var child=ref.duplicate();child.name=key
+		var delay=float(leaf.delay_ms)*.001*_presentation_scale
+		if delay<=0.:
+			shown=_push_layer(sid,child,pos) or shown
+		else:
+			_queue.append({"id":sid,"ph":ref.phase,"src":caster,"dst":target,"pos":pos,"parent":parent,"child_ref":child,"level":level,"time":delay})
+			shown=true
+	return shown
+
 
 func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, level: int = 1, impact: Dictionary = {}) -> bool:
 	var sid := str(id)
@@ -129,13 +174,13 @@ func play_phase(id: Variant, phase: String, caster: Vector2, target: Vector2, le
 		if ref.phase != phase:
 			continue
 		if phase=="hit" and ref.anchor=="target" and impact.has("contacts"):
-			for contact in impact.contacts:shown=_push_layer(sid,ref,contact.pos) or shown
+			for contact in impact.contacts:shown=_push_phase_ref(sid,level,ref,contact.pos,caster,target,r) or shown
 			continue
 		var pos := caster if ref.anchor == "caster" else target
 		if phase=="hit" and ref.anchor=="ground" and impact.has("ground"):pos=impact.ground
 		if ref.anchor == "screen":
 			pos = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect().get_center()
-		shown = _push_layer(sid,ref,pos) or shown
+		shown = _push_phase_ref(sid,level,ref,pos,caster,target,r) or shown
 	return shown or sounded
 
 func play_skill(id: Variant, caster: Vector2, target: Vector2, level: int = 1, impacts: Array = []) -> bool:
@@ -183,6 +228,7 @@ func retire_seat(id:String,body:Vector2,feet:Vector2)->void:
 # A next accepted action invalidates only turn-owned layers; authoritative
 # ongoing states survive until the separately verified snapshot expires.
 func retire_turn_fx()->void:
+	_presentation_scale=1.
 	active=active.filter(func(q):return q.has("status_key"))
 	_queue.clear()
 	audio.retire_action_voices()
@@ -201,10 +247,21 @@ func presentation_timings()->Dictionary:
 	_queue=_queue.filter(func(q):return not (q.ph=="hit" and q.get("impact",{}).has("contacts") and q.impact.contacts.is_empty()))
 	for q in _queue:
 		var t=maxf(0.,float(q.time))
+		if q.has("child_ref"):
+			var child=str(q.child_ref.name)
+			if effect_lists.check_child(child,groups).get("ok",false) and _material_texture(child)!=null:
+				has_media=true;duration=maxf(duration,t+clampf(float(groups[child].get("duration",0.)),0.,20.));ready.append({"id":str(q.id),"phase":q.ph,"at":t,"child_group":child})
+			continue
 		duration=maxf(duration,t)
 		var r=describe(q.id,int(q.level));var avail=false
 		for ref in r.get("groups",[]):
 			if ref.phase!=q.ph:continue
+			if effect_lists.is_composite(str(ref.name)):
+				for leaf in effect_lists.phase_leaves(str(q.id),int(q.level),ref,r):
+					var child=str(leaf.group)
+					if effect_lists.check_child(child,groups).get("ok",false) and _material_texture(child)!=null:
+						avail=true;duration=maxf(duration,t+float(leaf.delay_ms)*.001+clampf(float(groups[child].get("duration",0.)),0.,20.))
+				continue
 			if _material_texture(str(ref.name))!=null:
 				avail=true
 				duration=maxf(duration,t+clampf(float(groups[ref.name].get("duration",0.)),0.,20.))
@@ -216,9 +273,11 @@ func presentation_timings()->Dictionary:
 	return {"span":duration,"has_media":has_media,"ready":ready}
 
 func scale_pending_presentation(factor:float)->void:
+	_presentation_scale*=factor
 	for q in _queue:q.time=float(q.time)*factor
 
 func clear_fx() -> void:
+	_presentation_scale=1.
 	active.clear()
 	_queue.clear()
 	queue_redraw()
@@ -250,7 +309,11 @@ func _process(dt: float) -> void:
 	_queue = []
 	for ev in todo:
 		ev.time -= dt
-		if ev.time <= 0: play_phase(ev.id,ev.ph,ev.src,ev.dst,ev.level,ev.get("impact",{}))
+		if ev.time <= 0:
+			if ev.has("child_ref"):
+				var key=str(ev.child_ref.name)
+				if effect_lists.check_child(key,groups).get("ok",false):_push_layer(str(ev.id),ev.child_ref,ev.pos)
+			else:play_phase(ev.id,ev.ph,ev.src,ev.dst,ev.level,ev.get("impact",{}))
 		else: _queue.append(ev)
 	if redraw: queue_redraw()
 

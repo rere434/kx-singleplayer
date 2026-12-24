@@ -1,11 +1,16 @@
 extends RefCounted
 ## Custody only. No source here can grant/equip a weapon, add attack or issue a merchant receipt.
 const School=preload("res://game/school_weapon.gd")
+const Paid=preload("res://game/iron_custody_orders.gd")
+const Sword=preload("res://game/sword_source.gd")
 const Add=preload("res://game/addition_state.gd")
-const SIG="e77c2510cd2c696d88d2c2dc1f87bd57125985d78a00bc3969a358f553642600"
+const SIG="1c165b8fb6a5c32b91b8b2897cbde93db4681ea13335a7058771dc3e78f29155"
 static func candidate(id)->bool:
-	return School.Src.weapon(id) and id.right(3) in ["000","010","020","030","040","050","060"]
-static func issued(p:Dictionary,id:String)->bool:
+	return Sword.sword(id) or School.Src.weapon(id) and id.right(3) in ["000","010","020","030","040","050","060"]
+static func issued(p:Dictionary,id:String,uid:=0)->bool:
+	if Sword.sword(id):
+		var proof=p.get(Paid.LICENSE,{})
+		return not Paid.person(p).is_empty() and proof is Dictionary and Add.number(proof.get(id),1,1) and (id!=Paid.ID or Paid.verify(p,uid))
 	return candidate(id) and School.issued(p,id)
 static func validate(src,codec)->Dictionary:
 	var paths={}
@@ -16,8 +21,9 @@ static func validate(src,codec)->Dictionary:
 	var both=[]
 	for rel in ["ini/EquipmentName.ini","ini/WeaponSkillName.ini"]:
 		var b=FileAccess.get_file_as_bytes(paths[rel]);both.append(codec._decode(b,codec._utf8_probe(b)).replace("\r","").split("\n"))
-	for cls in School.Src.CLASSES:
-		var entry=cls+","+str(School.Src.CLASSES[cls][1])
+	var classes=School.Src.CLASSES.duplicate(true);classes["420"]=[1,"剑","剑"]
+	for cls in classes:
+		var entry=cls+","+str(classes[cls][1])
 		if both[0].count(entry)!=1 or both[1].count(entry)!=1:return {}
 	var rawshop=FileAccess.get_file_as_bytes(paths["ini/shop.dat"]);var shop=codec._decode(rawshop,codec._utf8_probe(rawshop)).replace("\r","")
 	if shop.count("\n[Shop1]\n")!=1:return {}
@@ -32,7 +38,7 @@ static func validate(src,codec)->Dictionary:
 		if all_seen.has(id) or not School.Src.Link.six(id):return {}
 		all_seen[id]=true
 		if candidate(id):goods[id]=true
-	if goods.size()!=49:return {}
+	if goods.size()!=56:return {}
 	var blob=FileAccess.get_file_as_bytes(paths["ini/sdb_tsv/ItemType.tsv"]);var data=blob.get_string_from_utf8()
 	if blob.has(0) or not (data.to_utf8_buffer()==blob or blob[0]==239 and blob.slice(3)==data.to_utf8_buffer()):return {}
 	var lines=data.split("\n",false);if lines.is_empty():return {}
@@ -43,12 +49,12 @@ static func validate(src,codec)->Dictionary:
 	for i in range(1,lines.size()):
 		var line=lines[i].trim_suffix("\r");var id=line.get_slice("\t",col.find("uID"))
 		if not goods.has(id):continue
-		var row=line.split("\t");var cls=School.Src.CLASSES[id.left(3)]
+		var row=line.split("\t");var cls=classes[id.left(3)]
 		if row.size()!=col.size() or original.has(id) or row[col.find("ucRequiredProfession")]!=str(cls[0]) or row[col.find("strTypeDesc")]!=cls[2] or row[col.find("ucGem1")]!="0" or row[col.find("ucGem2")]!="0":return {}
 		var wear=Add.wear_cap({"uAmountLimit":row[col.find("uAmountLimit")]})
 		if wear<=0 or row[col.find("szName")].is_empty():return {}
 		original[id]=line;result[id]=[row[col.find("szName")],wear]
-	if original.size()!=49:return {}
+	if original.size()!=56:return {}
 	var order=original.keys();order.sort();var serial=PackedStringArray()
 	for k in order:serial.append(original[k])
 	return result if "\n".join(serial).sha256_text()==SIG else {}

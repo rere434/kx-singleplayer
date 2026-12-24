@@ -14,7 +14,7 @@ func run():
 		if pop.terrain.phase!="checking":break
 		pop._process(.01)
 	var svc=WPN.new();var sys=pop.system;var site=pop.live
-	if not ck(pop.live() and sys.names.size()==106 and sys.weapon_files.size()==2 and sys.names[id]=="兽骨飞斩" and sys.max_wear[id]==800 and not sys.names.has("420000"),"49 original shelf rows added across five schools, no Shushan sword, no high/forged weapon catalog"):done();return
+	if not ck(pop.live() and sys.names.size()==113 and sys.weapon_files.size()==2 and sys.names[id]=="兽骨飞斩" and sys.max_wear[id]==800 and sys.names.has("420000") and not sys.options(p).has("420000"),"49 other-school white rows plus seven Shushan shelf IDs, no cross-school iron grant"):done();return
 	if not ck(svc.load_catalog(real_root,p) and svc.check_for(p,id,"wear").ok and not svc.check_for(p,id,"buy").ok and sys.options(p).has(id),"actual attainable weapon accepted by real merchant/equip handler as already paid and wearable"):done();return
 	ck(not sys.prepare(p,"deposit",current,3).ok and not sys.prepare(p,"deposit","420000",3).ok and not sys.prepare(p,"deposit","570000",3).ok,"currently worn/socketed/top grade, unreceipted iron and other school remain protected")
 	var bad=p.duplicate(true);bad[WPN.RECEIPTS].erase(id);ck(not sys.prepare(bad,"deposit",id,3).ok,"bag row without genuine holder/school receipt not transferable")

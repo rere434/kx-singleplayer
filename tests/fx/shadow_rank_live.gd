@@ -35,7 +35,7 @@ func run():
 		var targets=x.get("impact",{}).get("contacts",[]).map(func(c):return c.id);targets.sort()
 		summary.append({"level":int(x.level),"raw_time":float(x.time)/maxf(factor,.001),"targets":targets})
 	if not ck(queue.size()==3 and summary.map(func(q):return q.level)==[tier,tier,tier] and is_equal_approx(summary[0].raw_time,2.) and is_equal_approx(summary[1].raw_time,3.8) and is_equal_approx(summary[2].raw_time,5.6) and summary.all(func(q):return q.targets==["enemy1","enemy2"]),"three exact original timed contacts at actual learned rank"):finish();return
-	if not ck(exact_route.sounds.is_empty() and fx.issued_sounds==audio0 and fx.issued_fx==fx0 and a.toast.contains("缺6组原演出") and a.toast.contains("原飞行组未接") and a.toast.contains("主将自身攻击动作"),"actual original table has no cast audio and all six source groups absent; no borrowed media"):finish();return
+	if not ck(exact_route.sounds.is_empty() and fx.issued_sounds==audio0 and fx.issued_fx==fx0 and a.toast.contains("缺5组原演出") and a.toast.contains("原组合") and a.toast.contains("原飞行组未接") and a.toast.contains("主将自身攻击动作"),"actual original table has no cast audio, five direct groups absent and the source compound unresolved; no borrowed media"):finish();return
 	var hp=[int(s.units.enemy1.hp),int(s.units.enemy2.hp)];var deadline=Time.get_ticks_msec()+16000;var saw=false;var motion=""
 	while Time.get_ticks_msec()<deadline:
 		if a.actors.pet1.action=="source:401":

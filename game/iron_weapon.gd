@@ -5,6 +5,7 @@ const Role=preload("res://game/role_creation.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const ID="420000"
+const Custody=preload("res://game/iron_custody_orders.gd")
 const School=preload("res://game/school_weapon.gd")
 const Sword=preload("res://game/sword_source.gd")
 const Train=preload("res://game/sword_training.gd")
@@ -238,7 +239,9 @@ func check(p:Dictionary,op:String,active_ok:Variant=null)->Dictionary:
 	if not current():return blocked("原武器或商店证据失效，未改档。"+why)
 	if op=="buy":
 		if int(record.get("quality_rank",0))>0 or record.get("advanced",false):return blocked("此原武器只能改良或等级锻造取得，非货架售品。")
+		if Custody.reserved(p,item_id):return blocked("此唯一剑在个人物仓，或物仓身份无法核对；请先取回。")
 		if int(p.inventory.get(item_id,0))>0:return blocked("当前已持有；每种剑限购一把。")
+		if item_id==ID and not Custody.can_issue(p):return blocked("现有铁剑实物、签发或保护记录待核，未收费或重发。")
 		if item_id!=ID:
 			if not p.get(RECEIPTS,{}) is Dictionary:return blocked("右手购买记录异常。")
 			if not number(p.get("level",0),record.level,9999) or Train.rank(p,record.local_rules)<record.required_skill:return blocked("需 Lv.%d、剑熟练%d 才能购买。"%[record.level,record.required_skill])
@@ -308,7 +311,9 @@ func commit(p:Dictionary,write:Callable)->Dictionary:
 		if item_id!=q.id or not current(true):return blocked("原武器资料已改变。")
 		if q.op=="buy":
 			after.gold-=int(record.price);after.inventory[item_id]=1
-			if item_id!=ID:
+			if item_id==ID:
+				if not Custody.stamp_paid(p,after,int(record.price)):return blocked("铁剑付款与唯一实物未能一同核验，未改档。")
+			else:
 				var receipts=after.get(RECEIPTS,{}).duplicate(true);receipts[item_id]=1;after[RECEIPTS]=receipts
 			message="已购"+str(record.name)+"，尚未佩戴。"
 		elif q.op=="wear":after[KEY]=item_id;message=str(record.name)+"已挂入主角右手；旧剑仍在背包。"

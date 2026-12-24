@@ -121,7 +121,7 @@ func open(base:String)->bool:
 	else:wear_notice=" 本机缺原普通服装/防具店表。"
 	if not sig.is_empty() and not sig.get("ini/shop.dat",[]).is_empty() and not sig.get("ini/WeaponSkillName.ini",[]).is_empty():
 		var wpns=Wpn.validate(source,codec)
-		if wpns.size()==49:
+		if wpns.size()==56:
 			for id in wpns:names[id]=wpns[id][0];max_wear[id]=wpns[id][1]
 			for rel in ["ini/shop.dat","ini/WeaponSkillName.ini"]:weapon_files[rel]=sig[rel].duplicate()
 	var gp=source.locate("ini/skin/default/GUI.ini");var ap=source.locate("ani/Control.Ani")
@@ -190,7 +190,7 @@ static func state(p:Dictionary)->Dictionary:
 		var item=st.slots[idx]
 		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,MAX_SLOTS) or not item is Dictionary or item.size()!=2 or (not item.get("id") in Gear.IDS and not wearable_id(item.get("id")) and not Wpn.candidate(item.get("id"))) or not plain_mark(item.get("mark")):return {}
 		if Wpn.candidate(item.id):
-			if weapons.has(item.id) or not Wpn.issued(p,item.id):return {}
+			if weapons.has(item.id) or not Wpn.issued(p,item.id,int(item.mark.uid)):return {}
 			weapons[item.id]=true
 		var uid=int(item.mark.uid)
 		if uid>=int(a.next) or occupied.has(uid):return {}
@@ -205,7 +205,8 @@ func options(p:Dictionary)->Array:
 	var st=state(p);var opts=[]
 	if st.is_empty():return opts
 	for id in names:
-		if (not Wpn.candidate(id) or Wpn.issued(p,id)) and Add.number(p.inventory.get(id),1,999999):opts.append(id)
+		if not Add.number(p.inventory.get(id),1,999999):continue
+		if not Wpn.candidate(id) or Wpn.issued(p,id,int(Add.record(p,id).get("uid",0)) if id==Wpn.Paid.ID else 0):opts.append(id)
 	return opts
 func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	if not current(false):return no("原资料变化，未存取。")
@@ -214,7 +215,8 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	if st.is_empty() or st.rev>=2147483647 or blocked(p):return no("人物、背包、物仓、锁定或UID记录异常，不转移。")
 	if not Add.number(idx,1,MAX_SLOTS):return no("仓位必须为1至40。")
 	if Wpn.candidate(id):
-		if not Wpn.issued(p,id) or not Add.number(p.inventory.get(id,0),1 if op=="deposit" else 0,1 if op=="deposit" else 0):return no("本门普通武器须已有唯一签发记录和相符的实物数量，不能覆盖、重购或进错仓。")
+		var signing=Add.record(p,id) if op=="deposit" else st.slots.get(str(idx),{}).get("mark",{})
+		if not Wpn.issued(p,id,int(signing.get("uid",0))) or not Add.number(p.inventory.get(id,0),1 if op=="deposit" else 0,1 if op=="deposit" else 0):return no("本门普通武器须已有唯一签发记录和相符的实物数量，不能覆盖、重购或进错仓。")
 		if op=="deposit":
 			for item in st.slots.values():
 				if item.id==id:return no("此唯一武器已在仓内。")
