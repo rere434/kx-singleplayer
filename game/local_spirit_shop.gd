@@ -13,6 +13,8 @@ const Potion=preload("res://game/double_experience_potion.gd")
 const Crystal=preload("res://game/crystal_donor.gd")
 var crystal_births
 var crystal_eggs
+const Premium=preload("res://game/premium_equipment.gd")
+var equipment_book
 const Purse=preload("res://game/golden_purse.gd")
 const KEY="local_spirit_shop"
 const BASE="res://rules/local_spirit_shop.json"
@@ -74,7 +76,7 @@ static func digit(s:String,lo:int,hi:int)->bool:return s.is_valid_int() and str(
 func fail(msg:String)->bool:
 	why=msg;categories={};goods={};entries={};source_files=[];return false
 func prepare(path:String,consumers:bool=true,book=null)->bool:
-	root=path;reader.open(path);crystal_eggs=null;var checked=config_result();policy=checked.get("values",{});categories={};goods={};entries={};source_files=[];cancel()
+	root=path;reader.open(path);equipment_book=book;crystal_eggs=null;var checked=config_result();policy=checked.get("values",{});categories={};goods={};entries={};source_files=[];cancel()
 	if not checked.ok:return fail(str(checked.message))
 	if not policy.enabled:return fail("本机灵石商城配置 enabled=false，已关闭（已有存档余额不改）。")
 	if not path.is_absolute_path():return fail("缺本机原资源。")
@@ -127,6 +129,9 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		var r={}
 		for k in ix:r[k]=a[ix[k]]
 		found[id]=true
+		if id in Premium.IDS:
+			for k in ["ucGem1","ucGem2","uIDAction","ucUseRule","uReqWeaponSkillLev"]:
+				if hd.count(k)==1:r[k]=a[hd.find(k)]
 		if id==Purse.ID:
 			for k in ["ucUseRule","uIDAction","uPrice"]:
 				if hd.count(k)==1:r[k]=a[hd.find(k)]
@@ -142,7 +147,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		why="已核原商城目录。";return true
 	var pet_book_policy=PetBook.settings();pet_book_source=PetBook.source(root) if pet_book_policy.get("enabled",false) else null
 	var rank_cfg=PetRank.settings();pet_rank_source=PetRank.source(pet_book_source) if rank_cfg.get("enabled",false) else {}
-	var purse_cfg=Purse.config()
+	var purse_cfg=Purse.config();var premium_enabled=Premium.enabled()
 	var proof_batch=ProofBatch.new(root)
 	var prior=book.socket_source if book!=null else null
 	var use_prior=proof_batch.socket_reusable(prior)
@@ -173,6 +178,11 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		if g.prepare(root) and g.first_shelf:golden_source=g
 	for id in goods:
 		var r=goods[id]
+		if id in Premium.IDS:
+			if premium_enabled:
+				var original=Premium.facts(self,book,id)
+				if not original.is_empty():r.route="premium_gear";r.gear_facts=original;r.reason=""
+			continue
 		if r.price<1 or int(r.uAmountLimit)!=1 or int(r.usRequiredLevel)!=0 or int(r.ucRequiredSex)!=0 or int(r.ucRequiredProfession)!=0 or int(r.unReqStatus)!=0:continue
 		if id=="2001994" and r.price==980 and heaven_source!=null:r.route="heaven_token"
 		elif id=="2002352" and r.price==980 and golden_source!=null:r.route="golden_token"
@@ -263,6 +273,7 @@ static func stage_win(before:Dictionary,candidate:Dictionary,snap:Dictionary,roo
 func cancel()->void:bound={};pending={}
 func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 	var r=goods.get(id,{})
+	if r.get("route")=="premium_gear":return Premium.eligible(p,self,equipment_book,id,deep)
 	if id==Crystal.BOX:
 		if r.get("route","")!="crystal_review":return no("原普通水晶儿实物桥未开放。")
 		if crystal_births==null or crystal_births.root_path!=root:
@@ -318,6 +329,7 @@ func quote(p:Dictionary,id:String)->Dictionary:
 	var c=inventory_candidate(p,id)
 	if not c.ok:return c
 	serial+=1;bound=p;pending={"serial":serial,"snap":p.duplicate(true),"id":id,"price":r.price}
+	if goods[id].route=="premium_gear":pending.gear=c.facts;pending.equipment_uid=c.uid
 	if id==Purse.ID:pending.divisor=c.divisor
 	if id==Crystal.BOX:pending.crystal_binding=c.binding
 	return {"ok":true,"token":serial,"id":id,"price":r.price,"name":r.szName}
@@ -349,7 +361,12 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	var debit=debit_verified(p,q.id,int(q.price),t)
 	if not debit.ok:return debit
 	var c:Dictionary
-	if q.id==Crystal.BOX:
+	if q.has("gear"):
+		if goods[q.id].route!="premium_gear" or r.get("facts")!=q.gear or r.get("uid")!=q.equipment_uid:return no("实物参数/下一个UID发生变化，未扣款。")
+		var piece=Premium.issue(p,self,equipment_book,q.id,r,debit.record)
+		if not piece.ok:return piece
+		c=piece.profile
+	elif q.id==Crystal.BOX:
 		if q.get("crystal_binding")!=r.binding:return no("水晶儿原来源变更，未扣灵石。")
 		var parcel=Crystal.issue(p,self,crystal_eggs,debit.record)
 		if not parcel.ok:return parcel

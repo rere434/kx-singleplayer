@@ -149,8 +149,12 @@ func _native_step():
 		for a in CODES:files.append(str(CODES[a])+".c3")
 		_job={"look":look,"folder":gr.folder,"stage":"fingerprint","files":files,"cursor":0,"sig":[],"paths":{},"art":{"valid_base":false,"actions":{},"missing":[],"bones":0,"vertices":0,"texture":[],"why":""}}
 		if ambiguous_dirs.has(look):_job.art.why="歧义目录，未读取";_finish_native(false)
+		elif NativeStarter.applies(look):
+			_job.stage="starter-plan";_job.native=true;_job.native_signatures={}
 		return
 	var j=_job;var art:Dictionary=j.art
+	if j.get("native",false):
+		_step_starter(j,art);return
 	if j.stage=="fingerprint":
 		if j.cursor<j.files.size():
 			var n=j.files[j.cursor];var path=_job_file(n);j.paths[n]=path
@@ -173,6 +177,33 @@ func _native_step():
 	var clip=Reader.block_for(Reader.layout(p),"v_body",j.slot,art.bones) if p!="" else {}
 	if not _genuine(j.mesh,clip):art.missing.append(a)
 	else:art.actions[a]=int(clip.frames)
+## One original body or one original clip per quantum. Do not trust any
+## user-editable art cache for the six specially named starter armor files.
+func _step_starter(j:Dictionary,art:Dictionary)->void:
+	if j.stage=="starter-plan":
+		var plan=NativeStarter.source_plan(root_path,j.look)
+		if not plan.ok:art.why=plan.message;art.missing=plan.missing;_finish_native(false);return
+		j.plan=plan;j.native_signatures=plan.table_signatures.duplicate()
+		j.stage="starter-body";j.cursor=0
+		return
+	if j.stage=="starter-body":
+		var a=j.plan.files.body;var b=j.plan.files.texture
+		var mesh=preload("res://runtime/local_path.gd").file(root_path,a);var tex=preload("res://runtime/local_path.gd").file(root_path,b)
+		var base=NativeStarter.inspect_body(mesh,tex,j.plan.slots,j.plan.expected_bones)
+		if not base.ok:art.why=base.message;art.missing=[a,b];_finish_native(false);return
+		art.valid_base=true;art.bones=base.bones;art.vertices=base.vertices;art.texture=[base.texture_px.x,base.texture_px.y];j.base=base
+		j.native_signatures[a]=base.mesh_sha256;j.native_signatures[b]=base.texture_sha256
+		j.stage="starter-motion";return
+	if j.cursor>=NativeStarter.REQUIRED.size()+NativeStarter.OPTIONAL.size():_finish_native(false);return
+	var a=(NativeStarter.REQUIRED.keys()+NativeStarter.OPTIONAL.keys())[j.cursor];j.cursor+=1
+	var rel=j.plan.files.get(a,j.plan.optional.get(a,""));var file=preload("res://runtime/local_path.gd").file(root_path,rel)
+	var c=NativeStarter.inspect_action(j.base,file)
+	if not c.ok:
+		# The original 520 does not exist for five of these six bodies.
+		if NativeStarter.REQUIRED.has(a):art.missing.append(rel);art.why=c.message
+		else:art.optional_missing=[rel]
+	else:
+		art.actions[a]=int(c.frames);j.native_signatures[rel]=c.sha256
 func _genuine(mesh:Dictionary,clip:Dictionary)->bool:
 	if clip.is_empty() or clip.frames<2 or clip["keys"].size()<2:return false
 	var first=Reader.skinned(mesh,Reader.at_frame(clip,0))
@@ -193,18 +224,28 @@ func _valid_art(art)->bool:
 func _finish_native(save:bool):
 	var j=_job;var look=str(j.look);var g:Dictionary=local_groups[look];var art:Dictionary=j.art
 	if save and j.has("fingerprint"):_cache[look]={"fingerprint":j.fingerprint,"art":art.duplicate(true)};_flush_cache()
-	g.actions=art.actions;g.missing=art.missing;g.renderable=art.valid_base and art.actions.has("idle");g.can_battle=g.renderable and g.actions.size()==CODES.size() and g.reasons.is_empty();g.state="battle" if g.can_battle else "partial" if g.renderable else "unusable"
+	g.actions=art.actions;g.missing=art.missing;g.renderable=art.valid_base and art.actions.has("idle")
+	var ready=g.actions.size()==CODES.size()
+	if j.get("native",false):
+		ready=true
+		for act in NativeStarter.REQUIRED:
+			if not g.actions.has(act):ready=false;break
+		g.native_signatures=j.native_signatures.duplicate(true);g.optional_missing=art.get("optional_missing",[])
+		if ready and not NativeStarter.source_current(root_path,g.native_signatures):ready=false;art.why="原生来源文件在核验期间改变。"
+	g.can_battle=g.renderable and ready and g.reasons.is_empty();g.state="battle" if g.can_battle else "partial" if g.renderable else "unusable"
 	g.why=art.why;g.bones=int(art.bones);g.vertices=int(art.vertices);g.file_signatures=j.get("sig",[]).duplicate(true);checked[look]=true
 	if g.can_battle:
 		for id in g.eligible:
 			var t:Dictionary=source_types[id].duplicate(true)
-			t.merge({"avatar":"monster_"+g.folder,"actions":g.actions.duplicate(),"missing":[],"bones":g.bones,"vertices":g.vertices,"texture_px":Vector2i(int(art.texture[0]),int(art.texture[1])),"shared_look":g.types.size(),"practice_skill":str(t.associated_field) if t.associated_field in _cfg.source_skill_allow else ""});rows[id]=t
+			t.merge({"avatar":"monster_"+g.folder,"actions":g.actions.duplicate(),"missing":[],"bones":g.bones,"vertices":g.vertices,"texture_px":Vector2i(int(art.texture[0]),int(art.texture[1])),"shared_look":g.types.size(),"practice_skill":str(t.associated_field) if t.associated_field in _cfg.source_skill_allow and g.actions.has("cast") else ""});rows[id]=t
 	_job={}
 ## Transaction-only: confirm the exact nine files behind the already verified art.
 ## No new art is inferred from a directory, timestamp or a sibling model.
 func source_current(look:String)->bool:
 	var g=local_groups.get(look,{})
-	if not checked.has(look) or not g.get("can_battle",false) or g.get("file_signatures",[]).size()!=9:return false
+	if not checked.has(look) or not g.get("can_battle",false):return false
+	if NativeStarter.applies(look):return NativeStarter.source_current(root_path,g.get("native_signatures",{}))
+	if g.get("file_signatures",[]).size()!=9:return false
 	var top=DirAccess.open(root_path)
 	if top==null or top.is_link("c3"):return false
 	var c3=DirAccess.open(root_path.path_join("c3"))
@@ -223,7 +264,7 @@ func summary()->Dictionary:
 		var g:Dictionary=local_groups[look]
 		if g.renderable:render+=1
 		if g.can_battle:ready+=1
-		if g.renderable and g.actions.size()<CODES.size():incomplete+=1
+		if g.renderable and not g.can_battle and not g.missing.is_empty():incomplete+=1
 		if g.state=="partial":partial+=1
 		elif g.state=="unusable":bad+=1
 	return {"phase":phase,"paused":paused,"types":source_types.size(),"declared_looks":look_records.size(),"linked_types":_linked_n,"linked_looks":_linked_looks,"local_dirs":directories.size(),"local_types":_local_rows,"local_linked":_local_linked,"checked":checked.size(),"renderable":render,"battle_looks":ready,"battle_types":rows.size(),"partial":partial,"missing_actions":incomplete,"unusable":bad,"cached":_hits,"verified":_fresh,"queue":_todo.size()+int(not _job.is_empty()),"error":error}

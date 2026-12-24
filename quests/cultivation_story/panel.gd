@@ -87,6 +87,7 @@ func show_():
 func open():
 	if not alive():return
 	if is_instance_valid(journal.cultivation_followup):journal.cultivation_followup.cancel()
+	if is_instance_valid(journal.tower_entry):journal.tower_entry.cancel()
 	if is_instance_valid(journal.npc_dispatch):journal.npc_dispatch.cancel()
 	if is_instance_valid(journal.multi_hunt):journal.multi_hunt.cancel()
 	journal._track_hunt=false;journal._track_story=false;journal.story_routing=false

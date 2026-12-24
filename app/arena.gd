@@ -11,6 +11,7 @@ const Scenery=preload("res://world/battle_scenery.gd")
 var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
+const DaoCounterLabels=preload("res://fx/earned_dao_counter_labels.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
 const InitiativeCue=preload("res://fx/initiative_presentation.gd")
@@ -270,10 +271,9 @@ func _bind_avatar(u:Dictionary)->void:
 	var face_only:bool=preload("res://quests/hunt3557/registry.gd").is_portrait(source_id,str(u.get("source_type",""))) and u.side=="enemy" and get_meta("hunt_portrait",null) is Texture2D
 	var starter_tag=str(u.get("starter_portrait_look",""))
 	var native_starter=starter_tag!="" and str(preload("res://game/role_creation.gd").NATIVE.get(u.get("source_type",""),""))==starter_tag and u.side=="ally" and source_id=="monster_"+starter_tag
-	var has_main_file=not native_starter or FileAccess.file_exists(root_path.path_join("c3/monster/"+starter_tag+"/1.c3"))
-	var real:bool=has_main_file and not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle",str(u.get("right_hand","demo")))
+	var real:bool=not face_only and not root_path.is_empty() and not source_id.is_empty() and av.configure(root_path,source_id,"idle",str(u.get("right_hand","demo")))
 	if real and native_starter:
-		for need in ["walk","run","attack","hit","ko","cast"]:
+		for need in ["walk","run","attack","hit","ko"]:
 			if not av.set_action(need):real=false;break
 		if real:av.set_action("idle")
 	loaded[uid]=real
@@ -570,7 +570,11 @@ func _after(t:float,fn:Callable,seats:Array=[],renewed_seat:String="")->void:
 func _action(id:String,act:String,restore:bool=true)->void:
 	if not actors.has(id) or not loaded[id]:return
 	if flags[id].has("ko") and act not in ["ko","hit"]:return
-	var av=actors[id];clips[id]+=1
+	var av=actors[id]
+	# Generic skill animation is not source evidence for a native starter.
+	# Explicit original skill codes continue to go through _source_cast.
+	if act=="cast" and av.is_native_starter_bound():return
+	clips[id]+=1
 	var moved=av.set_action(act)
 	if not moved and act=="cast":moved=av.set_action("attack")
 	if moved:
@@ -1203,6 +1207,12 @@ func play_events(events:Array)->void:
 		if NativePetPresentation.NAMES.has(s):
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
+			continue
+		if k=="dao_counter_contact" or (k=="counter_immune" and s=="6198030"):
+			var dao_note=DaoCounterLabels.label(source_state,actor_sources,events,event_i)
+			if not dao_note.is_empty() and actors.has(a):
+				var dao_owner=a;var dao_peer=dst;var delay=maxf(.15,float(damage_delays.get(a,elapsed))+.12)
+				_after(delay,func():_pop(dao_owner,dao_note,JADE),[dao_owner,dao_peer])
 			continue
 		if k=="counter_attack":
 			var hit_i=CounterCues.result_index(source_state,actor_sources,events,event_i)

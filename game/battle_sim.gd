@@ -116,6 +116,7 @@ var vitality_ordered_speed:=false
 var traps:Dictionary={}
 var counter_rules:Dictionary={}
 var pet_counter_record:Dictionary={}
+var core_counter_contacts:Dictionary={}
 var _v:Dictionary
 # Only the local bamboo boss gate assigns a nonzero value after starting its private simulator.
 var local_boss_armor_pct:int=0
@@ -128,7 +129,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
-	pet_counter_record={};relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
+	core_counter_contacts={};pet_counter_record={};relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -925,8 +926,8 @@ func act(id:String,target:String)->Dictionary:
 				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
 				if landed and u.has("learned_pet_double_strike"):preload("res://game/pet_book_double_strike.gd").after_basic(self,e,u,v,first_hit)
 				if landed:
-					var answered=false
-					if v.has(preload("res://game/pet_book_counter.gd").FLAG):answered=preload("res://game/pet_book_counter.gd").after_basic(self,e,u,v,first_hit)
+					var answered=v.has("earned_dao_counter") and preload("res://game/pet_core_counter.gd").answer(self,e,u,v,first_hit)
+					if not answered and v.has(preload("res://game/pet_book_counter.gd").FLAG):answered=preload("res://game/pet_book_counter.gd").after_basic(self,e,u,v,first_hit)
 					if not answered:Counter.after_basic(self,e,u,v,first_hit)
 			if id=="6100320" and rng.randf()<_v.clone_chance:
 				for _i in 2:

@@ -5,6 +5,8 @@ signal duel_requested(catalog:RefCounted,ids:Array)
 const Scan=preload("res://game/native_roster_discovery.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const ModelFiles=preload("res://units/native_model_variants.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
+const LocalAsset=preload("res://runtime/local_path.gd")
 const G=Color("#f3d196")
 const M=Color("#d6decb")
 const T=Color("#93ddc9")
@@ -142,7 +144,9 @@ func _select(look:String):
 		var missing=[]
 		for a in g.missing:missing.append(A_NAMES.get(a,a))
 		bads.append("缺少："+"/".join(missing))
-	detail.text="外观 "+look+"　"+S_NAMES[g.state]+"　原动作 "+str(g.actions.size())+"/7　怪物关联 "+str(g.linked.size())+"/"+str(g.types.size())+("。"+"；".join(bads) if bads.size()>0 else "。")
+	var native=NativeStarter.applies(look)
+	var action_count=str(g.actions.size())+"/7" if not native else str(g.actions.size()-int(g.actions.has("cast")))+"/6（520"+("可用" if g.actions.has("cast") else "可选") +"）"
+	detail.text="外观 "+look+"　"+S_NAMES[g.state]+"　原动作 "+action_count+"　怪物关联 "+str(g.linked.size())+"/"+str(g.types.size())+("。"+"；".join(bads) if bads.size()>0 else "。")
 	_body_options(g)
 	_show_body(g)
 	var vs=pool.variants(look);var k=0
@@ -151,17 +155,28 @@ func _select(look:String):
 		if v.type_id==prev_id:k=j
 	if variants.item_count>0:variants.select(k)
 	_variant();_foot()
+static func default_stem(look:String)->String:
+	return look+"000000" if NativeStarter.applies(look) else "1"
 func _body_options(g:Dictionary)->void:
 	if body_group==str(g.look):return
-	body_group=str(g.look);body_stem="1";body_files.clear()
-	# A same-stem pair is only a candidate; inspect it on actual selection.
-	for row in ModelFiles.files(source_path,str(g.folder)):
-		var name=str(row.stem);var text=name+".c3"
-		if name=="1":text+=" · 默认"
+	body_group=str(g.look);body_stem=default_stem(body_group);body_files.clear()
+	# Native starter defaults come from the verified original role armor table.
+	# Other original files are preview-only, never a competing battle default.
+	var native=NativeStarter.applies(body_group);var choices=ModelFiles.files(source_path,str(g.folder))
+	if native:
+		var plan=NativeStarter.source_plan(source_path,body_group)
+		var exists=plan.ok and LocalAsset.file(source_path,plan.files.body)!="" and LocalAsset.file(source_path,plan.files.texture)!=""
+		choices.push_front({"stem":body_stem,"model":exists,"texture":exists})
+	var default_index=0
+	for row in choices:
+		var name=str(row.stem)
+		if native and name!=body_stem and not row.model and not row.texture:continue
+		var text=name+".c3"
+		if name==body_stem:text+=" · 原首选" if native else " · 默认";default_index=body_files.item_count
 		if not row.model or not row.texture:text+=" · 缺件"
 		body_files.add_item(text);body_files.set_item_metadata(body_files.item_count-1,name)
 	body_files.disabled=body_files.item_count<=1
-	if body_files.item_count>0:body_files.select(0)
+	if body_files.item_count>0:body_files.select(default_index)
 func _select_body(i:int)->void:
 	if i<0 or i>=body_files.item_count:return
 	body_stem=str(body_files.get_item_metadata(i));preview_look="";action.clear()
@@ -169,13 +184,13 @@ func _select_body(i:int)->void:
 	if g.is_empty():return
 	_show_body(g);_variant();_foot()
 func _show_body(g:Dictionary)->void:
-	if body_stem=="1":
-		body_hint.text="默认1.c3参与既有核验；其他同名原贴图变体仅预览。"
+	if body_stem==default_stem(str(g.look)):
+		body_hint.text="原生首选"+body_stem+".c3及6门槛动作；520可选、其他原变体仅预览。" if NativeStarter.applies(str(g.look)) else "默认1.c3参与既有核验；其他同名原贴图变体仅预览。"
 		if not g.renderable:preview.hide();preview_look="";return
 		if preview_look!=str(g.look):
 			preview_look=str(g.look)
 			if preview.configure(source_path,"monster_"+str(g.folder),"idle"):preview.show();preview.set_height_px(94)
-			else:preview.hide();preview_look="";detail.text+=" 原件已变动，请重新读取。"
+			else:preview.hide();preview_look="";detail.text+=" 原模型未通过："+str(preview.last_error)
 		for a in g.actions:action.add_item(A_NAMES.get(a,a));action.set_item_metadata(action.item_count-1,a)
 		var n=g.actions.keys().find(preview.action)
 		if n>=0:action.select(n)
@@ -202,14 +217,14 @@ func _variant():
 	if variants.selected<0:return
 	var id=str(variants.get_item_metadata(variants.selected));var row:Dictionary=pool.source_types[id]
 	joined.text="原物种 "+id+"　怪物记录："+(" / ".join(row.monster_ids) if not row.monster_ids.is_empty() else "无连接，不入战")+"　另一外观字段："+str(row.second_look)
-	var allowed=pool.rows.has(id) and preview.visible and body_stem=="1";btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
+	var allowed=pool.rows.has(id) and preview.visible and body_stem==default_stem(str(row.look));btn_set1.disabled=not allowed;btn_set2.disabled=not allowed
 	for b in extra_buttons:b.disabled=not allowed
 func _act(i:int):
 	if preview.visible and i>=0 and i<action.item_count:preview.set_action(str(action.get_item_metadata(i)));preview.reset_action()
 func _assign(i:int):
 	if variants.selected<0 or i<0 or i>=slot_ids.size():return
 	var id=str(variants.get_item_metadata(variants.selected))
-	if pool.rows.has(id) and preview.visible and body_stem=="1":slot_ids[i]=id;_foot()
+	if pool.rows.has(id) and preview.visible and body_stem==default_stem(str(pool.source_types[id].look)):slot_ids[i]=id;_foot()
 func _foot():
 	var labels=[];for i in slot_ids.size():labels.append("%d：%s"%[i+1,str(pool.rows.get(slot_ids[i],{}).get("name","未选"))])
 	var why=pool.selection_error(slot_ids)

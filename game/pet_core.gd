@@ -100,14 +100,17 @@ func load_local(root:String,traits)->Dictionary:
 	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp","uTarget","bHasAtk","uAtkAction","bHasHit","uHitCount","strHitEffect","strAtkEffect"]
 	for k in wanted:
 		if head.count(k)!=1:return bad("内丹法术原表字段不合法")
-	var actual={};var routes={}
+	var actual={};var routes={};var counter_meta={}
 	for line in data:
 		var cells=line.strip_edges().split("\t",true)
 		if cells.size()!=head.size():continue
 		var key=cells[head.find("idType")]+cells[head.find("uLevel")].pad_zeros(2)
 		if not skills.has(key):continue
-		if actual.has(key):actual[key]=[];routes.erase(key);continue
+		if actual.has(key):actual[key]=[];routes.erase(key);counter_meta.erase(key);continue
 		actual[key]=[cells[head.find("uSort")],cells[head.find("strUsrOrPet")],cells[head.find("dwCostMp")],cells[head.find("dwCostHp")],cells[head.find("dwCostGp")]]
+		if key in ["619803001","619840001"] and head.count("idBookItem")==1:
+			counter_meta[key]=[cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strAtkEffect")].to_lower(),cells[head.find("strHitEffect")].to_lower(),cells[head.find("idBookItem")]]
+
 		var active_visual={"619719201":["magic_200020","null"],"629719201":["magic_200020","null"],"619719101":["null","null"],"619719601":["eud_removebad","magic_fz_discharge"]}
 		if active_visual.has(key) and [cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strHitEffect")].to_lower(),cells[head.find("strAtkEffect")].to_lower()]==["2","1","901","1","1"]+active_visual[key]:
 			routes[key]=SourceRoute.provenance(head,cells)
@@ -131,6 +134,12 @@ func load_local(root:String,traits)->Dictionary:
 		if actual.get(code)!=["1001","E","0","0","0"]:continue
 		var id=str(row.id);var grade=id.substr(1,1).to_int()
 		var kind="";var amount=0;var explanation=""
+		if id in ["6198030","6198400"]:
+			var immune=id=="6198030";var title="反击免疫1级" if immune else "无限反击1级";var about="被动：不受反击的影响" if immune else "被动：本回合第一次必反后，每次再被近身攻击，都有30%的几率进行反击"
+			if row.name==title and row.desc==about and counter_meta.get(code,[])==["0","0","901","0","1","null","null","0"]:
+				row.effect="earned_counter";matched+=1
+			continue
+
 		if id=="6100087" and row.name=="1级强化敏捷" and row.desc=="使幻兽自身敏捷属性提升5%。":
 			row.effect="same_book_percent";row.attr="spd";row.amount=5;matched+=1;continue
 		if id.length()==7 and id.begins_with("6") and id.ends_with("97083") and grade>=1 and grade<=8:
@@ -215,7 +224,12 @@ func view(p:Dictionary,key:String)->Dictionary:
 	if r.is_empty():return bad("原物种、内丹源或个体出生未核实；不推算、不改旧档。")
 	var j=journal_record(p,key,pet);var cfg=policy()
 	if not j.is_empty() and int(j.wins)<int(r.claimed_wins):return bad("本宠行历比既有内丹记录少，拒绝更改。")
-	var points=int(r.points);var rank=rank_for(points)
+	var crystals=preload("res://game/crystal_cultivation.gd").audit(p)
+	if not crystals.ok:return bad(crystals.message)
+	var credit=crystals.totals.get(r.uid,{"points":0,"type":r.type,"fp":r.fp})
+	if credit.type!=r.type or credit.fp!=r.fp:return bad("水晶修为所属主宠与原出生不匹配。")
+	var points=int(r.points)+int(credit.points);var rank=rank_for(points)
+	if points>MAX_POINTS or (rank>0 and not plans[pet.type_id].has(rank)):return bad("当前内丹来源与已记录修为不兼容。")
 	var available=0 if j.is_empty() else int(j.wins)-int(r.claimed_wins)
 	var home=_house_pending(p,str(r.uid))
 	# Reserve house points first. Both channels become the same source-bound
@@ -228,7 +242,7 @@ func view(p:Dictionary,key:String)->Dictionary:
 	var gain=win_gain+home_use
 	var next=rank_for(points+gain)
 	if next>0 and not plans[pet.type_id].has(next):gain=0;use=0;win_gain=0;home_use=0;next=rank
-	return {"ok":true,"name":str(pet.name),"key":key,"uid":r.uid,"type":r.type,"record":r,"rank":rank,"score":rank+19 if rank>0 else 0,"points":points,"next_threshold":THRESHOLDS[rank] if rank<15 else MAX_POINTS,"skills":source_plan(r.type,rank),"next_skills":source_plan(r.type,rank+1),"available":available,"use":use,"gain":gain,"win_gain":win_gain,"house_available":home.points,"house_use":home_use,"house_signature":home.source,"house_note":str(home.get("error","")),"after_rank":next,"policy":cfg,"message":"本机实战修为及已核房屋精修同一余额；非原服水晶儿、红宠或在线领取。"}
+	return {"ok":true,"name":str(pet.name),"key":key,"uid":r.uid,"type":r.type,"record":r,"rank":rank,"score":rank+19 if rank>0 else 0,"points":points,"ordinary_crystal_points":int(credit.points),"next_threshold":THRESHOLDS[rank] if rank<15 else MAX_POINTS,"skills":source_plan(r.type,rank),"next_skills":source_plan(r.type,rank+1),"available":available,"use":use,"gain":gain,"win_gain":win_gain,"house_available":home.points,"house_use":home_use,"house_signature":home.source,"house_note":str(home.get("error","")),"after_rank":next,"policy":cfg,"message":"实战、房屋精修与已核普通水晶儿分账，同一内丹余额；水晶儿增量为本机配置，不是原服公式。"}
 func quote(p:Dictionary,key:String)->Dictionary:
 	var v=view(p,key)
 	if not v.ok:return v
@@ -269,6 +283,9 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 			if int(row.amount)>int(out[kind]):
 				out[kind]=int(row.amount)
 				if kind in ["evade","regen","reduce"]:out[kind+"_id"]=row.id
+		elif kind=="earned_counter":
+			if not out.has("counter_passives"):out.counter_passives=[]
+			out.counter_passives.append(row.id)
 		elif kind=="same_book_percent":
 			if not out.has("book_shared"):out.book_shared={}
 			out.book_shared[row.id]={"attr":row.attr,"percent":row.amount}
@@ -288,6 +305,7 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 	var e=effects(p,key,pet)
 	if e.is_empty():return {}
+	preload("res://game/pet_core_counter_proof.gd").install(unit,pet,e)
 	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
 	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
 	for skill in e.get("book_shared",{}):

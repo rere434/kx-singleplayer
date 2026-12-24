@@ -664,6 +664,7 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if logical_id=="1000" and npc_id=="4882" and source_cell==Vector2i(266,232) and world_view.can_talk_source_quest(false) and world_view.state().map=="centercity03" and preload("res://game/pet_classroom.gd").npc_identity(source):
 		pet_classroom_page("npc");return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and is_instance_valid(story_journal.tower_entry) and story_journal.tower_entry.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.cultivation_followup) and story_journal.cultivation_followup.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.cultivation_story) and story_journal.cultivation_story.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.school_hearts) and story_journal.school_hearts.from_here(logical_id,npc_id,source_cell):return

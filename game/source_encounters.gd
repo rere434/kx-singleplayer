@@ -3,6 +3,7 @@ extends RefCounted
 const Formation=preload("res://game/local_battle_formation.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const Reader=preload("res://units/c3_reader.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
 const Book=preload("res://rules/rule_book.gd")
 const Sim=preload("res://game/battle_sim.gd")
 const CODES={"idle":100,"walk":110,"run":120,"attack":401,"hit":320,"ko":330,"cast":520}
@@ -34,6 +35,7 @@ func _cfg_ok(c)->bool:
 			if not (n is float or n is int) or not is_finite(float(n)) or float(n)!=floor(float(n)) or n<1 or n>100000:return false
 	return true
 func _check_model(look:String)->Dictionary:
+	if NativeStarter.applies(look):return NativeStarter.verify_native(_codec.root_path if not _codec.root_path.is_empty() else root_path,look)
 	var sub:=["c3","monster",look]
 	var meshfile:String=_codec._safe_file(sub+["1.c3"])
 	var texfile:String=_codec._safe_file(sub+["1.dds"])

@@ -4,6 +4,8 @@ const Avatar=preload("res://units/unit_avatar.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Db=preload("res://runtime/content_db.gd")
 const Roles=preload("res://game/role_creation.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
+const LocalAsset=preload("res://runtime/local_path.gd")
 const PREF="kx_session_stroll"
 var host
 var w
@@ -11,6 +13,7 @@ var button:BaseButton
 var menu:=PopupMenu.new()
 var choices:Dictionary={}
 var looks:Dictionary={}
+var native_plans:Dictionary={}
 var actor
 var selected:=""
 var birth_uid:=""
@@ -81,7 +84,7 @@ func _icons()->Array:
 func place():
 	if button:button.position=Vector2(size.x-394,41);button.size=Vector2(26,19)
 func _source_looks():
-	looks={};var dup={};var owned_types={}
+	looks={};native_plans={};var dup={};var owned_types={}
 	for pet in host.profile.get("pets",{}).values():
 		if pet is Dictionary and pet.get("type_id") is String:owned_types[pet.type_id]=true
 	for raw in w._s._bytes("ini/eudemontype.ini",4*1024*1024).get_string_from_ascii().split("\n",false):
@@ -101,6 +104,18 @@ func _paths(p:Dictionary)->Dictionary:
 	if p.is_empty():return {"why":"这只个体不在随身幻兽里。"}
 	var look=str(looks.get(p.type_id,""))
 	if look=="":return {"why":"缺唯一原物种与一致外观号。"}
+	if NativeStarter.applies(look):
+		# Menu only resolves the actual files; selection uses full Avatar binding.
+		if p.type_id!=NativeStarter.SPEC[look].type:return {"why":"原生物种与首选身体的唯一外键不符。"}
+		if not native_plans.has(look):native_plans[look]=NativeStarter.source_plan(w._root,look)
+		var plan=native_plans[look]
+		if not plan.ok:return {"why":plan.message}
+		var native_paths={}
+		for k in plan.files:
+			var rel=plan.files[k];var actual=LocalAsset.file(w._root,rel)
+			if actual=="" or FileAccess.get_size(actual)<=0:return {"why":"缺原生主体、贴图或必需动作："+rel}
+			native_paths[k]=actual
+		return {"why":"","look":look,"paths":native_paths,"native":true}
 	var base="c3/monster/"+look+"/"
 	var paths={}
 	for f in ["1.c3","1.dds","100.c3","110.c3"]:
@@ -143,14 +158,15 @@ func choose(id:String)->bool:
 	if not enabled or config_issue!="" or host.training or w._tour or not w._m.get("external",false) or Roles.get_role(host.profile).is_empty():return false
 	var p=_owned(id);_source_looks();var r=_paths(p)
 	if r.why!="":_announce(r.why+"，未显示替身。");return false
-	var tex=w._s.texture(r.paths["1.dds"])
-	var image=tex.get_image() if tex!=null else null
-	if image==null or not image.get_used_rect().has_area():_announce("原贴图没有可见区域，不能绘出这只幻兽。");return false
-	var mesh=Reader.layout(r.paths["1.c3"]);var slot=int(mesh.get("names",PackedStringArray()).find("v_body"));var bind=Reader.block_for(mesh,"v_body",slot,0) if slot>=0 else {}
-	if bind.is_empty():_announce("原身体未能读取蒙皮，不换替身。");return false
-	for key in ["100.c3","110.c3"]:
-		var clip=Reader.block_for(Reader.layout(r.paths[key]),"v_body",slot,bind.nb)
-		if clip.is_empty() or int(clip.frames)<2 or clip.get("keys",PackedInt32Array()).size()<2:_announce("原待机或行走与身体不匹配，未显示替身。");return false
+	if not r.get("native",false):
+		var tex=w._s.texture(r.paths["1.dds"])
+		var image=tex.get_image() if tex!=null else null
+		if image==null or not image.get_used_rect().has_area():_announce("原贴图没有可见区域，不能绘出这只幻兽。");return false
+		var mesh=Reader.layout(r.paths["1.c3"]);var slot=int(mesh.get("names",PackedStringArray()).find("v_body"));var bind=Reader.block_for(mesh,"v_body",slot,0) if slot>=0 else {}
+		if bind.is_empty():_announce("原身体未能读取蒙皮，不换替身。");return false
+		for key in ["100.c3","110.c3"]:
+			var clip=Reader.block_for(Reader.layout(r.paths[key]),"v_body",slot,bind.nb)
+			if clip.is_empty() or int(clip.frames)<2 or clip.get("keys",PackedInt32Array()).size()<2:_announce("原待机或行走与身体不匹配，未显示替身。");return false
 	var fresh=Avatar.new();fresh.name="StrollingPet";w._plane.add_child(fresh)
 	if not fresh.configure(w._root,"monster_"+r.look,"idle") or not fresh.has_source_action(110):
 		fresh.queue_free();_announce("无法绘出本机原宠物或行走动作，未显示替身。");return false

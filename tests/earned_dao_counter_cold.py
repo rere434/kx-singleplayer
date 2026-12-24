@@ -1,0 +1,5 @@
+import json,sys
+from pathlib import Path
+a,b,l=map(Path,sys.argv[1:]);p,q=[json.loads(i.read_text())["profile"] for i in [a,b]];r=json.loads(next(x.split(" ",1)[1] for x in l.read_text().splitlines() if x.startswith("EARNED_DAO_COUNTER_HOST ")));e=r["evidence"];u=e["uid"];s,t=p["pets"]["starter"],q["pets"]["starter"];i="local_pet_core";src="local_learned_books_v1";j="local_pet_journal";bidx=e["ticket"]
+v=[not r["failed"],p[j]["individuals"][u]["wins"]==27 and i not in s,t[i]["points"]==175500 and t[i]["claimed_wins"]==27 and t[i]["uid"]==u and t[i]["house_points"]==0,q[j]["individuals"][u]["wins"]==28,s[src]==t[src] and len(t[src])==6 and t[src]["2000041"]==e["source_book"],s["birth6"]==t["birth6"],q["local_spirit_shop"]["spent"]==p["local_spirit_shop"]["spent"],bidx not in p["claimed"] and q["claimed"].count(bidx)==1 and q["wins"]==p["wins"]+1,all(z["uid"]==u and z["chance"] in (30,100) for z in e["records"]) and any(z["amount"]>0 for z in e["hits"]),not any("earned_dao_counter" in pet or "core_counter_contacts" in pet for pet in q["pets"].values())]
+print("EARNED_DAO_COUNTER_COLD",sum(v),"/",len(v));sys.exit(not all(v))

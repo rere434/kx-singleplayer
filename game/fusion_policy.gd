@@ -149,7 +149,7 @@ static func assigned_donor(profile:Dictionary,key:String,pet:Dictionary)->bool:
 	for a in q.get("roles",{}).values():
 		if uid!="" and a is Dictionary and a.get("key")==key and a.get("uid")==uid and a.get("type")==pet.get("type_id"):return true
 	return false
-func qualify(profile: Dictionary, main_id: String, selection: Variant, day: String = "", source:String="") -> Dictionary:
+func qualify(profile: Dictionary, main_id: String, selection: Variant, day: String = "", source:String="", reviewed_crystal_uid:String="") -> Dictionary:
 	var pets = profile.get("pets", {})
 	var mode := str(profile.get("fusion_mode", "guide"))
 	var r := {"ok":false,"code":"","message":"","mode":mode,"slots":0,"main_level":null,"total_stars":null,"aux_min_level":null,
@@ -207,7 +207,8 @@ func qualify(profile: Dictionary, main_id: String, selection: Variant, day: Stri
 		if not guard.is_empty():return _reject(r,guard.code,guard.message)
 		if strict:
 			var kind := str(main.get("type_id",""))
-			if kind.is_empty() or str(sub.get("type_id",""))!=kind:
+			var crystal=not reviewed_crystal_uid.is_empty() and ids.size()==1 and kind!="" and kind!="109900" and sub.get("type_id")=="109900" and sub.get("birth6",{}).get("uid")==reviewed_crystal_uid and sub.get("birth6",{}).get("acquired",{}).get("egg_item_id")=="10109900"
+			if kind.is_empty() or (str(sub.get("type_id",""))!=kind and not crystal):
 				return _reject(r,"species","本机仅接入明确同种的副宠；不会按名字、外观或红宠标签推断兼容。")
 			if not _valid_uint(sub.get("level")) or int(sub.level)<int(r.aux_min_level):
 				return _reject(r,"aux_level","%s未达到当前副宠要求（%d级%s）。"%[str(sub.get("name",id)),r.aux_min_level,"，低星为离线设定" if int(r.total_stars)<int(cfg.guide.higher_star_threshold) else ""])

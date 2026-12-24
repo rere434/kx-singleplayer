@@ -2,6 +2,8 @@ extends RefCounted
 const XPProgress=preload("res://game/experience_progression.gd")
 ## Offline first-slot character creation. Does not read or write any save path.
 const Codec=preload("res://runtime/content_db.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
+const LocalAsset=preload("res://runtime/local_path.gd")
 const NATIVE={"402700":"537","402600":"536","301800":"534","402500":"535","201600":"533","312000":"251"}
 const CAP=preload("res://game/capture_system.gd")
 const TYPE_BY_SCHOOL=["","402700","402600","301800","402500","201600","312000"]
@@ -39,6 +41,15 @@ static func unit_pet(p:Dictionary)->Dictionary:
 	var id=p.get("type_id","");var look=str(NATIVE.get(id,""))
 	if look.is_empty() or p.get("origin","")!="local_native_starter" or p.get("avatar","")!="monster_"+look:return {}
 	return {"id":id,"look":look,"avatar":"monster_"+look}
+## Cheap candidate gate; actual full six original motion checks happen only
+## when the selected native avatar is configured, not for every school button.
+static func native_body_candidate(root:String,look:String)->Dictionary:
+	var plan=NativeStarter.source_plan(root,look)
+	if not plan.ok:return {"exists":false,"plan_ok":false,"missing":plan.missing,"message":plan.message}
+	var missing=[]
+	for k in ["body","texture"]:
+		if LocalAsset.file(root,plan.files[k])=="":missing.append(plan.files[k])
+	return {"exists":missing.is_empty(),"plan_ok":true,"body":plan.files.body,"texture":plan.files.texture,"missing":missing}
 static func _read(db,rel:String,cap:int)->PackedByteArray:
 	var path:String=db._safe_file(Array(rel.split("/")));var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
 	if f==null or f.get_length()>cap:return PackedByteArray()
@@ -202,8 +213,9 @@ func load_local(root:String)->Dictionary:
 		var record={"expected_type":id,"actual_type":raw_assignment.get(k,""),"expected_look":look,"actual_look79":str(row.get("look","")) if str(row.get("look","")).is_valid_int() else "(missing/non-numeric)","actual_look80":str(row.get("look2","")) if str(row.get("look2","")).is_valid_int() else "(missing/non-numeric)","columns":int(type_columns.get(id,0)),"body_0":shape.get(0,-1),"body_1":shape.get(1,-1),"features_present":school_names.has(k),"face":face_result,"issues":issues}
 		diagnostics.schools[str(k)]=record
 		if not issues.is_empty():continue
-		faces[id]=face;var folder=c._safe_file(["c3","monster",row.look,"1.c3"])
-		schools[k]={"id":k,"name":school_names[k],"pet_name":row.name,"editor_name":aliases[k],"type_id":id,"look":row.look,"mesh_present":folder!="","skill_hint":row.skill_hint}
+		faces[id]=face;var model_candidate=native_body_candidate(root,row.look)
+		record.native_body_candidate=model_candidate
+		schools[k]={"id":k,"name":school_names[k],"pet_name":row.name,"editor_name":aliases[k],"type_id":id,"look":row.look,"mesh_present":model_candidate.exists,"skill_hint":row.skill_hint}
 	diagnostics.available=schools.size()
 	return {"ok":not schools.is_empty(),"available":schools.size(),"message":"从本机建角与幻兽资料读取。"}
 func candidate(growth,k:int,leader:int,name_:String,opening:String="experience")->Dictionary:

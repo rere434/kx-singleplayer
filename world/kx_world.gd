@@ -834,6 +834,9 @@ func request_source_quest()->bool:
 	if cultivation!=null and cultivation.pending_at():return _request_original_dialogue()
 	var school_hearts=find_child("OriginalSchoolHearts",true,false)
 	if school_hearts!=null and school_hearts.pending_at():return _request_original_dialogue()
+	for panel_name in ["CultivationFollowup","OriginalTowerEntry"]:
+		var local_quest=find_child(panel_name,true,false)
+		if local_quest!=null and local_quest.has_method("pending_at") and local_quest.pending_at():return _request_original_dialogue()
 	var dispatch=find_child("ReviewedNpcDispatch",true,false)
 	if dispatch!=null and dispatch.pending_at():return _request_original_dialogue()
 	var production=get_node_or_null("NativeProductionHost")

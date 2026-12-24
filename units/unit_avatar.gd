@@ -3,6 +3,8 @@ extends Node2D
 ## The node's origin is the projected foot. No assets or derived frames go in res://.
 const Reader = preload("res://units/c3_reader.gd")
 const Variants=preload("res://units/native_model_variants.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
+const LocalAsset=preload("res://runtime/local_path.gd")
 const S := 320
 const CODES := {"idle":100,"walk":110,"run":120,"attack":401,"hit":320,"ko":330,"cast":520}
 const FPS := 22.0 # demo presentation pace, not a recovered server clock
@@ -31,6 +33,7 @@ var _idle_mid:=Vector3.ZERO
 var _idle_box:=0.0
 var _idle_camera_pos:=Vector3.ZERO
 var _motion_center:=Vector2.ZERO
+var _native_layout:Dictionary={}
 var _variant_file:=""
 var _variant_tracks:Dictionary={}
 var _variant_report:Dictionary={}
@@ -64,14 +67,14 @@ func _fail(reason:String)->bool:
 func configure(root_path:String,id:String,initial_action:String="idle",right_hand:String="demo")->bool:
 	if not is_instance_valid(_vp):_setup()
 	clear_candidate_rider()
-	_variant_file="";_variant_tracks.clear();_variant_report.clear();_mount_valid=false;_mount_requested=false
+	_native_layout.clear();_variant_file="";_variant_tracks.clear();_variant_report.clear();_mount_valid=false;_mount_requested=false
 	if is_instance_valid(_mount_marker):_mount_marker.hide()
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide()
 	_idle_box=0.;_motion_center=Vector2.ZERO
 	last_error="";unit_id=id;_root_path=root_path;action="";_elapsed=0.;_last_frame=-1
-	var files:Array=[];var is_person:=id in ["player_0001","player_0003"]
+	var native={};var files:Array=[];var is_person:=id in ["player_0001","player_0003"]
 	if is_person:
 		var female:=id=="player_0001"
 		var sex_code:="0001" if female else "0003"
@@ -114,29 +117,35 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 		for cp in pet_id.to_ascii_buffer():
 			if cp<48 or cp>57:return _fail("Expected ASCII digits in monster ID")
 		_anim_dir="c3/monster/"+pet_id
-		files=[[_anim_dir+"/1","v_body"]]
+		if NativeStarter.applies(pet_id):
+			native=NativeStarter.load_native(root_path,pet_id)
+			if not native.ok:return _fail(str(native.message)+" "+str(native.get("missing",[])))
+			_native_layout=native.base
+			files=[[native.plan.base,"v_body"]]
+		else:files=[[_anim_dir+"/1","v_body"]]
 	else:return _fail("Unsupported unit ID: "+id)
 	var primary_names:=PackedStringArray()
 	for spec in files:
 		var src:String=spec[0]
 		var file_base:=_root_path.path_join(src)
-		var data:Dictionary=Reader.layout(file_base+".c3")
+		var data:Dictionary=native.base if not native.is_empty() else Reader.layout(file_base+".c3")
 		if data.is_empty() or data.body.is_empty():return _fail("Missing/unsupported drawable PHY4: "+src)
 		if primary_names.is_empty():primary_names=data.names
 		var mesh:Dictionary=data.body
 		var slot:=primary_names.find(spec[1])
 		var own_slot:int=data.names.find("v_body")
 		if own_slot<0 or slot<0:return _fail("Missing source part "+str(spec))
-		var bind:Dictionary=Reader.block_for(data,"v_body",own_slot,0)
+		var bind:Dictionary={"nb":native.base.bones} if not native.is_empty() else Reader.block_for(data,"v_body",own_slot,0)
 		if bind.is_empty() or mesh.max_bone>=bind.nb:return _fail("Invalid bind slot: "+src)
-		var image:=Image.new()
-		var texture_path:=file_base+".dds"
-		var f:=FileAccess.open(texture_path,FileAccess.READ)
-		if not f or f.get_length()<128 or f.get_length()>Reader.LIMIT:return _fail("Missing/invalid DDS: "+src)
-		var blob:=f.get_buffer(f.get_length())
-		if blob.slice(0,4).get_string_from_ascii()!="DDS " or blob.decode_u32(12)>4096 or blob.decode_u32(16)>4096:return _fail("Invalid DDS header: "+src)
-		if image.load_dds_from_buffer(blob)!=OK:return _fail("Unsupported DDS: "+src)
-		if image.is_compressed() and image.decompress()!=OK:return _fail("DDS decompression failed: "+src)
+		var image:Image=native.base.image if not native.is_empty() else Image.new()
+		if native.is_empty():
+			var texture_path:=file_base+".dds"
+			var f:=FileAccess.open(texture_path,FileAccess.READ)
+			if not f or f.get_length()<128 or f.get_length()>Reader.LIMIT:return _fail("Missing/invalid DDS: "+src)
+			var blob:=f.get_buffer(f.get_length())
+			if blob.slice(0,4).get_string_from_ascii()!="DDS " or blob.decode_u32(12)>4096 or blob.decode_u32(16)>4096:return _fail("Invalid DDS header: "+src)
+			if image.load_dds_from_buffer(blob)!=OK:return _fail("Unsupported DDS: "+src)
+			if image.is_compressed() and image.decompress()!=OK:return _fail("DDS decompression failed: "+src)
 		var material:=StandardMaterial3D.new();material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.cull_mode=BaseMaterial3D.CULL_DISABLED;material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		material.alpha_scissor_threshold=0.24
@@ -144,12 +153,14 @@ func configure(root_path:String,id:String,initial_action:String="idle",right_han
 		var node:=MeshInstance3D.new();node.material_override=material;_stage.add_child(node)
 		_parts.append({"instance":node,"mesh":mesh,"src":src,"slot":slot,"node":spec[1],"bones":bind.nb,
 			"material":material,"posed":PackedVector3Array(),"is_weapon":spec[1]=="v_r_weapon"})
+	if not native.is_empty():_clips=native.clips
 	if not set_action("idle"):return false
 	_apply_frame(0);_fit()
 	if initial_action!="idle" and not set_action(initial_action):return false
 	_screen.show();playing=true;return true
 
 func variant_report()->Dictionary:return _variant_report.duplicate(true)
+func is_native_starter_bound()->bool:return not _native_layout.is_empty() and not _active.is_empty()
 
 func configure_variant(root_path:String,folder:String,stem:String,category:String="monster")->bool:
 	# Deliberately separate from the ordinary game avatar. The user can view file
@@ -159,7 +170,7 @@ func configure_variant(root_path:String,folder:String,stem:String,category:Strin
 	for p in _parts:
 		if is_instance_valid(p.instance):p.instance.free()
 	_parts.clear();_clips.clear();_active.clear();_screen.hide();_variant_tracks.clear()
-	_variant_file=stem;_variant_report={};playing=false;_idle_box=0.;_motion_center=Vector2.ZERO;_mount_valid=false;_mount_requested=false
+	_native_layout.clear();_variant_file=stem;_variant_report={};playing=false;_idle_box=0.;_motion_center=Vector2.ZERO;_mount_valid=false;_mount_requested=false
 	if is_instance_valid(_mount_marker):_mount_marker.hide()
 	unit_id=category+"_"+folder;_root_path=root_path;_anim_dir="";action="";_elapsed=0.;_last_frame=-1
 	var x=Variants.inspect(root_path,folder,stem,category)
@@ -289,6 +300,19 @@ func _prepare_code(next:String,code:int,exact_rel:String="")->bool:
 			var row=_variant_tracks[code];var m=row.motion
 			_clips[next]={"tracks":[m],"unique":{_parts[0].slot:m},"frames":m.frames,"src":row.path,"anchor":row.get("anchor",{})}
 		return true
+	if not _native_layout.is_empty():
+		if _clips.has(next):return true
+		for known in NativeStarter.REQUIRED.keys()+NativeStarter.OPTIONAL.keys():
+			var known_code=NativeStarter.REQUIRED.get(known,NativeStarter.OPTIONAL.get(known,-1))
+			if code==known_code and _clips.has(known):
+				_clips[next]=_clips[known];return true
+		var rel=_anim_dir+"/%03d.c3"%code
+		if exact_rel!="" and rel!=exact_rel:return _fail("原生动作不能借其他目录。")
+		var c=NativeStarter.inspect_action(_native_layout,LocalAsset.file(_root_path,rel))
+		if not c.ok:return _fail(c.message+" "+rel)
+		_clips[next]={"tracks":[c.motion],"unique":{int(_native_layout.slot):c.motion},"frames":c.frames,"src":rel}
+		return true
+
 	if not _clips.has(next):
 		var src:=(_anim_dir+"/%03d.c3"%code) if exact_rel=="" else exact_rel
 		var data:Dictionary=Reader.layout(_root_path.path_join(src))

@@ -1,0 +1,420 @@
+{
+  "schema": "kx.tower-entry-source/1",
+  "quests": {
+    "6160": {
+      "kind": "readonly",
+      "name": "封灵岛的法器之旅（35级）",
+      "level": 35,
+      "first": 29,
+      "pre": "",
+      "from": "1773",
+      "to": "4008",
+      "xp": 7950,
+      "gold": 9000,
+      "use_item": "",
+      "reward_ids": [
+        "2006263"
+      ],
+      "hashes": {
+        "prize": "744879281e5c408da0b85ada1337dd9680799ae98d76764abb48d14e522a1654",
+        "intentiondesp": "c4d3625f25d7bfe8a5086f54c0b2da4248c7c780d54a7e4c993b501259f16920",
+        "intention0": "4881db6ae3f1b2325fd5018f2d6b9cf12b87049b3c781c11e16ed48b5a59865e",
+        "content": "d06419e842d30f5cabbe125d53a391f6b62ee2371b4be81835dff186e61d1306",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6161": {
+      "kind": "readonly",
+      "name": "道之对谈",
+      "level": 35,
+      "first": 30,
+      "pre": "6160",
+      "from": "4008",
+      "to": "4008",
+      "xp": 16980,
+      "gold": 9000,
+      "use_item": "",
+      "reward_ids": [
+        "2006263"
+      ],
+      "hashes": {
+        "prize": "03d1e187ae68c4c0045de943f6da9029ab353d5c38534f24b2fe4fbb1a66018c",
+        "intentiondesp": "ca850125517b0d834529cf251ad50e3054379e447b864f3ef30075d17ea4d60d",
+        "intention0": "4881db6ae3f1b2325fd5018f2d6b9cf12b87049b3c781c11e16ed48b5a59865e",
+        "content": "26c28e75a4a9d8d2d9c882fa335fe5cb2b551d47b11b87fee95961b773cf33b1",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6175": {
+      "kind": "entry",
+      "name": "法器之巅（45级）",
+      "level": 45,
+      "first": 48,
+      "pre": "",
+      "from": "2948",
+      "to": "1778",
+      "xp": 12400,
+      "gold": 10000,
+      "use_item": "",
+      "reward_ids": [],
+      "hashes": {
+        "prize": "a98735632f5089edd840e9d53222c5880de56df0582ae25924dadcf1feaddbbd",
+        "intentiondesp": "a7505db7c109e0ac2a55b4901c32c2bd6d2159cf00d208ef12629b8be55f4777",
+        "intention0": "fd8712528c2666310f663b8a9629c3ae197ee2d0f7575e407cb66d619f9f02f2",
+        "content": "70f1dd4403aa579d184600ed66efd5288f31f4e5d2e18e98855d5c567f54fa8c",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6182": {
+      "kind": "chest",
+      "name": "入塔试炼",
+      "level": 45,
+      "first": 49,
+      "pre": "6175",
+      "from": "1778",
+      "to": "1778",
+      "xp": 26740,
+      "gold": 10000,
+      "use_item": "",
+      "reward_ids": [],
+      "hashes": {
+        "prize": "9d03fbbcda8821b334a78027110c9767f43a100df8c99d86c540c4ead5a2bf45",
+        "intentiondesp": "c8985d4fb5018e3dad2d96c00d2accd889e741a14e090fa44b92569064b9b0ca",
+        "intention0": "bfac4929c9b36382a6145daeeceb31f9ad732765a8a22608696768f8530d90a7",
+        "content": "4b470ecc915b550bc18d0e164688d7754bbfad16631d804930b14d4f3703662b",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6184": {
+      "kind": "future_npc_transfer",
+      "name": "初见佛宝",
+      "level": 45,
+      "first": 50,
+      "pre": "6182",
+      "from": "1778",
+      "to": "1783",
+      "xp": 12400,
+      "gold": 10000,
+      "use_item": "",
+      "reward_ids": [],
+      "hashes": {
+        "prize": "a98735632f5089edd840e9d53222c5880de56df0582ae25924dadcf1feaddbbd",
+        "intentiondesp": "338540b1965d72377cdc51f068c8922586b1bd6d9c604705b3ccebb2ea6bfc33",
+        "intention0": "7215df47849cd07c2ecb629b9a35a1e8fe2c355ca041cefe3fd626d51716b0c4",
+        "content": "19779ffef4d8e2a46e280136434b736124aa685141794679450bf43a56049eaa",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6185": {
+      "kind": "strict_trial",
+      "name": "八宝赤莲",
+      "level": 45,
+      "first": 51,
+      "pre": "6184",
+      "from": "1783",
+      "to": "1783",
+      "xp": 12400,
+      "gold": 10000,
+      "use_item": "2011037",
+      "reward_ids": [],
+      "hashes": {
+        "prize": "a98735632f5089edd840e9d53222c5880de56df0582ae25924dadcf1feaddbbd",
+        "intentiondesp": "acedf8f22e1869fd3b48fca753e924668a06a5fdad8dede56dfde810be211f3b",
+        "intention0": "c83653104073cec7653ce14920fa7f1b2525e4e5e6f84af2966b98180c94571d",
+        "content": "71766324bb6b2ced9844a6815df18c4000b8d339e46742cc9ae2754f779cd5ea",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    },
+    "6186": {
+      "kind": "future_courier",
+      "name": "佛宝的证明",
+      "level": 45,
+      "first": 52,
+      "pre": "6185",
+      "from": "1783",
+      "to": "1778",
+      "xp": 12400,
+      "gold": 10000,
+      "use_item": "",
+      "reward_ids": [],
+      "hashes": {
+        "prize": "a98735632f5089edd840e9d53222c5880de56df0582ae25924dadcf1feaddbbd",
+        "intentiondesp": "bb04c173fac71ede27309ad5cba3b95f8de94305a0d8d464d1002338a807802a",
+        "intention0": "19a50e556dacd542a3d129fa6594a6b3f286c78eb458c5cc96038a7d7ed66156",
+        "content": "d511028615e913cefbf2f6e64d40cf025f984aae998830121509b3847425621a",
+        "synopsis": "4ef0dc0db3cbe6a04d631dd970cc6dee50a31ced354a4e1a99c75e72cbedf68a"
+      }
+    }
+  },
+  "items": {
+    "2006263": {
+      "name": "武器技能书礼盒",
+      "row_sha": "cfd8235b108bad6037ef0beff6c2a8893ad7da7b3efe1353c5cb98fedd1bb3dc",
+      "desc_sha": "164bc3cf134341084c93a9a09ab0c21566f3742cd021e42c8d2173c41d699567",
+      "pack": 99,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 9200000,
+      "type_desc": "物品说明"
+    },
+    "2011036": {
+      "name": "通灵宝签",
+      "row_sha": "8dd0c269e52f0179d3c13859596dd86a2031b8846ed6416aaeda0efa3ef7591f",
+      "desc_sha": "966f3b9146a4407e11592f3afb5eb6a2d14b1404a53c7540532e93dec0313e93",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 87,
+      "action": 0,
+      "type_desc": "任务物品"
+    },
+    "2011037": {
+      "name": "八宝赤莲",
+      "row_sha": "9531bc5d4f5c357dcd7cb55c7e46a53d1c322d6df58ec11bce970f99e162a21b",
+      "desc_sha": "94ce668bfc8d278d9efdd1bae1c3dd574861d4e1b0dac200f77160bf2ff4a5cd",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 87,
+      "action": 9200000,
+      "type_desc": "任务物品"
+    },
+    "2011038": {
+      "name": "金刚佛珠",
+      "row_sha": "9a009f9a755974e3e9087d98b57e4c372052f67f1d57dafb5f147b84b66b83b7",
+      "desc_sha": "f8148ac65fd5c048e36e25fee1c0a0fdd482951505c8676b853c246f22ba0f18",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 87,
+      "action": 0,
+      "type_desc": "任务物品"
+    },
+    "8001410": {
+      "name": "刀技能书(小)",
+      "row_sha": "3bfc5b307863578941f44b948c8d70cb19ab5f67f1905a5043651a937a6895e6",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "410"
+    },
+    "8001420": {
+      "name": "剑技能书(小)",
+      "row_sha": "3bb36066fbef4986a9b4d36739c5207eed05bd4611d0fc873aa75b876ede25ff",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "420"
+    },
+    "8001431": {
+      "name": "飞轮技能书(小)",
+      "row_sha": "1531de6631a7c4efd17ecb1d330acd2f2473a264172da12c7fce5ceecc84d3f3",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "431"
+    },
+    "8001440": {
+      "name": "伞技能书(小)",
+      "row_sha": "99eb762696d4b9a7ad8c31570827abd383db19ad8a07f0449256df66ca130aa2",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "440"
+    },
+    "8001500": {
+      "name": "弓技能书(小)",
+      "row_sha": "fc6c133cc5b0e2e002029b26ca70b58fc5958240b0abab3eede987b37c1ec0aa",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "500"
+    },
+    "8001560": {
+      "name": "棍技能书(小)",
+      "row_sha": "c817dd03579ec84b400703218f88774f8353a64f52822cd9fd844616fc3a5266",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "560"
+    },
+    "8001561": {
+      "name": "禅杖技能书(小)",
+      "row_sha": "be695d1495684765bf4c36fcb051175d99fc3282d119e5f7da376dc07e8af206",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "561"
+    },
+    "8001564": {
+      "name": "杖技能书(小)",
+      "row_sha": "9bf9c04cce849a41a9fddd0afff8d983451df0f83ecee10cb3e780d80581cedb",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "564"
+    },
+    "8001570": {
+      "name": "匕首技能书(小)",
+      "row_sha": "ddf41c5791e17ce6d1faa450d7732ed03599be1d98ac5b7e4fd8634466cc5320",
+      "desc_sha": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4",
+      "pack": 0,
+      "amount": 1,
+      "monopoly": 0,
+      "action": 0,
+      "type_desc": "技能书",
+      "class": "570"
+    }
+  },
+  "weapon_classes": {
+    "410": {
+      "school": 4,
+      "name": "刀",
+      "book": "8001410",
+      "family_rows": 130
+    },
+    "420": {
+      "school": 1,
+      "name": "剑",
+      "book": "8001420",
+      "family_rows": 130
+    },
+    "431": {
+      "school": 3,
+      "name": "轮",
+      "book": "8001431",
+      "family_rows": 130
+    },
+    "440": {
+      "school": 3,
+      "name": "宝伞",
+      "book": "8001440",
+      "family_rows": 130
+    },
+    "500": {
+      "school": 5,
+      "name": "弓",
+      "book": "8001500",
+      "family_rows": 130
+    },
+    "560": {
+      "school": 2,
+      "name": "棍",
+      "book": "8001560",
+      "family_rows": 130
+    },
+    "561": {
+      "school": 4,
+      "name": "禅杖",
+      "book": "8001561",
+      "family_rows": 130
+    },
+    "564": {
+      "school": 2,
+      "name": "短杖",
+      "book": "8001564",
+      "family_rows": 130
+    },
+    "570": {
+      "school": 6,
+      "name": "匕首",
+      "book": "8001570",
+      "family_rows": 130
+    }
+  },
+  "maps": {
+    "2020": {
+      "physical": "q-decharge01",
+      "dim": [
+        224,
+        224
+      ],
+      "declared_base": "puzzlesave/q-decharge01.pux",
+      "candidate_pul": "map/puzzle/q-decharge01.pul",
+      "ani": "ani/decharge.ani",
+      "pul_sha": "65b05a1693dd41cbf81a05c2712e05c3f350051483c2a11ed257f13663e65366",
+      "ani_sha": "4b4c192bb082146b30d6162f7a2a7786cea3fe96c3473c9510ba87bad0cfb1e5",
+      "grid": [
+        64,
+        24
+      ],
+      "refs": 1155,
+      "unique": 190
+    },
+    "2050": {
+      "physical": "fengling",
+      "dim": [
+        184,
+        184
+      ],
+      "declared_base": "map/puzzle/fengling.pul",
+      "candidate_pul": "map/puzzle/fengling.pul",
+      "ani": "ani/fengling.ani",
+      "pul_sha": "08e4e514db649ff1ee7d95f01a04f376e188a5f73f4f9342b59fa0cc7098d45f",
+      "ani_sha": "33323e3353985b56df2247f40da2d691622a7b4e246d01f37af44ee16f454798",
+      "grid": [
+        36,
+        28
+      ],
+      "refs": 1008,
+      "unique": 1008
+    },
+    "2060": {
+      "physical": "dragon",
+      "dim": [
+        224,
+        224
+      ],
+      "declared_base": "map/puzzle/dragon.pul",
+      "candidate_pul": "map/puzzle/dragon.pul",
+      "ani": "ani/dragon.ani",
+      "pul_sha": "379c108edfcfb474f26963a3b8598e40b9d1ed1cf23eb0d8320ba35533c6ca4b",
+      "ani_sha": "e9bb1c21be37dd3e7527470952b04aa64476f128da52d14dc0728398802922dc",
+      "grid": [
+        22,
+        45
+      ],
+      "refs": 990,
+      "unique": 270
+    },
+    "10080": {
+      "physical": "dragon-boss",
+      "dim": [
+        68,
+        68
+      ],
+      "declared_base": "map/puzzle/dragon-boss.pul",
+      "candidate_pul": "map/puzzle/dragon-boss.pul",
+      "ani": "ani/dragon.ani",
+      "pul_sha": "37b4f1e0c6793e8e84ecd70909888acc2aa6e0bcc491fe9d5e6afecb43cfe5f4",
+      "ani_sha": "e9bb1c21be37dd3e7527470952b04aa64476f128da52d14dc0728398802922dc",
+      "grid": [
+        14,
+        10
+      ],
+      "refs": 140,
+      "unique": 81
+    }
+  }
+}

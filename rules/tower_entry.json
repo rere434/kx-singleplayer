@@ -1,0 +1,9 @@
+{
+  "schema": "kx.local-tower-entry/1",
+  "enabled": true,
+  "admission_mode": "actual_5670",
+  "hero_xp_divisor": 100,
+  "silver_divisor": 100,
+  "local_link_enabled": false,
+  "station_radius": 8
+}

@@ -67,6 +67,7 @@ static func can_counter(u:Dictionary,n:int,cap:int)->bool:
 	var r=u.get(TURN,{})
 	return not r is Dictionary or int(r.get("round",-1))!=n or int(r.get("count",0))<cap
 static func immune(u:Dictionary)->String:
+	if preload("res://game/pet_core_counter_proof.gd").has_skill(u,"6198030"):return "6198030"
 	var id=str(u.get("counter_immune_skill",""));var p=u.get(Power.KEY,{})
 	if id not in [Lessons.IMMUNE_ZEN,Lessons.IMMUNE_RAKSHA] or u.get("id")!="hero1" or u.get("source_appearance") not in Role.AVATARS or u.get("source_type")=="yuan" or u.get(MELEE)!=true or not p is Dictionary or p.get("schema")!="kx.local-battle-power/1":return ""
 	return id if int(u.get("counter_immune_threshold",-1))==Lessons.FACT[id].threshold and int(p.get("total",-1))>=Lessons.FACT[id].threshold else ""
@@ -84,7 +85,8 @@ static func after_basic(sim,e:Array,u:Dictionary,v:Dictionary,first:int)->void:
 	var blocked=immune(u)
 	if blocked!="":
 		sim._ev(e,"counter_immune",u.id,v.id,blocked,0)
-		e[-1].merge({"battle_power":int(u[Power.KEY].total),"threshold":int(u.counter_immune_threshold),"source_body":str(u.source_appearance),"target_body":str(v.source_appearance),"round":sim.round_no})
+		if blocked=="6198030":e[-1].merge({"uid":u.birth_source_uid,"dao_rank":u.earned_dao_counter.rank,"counter_skill":ID,"round":sim.round_no})
+		else:e[-1].merge({"battle_power":int(u[Power.KEY].total),"threshold":int(u.counter_immune_threshold),"source_body":str(u.source_appearance),"target_body":str(v.source_appearance),"round":sim.round_no})
 		return
 	# One source chance replaces this body's generic local counter. No
 	# extra generic attack on success or on failure. Other bodies keep old.

@@ -238,6 +238,7 @@ func collect()->Array:
 	if is_instance_valid(journal.cultivation_story):all.append(journal.cultivation_story.overview_row(self))
 	if is_instance_valid(journal.school_hearts):all.append(journal.school_hearts.overview_row(self))
 	if is_instance_valid(journal.cultivation_followup):all.append(journal.cultivation_followup.overview_row(self))
+	if is_instance_valid(journal.tower_entry):all.append(journal.tower_entry.overview_row(self))
 	for id in journal.hunt_ids():all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
@@ -302,6 +303,8 @@ func _dispatch(id:String,route:bool):
 			if is_instance_valid(journal.glowcat):
 				journal.glowcat.open()
 				if route:journal.glowcat.navigate()
+		"tower_entry":
+			if is_instance_valid(journal.tower_entry):journal.tower_entry.open()
 		"cultivation_followup":
 			if is_instance_valid(journal.cultivation_followup):journal.cultivation_followup.open()
 		"cultivation_story":

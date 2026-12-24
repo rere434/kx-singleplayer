@@ -144,6 +144,8 @@ func inspect(id:String)->void:
 	var title=Label.new();title.text="%s · 原价%d灵石"%[r.szName,r.price];title.add_theme_font_size_override("font_size",19);title.add_theme_color_override("font_color",Color("#713724"));rows.add_child(title)
 	var desc=Label.new();desc.custom_minimum_size.x=360;desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.text=str(r.strDesc).left(500)+"\n"+("仅消耗游戏内本机灵石 ×%d；交付一件实际原物。"%r.price if q.ok else str(q.message));desc.add_theme_color_override("font_color",Color("#713724"));rows.add_child(desc)
 	if id==Model.Crystal.BOX:desc.text+="\n仅普通水晶儿包；灵石只付一次。原包指向物种，精确蛋号用单项多表复核，非高修礼包。"
+	if r.get("route")=="premium_gear":
+		var f=r.gear_facts;desc.text+="\n原精品 · 需Lv.%d · 满耐久%.1f · 无孔/追加，不自动穿戴。"%[int(f.req),float(f.wear)/10.0]
 	if id==Model.Purse.ID:desc.text+="\n"+Model.Purse.note(Model.Purse.config())
 	var bar=HBoxContainer.new();rows.add_child(bar)
 	var accept=Button.new();accept.text="确认购买";accept.name="ConfirmSpiritBuy";accept.disabled=not q.ok;accept.pressed.connect(do_buy.bind(id,token));bar.add_child(accept)

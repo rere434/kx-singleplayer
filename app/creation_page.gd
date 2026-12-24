@@ -108,10 +108,9 @@ func _select_school(k):
 	face.texture=service.faces.get(s.type_id);native_ok=false
 	if s.mesh_present:
 		native_ok=native.configure(root_path,"monster_"+s.look,"idle")
-		if native_ok:
-			for act in ["walk","run","attack","hit","ko","cast"]:
-				if not native.set_action(act):native_ok=false;break
-			if native_ok:native.set_action("idle");native.set_height_px(90)
+		# UnitAvatar has already validated the six original mandatory actions.
+		# Five native bodies do not have the optional generic 520 animation.
+		if native_ok:native.set_height_px(90)
 	native.visible=native_ok;face.visible=not native_ok
 	pet_label.text=s.pet_name+" · 原模型可用" if native_ok else s.pet_name+" · 本机原头像；未核对到完整本体/战斗动作，不借别种模型。"
 	nickname.placeholder_text=s.pet_name;_edit_check();_position()

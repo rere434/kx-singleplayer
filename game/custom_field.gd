@@ -3,6 +3,7 @@ extends RefCounted
 const FILE="user://custom_fields.local.json"
 const SCHEMA="kx.custom-fields/1"
 const Native=preload("res://game/native_roster_discovery.gd")
+const NativeStarter=preload("res://units/native_starter_models.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Audit=preload("res://world/map_terrain_check.gd")
 var phase:="new"
@@ -74,13 +75,14 @@ func step():
 			if g.is_empty() or not g.reasons.is_empty() or not id in g.eligible:stop("物种 "+id+" 缺原模型目录或源映射有冲突。");return
 			if t.look in looks:stop("两席指向同一原外观；请选不同模型。");return
 			looks.append(t.look)
-			var files=["1.c3","1.dds"];for code in Native.CODES.values():files.append(str(code)+".c3")
-			for n in files:
-				var p=pool._codec._safe_file(["c3","monster",str(g.folder),n])
-				if p.is_empty():stop("物种 "+id+" 缺少原网格/贴图/动作："+n);return
-				var size_=FileAccess.get_size(p)
-				if size_<1 or size_>Native.FILE_CAP:stop("物种 "+id+" 的文件大小不受支持："+n);return
-				art_hash[p]=FileAccess.get_sha256(p)
+			if not NativeStarter.applies(t.look):
+				var files=["1.c3","1.dds"];for code in Native.CODES.values():files.append(str(code)+".c3")
+				for n in files:
+					var p=pool._codec._safe_file(["c3","monster",str(g.folder),n])
+					if p.is_empty():stop("物种 "+id+" 缺少原网格/贴图/动作："+n);return
+					var size_=FileAccess.get_size(p)
+					if size_<1 or size_>Native.FILE_CAP:stop("物种 "+id+" 的文件大小不受支持："+n);return
+					art_hash[p]=FileAccess.get_sha256(p)
 			if not pool.enqueue(t.look):stop("原动作校验未能排入。");return
 		phase="models";return
 	if phase!="models":return
@@ -91,12 +93,14 @@ func step():
 			var t=pool.source_types[type_id];var g=pool.local_groups[t.look]
 			stop("物种 %s：%s %s；拒绝临时替身。"%[type_id,str(g.get("why","")),str(g.get("missing",[]))]);return
 
-	phase="ready";why="两个模型、贴图和全部七个动画均已实解。"
+	phase="ready";why="两个原主体、贴图与各自全部必需原动作均已实解。"
 func current(src:String,supplement:String,id:String)->bool:
 	if phase!="ready" or src!=root_path or supplement!=extra_path or id!=map_id:return stop("地点或资源已切换，请重新核验。")
 	var cfg=hint(id)
 	if not cfg.ok or cfg.sig!=cfg_sig or cfg.ids!=ids:return stop("自编配置已变化或关闭，未开战。")
 	if not probe.unchanged():return stop("原地图或地表文件已变化，请重新核验。")
+	for look in looks:
+		if NativeStarter.applies(look) and not pool.source_current(look):return stop("原生首选身体/动作或来源选择表已变化，未开战。")
 	var safe_reader=Reader.new();safe_reader.open(src,supplement)
 	for path in art_hash:
 		var rel=str(path).trim_prefix(src.trim_suffix("/")+"/")

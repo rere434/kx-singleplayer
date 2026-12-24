@@ -85,7 +85,7 @@ func show_():
 	win.popup(Rect2i(Vector2i(8,maxi(8,int(v.y)-dim.y-8)),dim));refresh()
 func open():
 	if not alive():return
-	for panel in [journal.cultivation_story,journal.npc_dispatch,journal.multi_hunt]:
+	for panel in [journal.cultivation_story,journal.tower_entry,journal.npc_dispatch,journal.multi_hunt]:
 		if is_instance_valid(panel):panel.cancel()
 	journal._track_hunt=false;journal._track_story=false;journal.story_routing=false
 	if is_instance_valid(journal.local_routes):journal.local_routes.on_other_tab()
@@ -138,6 +138,10 @@ func go():
 	if rules.route(app.profile,world):
 		pending=q.mode!="hunt";win.hide();app.tell("沿原地图实际步行，"+("到目标后重开任务确认本机战局。" if q.mode=="hunt" else "到原NPC处按F。"))
 	else:note="原图有效脚格/人物/路径未通过。";refresh()
+func pending_at()->bool:
+	if not alive() or not pending:return false
+	var q=rules.status(app.profile)
+	return q.get("ok",false) and q.mode!="hunt" and q.blocked=="" and rules.here(world,q.target)
 func from_here(dom:String,npc:String,point:Vector2i)->bool:
 	if not alive() or not pending or not rules.contact(app.profile,world,dom,npc,point):return false
 	pending=false;note="真实原NPC现场F；本人确认才提交。";show_();return true
