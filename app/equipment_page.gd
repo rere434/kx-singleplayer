@@ -396,6 +396,9 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _held_egg_name(id:String)->String:
+	for box in EggPacks.City.ROUTES:
+		if EggPacks.City.ROUTES[box][1]==id and profile.has(EggPacks.GoldEgg.KEY) and growth!=null and growth.initials!=null and source!="" and int(profile.get("inventory",{}).get(id,0))>0:
+			var svc=EggPacks.source(source,growth.initials);return str(svc.facts.get(id,{}).get("name","")) if not svc.ledger(profile).is_empty() else ""
 	if EggPacks.EGGS.has(id):return str(EggPacks.EGGS[id].name)
 	if growth==null or growth.initials==null or source=="" or not profile.has(EggPacks.DIRECT_KEY) or not profile.get("inventory",{}).has(id):return ""
 	var direct=profile[EggPacks.DIRECT_KEY]
@@ -404,13 +407,14 @@ func _held_egg_name(id:String)->String:
 	if not purchased is Dictionary or not purchased.values().any(func(r):return r is Dictionary and r.get("id")==id):return ""
 	return str(EggPacks.source(source,growth.initials).facts.get(id,{}).get("name",""))
 func _name(id:String)->String:
+	if preload("res://game/city_fish_source.gd").EXPECTED.has(id):return preload("res://game/city_fish_source.gd").EXPECTED[id][0]
 	if id==preload("res://game/distilled_crystal.gd").ITEM and not preload("res://game/distilled_crystal.gd").inspect(profile).get("pieces",{}).is_empty():return "圣兽魔晶（提炼记录见幻兽喂食）"
 	if id==Immortal.GRASS:return "幻化幸运草"
 	if vital_rows.has(id):return str(vital_rows[id].name)
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
 	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
-	if EggPacks.PACKS.has(id):return EggPacks.PACKS[id].name
+	if EggPacks.is_pack(id):return EggPacks.pack_info(id).name
 	var held_label=_held_egg_name(id);if held_label!="":return held_label+"蛋"
 	if id==Immortal.COOK_BUN:return "厨神包点"
 	if id in [Immortal.BOTTLE,Immortal.CRYSTAL]:return Immortal.NAMES[id]
@@ -449,6 +453,7 @@ func _name(id:String)->String:
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
+	if preload("res://game/city_fish_source.gd").EXPECTED.has(id):return "鱼商货品，可放在行囊；不用它直接治疗或自动交任务。"
 	if id==Immortal.GRASS:return "超出免费幻化次数时真实消耗，不能佩戴或手动加次数。"
 	if Iron.recognized(profile,id) and iron_counter!=null:
 		if leader!=int(Iron.Role.get_role(profile).get("leader",-1)):return "武器只配置所建主角，请切回本人。"
@@ -489,7 +494,7 @@ func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
 func open_egg_package()->void:
-	if not iron_save.is_valid() or is_instance_valid(egg_popup) or not EggPacks.PACKS.has(selected) or not selected in _inventory():return
+	if not iron_save.is_valid() or is_instance_valid(egg_popup) or not EggPacks.is_pack(selected) or not selected in _inventory():return
 	var popup=preload("res://app/egg_package_window.gd").new();egg_popup=popup;add_child(popup)
 	popup.opened.connect(func(msg,id):show_purchase(id);state_note.text=msg)
 	popup.open(profile,source,growth.initials,selected,iron_save)
@@ -497,7 +502,7 @@ func apply_wear()->void:
 	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
-	if EggPacks.PACKS.has(selected):open_egg_package();return
+	if EggPacks.is_pack(selected):open_egg_package();return
 	if _held_egg_name(selected)!="":open_held_egg();return
 	if selected==Immortal.COOK_BUN:
 		if cook_bun_open.is_valid() and selected in _inventory():cook_bun_open.call("bun",2)
@@ -561,7 +566,7 @@ func refresh()->void:
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if preload("res://game/city_fish_source.gd").EXPECTED.has(id) or growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
@@ -638,9 +643,10 @@ func refresh()->void:
 		detail.text="%s ×%d · 永久自由属性点+1 · %s\n每种每身体一次；确认后到人物或元婴配点。%s"%[fact[0],int(profile.inventory.get(selected,0)),"限人物" if fact[2]=="hero" else "人物／元婴","" if permanent_model.available_item(selected) else "原表或规则不符，未开放。"]
 	elif Permanent.PAUSED_PET.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 原物品写暂停使用。保留实物，不改幻兽出生值或成长。"%[Permanent.PAUSED_PET[selected],int(profile.inventory.get(selected,0))]
-	elif EggPacks.PACKS.has(selected):
+	elif EggPacks.is_pack(selected):
 		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择本包指定同一种蛋，确认开启。"
-		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.PACKS[selected].qty]
+		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.pack_info(selected).qty]
+		if EggPacks.City.ROUTES.has(selected):detail.text="%s ×%d · 真实已付金币，右键拆包取得%s蛋×1。"%[_name(selected),int(profile.inventory.get(selected,0)),EggPacks.City.ROUTES[selected][2]]
 	elif _held_egg_name(selected)!="":
 		wear.text="放入孵化所";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="右键默认将一枚已持有的蛋放入对应系，不收费。缺原类别或格满不消耗。";detail.text="%s ×%d · 右键：放一枚实物入对应系，不收费。也可在捕兽与出征→孵化所选择旧单枚位。"%[_name(selected),int(profile.inventory.get(selected,0))]
 	elif selected==Immortal.COOK_BUN:

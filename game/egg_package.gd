@@ -8,6 +8,9 @@ const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
 const OFFICE="2014804"
 const DIRECT_KEY="local_spirit_egg_purchases"
+const GoldEgg=preload("res://game/city_egg_trade.gd")
+const City=preload("res://game/city_egg_source.gd")
+var city_rows={}
 const DIRECT_RESERVE=["10200600","10202040","10403000","10403100","10201800","10200800"]
 # These three also require an explicit original SynPetEgg mapping at purchase time.
 const DIRECT_BRIDGED=["10100110","10200110","10401800"]
@@ -136,7 +139,11 @@ static func egg_for(sid:String)->String:
 	for id in EGGS:
 		if EGGS[id].type==sid:return id
 	return ""
+static func is_pack(id:String)->bool:return PACKS.has(id) or City.ROUTES.has(id)
+static func pack_info(id:String)->Dictionary:
+	return {"name":City.ROUTES[id][2]+"蛋宠礼包","qty":1,"price":50000} if City.ROUTES.has(id) else PACKS.get(id,{})
 static func choices(id:String)->Array:
+	if City.ROUTES.has(id):return [City.ROUTES[id][1]]
 	return OFFICE_CHOICES.duplicate() if id==OFFICE else (NATIVE_CHOICES.duplicate() if PACKS.has(id) else [])
 static func expected_look(sid:String)->String:
 	var e=egg_for(sid)
@@ -164,6 +171,7 @@ static func secret_nonce(p:Dictionary,egg:String)->String:
 	available.sort()
 	return "" if available.is_empty() else available[0]
 static func payment_nonce(p:Dictionary,egg:String)->String:
+	var city=GoldEgg.nonce(p,egg);if city!="":return city
 	var reward=secret_nonce(p,egg)
 	if reward!="":return reward
 	return paid_nonce(p,egg)
@@ -191,7 +199,7 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={}
+	root=path;births=ledger;city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var batch=SourcePathBatch.new(root);last_prepare_scans=0
@@ -200,6 +208,13 @@ func prepare(path:String,ledger)->bool:
 	var br=read(batch,"ini/SynPetEgg.ini",1024*1024);var bu=read(batch,"ini/BuyEggType.ini",1024*1024)
 	var checked=Links.parse(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
 	var listing=checked.listing;var explicit=checked.bridge
+	# BuyEggType value zero is NOT a free spirit-store listing. Use the independent exact
+	# 50000-coin and native package route only; do not loosen Links.parse() for other eggs.
+	var city_defs=City.definitions(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
+	for e in city_defs:
+		var z=city_defs[e]
+		if source_defs.has(e) or type_lookup.has(z.type):continue
+		source_defs[e]=z.duplicate(true);type_lookup[z.type]=e
 	for e in explicit:
 		var r=explicit[e];var sid=str(r[0])
 		if source_defs.has(e) or type_lookup.has(sid) or PACKS.has(e):continue
@@ -213,6 +228,7 @@ func prepare(path:String,ledger)->bool:
 		ix[k]=fields.find(k)
 	if ix.uID!=0:return false
 	var rows={};var bad={};var reward_ids={}
+	for box in City.ROUTES:reward_ids[box]=true
 	for id in SECRET_ROUTES:
 		reward_ids[id]=true;reward_ids[SECRET_ROUTES[id][0]]=true
 	for ln in lines:
@@ -221,6 +237,9 @@ func prepare(path:String,ledger)->bool:
 		var a=ln.trim_suffix("\r").split("\t",true)
 		if rows.has(id) or a.size()!=fields.size():bad[id]=true;continue
 		var r={};for k in ix:r[k]=a[ix[k]]
+		if City.ROUTES.has(id):
+			for tag in ["uIntegralPrice","unArenaTLPrice","unMedalPrice","unContributionPrice","unExploitPrice"]:
+				if fields.count(tag)==1:r[tag]=a[fields.find(tag)]
 		rows[id]=r
 	for id in PACKS:
 		if bad.has(id) or not rows.has(id):continue
@@ -243,7 +262,7 @@ func prepare(path:String,ledger)->bool:
 	for id in source_defs:
 		if bad.has(id) or not rows.has(id):continue
 		var r=rows[id];var f=source_defs[id];var sid=f.type;var look=expected_look(sid);var initial=births.rows.get(sid,{})
-		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice=="0" and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" else "0")
+		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice==str(f.get("raw_silver","0")) and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" else "0")
 		for k in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
 		if not ok or initial.is_empty() or dup.has(sid) or not found.has(sid):continue
 		if not EGGS.has(id) and initial.local_bounds.get("hp",[0,0])[1]<=0:continue
@@ -278,6 +297,7 @@ func prepare(path:String,ledger)->bool:
 			mapping[a[0]]=a
 		# Fail if another original mapped package with the same whole name/description
 		# and unit count appeared. A unique reviewed candidate is not name-only.
+		city_rows=City.source_rows(mapping,repeated,rows,bad,facts)
 		var mapped_names={};var mapped_duplicates={}
 		for ln in lines:
 			var id=ln.get_slice("\t",0)
@@ -299,7 +319,7 @@ func prepare(path:String,ledger)->bool:
 			if not ok:continue
 			secret_bindings[parcel]={"parcel":parcel,"egg":egg,"type":sid,"proof":JSON.stringify([r,old,digest(raw_mapping),explicit[egg],fact.fingerprint],"",true).sha256_text(),"basis":"reviewed_same_description_control_pack_and_explicit_egg_type; no original parcel foreign key"}
 	secret_binding=secret_bindings.get(SECRET_PARCEL,{})
-	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty())
+	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty() or not city_rows.is_empty())
 static func face_path(text:String,look:String)->String:
 	var active=false;var rel="";var seen=false
 	for line in text.split("\n",false):
@@ -368,11 +388,11 @@ func ledger(p:Dictionary)->Dictionary:
 	if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or d.get("owner")!=owner or not d.get("opened") is Dictionary or not d.get("started") is Dictionary or not n(d.get("serial")) or not d.get("receipts") is Dictionary or d.receipts.size()>100000:return {}
 	var total=0;var earned={}
 	for id in d.opened:
-		if not PACKS.has(id) or not d.opened[id] is Dictionary or d.opened[id].is_empty():return {}
+		if not is_pack(id) or not d.opened[id] is Dictionary or d.opened[id].is_empty():return {}
 		for e in d.opened[id]:
 			var count=d.opened[id][e]
 			if e not in choices(id) or not n(count,1):return {}
-			total+=int(count);earned[e]=int(earned.get(e,0))+int(count)*PACKS[id].qty
+			total+=int(count);earned[e]=int(earned.get(e,0))+int(count)*int(pack_info(id).qty)
 	if total!=int(d.serial):return {}
 	for id in PACKS:
 		var q=bought(p,id)
@@ -382,6 +402,11 @@ func ledger(p:Dictionary)->Dictionary:
 			if not p.has(key) and opened==0 and p.inventory.get(id,0)==0:q=0
 			else:return {}
 		if opened>q or not n(p.inventory.get(id,0),0,99) or int(p.inventory.get(id,0))!=q-opened:return {}
+	var coins=GoldEgg.ledger(p,city_rows);if coins.is_empty():return {}
+	for box in City.ROUTES:
+		var already=0;for cnt in d.opened.get(box,{}).values():already+=int(cnt)
+		var left=int(coins.counts.get(box,0))-already
+		if left<0 or not n(p.inventory.get(box,0),0,1) or int(p.inventory.get(box,0))!=left:return {}
 	var bought_direct=direct_ledger(p)
 	if bought_direct.is_empty():return {}
 	for e in bought_direct.counts:earned[e]=int(earned.get(e,0))+int(bought_direct.counts[e])
@@ -419,9 +444,9 @@ static func purchase_ready(path:String,p:Dictionary,growth,id:String)->bool:
 		if s.facts.has(e) and int(p.inventory.get(e,0))+PACKS[id].qty<=STOCK_CAP:return true
 	return false
 func quote(p:Dictionary,id:String,egg:String)->Dictionary:
-	if not pack_rows.has(id) or not facts.has(egg) or egg not in choices(id):return no("该原礼包或原蛋资料未核，不消耗。")
-	var d=ledger(p);if d.is_empty() or int(p.inventory.get(id,0))<1:return no("未持有可信已付仙元原礼包，或实物账异常。")
-	var qty=PACKS[id].qty
+	if (not pack_rows.has(id) and not city_rows.has(id)) or not facts.has(egg) or egg not in choices(id):return no("该原礼包或原蛋资料未核，不消耗。")
+	var d=ledger(p);if d.is_empty() or int(p.inventory.get(id,0))<1:return no("未持有该已付款原礼包，或实物账异常。")
+	var qty=int(pack_info(id).qty)
 	if int(p.inventory.get(egg,0))+qty>STOCK_CAP or int(d.serial)>=MAX:return no("蛋库存或礼包序号已满。")
 	return {"ok":true,"pack":id,"egg":egg,"qty":qty,"serial":int(d.serial),"binding":facts[egg].fingerprint,"message":"确认开启一包，获得%s蛋×%d。"%[facts[egg].name,qty]}
 func opened(p:Dictionary,q:Dictionary)->Dictionary:
@@ -468,6 +493,8 @@ func receipt_valid(p:Dictionary,j:Dictionary)->bool:
 		var rec=p[SECRET_KEY].receipts[nonce]
 		if int(rec.hatch_serial)==int(serial):expected=nonce
 	if str(a.get("secret_parcel_receipt",""))!=expected:return false
+	var egg=str(a.get("egg_item_id",""));var city=GoldEgg.hatch_witness(p,egg,int(serial))
+	if (GoldEgg.box_for_egg(egg)!="" and city.length()!=64) or str(a.get("city_coin_receipt",""))!=city:return false
 	return not f.is_empty() and j.pet.name==f.name and j.pet.avatar==f.avatar and j.pet.type_id==f.type_id and j.fingerprint==f.fingerprint and r=={"egg":a.get("egg_item_id"),"uid":j.pet.birth6.uid,"binding":a.get("egg_binding")} and f.fingerprint==a.get("egg_binding")
 
 

@@ -45,24 +45,34 @@ func begin(at:Vector2)->bool:
 func move_to(at:Vector2):
 	if held=="":return
 	if not held_valid() or not Rect2(Vector2.ZERO,arena.size).has_point(at):clear("cancelled");return
+	var tap=arena.get_node_or_null("DirectAttackClick")
+	if tap!=null:tap.process_capture_move(at)
 	pos=at;var d=at-origin;peak=maxf(peak,d.length());state="release" if strong(d) else "drag" if peak>float(cfg.tap_slop_px) else "held";queue_redraw()
-func release(at:Vector2):
+func release(at:Vector2,modified:=false):
 	if held=="":return
 	move_to(at);if held=="":return
 	var id=held;var prev=mode;var is_tap=peak<=float(cfg.get("tap_slop_px",5)) and arena._target_at(at)==id;var accepted=strong(pos-origin)
 	clear("released" if accepted or is_tap else "cancelled")
-	if is_tap and prev=="order":arena.target_picked.emit(id);return
+	if is_tap and prev=="order":
+		var short_click=arena.get_node_or_null("DirectAttackClick")
+		if short_click!=null:
+			if modified:short_click.capture_cancel()
+			elif short_click.capture_short(id,at):return
+		arena.target_picked.emit(id);return
 	if not accepted and not (is_tap and prev=="catch"):return
 	if prev=="order":bridge.choose()
 	if bridge.armed and bridge.hud.modes=="catch" and id in bridge.sys.choices():issue+=1;bridge.aim(id)
 func clear(reason:String):
+	if reason!="released" and is_instance_valid(arena):
+		var tap=arena.get_node_or_null("DirectAttackClick")
+		if tap!=null:tap.capture_cancel()
 	held="";token="";mode="";peak=0.;state=reason;queue_redraw()
 func arena_event(ev:InputEvent)->bool:
 	if ev is InputEventMouseButton:
 		if ev.button_index==MOUSE_BUTTON_RIGHT and ev.pressed and held!="":clear("cancelled");return true
 		if ev.button_index!=MOUSE_BUTTON_LEFT:return false
 		if ev.pressed:return begin(ev.position)
-		if held!="":release(ev.position);return true
+		if held!="":release(ev.position,ev.alt_pressed or ev.meta_pressed or ev.ctrl_pressed or ev.shift_pressed);return true
 	elif ev is InputEventMouseMotion and held!="":move_to(ev.position);return true
 	return false
 func _input(ev:InputEvent):
@@ -76,7 +86,7 @@ func _input(ev:InputEvent):
 		else:
 			var over=get_viewport().gui_get_hovered_control()
 			if over!=null and over!=arena:clear("cancelled")
-			else:release(local)
+			else:release(local,ev.alt_pressed or ev.meta_pressed or ev.ctrl_pressed or ev.shift_pressed)
 		get_viewport().set_input_as_handled()
 func _process(_dt):
 	if held=="":return

@@ -18,6 +18,7 @@ var source_summon_hotkey:=false
 var source_protect_hotkey:=false
 var source_weapon_hotkey:=false
 var source_swap_hotkey:=false
+var spell_history=preload("res://game/manual_spell_history.gd").new()
 var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
 var chosen:=""
@@ -159,6 +160,7 @@ func open_mode(next:String):
 	wipe_dynamic();manual.visible=next=="list"
 	var title=tag({"catch":"收服 · 点击场上目标或名称","magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
 	if next=="magic":
+		spell_history.display_recent(self)
 		var hot={}
 		if is_instance_valid(skill_key_owner) and skill_key_owner.sim!=null and skill_key_owner.sim.actor=="hero1" and skill_key_owner.sim.yuan_active=="hero":
 			var record=preload("res://game/role_emote_shortcuts.gd").state(skill_key_owner.profile)
@@ -217,6 +219,7 @@ func open_mode(next:String):
 		for a in actions:
 			if str(a.id)==chosen:spell_name=str(a.name);ground=a.get("target_kind")=="ground";break
 		menu.add_child(tag(spell_name+("  ·  点击亮框空地格（本机）" if ground else ("  ·  点击倒下友方的亮圈" if chosen in ["200032","6197191"] else "  ·  点击角色或脚下的圈")),13,PALE))
+		spell_history.display_confirmation(self)
 		var alt=menu_button("用列表选目标",func():open_mode("list"));alt.tooltip_text="键盘操作或目标重叠时可用"
 	if next!="order":
 		exit_aim=menu_button("取消",cancel_command)

@@ -24,7 +24,7 @@ func run():
 	write(file,j);var b=B.new()
 	if not ck(b.open(src,file).ok,"5670 plus real imported local codex"):finish();return
 	var m=P.source(src,b,true);var h=F.new()
-	if not ck(h.open(m) and h.families.by_egg.size()==30 and h.families.catalog.valid,"30 original paid/held eligible family proofs derived again from this fixture's actual 124-entry catalog"):finish();return
+	if not ck(h.open(m) and h.families.by_egg.values().filter(func(v):return v.origin!="source_gold_package").size()==30 and h.families.by_egg.values().filter(func(v):return v.origin=="source_gold_package").size()==2 and h.families.catalog.valid,"30 original paid/held eligible family proofs derived again from this fixture's actual 124-entry catalog"):finish();return
 	var id="10100800";var c=E.new();var row=h.families.by_egg[id]
 	ck(row.origin=="local_catalog" and row.family=="海洋系" and row.pid==20 and h.families.by_egg["10100300"].pid==41,"not ID/truncated-ID guesses: born red knife species and Bubu have separate catalog identities")
 	ck(h.families.explanations["10100700"].contains("不一致") and not h.families.by_egg.has("10211900"),"agility conflict for magic lamp / real restricted purchase do not become verified")

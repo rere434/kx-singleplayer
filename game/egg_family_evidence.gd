@@ -35,6 +35,14 @@ func prepare(model)->bool:
 	for e in model.facts:
 		var f=model.facts[e];var id=str(f.type_id);var r=manifest.rows.get(id,{})
 		var birth=model.births.rows.get(id,{})
+		var card=model.city_rows.get(Packs.GoldEgg.box_for_egg(e),{})
+		if not card.is_empty() and card.get("family") in Categories and card.get("egg")==e and card.get("species")==id and not birth.is_empty():
+			# Identical source box row states its family; never invent a public UID/PID or require optional web data for that original relation.
+			# If an independently validated current local compendium entry disagrees, withhold family placement (old single slot remains usable).
+			var peer=catalog.rows.get(f.name,{})
+			if catalog.valid and peer.has("family") and peer.get("bounds")==birth.local_bounds and peer.family!=card.family:
+				explanations[e]="本机宝典复核分系与原礼包冲突；不猜分系。";continue
+			by_egg[e]={"family":card.family,"pid":int(peer.get("pid",0)) if catalog.valid and peer.get("bounds")==birth.local_bounds and peer.get("family")==card.family else 0,"type_id":id,"name":f.name,"origin":"source_gold_package","also_reviewed":true,"basis":"5670定种礼包实物说明明确分系 + 同ID一只物种 + 原蛋外键。0表示未合并官网PID。"};continue
 		if birth.is_empty() or pairs.get(id)!=f.name or names.get(f.name)!=1:
 			explanations[e]="独立原交易物种号/名称不唯一或缺少出生行";continue
 		var proof=signature(birth.local_bounds)

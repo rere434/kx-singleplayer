@@ -46,7 +46,7 @@ func run():
 		ck(is_same(hot,hub) and hot.can_open(p,"7").ok,"hot hub reuses source-only model, fresh original facility still enforced")
 		print("CACHE_HUB_HOT ",JSON.stringify({"reuse_ms":hot_ms}))
 		t=Time.get_ticks_usec();var model=Egg.source(source,s.camp.births,true);var cold=elapsed(t)
-		ck(model.secret_bindings.size()==10 and model.facts.size()==37,"actual same 10 reviewed mappings and 37 source-qualified eggs")
+		ck(model.secret_bindings.size()==10 and model.facts.keys().filter(func(e):return Egg.GoldEgg.box_for_egg(e)=="").size()==37 and model.city_rows.size()==2,"same 10 reviewed mappings, 37 previous eggs, plus 2 exact locally sourced city offerings")
 		print("CACHE_MODEL ",JSON.stringify({"prepare_ms":cold,"files":model.files.size(),"dir_scans":model.last_prepare_scans}))
 		for r in range(2):
 			t=Time.get_ticks_usec();var exact=model.fresh(true);var strict_ms=elapsed(t)

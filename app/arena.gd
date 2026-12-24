@@ -402,7 +402,11 @@ func _target_at(point:Vector2)->String:
 func _gui_input(ev:InputEvent):
 	# The first press must really land on the arena, never through the HUD or a modal.
 	var drag=get_node_or_null("CaptureTug")
-	if drag!=null and drag.arena_event(ev):accept_event();return
+	var tap=get_node_or_null("DirectAttackClick")
+	if drag!=null and drag.arena_event(ev):
+		if tap!=null:tap.capture_start(ev,drag)
+		accept_event();return
+	if tap!=null and tap.arena_event(ev):accept_event();return
 	if ev is InputEventMouseMotion and not legal.is_empty() and _target_mode() in ["aim","catch"]:
 		var under:=_target_at(ev.position)
 		if under!=hover_target:
@@ -1395,6 +1399,7 @@ func play_events(events:Array)->void:
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount,"control_resist_buff":preload("res://game/sleep_draughts.gd").title(str(e.get("group","")))+" +%d点"%amount}[k]
 			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0 or int(e.get("ice_draught_pct",0))>0 or int(e.get("office_resist_pct",0))>0):label=str(e.get("reason","抗眠"))
 			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
+			if s=="6101376" and k=="damage" and e.get("phase")=="thorns_reflected":label="荆棘 −%d"%amount
 			if s==InitiativeCue.ID and k=="damage":
 				if not initiative_results.has(event_i):continue
 				label="先发 −%d"%amount
@@ -1425,7 +1430,7 @@ func play_events(events:Array)->void:
 				if kk=="revive" and flags[target_id].has("ko"):return
 				var motion_done=false
 				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
-				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and not flags[target_id].has("ko"):_action(target_id,"hit")
+				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and s!="6101376" and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
@@ -1560,6 +1565,8 @@ func paint(c:Node2D,front:bool):
 		var state_labels=[]
 		var native_art_label=preload("res://game/native_divine_art.gd").label(u)
 		if native_art_label!="":state_labels.append(native_art_label)
+		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
+		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))
 		var resist=preload("res://game/sleep_draughts.gd");var short=[]
 		for group in resist.GROUPS:

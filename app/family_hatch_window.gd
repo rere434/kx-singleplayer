@@ -133,6 +133,7 @@ func refresh():
 	cash.text="已赚灵石：%d　|　空格：%d"%[int(funds.get("balance",0)),available]
 	var r=model.direct_rows.get(egg,{});var held=int(profile.inventory.get(egg,0));var offer=hub.families.by_egg.get(egg,{})
 	source_line.text=("%s蛋　持有%d\n%s　原价%s"%[offer.get("name",""),held,family,str(r.price) if not r.is_empty() else "未核"]) if egg!="" else "此系暂无可核实的蛋。"
+	if egg!="" and Service.P.GoldEgg.box_for_egg(egg)!="" and held>0 and r.is_empty():source_line.text="%s蛋　持有%d\n%s　金币礼包已付款，入格不再收费。"%[offer.get("name",""),held,family]
 	source_line.tooltip_text=str(offer.get("basis",hub.families.catalog.status))
 	face.texture=true_face(egg)
 	preview_held.disabled=held<1 or available<1;preview_exchange.disabled=r.is_empty() or available<1 or model.disabled_reason(egg)!=""

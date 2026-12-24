@@ -14,7 +14,7 @@ const ARTISANS={
 	"10705":["华宝真人","品质改良大师","NPCIco_TraitIco","可提升装备品质","quality_smith","品质改良"],
 	"1006":["神工","灰熊神工","material1600","可进行装备追加","addition_smith","装备追加"]}
 const SERVICE_KINDS=["gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
-const WITNESS={"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
+const WITNESS={"fish_begin":["3728","beginnpcid"],"fish_finish":["3728","finishnpcid"],"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
 var reader=Reader.new()
@@ -88,7 +88,7 @@ func _one(rows:Array,key:String,value:String)->Dictionary:
 func _quest_rows(b:PackedByteArray)->Array:
 	# Isolate only the specific witness sections as bytes; the remainder of each normal text book is not parsed or executed.
 	var out=[];if b.is_empty():return out
-	var p:=0;var cur="";var count={}
+	var p:=0;var cur=[];var count={}
 	var utf=codec._utf8_probe(b)
 	while p<b.size():
 		var e=b.find(10,p);if e<0:e=b.size()
@@ -96,14 +96,15 @@ func _quest_rows(b:PackedByteArray)->Array:
 		if a==0 and b.size()>3 and b[0]==239 and b[1]==187 and b[2]==191:a+=3
 		if e<=a:continue
 		if b[a]==91:
-			var h=b.slice(a,mini(a+38,e)).get_string_from_ascii().strip_edges().to_lower();cur=""
+			var h=b.slice(a,mini(a+38,e)).get_string_from_ascii().strip_edges().to_lower();cur=[]
 			for id in WITNESS:
-				if h=="[quest_id:"+str(WITNESS[id][0])+"]":cur=id;count[id]=int(count.get(id,0))+1;break
+				if h=="[quest_id:"+str(WITNESS[id][0])+"]":cur.append(id);count[id]=int(count.get(id,0))+1
 		elif not cur.is_empty():
 			var pre=b.slice(a,mini(a+15,e)).get_string_from_ascii().to_lower()
-			var tag=str(WITNESS[cur][1])+"="
-			if pre.begins_with(tag) and e-a<=500:
-				var v=codec._decode(b.slice(a+tag.length(),e),utf).strip_edges();out.append({"id":cur,"v":v})
+			for id in cur:
+				var tag=str(WITNESS[id][1])+"="
+				if pre.begins_with(tag) and e-a<=500:
+					var v=codec._decode(b.slice(a+tag.length(),e),utf).strip_edges();out.append({"id":id,"v":v})
 	for i in range(out.size()-1,-1,-1):
 		if int(count.get(out[i].id,0))!=1:out.remove_at(i)
 	return out
@@ -145,6 +146,28 @@ func load_facts(base:String)->void:
 	if exact and nr.get("nickname")=="鲁师傅" and nf.get("mapid")==DOMAIN and nf.get("ani")=="material1600" and nf.get("tips")=="可进行装备修理" and nav.get("mapid")==DOMAIN and nav.get("type")=="25" and nav.get("npcid")==rid and r_note.contains("修理耐久降低的装备") and nc.size()==2 and fc.size()==2 and maxi(absi(nc[0]-fc[0]),absi(nc[1]-fc[1]))<=12:
 		records[rid]={"id":rid,"nickname":nr.nickname,"domain":DOMAIN,"physical":physical,"cell":nc,"map_pin":fc,"role":"锻造区修理","shop":"Shop5","kind":"forge_depot","stock_count":7,"quest":"","label":"买药／普通修理"}
 	else:issues[rid]="鲁师傅的原导航、地图图标、七个货位或原名未相符。"
+	# Native city shop, separate from the identically named alternate city seller 4863.
+	var en=_one(n,"sect","4860");var ef=_one(flags,"sect","4860");var es=_one(shops,"id","4860");var ed=_one(destinations,"sect","金币购买幻兽")
+	var ec=_cell(str(ed.get("pos","")));var ep=_cell(str(ef.get("pos","")))
+	var ek=es.get("sect")=="Shop31" and nshops.get("Shop31",0)==1 and es.get("type")=="1" and es.get("itemamount")=="3" and es.get("name")=="商半仙·王老五"
+	for i in preload("res://game/city_egg_source.gd").STOCK.size():ek=ek and es.get("item"+str(i))==preload("res://game/city_egg_source.gd").STOCK[i]
+	for k in es:
+		if str(k).begins_with("item") and k not in ["itemamount","item0","item1","item2"]:ek=false
+	if ek and en.get("nickname")=="商半仙" and ef.get("mapid")==DOMAIN and ef.get("ani")=="material1600" and ef.get("tips")=="可用金币购买幻兽" and ed.get("mapid")==DOMAIN and ed.get("npcid")=="4860" and ed.get("type")=="26" and ed.get("mark")=="在商半仙·王老五处可以用金币购买蛋宠" and ec.size()==2 and ep.size()==2 and maxi(absi(ec[0]-ep[0]),absi(ec[1]-ep[1]))<=5:
+		records["4860"]={"id":"4860","nickname":es.name,"domain":DOMAIN,"physical":physical,"cell":ec,"map_pin":ep,"role":en.nickname,"shop":"Shop31","kind":"city_eggs","stock_count":3,"quest":"","label":"金币购买幻兽"}
+	else:issues["4860"]="金币蛋柜台未通过原图标、导航、人物及同号三件货位交叉核实。"
+	var fish=_one(shops,"id","2912");var fish_npc=_one(n,"sect","2912");var fb=[];var ff=[]
+	for witness in quests:
+		if witness.id=="fish_begin":fb.append(witness.v)
+		elif witness.id=="fish_finish":ff.append(witness.v)
+	var fstock=preload("res://game/city_fish_source.gd").STOCK
+	var okfish=fish.get("sect")=="Shop33" and nshops.get("Shop33",0)==1 and fish.get("type")=="1" and fish.get("name")=="鱼商·于掌柜" and fish.get("itemamount")=="3"
+	for i in fstock.size():okfish=okfish and fish.get("item"+str(i))==fstock[i]
+	for k in fish:
+		if str(k).begins_with("item") and k not in ["itemamount","item0","item1","item2"]:okfish=false
+	if okfish and fish_npc.get("nickname")=="于掌柜" and fb==["[鱼商 2912 1000 327 304]"] and ff==["[鱼商·于掌柜 2912 1000 327 304]"]:
+		records["2912"]={"id":"2912","nickname":fish_npc.nickname,"domain":DOMAIN,"physical":physical,"cell":[327,304],"role":"鱼商","shop":"Shop33","kind":"fish_goods","stock_count":3,"quest":"3728","label":"选购鱼货","ground_basis":"quest_endpoints_only"}
+	else:issues["2912"]="原商人与三货位、原任务明文的两个坐标没有完整对上。"
 	# Not a shop. The native action is an attested quest destination, read as data only.
 	var tag="10800";var m=_one(n,"sect",tag);var mf=_one(flags,"sect",tag);var cell=_cell(str(mf.get("pos","")))
 	if m.get("nickname","")=="补天仙" and mf.get("mapid","")==DOMAIN and mf.get("ani","")=="NPCIco_RepairIco" and mf.get("tips","")=="可进行特殊修理" and cell.size()==2:
@@ -174,14 +197,16 @@ func load_facts(base:String)->void:
 		if not approach.is_empty():records[id]["approach"]=approach
 func current(deep:=false,kind:String="shop")->bool:
 	var needed=TABLES.duplicate()
+	if kind=="fish_goods":needed.erase("MapFlagNPC.ini") # Two exact original quest endpoints, not a map flag or navigation marker.
 	if kind in SERVICE_KINDS:needed.erase("shop.dat") # no sale; never require or invent matching merchandise
-	if kind in ["gem_worker","forge_depot"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
-	if kind in ["nimbus_smith","weapon_holes","gem_worker","forge_depot"]:needed.append("MapDestination.ini")
+	if kind in ["gem_worker","forge_depot","city_eggs"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
+	if kind in ["nimbus_smith","weapon_holes","gem_worker","forge_depot","city_eggs"]:needed.append("MapDestination.ini")
 	for key in needed:
 		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)
 	var files:Dictionary={}
 	for rel in extra_files:
+		if kind=="fish_goods" and rel=="ini/EquipmentName.ini":continue
 		if kind not in SERVICE_KINDS or rel=="map/map/"+physical+".dmap":files[rel]=extra_files[rel]
 	for key in needed:files["ini/"+key]=clocks[key]
 	for n in files:

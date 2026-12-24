@@ -53,6 +53,8 @@ const Vital=preload("res://game/vital_draughts.gd")
 const SleepDraught=preload("res://game/sleep_draughts.gd")
 const XpDraught=preload("res://game/experience_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
+const PetThorns=preload("res://game/pet_thorns_art.gd")
+var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
 const Iron=preload("res://game/iron_weapon.gd")
@@ -108,6 +110,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+	thorns_pending=[]
 	weapon_pair={};weapon_base_attack=0;weapon_note=""
 	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
@@ -226,6 +229,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id in ["pet1","pet2"] and not active.is_empty():
 			u.birth_source_uid=Assist.record_uid(active)
 			book.pet_arts.native.apply_start(u,profile,ref_id,active,book.pet_core.births)
+			book.pet_arts.thorn.apply_start(u,profile,ref_id,active,book.pet_core.births)
 			preload("res://game/pet_stat_medals.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,medal_policy)
 			if profile.has(preload("res://game/pet_master.gd").KEY):preload("res://game/pet_master.gd").tag(u,active,book.pet_core.births)
 			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)
@@ -270,6 +274,7 @@ func _apply_opening(profile:Dictionary):
 	if r.is_empty():return
 	opening_summary=r
 	last_message=str(r.message)
+	PetThorns.flush(self,opening_events)
 	if opening_events.is_empty():return
 	_check_end()
 	if result!="":_ev(opening_events,"end","","","",0);return
@@ -446,20 +451,23 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 	if id==HeavenCut.ID:
 		total=clampi(total,0,cut_limit)
 		if total==0:_ev(e,"cut_zero",u.id,v.id,id,0);return true
-	var used:=0
+	var used:=0;var thorn_segments=[];var lethal_received=false
+	var observe_thorns=not PetThorns.state(v).is_empty()
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
 		var chunk:=sum_at_j-used;used=sum_at_j
 		if active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
+		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":chunk})
 		_ev(e,"damage",u.id,v.id,id,actual)
 		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
 		if not ghost.is_empty():e[-1].merge(ghost,true)
 		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)
 		TrioBranch.on_damage(e,u,v,self,actual)
 		if v.hp==0:
-			_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
+			lethal_received=true;_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
+	if not thorn_segments.is_empty():PetThorns.queue(self,u,v,id,thorn_segments,lethal_received)
 	return true
 func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={})->int:
 	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
@@ -622,6 +630,7 @@ func _advance(e:Array):
 			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,active_stone);var proof=new_control[active_stone];e[-1].merge({"rank":int(proof.get("rank",1)),"active_skill":active_stone,"status_source_id":str(proof.get("source_id","")),"status_source_body":str(proof.get("source_body",""))},true);_age(u);continue
 		if active_confuse!="":
 			Followup.on_control(self,e,u);SchoolControl.forced_attack(self,e,u,new_control[active_confuse],active_confuse);_age(u)
+			PetThorns.flush(self,e)
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
@@ -640,6 +649,7 @@ func _age(u,fresh_array:int=0,fresh_demon:bool=false):
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
 func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 	_age(u);last_message=msg
+	PetThorns.flush(self,e)
 	if relief!=null:relief.promote(self,e)
 	_check_end()
 	if result=="":_advance(e)
@@ -856,6 +866,7 @@ func act(id:String,target:String)->Dictionary:
 	if fresh_support and id=="200007":
 		var status=Support.state(u,id)
 		if not status.is_empty():status.turns=int(sk.turns)
+	PetThorns.flush(self,e)
 	last_message=who+" · "+str(sk.name)+" → "+v.name
 	for effect in e:
 		if effect.has("local_guard_break"):last_message+=" · 本机防御破坏（仅基础防御动作倍率）"
@@ -864,6 +875,7 @@ func act(id:String,target:String)->Dictionary:
 		if effect.kind=="active_interpose" and units.has(effect.actor) and units.has(effect.target):last_message+=" · "+str(units[effect.actor].name)+"为"+str(units[effect.target].name)+"挡下普攻"
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
+		if effect.kind=="damage" and effect.skill==PetThorns.ID and effect.get("phase")=="thorns_reflected":last_message+=" · 荆棘反伤 "+str(effect.amount)
 	if relief!=null:relief.promote(self,e)
 	_check_end()
 	if result=="":_advance(e)

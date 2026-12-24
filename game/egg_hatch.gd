@@ -202,6 +202,10 @@ static func valid_save(p:Dictionary)->bool:
 	if j.has("held"):
 		var acq=j.pet.birth6.acquired;var known=Packs.egg_for(str(j.pet.type_id))
 		if j.size()!=7 or j.paid!=0 or j.held!=true or acq.get("native_held")!=true:return false
+		var box=Packs.GoldEgg.box_for_egg(str(acq.egg_item_id))
+		if box!="":
+			var coin=Packs.GoldEgg.hatch_witness(p,acq.egg_item_id,int(d.serial))
+			return Packs.City.ROUTES[box][0]==str(j.pet.type_id) and coin.length()==64 and coin==acq.get("city_coin_receipt")
 		if known!="":return known==acq.egg_item_id
 		# Shape-only cold test for dynamic types. Claim still rechecks all
 		# original fields and current local item/receipt/birth binding via receipt_valid.
@@ -327,6 +331,10 @@ static func newborn(p:Dictionary,id:String,fact:Dictionary,ledger,cfg:Dictionary
 	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":str(fact.egg),"type_id":str(fact.type_id),"avatar":fact.avatar,"receipt":"egg:"+id,"egg_binding":str(fact.fingerprint)}
 	if held:
 		pet.birth6.acquired.native_held=true
+		var city=Packs.GoldEgg.nonce(p,str(fact.egg))
+		if Packs.GoldEgg.box_for_egg(str(fact.egg))!="":
+			if city.length()!=64:return {}
+			pet.birth6.acquired.city_coin_receipt=city
 		var earned=Packs.secret_nonce(p,str(fact.egg))
 		if earned!="":pet.birth6.acquired.secret_parcel_receipt=earned
 	var b=pet.birth6.born

@@ -40,7 +40,12 @@ func run():
 	if not ck(tg.held=="" and tg.state=="cancelled" and snapshot()==before and tg.issue==issue0,"Esc cancels before release without advancing RNG"):finish();return
 	gesture(p,Vector2(-33,-30));if not ck(tg.state=="cancelled" and snapshot()==before,"wrong direction does not capture or advance turn"):finish();return
 	gesture(p,Vector2(52,1));if not ck(tg.state=="cancelled" and snapshot()==before,"horizontal move is not lower-right"):finish();return
-	gesture(p,Vector2.ZERO);if not ck(tg.issue==issue0 and snapshot()==before,"normal direct tap only selects; never silently catches"):finish();return
+	# New default short-click attacks. Exercise the original configurable select-only path explicitly here;
+	# full default enemy damage and settlement are independently tested by direct_attack_click_host.gd.
+	var direct=ui.stage.get_node("DirectAttackClick");var was_enabled=direct.config.enabled;direct.config.enabled=false
+	gesture(p,Vector2.ZERO)
+	direct.config.enabled=was_enabled
+	if not ck(tg.issue==issue0 and snapshot()==before,"legacy select-only mode never secretly catches or attacks"):finish();return
 	gesture(ui.stage._chest("hero1"),step);if not ck(tg.held=="" and tg.issue==issue0 and snapshot()==before,"friendly has no direct capture"):finish();return
 	motion(p,false);mouse(p,MOUSE_BUTTON_LEFT,true);motion(p+step,true);mouse(p+step,MOUSE_BUTTON_RIGHT,true)
 	if not ck(tg.held=="" and snapshot()==before,"right cancel while dragging leaves real battle unchanged"):finish();return

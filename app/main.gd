@@ -1355,6 +1355,7 @@ func battle_layout()->void:
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
 	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source);hud.skill_key_owner=self
 	hud.bind_presentation(stage)
+	var basic_click=preload("res://app/direct_attack_click.gd").new();basic_click.name="DirectAttackClick";stage.add_child(basic_click);basic_click.setup(self,stage,hud)
 	var current_stage=stage
 	stage.presentation_opened.connect(func(_epoch):
 		if screen!="battle" or stage!=current_stage:return
@@ -1611,7 +1612,9 @@ func on_arena_target(id:String)->void:
 func take_turn()->void:
 	if screen!="battle" or not is_instance_valid(stage) or battle_presentation_blocked() or automated or str(sim.snapshot().result)!="" or str(sim.snapshot().actor).begins_with("enemy"):return
 	if action_list.selected<0 or target_list.selected<0:return
-	handle_turn(sim.act(str(action_list.get_item_metadata(action_list.selected)),str(target_list.get_item_metadata(target_list.selected))))
+	var cmd=str(action_list.get_item_metadata(action_list.selected));var dest=str(target_list.get_item_metadata(target_list.selected))
+	var memory=stage.get_node("BattleHUD").spell_history;var record=memory.candidate(sim,cmd,dest)
+	var resolution=sim.act(cmd,dest);memory.remember(record,resolution);handle_turn(resolution)
 func _open_auto_orders()->void:
 	if screen!="battle" or sim==null or sim.result!="" or training or not AutoOrders.rules().get("enabled",false):return
 	if not is_instance_valid(stage) or battle_presentation_blocked() or stage.get_node("BattleHUD").cast_lock:return
@@ -1670,6 +1673,7 @@ func advance_auto()->void:
 func handle_turn(res:Dictionary)->void:
 	if not res.get("ok",false):tell(str(res.get("message","行动无效")));return
 	if screen!="battle" or not is_instance_valid(stage):return
+	stage.get_node("BattleHUD").spell_history.observe(sim,res.get("events",[]))
 	# This receives an ALREADY committed result. All user-facing command
 	# paths guard before calling the simulator. A direct external test of
 	# the pure simulator may still deliver a precommitted result: retire
