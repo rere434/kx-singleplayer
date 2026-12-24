@@ -27,6 +27,7 @@ def motion_keys(m):
   # nb,nf then exactly nf*nb*64 bytes and one zero trailer DWORD.
   # Reject other unknown marker families or non-affine dense matrices.
   needed=8+nf*nb*64
+  if nb!=1:raise ValueError('multi-bone dense MOTI layout not yet evidenced')
   if len(m)!=needed+4 or m[-4:]!=b'\0'*4:raise ValueError('unsupported MOTI marker')
   mats=arr(m,'<f4',nf*nb*16,8).reshape(nf,nb,4,4).copy()
   if not np.isfinite(mats).all() or not np.allclose(mats[...,:3,3],0.,atol=1e-5,rtol=0.) or not np.allclose(mats[...,3,3],1.,atol=1e-5,rtol=0.):raise ValueError('invalid dense MOTI affine matrices')
@@ -38,7 +39,7 @@ def motion_keys(m):
  keys=np.empty(nk,dtype='i4');mats=np.zeros((nk,nb,4,4),dtype='f4')
  for i in range(nk):
   off=16+i*row;f=struct.unpack_from('<I' if ib==4 else '<H',m,off)[0];keys[i]=f
-  if f>=nf or (i>0 and f<keys[i-1]):raise ValueError('out-of-range/unordered MOTI key')
+  if f>=nf or (i>0 and f<=keys[i-1]):raise ValueError('out-of-range/unordered MOTI key')
   values=arr(m,'<f4',nb*(stride//4),off+ib)
   if not np.isfinite(values).all():raise ValueError('nonfinite MOTI matrix')
   if tag==b'KKEY':mats[i]=values.reshape(nb,4,4)
@@ -60,7 +61,7 @@ def motion_frames(m):
  keys,mats,nf,kind=motion_keys(m);nb=mats.shape[1]
  if kind=='dense-affine':return mats,len(keys),kind
  # Same original interpolation as the previous KKEY renderer and the
- # role reader. Duplicate timestamp handling follows the last exact key.
+ # role reader. Ambiguous duplicate key timestamps are rejected above.
  frames=np.arange(nf);flat=mats.reshape(len(keys),-1)
  full=np.stack([np.interp(frames,keys,flat[:,i]) for i in range(flat.shape[1])],1).reshape(nf,nb,4,4).astype('f4')
  return full,len(keys),kind

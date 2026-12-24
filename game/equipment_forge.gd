@@ -277,9 +277,11 @@ func preview(p:Dictionary,id:String,regular:=false)->Dictionary:
 	if old==dest and not Addition.record(p,id).is_empty():return bad("目标ID已有普通副本正在佩戴；先卸下，不能暗换为另一件标记装备。","slot")
 	if int(p.level)<int(b.level):return bad("需人物 Lv.%d（当前%d）。本机不提前锻造成无法穿的装备。"%[b.level,int(p.level)],"level")
 	var advanced=needs_stone(id);var qty=(ordinary.stock(p) if regular else stone_stock(p)) if advanced else 0
-	var xp={}
+	var xp={};var durability={}
 	if regular:
 		if qty<1:return bad("普通斑斓石不足或采购账本不符。可到千锤百炼·附灵采购。","stone")
+		durability=ordinary.failure_terms(p,id)
+		if not durability.ok:return bad(durability.message,"durability")
 		xp=ordinary.compensation(p)
 		if not xp.ok:return bad(xp.message,"xp")
 	if advanced and qty<1:return bad("本段需一枚已有采购凭据的强化斑斓石，100%必成。","stone")
@@ -287,8 +289,8 @@ func preview(p:Dictionary,id:String,regular:=false)->Dictionary:
 	if int(p.gold)<cost:return bad("银两不足：需%d，当前%d。"%[cost,int(p.gold)],"funds")
 	var out={"ok":true,"op":"forge","advanced":advanced,"stone_count":qty,"id":id,"dest":dest,"fee":cost,"old_count":int(have),"dest_count":int(owns_dest),"gold":int(p.gold),"level":int(p.level),"worn":old,"wear_replaced":old==id,"marker":Addition.record(p,id).duplicate(true),"message":"必成等级锻造 · %s扣 %d 单机银两，消耗1件原装备，变为1件目标。"%["保持品质"+str(a.quality_rank)+"；" if a.has("quality_rank") else "",cost]+("消耗强化斑斓石一枚（100%），无额外金币费。" if advanced else "")+Addition.display(p,id)}
 	if regular:
-		out.regular=true;out.chance_bp=ordinary.chance(a.kind);out.fail_xp=xp
-		out.message="普通斑斓石 ×1，成功率 %.2f%%。失败：只扣石，原装备与属性不变，本体获%d经验（折算%d，封顶舍弃%d）。不是发经验球。"%[float(out.chance_bp)/100.0,xp.accepted,xp.requested,xp.discarded]
+		out.regular=true;out.chance_bp=ordinary.chance(a.kind);out.fail_xp=xp;out.fail_durability=durability
+		out.message="普通斑斓石 ×1，成功率 %.2f%%。失败：扣石一枚，原装备保留，耐久%.1f→%.1f；本体获%d经验（折算%d，封顶舍弃%d）。不是发经验球。"%[float(out.chance_bp)/100.0,durability.before/10.0,durability.after/10.0,xp.accepted,xp.requested,xp.discarded]
 	return out
 func quote(p:Dictionary,id:String,regular:=false)->Dictionary:
 	cancel();var q=preview(p,id,regular)
@@ -300,7 +302,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or token!=int(pending.token) or not writer.is_valid():return bad("升级确认已过期或不可写。","stale")
 	var q=pending.duplicate(true);cancel()
 	if not current(true) or ((q.op=="buy_stone" or needs_stone(q.id)) and not stone_ready(true)) or (needs_stone(q.id) and not advanced_proof(q.id,q.dest,true)) or ((graded_routes.has(q.id) or paired_levels.has(q.id)) and not grades.current(true)) or (armor_graded_routes.has(q.id) and not grades.armor_grade.current(true)) or (weapon_graded_routes.has(q.id) and not weapon_source.grade_source.current(true)):return bad("来源、政策或价格已改变，未支付。","source")
-	if q.get("regular",false) and not ordinary.ready(true):return bad("普通斑斓石原身份或概率规则已变。","source")
+	if q.get("regular",false) and (not ordinary.ready(true) or ordinary.failure_terms(p,q.id,true)!=q.fail_durability):return bad("普通斑斓石、原耐久/锻造规则或实物已变。","source")
 	var fresh=preview(p,q.id,q.get("regular",false));var original=q.duplicate(true);original.erase("token")
 	if not fresh.ok or fresh!=original:return bad("等级、钱包、库存或穿戴改变，请重新核对。","changed")
 	var candidate=p.duplicate(true);candidate.gold=int(candidate.gold)-q.fee
@@ -313,11 +315,12 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if q.get("regular",false):
 		if not ordinary.take(candidate):return bad("普通斑斓石账本已变。","ledger")
 		if not ordinary.rolled(int(q.chance_bp)):
+			if not ordinary.mark_failure(candidate,q.id,q.fail_durability):return bad("原装备个体不能损耗；不扣石。","durability")
 			candidate.level=q.fail_xp.level;candidate.xp=q.fail_xp.xp
 			var persisted=writer.call(candidate.duplicate(true))
 			if not persisted is Dictionary or persisted.get("ok")!=true:return bad("存档失败：未扣普通石，经验及原装备不变。","disk")
 			p.clear();p.merge(candidate,true)
-			return {"ok":true,"code":"forge_failed","dest":q.id,"accepted_xp":q.fail_xp.accepted,"message":"锻造失败，已扣1枚普通斑斓石。原装备保留，本体获得%d经验。"%q.fail_xp.accepted}
+			return {"ok":true,"code":"forge_failed","dest":q.id,"accepted_xp":q.fail_xp.accepted,"message":"锻造失败，已扣1枚普通斑斓石。装备#%d保留，耐久%.1f→%.1f，本体获得%d经验。"%[q.fail_durability.uid,q.fail_durability.before/10.0,q.fail_durability.after/10.0,q.fail_xp.accepted]}
 	elif q.advanced:
 		if q.stone_count==1:candidate.inventory.erase(STONE)
 		else:candidate.inventory[STONE]=q.stone_count-1

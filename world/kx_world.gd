@@ -58,6 +58,17 @@ func actor_hand(id:String)->String:
 var _plane:Node2D
 var _daylight
 var _daylight_tint:Color=Color.WHITE
+var emote_catalog=preload("res://world/role_emote_catalog.gd").new()
+var emote_ms=0.
+var emote_receipt={}
+func do_emote(code:int)->Dictionary:
+	var row=emote_catalog.proof(self,code)
+	if not row.ok:return row
+	if not _actor.start_emote(code,row.group):return {"ok":false,"why":"原动作未能播放"}
+	emote_ms=float(row.frames)/_actor.FPS;emote_receipt=row;notice.emit(row.label);return row
+func end_emote():
+	if emote_ms>0 and is_instance_valid(_actor) and str(_actor.action).begins_with("emote:"):_actor.set_action("idle")
+	emote_ms=0.
 var _jump_catalog
 var _jump_audio:AudioStreamPlayer
 var _jump_active=false
@@ -190,7 +201,7 @@ func set_supplement_root(path:String)->void:
 func setup(root_path:String="",map_id:String="bamboo")->bool:
 	_map_names={};_map_names_ready=false
 	_tour=false
-	_root=root_path;_jump_catalog=null
+	_root=root_path;_jump_catalog=null;emote_catalog.open(_root)
 	_s.open(_root,_extra)
 	if is_instance_valid(_daylight):_daylight.configure(_root)
 	_available=_s.ids()
@@ -446,6 +457,7 @@ func move_to_cell(goal:Vector2i, battle:bool=false, manual:bool=false)->bool:
 				queue.append(n)
 				seen[n]=c
 	if not seen.has(goal):return false
+	if start!=goal:end_emote()
 	_route.clear()
 	var at:=goal
 	while at!=start:
@@ -476,6 +488,7 @@ func jump_to_cell(goal:Vector2i)->bool:
 	if not route.ok:return _reject_jump(route.message)
 	var pose=_jump_catalog.action(_actor)
 	if not pose.ok:return _reject_jump(pose.message)
+	end_emote()
 	if not _actor.play_source_action(Jump.MOTION):return _reject_jump("真实原动作不能播放，未移动人物。")
 	_jump_plan=route;_jump_plan["action"]=pose;_jump_start_ms=Time.get_ticks_msec();_jump_elapsed=0.;_jump_active=true
 	_walk=false;_route_end=goal;_actor.playing=false;_actor.inspect_frame(0)
@@ -532,6 +545,7 @@ func resume_world()->void:
 	_update_view()
 
 func _rebuild_nodes()->void:
+	end_emote()
 	for n in _plane.get_children():
 		_plane.remove_child(n)
 		n.queue_free()
@@ -564,6 +578,7 @@ func _rebuild_nodes()->void:
 
 func leader_next()->void:
 	if _jump_active:return
+	end_emote()
 	_avatar_index=1-_avatar_index
 	refresh_ghoststep()
 	if _actor:
@@ -615,10 +630,13 @@ func _process(delta:float)->void:
 	if _ghoststep_check_elapsed>=1.:
 		_ghoststep_check_elapsed=0.;refresh_ghoststep()
 	if _jump_active:_tick_jump(delta);return
+	if emote_ms>0:
+		if _occupied or not is_instance_valid(_actor) or not str(_actor.action).begins_with("emote:") or emote_ms<=delta:end_emote()
+		else:emote_ms-=delta
 	if not _occupied:
 		_direction_wait-=delta
 		var focus:=get_viewport().gui_get_focus_owner()
-		if _direction_wait<=0 and (_route.is_empty() or _on_arrival) and not (focus is LineEdit or focus is TextEdit):
+		if _direction_wait<=0 and not Input.is_key_pressed(KEY_ALT) and (_route.is_empty() or _on_arrival) and not (focus is LineEdit or focus is TextEdit):
 			var d:=Vector2(int(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 			if d!=Vector2.ZERO:
 				_direction_wait=0.08
@@ -682,6 +700,11 @@ func _unhandled_key_input(ev:InputEvent)->void:
 	if _merchant_open():return
 	if not is_visible_in_tree() or _m.is_empty() or _occupied or not ev is InputEventKey or not ev.pressed or ev.echo:return
 	if _jump_active:get_viewport().set_input_as_handled();return
+	if ev.alt_pressed and ev.keycode==KEY_D and not ev.ctrl_pressed and not ev.shift_pressed and not ev.meta_pressed:
+		var focus=get_viewport().gui_get_focus_owner();var panel=get_node_or_null("ExplorationHUD/EmoteControl")
+		if panel!=null and emote_catalog.hotkey and not (focus is LineEdit or focus is TextEdit):
+			panel.toggle();get_viewport().set_input_as_handled()
+		return
 	match ev.keycode:
 		KEY_E:approach_encounter()
 		KEY_G:_show_grid=not _show_grid

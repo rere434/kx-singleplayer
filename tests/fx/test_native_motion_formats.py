@@ -48,12 +48,14 @@ class FormatFixtures(unittest.TestCase):
         corrupt=b.copy();corrupt[0,3]=.2
         with self.assertRaises(ValueError):c3.motion_frames(struct.pack("<II",1,2)+a.tobytes()+corrupt.tobytes()+b"\0"*4)
         with self.assertRaises(ValueError):c3.motion_frames(raw[:-1]+b"\1")
+        with self.assertRaises(ValueError):c3.motion_frames(struct.pack("<II",2,1)+a.tobytes()+b.tobytes()+b"\0"*4)
     def test_invalid_tagged_rejected(self):
         raw=self.packed(b"XKEY",2,[(0,np.eye(4)[:,:3])])
         with self.assertRaises(ValueError):c3.motion_keys(raw[:-5])
         with self.assertRaises(ValueError):c3.motion_keys(raw[:-1]+b"\1")
         with self.assertRaises(ValueError):c3.motion_keys(self.packed(b"XKEY",2,[(2,np.eye(4)[:,:3])]))
         with self.assertRaises(ValueError):c3.motion_keys(self.packed(b"XKEY",2,[(1,np.eye(4)[:,:3]),(0,np.eye(4)[:,:3])]))
+        with self.assertRaises(ValueError):c3.motion_keys(self.packed(b"XKEY",2,[(0,np.eye(4)[:,:3]),(0,np.eye(4)[:,:3])]))
 
 def actual(root,godot):
     examples=["npc/012/120.c3","destroyedrole/002/100.c3","head/001117000.c3","effect/npc/795/101.c3"]

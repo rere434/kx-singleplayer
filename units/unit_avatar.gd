@@ -271,7 +271,18 @@ func source_duration(code:int)->float:
 	if not has_source_action(code):return 0.
 	return clampf(float(_clips.get("source:"+str(code),{}).get("frames",0))/FPS,.05,12.)
 
-func _prepare_code(next:String,code:int)->bool:
+func emote_clip(code:int,group:String)->Dictionary:
+	if code<1 or code>999 or not unit_id in ["player_0001","player_0003"] or _parts.is_empty() or group.length()!=3 or group!="%03d"%int(group):return {}
+	var sex_code=unit_id.trim_prefix("player_")
+	var key="emote:"+group+":"+str(code)
+	var rel="c3/"+sex_code+"/"+group+"/%03d.c3"%code
+	if not _prepare_code(key,code,rel):return {}
+	return _clips.get(key,{})
+func start_emote(code:int,group:String)->bool:
+	var c=emote_clip(code,group);if c.is_empty():return false
+	_active=c;action="emote:"+group+":"+str(code);playing=true;reset_action();return true
+
+func _prepare_code(next:String,code:int,exact_rel:String="")->bool:
 	if _variant_file!="":
 		if not _variant_tracks.has(code):return _fail("该文件原绑定/动作未核实，未借用其他模型动作")
 		if not _clips.has(next):
@@ -279,7 +290,7 @@ func _prepare_code(next:String,code:int)->bool:
 			_clips[next]={"tracks":[m],"unique":{_parts[0].slot:m},"frames":m.frames,"src":row.path,"anchor":row.get("anchor",{})}
 		return true
 	if not _clips.has(next):
-		var src:=_anim_dir+"/%03d.c3"%code
+		var src:=(_anim_dir+"/%03d.c3"%code) if exact_rel=="" else exact_rel
 		var data:Dictionary=Reader.layout(_root_path.path_join(src))
 		if data.is_empty():return _fail("Missing action "+src)
 		var tracks:Array=[];var n_frames:=0

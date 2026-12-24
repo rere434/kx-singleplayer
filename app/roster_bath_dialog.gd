@@ -33,7 +33,7 @@ func refresh():
 	var q=api.batch(p);var names=[];if q.ok:
 		for a in q.rows:names.append(label_for(a)+"（"+("焕然一新" if a.known else "未记录")+"）")
 	live.text=("原城当面" if entry=="npc" else "本机异地代办" if api.access(entry) else "只读向导（未在原保洁员处）")+"　·　普通币 "+str(int(p.get("gold",0)))
-	hint.text="仙隐城 1000：导航(256,218)，保洁员图标(253,218)。原价1万金币，在本机收10000普通币。"
+	var conf=api.config();hint.text="仙隐城 1000：导航(256,218)，保洁员图标(253,218)。原价1万金币；" + ("本次实扣%d普通币（%d:1，向上取整）。"%[Bath.local_cost(int(conf.original_coins_per_local_coin)),int(conf.original_coins_per_local_coin)] if not conf.is_empty() else "本机费用配置无效，未报价。")
 	body_text.text="随身："+("、".join(names) if q.ok else str(q.message))+"。不处理房仓、市仓、课堂、兵营和牢笼中的幻兽。"
 	action.disabled=not api.access(entry) or not q.ok or not q.get("change",false);action.text="给幻兽洗澡"
 func interact():

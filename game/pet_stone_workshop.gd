@@ -183,5 +183,7 @@ func apply(p:Dictionary,q:Dictionary,facility:Callable,writer:Callable,t:int)->D
 func pet_preview(p:Dictionary,id:String)->Dictionary:
 	var pet=p.get("pets",{}).get(id,{})
 	if pet.is_empty() or secret==null or not secret.camp.births.inspect(pet).ok or not rates.has(pet.get("type_id","")):return no("没有核实的本人原物种个体。")
-	var stars=Star.effective(pet);var raw=Star.base_star(pet);var row=rates[pet.type_id]["0"]
-	return {"ok":true,"name":pet.name,"stars":stars,"ordinary_stars":raw,"gate":stars>=90,"raw_per":row.per_stone_raw,"max":row.max_stones,"message":"原90星门槛未达；不能飞升。" if stars<90 else "原星门槛满足，但真实仙兽能力/装备位结果未核，尚不执行飞升。"}
+	var raw=Star.base_star(pet);var row=rates[pet.type_id]["0"];var local=Star.saved(pet)
+	if raw<0:return no("档内普通星字段无效，不按本机分数替代。")
+	# Initial assessment is configurable and never proves the original gate.
+	return {"ok":true,"name":pet.name,"stars":int(local.get("stars",0)),"local_score":int(local.get("score",0)),"local_assessed":not local.is_empty(),"ordinary_stars":raw,"gate":raw>=90,"raw_per":row.per_stone_raw,"max":row.max_stones,"message":"档内原普通星未达90★；本机初值分不计此门槛。" if raw<90 else "档内原普通星已达90★；真实仙兽能力/装备位未核，仍不执行飞升。"}

@@ -16,6 +16,7 @@ var qbutton:Button
 var track:=Control.new()
 var atlas
 var patrol
+var emotes
 var drawer:=Control.new()
 var native_track:=VBoxContainer.new()
 var shelf:=Control.new()
@@ -227,6 +228,8 @@ func setup(app,world)->void:
 	w.notice.connect(_notice);if not w._notice.is_empty():_notice(w._notice)
 	dock_toggle.move_to_front()
 	atlas=preload("res://world/native_map_atlas.gd").new();add_child(atlas);atlas.setup(self,w)
+	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty() and not w.emote_catalog.rows.is_empty():
+		emotes=preload("res://world/role_emote_window.gd").new();add_child(emotes);emotes.setup(self,w)
 	resized.connect(_layout);_layout();_refresh()
 	if not host.training and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
 		patrol=preload("res://world/patrol_marker.gd").new();add_child(patrol);patrol.setup(self,w,host)
@@ -252,6 +255,7 @@ func _layout()->void:
 	if is_instance_valid(breeder_marker):
 		_bounds(master_marker,size.x-206,58,196,23);_bounds(master_exit,size.x-260,size.y-109,122,31)
 		_bounds(breeder_marker,size.x-206,58,196,23);_bounds(breeder_exit,size.x-260,size.y-109,122,31)
+	if is_instance_valid(emotes):emotes.place()
 	_bounds(logs,8,40,maxf(10,dock_width-17),maxf(95,size.y-110));logs.visible=dock_open
 	for i in names.size():
 		var x:float=size.x-156 if i==0 else size.x-365

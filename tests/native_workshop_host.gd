@@ -58,7 +58,7 @@ func run():
 	h.chat.pressed.emit()
 	if not ck(visit_notes==[["1000","10706",Vector2i(5,2)]] and writes==3 and h.offer(),"quest still independent"):done();return
 	h.shop.pressed.emit();var shop=h.page
-	if not ck(shop.art.tex("bg",1)!=null and shop.art.tex("choice")!=null and shop.option_grid.columns==2 and shop.option_grid.get_node("exchange").disabled,"native dialog skin and choice art, unproved exchange disabled"):done();return
+	if not ck(shop.art.tex("bg",1)!=null and shop.art.tex("choice")!=null and shop.option_grid.columns==2 and not shop.option_grid.get_node("exchange").disabled,"native dialog skin and choice art, proven exchange offered"):done();return
 	shop.open("quality");if not ck(shop.child==null and h.blocked(),"wrong specialist does not route"):done();return
 	shop.open("level");var pg=shop.child
 	if not ck(is_instance_valid(pg) and pg.onsite and not pg.buy_stone.visible and pg.system.target("110010")=="110020","level preview only with exact route"):done();return

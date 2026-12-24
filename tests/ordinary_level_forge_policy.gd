@@ -9,11 +9,11 @@ func override_config(o):
 func run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not h.get_file().begins_with("kx-normal-forge-policy-") or not ProjectSettings.globalize_path(N.LOCAL).begins_with(h+"/") or FileAccess.file_exists(N.LOCAL):quit(2);return
-	var rule=N.config();cases.official_default=rule.weapon_bp==4000 and rule.other_bp==4500 and rule.ball_fraction_bp==500
+	var rule=N.config();cases.rounding=N.half_remaining(1350,0)==675 and N.half_remaining(675,0)==337 and N.half_remaining(675,1)==338;cases.official_default=rule.weapon_bp==4000 and rule.other_bp==4500 and rule.ball_fraction_bp==500
 	for pair in [["invalid_zero",{"weapon_bp":0}],["not_guaranteed",{"other_bp":10000}],["not_over_one_ball",{"ball_fraction_bp":10001}],["noninteger",{"other_bp":5.3}],["unsupported_key",{"drop_gear":true}],["boolean",{"enabled":"yes"}]]:
 		override_config(pair[1]);cases[pair[0]]=N.config().is_empty()
 	override_config({"weapon_bp":1,"other_bp":9999,"ball_fraction_bp":0,"enabled":false})
-	var extreme=N.config();cases.both_bounds=extreme.size()==5 and extreme.weapon_bp==1 and extreme.other_bp==9999 and extreme.ball_fraction_bp==0 and not extreme.enabled
+	var extreme=N.config();cases.both_bounds=extreme.size()==6 and extreme.weapon_bp==1 and extreme.other_bp==9999 and extreme.ball_fraction_bp==0 and not extreme.enabled
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(N.LOCAL));cases.restored=rule==N.config()
 	var n=N.new();var b=Book.new();b.values={"level_xp":100};n.setup(b,"")
 	var p={"level":149,"xp":99,"inventory":{}}

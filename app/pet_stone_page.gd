@@ -103,11 +103,11 @@ func rebuild()->void:
 	label(board,feedback,602,485,312,48,14)
 func _pet(d:Dictionary)->void:
 	panel(board,11,89,568,451,Color("#f6dcb6"));panel(board,587,89,342,451,Color("#f3d6ab"))
-	label(board,"原幻兽90★以上才可飞升；以下只预览确切原物种的0阶每石概率和最大四枚。现有本机初值评级最高35★，真实成长/总星公式未证，不能直接给予仙兽。",23,102,544,98,15)
+	label(board,"原幻兽90★以上才可飞升；以下只预览确切原物种的0阶每石概率和最大四枚。本机评星不计入原90★，真实成长/总星公式未证，不能直接给予仙兽。",23,102,544,98,15)
 	if pet_id=="" and not profile.pets.is_empty():pet_id=str(profile.pets.keys()[0])
 	var q=logic.pet_preview(profile,pet_id)
 	if q.ok:
-		label(board,q.name+"　原普通"+str(q.ordinary_stars)+"★／当前本机"+str(q.stars)+"★",25,211,527,40,18)
+		label(board,q.name+"　档内普通"+str(q.ordinary_stars)+"★／本机初值"+(str(q.local_score)+"分" if q.local_assessed else "未评"),25,211,527,40,18)
 		label(board,"0阶原每石量纲 "+str(q.raw_per)+"／10000；按本机相加预览2石 "+str(mini(10000,2*q.raw_per)/100.)+"%，4石 "+str(mini(10000,4*q.raw_per)/100.)+"%。原四格截图证一个示例，不冒称最终成功/能力。",25,260,527,105,15)
 		label(board,q.message,25,390,527,60,17)
 	else:label(board,q.message,25,211,527,70,16)
@@ -118,7 +118,7 @@ func _pet(d:Dictionary)->void:
 	for key in profile.pets:
 		var pt=logic.pet_preview(profile,key)
 		if not pt.ok:continue
-		var b2=Button.new();b2.name="StonePet_"+key;b2.text=pt.name+" "+str(pt.stars)+"★ "+("已达原门槛" if pt.gate else "未达90★")
+		var b2=Button.new();b2.name="StonePet_"+key;b2.text=pt.name+" 普通"+str(pt.ordinary_stars)+"★ "+("档内达90" if pt.gate else "未达90")+" / 初值"+(str(pt.local_score)+"分" if pt.local_assessed else "未评")
 		b2.pressed.connect(select_pet.bind(key));list.add_child(b2)
 func ask_refine(id:String)->void:ask("refine",id,1)
 func ask_merge()->void:ask("merge",str(selected),qty)

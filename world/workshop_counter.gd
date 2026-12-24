@@ -2,10 +2,10 @@ extends VBoxContainer
 ## Display only the established trades of this independently verified original NPC.
 ## All pricing, source checks, item identity and mutation remain in each existing service.
 signal back_requested
-const MODES={"gem_worker":["jewel","fusion"],"level_smith":["level","lower"],"quality_smith":["quality"],"addition_smith":["addition","high_add"]}
-const PAGES={"jewel":preload("res://app/socket_page.gd"),"fusion":preload("res://app/gem_fusion_page.gd"),"level":preload("res://app/equipment_forge_page.gd"),"lower":preload("res://app/equipment_downgrade_page.gd"),
+const MODES={"gem_worker":["jewel","fusion"],"level_smith":["level","exchange","lower"],"quality_smith":["quality"],"addition_smith":["addition","high_add"]}
+const PAGES={"exchange":preload("res://app/forge_stone_exchange_page.gd"),"jewel":preload("res://app/socket_page.gd"),"fusion":preload("res://app/gem_fusion_page.gd"),"level":preload("res://app/equipment_forge_page.gd"),"lower":preload("res://app/equipment_downgrade_page.gd"),
 	"quality":preload("res://app/quality_page.gd"),"addition":preload("res://app/addition_page.gd"),"high_add":preload("res://app/equipment_high_add_page.gd")}
-const LABEL={"jewel":"宝石镶嵌／替换","fusion":"宝石融合","level":"提升装备等级","lower":"降低装备所需等级","quality":"改良装备品质","addition":"普通装备追加","high_add":"高级装备追加"}
+const LABEL={"exchange":"兑换强化斑斓石","jewel":"宝石镶嵌／替换","fusion":"宝石融合","level":"提升装备等级","lower":"降低装备所需等级","quality":"改良装备品质","addition":"普通装备追加","high_add":"高级装备追加"}
 var service=""
 var p:Dictionary
 var path:String
@@ -36,13 +36,11 @@ func setup(kind:String,p_:Dictionary,s:String,b,here:Callable,save:Callable):
 	option_grid=GridContainer.new();option_grid.columns=2;col.add_child(option_grid)
 	if kind=="gem_worker":notice.text="想镶嵌、替换已有孔的宝石，还是融合手中同种同阶的石？开洞请找对应工匠。"
 	var items:Array=MODES.get(kind,[]).duplicate()
-	if kind=="level_smith":items=["level","exchange","lower"]
 	items.append("exit")
 	for op in items:
 		var btn=Button.new();btn.name=op;btn.flat=true;btn.icon=art.tex("choice");btn.alignment=HORIZONTAL_ALIGNMENT_LEFT;btn.size_flags_horizontal=SIZE_EXPAND_FILL
 		btn.add_theme_constant_override("icon_max_width",20);btn.add_theme_color_override("font_color",Color("#853d2d"));btn.add_theme_color_override("font_hover_color",Color("#ae332b"));btn.add_theme_color_override("font_disabled_color",Color("#807269"));option_grid.add_child(btn)
 		if op=="exit":btn.text="离开";btn.pressed.connect(func():back_requested.emit())
-		elif op=="exchange":btn.text="兑换强化斑斓石（待核配方）";btn.disabled=true;btn.tooltip_text="原对话有此项；本机未确认兑换数量和条件，不会收材料。"
 		else:btn.text=LABEL[op];btn.pressed.connect(open.bind(op))
 func open(op:String)->void:
 	if not op in MODES.get(service,[]) or is_instance_valid(child) or not present.is_valid() or not present.call():return

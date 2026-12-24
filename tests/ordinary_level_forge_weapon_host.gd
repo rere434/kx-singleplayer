@@ -24,7 +24,11 @@ func run():
 	var q=f.system.preview(ui.profile,src,true);var before=disk().profile
 	if not ck(q.ok and q.dest==dst and q.chance_bp==4000 and f.system.ordinary.stock(ui.profile)==2,"actual main hand (not merely category metadata) gets 40%, not 45%"):finish();return
 	var o=f.system.ordinary
-	if not ck(seed_for(o,4000,false)>=0 and try_forge(f) and f.status.text.contains("锻造失败") and same_native(invariant_failure(before),invariant_failure(disk().profile)) and SchoolWeapon.hand(disk().profile)==src and o.stock(ui.profile)==1,"failed genuine main hand retains ownership, proficiency, old UID and wear"):finish();return
+	if not ck(seed_for(o,4000,false)>=0 and try_forge(f) and f.status.text.contains("锻造失败") and same_native(expected_failure(before,src,q),disk().profile) and SchoolWeapon.hand(disk().profile)==src and o.stock(ui.profile)==1,"failed genuine main hand retains ownership, proficiency, physical item (new UID for formerly plain piece); confirmed half durability"):finish();return
+	if not ck(not f.system.preview(ui.profile,src,true).ok and f.upgrade.disabled,"half-durable main hand needs ordinary repair"):finish();return
+	f=restore_at_counter(src)
+	if not ck(f!=null,"true paid repair of this damaged weapon"):finish();return
+	o=f.system.ordinary
 	if not ck(seed_for(o,4000,true)>=0 and try_forge(f) and f.latest==dst and SchoolWeapon.hand(disk().profile)==dst and ui.profile.inventory.has(old) and not ui.profile.inventory.has(src) and o.stock(ui.profile)==0,"success regular main hand switches one receipt and consumes second stone"):finish();return
 	if not ck(click("返回人物背包") and click("返回探索") and await reload_host() and SchoolWeapon.hand(ui.profile)==dst and click("进入斗法"),"cold real school ownership/proficiency valid, ordinary battle opens with Lv71 master weapon"):finish();return
 	measures={"source":src,"dest":dst,"retained_other_weapon":old,"source_chance_bp":q.chance_bp,"fail_xp":q.fail_xp.accepted,"stones":2,"hero_attack":ui.sim.units.hero1.atk,"wins_unchanged":ui.profile.wins}
