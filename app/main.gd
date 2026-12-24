@@ -1271,7 +1271,7 @@ func battle_layout()->void:
 	if not local_boss_session.is_empty():stage.set_meta("battle_scenery_world",battle_map_id)
 	stage.setup("" if training else source,avatar_ids,sim.snapshot())
 	if stage.has_signal("target_picked"):stage.target_picked.connect(on_arena_target)
-	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source)
+	var hud=preload("res://app/battle_hud.gd").new();stage.add_child(hud);hud.setup("" if training else source);hud.skill_key_owner=self
 	hud.bind_presentation(stage)
 	var current_stage=stage
 	stage.presentation_opened.connect(func(_epoch):

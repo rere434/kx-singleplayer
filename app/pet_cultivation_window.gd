@@ -55,6 +55,7 @@ func rebuild()->void:
 		txt(body,"这里不授予原普通星、战力、仙兽、内丹、官职、装备或奖励。规则只冻结此宠，修改参数不重算旧登记。",13)
 		if not q.enabled:txt(body,"默认关闭。参数工作台 local_cultivation_rating.enabled 可显式开启。",13)
 		enroll_btn=button(body,"登记此真实个体（冻结本机规则）" if not q.enrolled else "此宠已登记",request);enroll_btn.name="CultivationEnroll";enroll_btn.disabled=not q.can_enroll or not context_ok()
+	button(body,"本机灵纹淬养（非原飞升；独立材料）",open_tempering).name="TemperingEntry"
 	if feedback!="":txt(body,feedback,13)
 	button(body,"返回幻化",queue_free)
 func request()->void:
@@ -70,3 +71,8 @@ func commit()->void:
 	model.setup(source,host.growth.initials)
 	var r=model.enroll(host.profile,q,host._commit_mode_candidate.bind("pets",source))
 	feedback=str(r.message);rebuild()
+
+func open_tempering()->void:
+	if not context_ok() or get_node_or_null("PetTemperingWindow")!=null:return
+	var w=preload("res://app/pet_tempering_window.gd").new()
+	add_child(w);w.setup(host,key)

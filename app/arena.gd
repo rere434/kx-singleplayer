@@ -22,6 +22,7 @@ const ImmortalCompound=preload("res://fx/immortal_compound_presentation.gd")
 const ImmortalAllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
+const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -217,6 +218,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(ImmortalAllyCompound.NAMES)
 	source_skills.merge(GuardFormation.NAMES)
 	source_skills.merge(TigerRainbow.NAMES)
+	source_skills.merge(Demon.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -616,7 +618,8 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=TigerRainbow.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=Demon.gain_label(source_state,actor_sources,events,event_i)
+				if gp_note.is_empty():gp_note=TigerRainbow.gain_label(source_state,actor_sources,events,event_i)
 				if gp_note.is_empty():gp_note=ImmortalAllyCompound.gain_label(source_state,actor_sources,events,event_i)
 				if not gp_note.is_empty():
 					var same_gp:String=dst
@@ -651,6 +654,33 @@ func play_events(events:Array)->void:
 				_after(float(effect_time[event_i]),func():
 					if motion==320:_source_cast(who,motion)
 					_pop(who,caption,JADE),[a,who])
+			continue
+		if Demon.NAMES.has(s):
+			if k=="cast":
+				toast=Demon.NAME;title_time=1.15
+				var dp=Demon.plan(source_state,actor_sources,events,event_i)
+				if dp.is_empty() or not actors.has(a) or a!=dst:
+					toast+=" · 本人神力/版本及真实状态未核，不播放";continue
+				var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+				var play_ok=Demon.original(grade,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route)
+				toast+=" · %d阶 · 神力−500 · %s"%[grade,{"actual_5670":"5670原状态时长","current_explain":"当前说明时长","historical_guide":"历史口径"}[e.source_mode]]
+				if play_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					var absent=_secondary_motion(a,dp.motions,int(flags[a].last_order))
+					for miss in absent:toast+=" · 缺本人动作%d"%miss
+					sk_fx.play_skill(s,_chest(a),_chest(a),grade,dp.pulses)
+					var media_note=sk_fx.material_notice(s,grade)
+					if not media_note.is_empty():toast+=" · "+media_note
+					if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺原音"
+				else:toast+=" · 缺本阶精确原路线，仅显示实际状态"
+				var ref=_exact_status_ref(s,int(dp.state_rank))
+				if ref.is_empty() or not sk_fx.groups.get(ref.get("name",""),{}).has("src"):toast+=" · 缺原持续状态组"
+				if dp.fresh:_stage_control_result(s,a,.01,int(dp.state_rank))
+				var who=a;var caption=str(dp.label)
+				_after(.01,func():_pop(who,caption,JADE),[who])
+				elapsed=.01
+			# The actual self state appears once; no false actor/target
+			# replacement, card effect, 901/320 or periodic animation.
 			continue
 		if TigerRainbow.NAMES.has(s) or TigerRainbow.NAMES.has(str(e.get("incoming_skill",""))):
 			if k=="cast" and TigerRainbow.NAMES.has(s):
@@ -1310,6 +1340,7 @@ func _skill_name(id:String)->String:
 	if ImmortalAllyCompound.NAMES.has(id):return ImmortalAllyCompound.NAMES[id]
 	if GuardFormation.NAMES.has(id):return GuardFormation.NAMES[id]
 	if TigerRainbow.NAMES.has(id):return TigerRainbow.NAMES[id]
+	if Demon.NAMES.has(id):return Demon.NAMES[id]
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
@@ -1430,6 +1461,7 @@ func paint(c:Node2D,front:bool):
 		c.draw_line(bar.position+Vector2(0,1),bar.position+Vector2(bw*life,1),Color("#ffb1bc"),1)
 		# This is an explicit local text status, not a missing original sleep particle.
 		var state_labels=[]
+		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))
 		var resist=preload("res://game/sleep_draughts.gd");var short=[]
 		for group in resist.GROUPS:
 			if not u.has(resist.unit_key(group)):continue

@@ -18,6 +18,8 @@ from refresh_fx_admitted import checked_snapshot
 
 PASSIVE_TAIL={f"500011:{n}":True for n in range(10,13)}
 RAINBOW={f"500056:{n}":False for n in range(1,13)}
+DEMON={f"600004:{n}":False for n in range(1,13)}
+DEMON_MODES=("actual_5670","current_explain","historical_guide")
 POLICIES={
     "wangyue-client-star":({"wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},PASSIVE_TAIL),
     "wangyue-historical-base3":({"wangyue_passive_ranks.local.json":{"target_mode":"historical_base3"}},PASSIVE_TAIL),
@@ -25,6 +27,18 @@ POLICIES={
     "rainbow-with-client-star":({"immortal_damage.local.json":{"rainbow_mode":"official_direct"},"wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},PASSIVE_TAIL|RAINBOW),
     "rainbow-with-historical-base3":({"immortal_damage.local.json":{"rainbow_mode":"official_direct"},"wangyue_passive_ranks.local.json":{"target_mode":"historical_base3"}},PASSIVE_TAIL|RAINBOW),
 }
+# Three explicit Tianmo modes share exact native source rows, but not
+# actual deity eligibility or effect duration. The joint probe can verify
+# the older two independent optional families without redundant reruns.
+POLICIES.update({
+    "demon-"+mode.replace("_","-"):({"immortal_demon.local.json":{"source_mode":mode}},DEMON)
+    for mode in DEMON_MODES
+})
+POLICIES["demon-actual-with-rainbow-client-star"]=(
+    {"immortal_demon.local.json":{"source_mode":"actual_5670"},
+     "immortal_damage.local.json":{"rainbow_mode":"official_direct"},
+     "wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},
+    DEMON|RAINBOW|PASSIVE_TAIL)
 SCHEMA="kx.fx-admitted-optional-policy-audit/2"
 
 def counts(rows):
@@ -56,7 +70,7 @@ def validate_default(base,commit,raw):
         source=raw[k]
         if canonical(route(source))!=v.get("source_route_sha256"):raise ValueError("baseline original route changed: "+k)
         if isinstance(source.get("strNameEffect"),str) and name_hash(source["strNameEffect"])!=v.get("source_name_effect_sha256"):raise ValueError("baseline original name source changed: "+k)
-    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
+    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
 
 def original_evidence(raw,keys):
     out={}
@@ -127,6 +141,11 @@ def main():
                 path_guard(output);atomic_json(output,result);raise
             d=diff_rows(base,opt,expected)
             d.update({"isolated_override":override,"original_added_rows":original_evidence(raw,d["added"].keys())})
+            if "immortal_demon.local.json" in override:
+                mode=override["immortal_demon.local.json"]["source_mode"]
+                d["demon_policy_scope"]={"mode":mode,"expected_local_god_rank":11 if mode=="historical_guide" else 18,
+                    "expected_local_duration_by_ordinary_grade":[4]*12 if mode=="actual_5670" else [2,2,2,3,3,3,4,4,4,5,5,5],
+                    "note":"Admission coverage verifies exact source rows, not player qualification or duration mechanics; those are separately tested by gameplay receipts."}
             result["policies"][name]=d
             result["pending_policies"].remove(name)
             path_guard(output);atomic_json(output,result)

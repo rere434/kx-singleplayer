@@ -66,7 +66,7 @@ func setup(profile:Dictionary,root_:String,world,save_cb:Callable)->bool:
 	group=Label.new();place(group,23,320,101,26);left_arrow=Button.new();left_arrow.text="‹";right_arrow=Button.new();right_arrow.text="›";place(left_arrow,147,320,28,24);place(right_arrow,201,320,28,24)
 	left_arrow.pressed.connect(flip.bind(0));right_arrow.pressed.connect(flip.bind(1))
 	var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_child(right)
-	var name_=Label.new();name_.text="人物背包　·　已核普通饰品";right.add_child(name_)
+	var name_=Label.new();name_.text="人物背包　·　已核普通装备";right.add_child(name_)
 	var scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;right.add_child(scroll);item_list=VBoxContainer.new();scroll.add_child(item_list);item_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	hint=Label.new();hint.custom_minimum_size=Vector2(395,72);hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;right.add_child(hint)
 	var actions=HBoxContainer.new();right.add_child(actions);approve=Button.new();approve.text="确认转移";actions.add_child(approve);approve.pressed.connect(confirm_action);abort=Button.new();abort.text="取消";actions.add_child(abort);abort.pressed.connect(clear_action)
@@ -97,7 +97,7 @@ func rebuild()->void:
 		var b=BagButton.new();b.context=self;b.item_id=id;b.text="%s　×%d　[%s]"%[system.names[id],int(p.inventory[id]),id];b.icon=visuals.icon(id);b.expand_icon=true;b.disabled=not can;b.custom_minimum_size.y=32;item_list.add_child(b);b.pressed.connect(choose.bind(id))
 	approve.disabled=ticket==0;abort.disabled=ticket==0 and selected==""
 	if not can:hint.text=terrain.why if terrain.phase=="failed" else ("原地表正在逐块核验…" if terrain.phase=="checking" else "实际NPC、图域、人物或仓位记录不符，不可存取。")
-	else:hint.text="请选择实物再点空格，或拖进仓位；取回点仓内物。扩容未核，不收费。"+("" if bg_loaded else " 本机缺原仓库底图；按原GUI坐标显示。")
+	else:hint.text="请选择实物再点空格，或拖进仓位；取回点仓内物。扩容未核，不收费。"+("" if bg_loaded else " 本机缺原仓库底图；按原GUI坐标显示。")+system.wear_notice
 func choose(id:String)->void:
 	system.cancel();ticket=0;selected=id;rebuild();hint.text="已选 "+system.names[id]+"，请点一个空格。"
 func cell_clicked(i:int)->void:

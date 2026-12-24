@@ -5,6 +5,7 @@ const Reader=preload("res://world/source_reader.gd")
 const Role=preload("res://game/role_creation.gd")
 const Rest=preload("res://game/local_rest.gd")
 const Secret=preload("res://game/pet_expedition.gd")
+const Temper=preload("res://game/pet_tempering_receipts.gd")
 const KEY="local_pet_forging_v1"
 const SCHEMA="kx.local-pet-forging/1"
 const CFG="res://rules/local_pet_forging.json"
@@ -147,6 +148,9 @@ func ledger(p:Dictionary)->Dictionary:
 	if owner=="" or signature=="" or money.is_empty():return {}
 	var d=p.get(KEY,{"schema":SCHEMA,"owner":owner,"source":signature,"receipts":[]})
 	if not d is Dictionary or d.size()!=4 or d.get("schema")!=SCHEMA or d.get("owner")!=owner or d.get("source")!=signature or not d.get("receipts") is Array or d.receipts.size()>240:return {}
+	var temper=Temper.state(p,owner)
+	if temper.is_empty():return {}
+	var consumed=temper.gear.duplicate(true);var consumed_rows=[]
 	var tickets={};var used={};var spend=0;var pending=[];var held=[];var time=0
 	for a in d.receipts:
 		if not a is Dictionary or a.size()!=8 or not digest_uid(a.get("uid")) or used.has(a.uid) or not Role._exact_int(a.get("tier"),1,5) or not a.get("picked") is bool or not a.get("next") is bool or not Role._exact_int(a.get("at"),maxi(1,time),Rest.MAX_TIME):return {}
@@ -159,12 +163,17 @@ func ledger(p:Dictionary)->Dictionary:
 		if expected.get("item")!=a.get("item") or expected.get("next")!=a.next:return {}
 		if a.next:tickets[str(tier+1)]=int(tickets.get(str(tier+1),0))+1
 		used[a.uid]=true;spend+=int(a.cost);time=int(a.at)
-		if a.picked:held.append(a)
+		if consumed.has(a.uid):
+			var r=consumed[a.uid]
+			if not a.picked or r.forge_source!=signature or r.gear_item!=a.item or int(r.gear_grade)!=int(equip[a.item].grade):return {}
+			consumed_rows.append(a);consumed.erase(a.uid)
+		elif a.picked:held.append(a)
 		else:pending.append(a)
+	if not consumed.is_empty():return {}
 	# Currently forging is the sole actual coin consumer; future coin consumers
 	# must extend this explicit ledger rather than silently spending in parallel.
 	if spend!=int(money.spent):return {}
-	return {"data":d.duplicate(true),"money":money,"tickets":tickets,"pending":pending.duplicate(true),"held":held.duplicate(true),"last_time":time,"spent":spend}
+	return {"data":d.duplicate(true),"money":money,"tickets":tickets,"pending":pending.duplicate(true),"held":held.duplicate(true),"consumed":consumed_rows.duplicate(true),"last_time":time,"spent":spend}
 func quote(p:Dictionary,tier:int,facility:Callable)->Dictionary:
 	if not settings.get("enabled",false) or not fresh() or not facility.is_valid() or not facility.call(p):return no("原乐园锻造入口或本机参数未核；不扣币。")
 	var d=ledger(p)

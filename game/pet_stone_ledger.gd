@@ -3,6 +3,7 @@ extends RefCounted
 ## No original server execution; existing earned stone account is migrated
 ## only at the first successful actual transaction.
 const Role=preload("res://game/role_creation.gd")
+const Temper=preload("res://game/pet_tempering_receipts.gd")
 const KEY="local_pet_stone_workshop_v1"
 const SCHEMA="kx.local-pet-stone-workshop/1"
 const POLICY="kx.local-pet-stone-policy/1"
@@ -34,8 +35,10 @@ static func same_counts(x:Dictionary,y:Dictionary)->bool:
 static func record(p:Dictionary,owner:String,source:String)->Dictionary:
 	return p.get(KEY,{"schema":SCHEMA,"owner":owner,"source":source,"receipts":[]})
 static func validate(p:Dictionary,d:Dictionary,owner:String)->Dictionary:
+	var temper=Temper.state(p,owner)
+	if temper.is_empty():return {}
 	if not d.has("stone_history"):
-		return {} if p.has(KEY) else {"opened":{}}
+		return {} if p.has(KEY) or not temper.stones.is_empty() else {"opened":{}}
 	var h=d.stone_history
 	if not d.get("stones") is Dictionary or not grades(d.stones):return {}
 	if not h is Dictionary or h.size()!=2 or not grades(h.get("received")) or not grades(h.get("used")):return {}
@@ -60,6 +63,9 @@ static func validate(p:Dictionary,d:Dictionary,owner:String)->Dictionary:
 			if r.success!=success or not num(r.get("used"),n,n) or not num(r.get("made"),int(success),int(success)):return {}
 			add(used,k,n);add(gain,str(int(r.grade)+1),int(r.made))
 		uids[r.uid]=true;at=int(r.at)
+	for r in temper.data.receipts:
+		if r.stone_source!=x.source:return {}
+		add(used,str(int(r.grade)),int(r.qty))
 	if not same_counts(used,h.used):return {}
 	for k in gain:
 		if int(h.received.get(k,0))<int(gain[k]):return {}

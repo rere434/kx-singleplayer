@@ -7,6 +7,7 @@ signal change_auto
 signal change_auto_orders
 signal leave
 signal cancelled
+var skill_key_owner
 var medicine
 var wild_capture
 var foe_proof
@@ -41,6 +42,7 @@ var buttons:Dictionary={}
 var textures:Dictionary={}
 var ext_count:=0
 var summary:Label
+var temper_summary:Label
 var skill_picker:OptionButton
 var target_picker:OptionButton
 var manual:VBoxContainer
@@ -131,6 +133,7 @@ func setup(root_path:String)->void:
 	leave_btn=button(ftr,"返回地图",func():leave.emit(),"","本地快捷返回；未胜利不会发放奖励")
 	basic_btn.custom_minimum_size=Vector2(68,24)
 	summary=tag("",16,Color("#fff2af"));summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(summary)
+	temper_summary=tag("",13,Color("#fff2af"));temper_summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;temper_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(temper_summary)
 	manual=VBoxContainer.new();manual.add_theme_constant_override("separation",4);menu.add_child(manual)
 	skill_picker=OptionButton.new();skill_picker.name="CommandPicker";manual.add_child(skill_picker)
 	target_picker=OptionButton.new();target_picker.name="TargetPicker";manual.add_child(target_picker)
@@ -151,12 +154,23 @@ func open_mode(next:String):
 	wipe_dynamic();manual.visible=next=="list"
 	var title=tag({"catch":"收服 · 点击场上目标或名称","magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
 	if next=="magic":
+		var hot={}
+		if is_instance_valid(skill_key_owner) and skill_key_owner.sim!=null and skill_key_owner.sim.actor=="hero1" and skill_key_owner.sim.yuan_active=="hero":
+			var record=preload("res://game/role_emote_shortcuts.gd").state(skill_key_owner.profile)
+			if record.ok:
+				for n in range(1,9):
+					var ref=record.slots.get(str(n))
+					if preload("res://game/learned_skill_shortcut.gd").canonical(ref):
+						if not hot.has(ref.id):hot[ref.id]=[]
+						hot[ref.id].append("F"+str(n))
 		for a in actions:
 			var k=str(a.id)
 			if k in ["defend","attack"]:continue
 			var caption="%s　·　%d 法力"%[a.name,a.cost]
 			if int(a.get("gp_cost",0))>0:caption+=" / %d 神力"%int(a.gp_cost)
 			var item=menu_button(caption,choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
+			if hot.has(k):
+				item.tooltip_text+="\n快捷位 "+"/".join(hot[k])+" · 只选招，仍须点目标";item.set_meta("bound_skill_keys",hot[k])
 			var skill_icon=command_art.lookup(k,0 if a.enabled else 1)
 			if skill_icon!=null:
 				item.icon=skill_icon;item.add_theme_constant_override("icon_max_width",23);item.set_meta("original_skill_icon",true)
@@ -223,6 +237,12 @@ func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
 		summary.text="胜　利" if str(snap.result)=="win" else "战斗结束"
 	elif auto_on:summary.text="自动战斗中"
 	elif str(snap.get("actor","")).begins_with("enemy"):summary.text="敌方行动"
+	var temper_lines:Array[String]=[]
+	for u in snap.get("units",[]):
+		var t=u.get("local_tempering",{})
+		if int(t.get("tier",0))>0 and u.get("side","")=="ally" and int(u.hp)>0:
+			var g=t.gains;temper_lines.append("%s 本机灵纹%d阶 · 生+%d 攻+%d 防+%d 敏+%d"%[u.name,int(t.tier),int(g.hp),int(g.atk),int(g.def),int(g.spd)])
+	temper_summary.text="\n".join(temper_lines);temper_summary.visible=not temper_lines.is_empty()
 	auto_btn.tooltip_text="自动已开，点击改手动" if auto else "自动已关，点击启用自动"
 	paint_mode()
 func bind_presentation(stage):
@@ -262,6 +282,8 @@ func _process(_dt:float):
 	if cast_lock and Time.get_ticks_msec()>=execution_until:
 		cast_lock=false;paint_mode()
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(skill_key_owner) and preload("res://game/learned_skill_shortcut.gd").key(skill_key_owner,self,e,preload("res://game/role_emote_shortcuts.gd")):
+		get_viewport().set_input_as_handled();return
 	if e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_Z or e.physical_keycode==KEY_Z) and snap.get("result","")=="":
 		change_auto.emit();get_viewport().set_input_as_handled();return
 	if source_summon_hotkey and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_C or e.physical_keycode==KEY_C) and relief_available():
@@ -277,3 +299,4 @@ func layout():
 	rect(choice_box,size.x-w-13,47,w,h)
 	ftr.position=Vector2(10,maxf(1,size.y-ftr.get_combined_minimum_size().y-28))
 	rect(summary,size.x*.31,size.y*.14,size.x*.38,33)
+	rect(temper_summary,size.x*.21,size.y*.14+34,size.x*.58,44)

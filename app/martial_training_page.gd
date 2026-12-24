@@ -31,6 +31,8 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	who=label(stack,"",16,Color("#deceb1"))
 	if faction==5 and model.immortal_damage.frozen.get("rainbow_mode")=="strict" and str(model.immortal_damage.gap.get("500056","")).contains("strict"):
 		label(stack,"长虹贯日：原明确两版效果冲突，严格模式未开放。可在本机参数选「官网直接三目标」；不混入旧五位燃烧。",13,Color("#f6d589"))
+	if faction==6 and model.immortal_demon.frozen.get("source_mode")=="strict":
+		label(stack,"天魔附体：原地仙8阶/固定4回合与历史官网及原说明冲突。严格未开放；可明确选实机原状态、现行说明或历史口径，不赋闪躲或改变原身体。",13,Color("#f6d589"))
 	var body=HBoxContainer.new();body.add_theme_constant_override("separation",12);stack.add_child(body)
 	var left=panel(body,"#26384a");var center=CenterContainer.new();left.add_child(center)
 	var frame=Control.new();board_frame=frame;frame.custom_minimum_size=Vector2(228,262);center.add_child(frame)
@@ -99,11 +101,11 @@ func refresh():
 			else:source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
 		else:
 			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
-			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001","600006"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
+			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001","600006","600004"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
 	if pick=="300078":auxiliary_line.text="单机补充的学习等级与银价可调。原收魂将军20星起影响回魂，具体比例原表未给；本机另配，默认不加。不会消耗魂魄或复活第二个单位。"
-	if pick in ["600006","400040","500055","300101","300102","300103","400041","500056"]:
+	if pick in ["600006","400040","500055","300101","300102","300103","400041","500056","600004"]:
 		var GP=preload("res://game/god_power.gd");var Credit=preload("res://game/equipment_seal_credit.gd")
 		var cfg=GP.settings();var a=GP.authority(p,model.root_dir);var l=GP.ledger(p,a)
 		auxiliary_line.text="原需%d法力、%d神力，NeedGod=%d；当前本机仙阶门槛%d。"%[int(r.cost),int(r.gp_cost),int(r.source_needgod),int(r.required_god_rank)]

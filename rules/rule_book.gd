@@ -15,6 +15,9 @@ var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
 var pet_offices=preload("res://game/pet_offices.gd").new()
 var pet_arts=preload("res://game/pet_arts.gd").new()
 var pet_core=preload("res://game/pet_core.gd").new()
+const Temper=preload("res://game/pet_tempering_receipts.gd")
+var tempering_context:Dictionary={}
+var tempering_enabled=false
 var native_traits=preload("res://game/native_pet_traits.gd").new()
 var vital_effects=preload("res://game/vital_draughts.gd").new()
 var legacy_items: Dictionary={}
@@ -37,6 +40,10 @@ func attach_egg_source(source:String,births)->void:
 	egg_catalog.configure(source,births)
 	pet_core.births=births
 	pet_offices.load_original(source,births)
+	refresh_tempering(source)
+func refresh_tempering(source:String)->void:
+	var cfg=Temper.config();tempering_enabled=not cfg.is_empty() and cfg.enabled
+	tempering_context=Temper.context(source) if tempering_enabled else {}
 func snapshot_for_battle(target)->void:
 	target.egg_catalog=egg_catalog
 	target.values=values.duplicate(true)
@@ -61,6 +68,8 @@ func snapshot_for_battle(target)->void:
 	target.pet_arts=pet_arts
 	target.pet_offices=pet_offices
 	target.pet_core=pet_core
+	target.tempering_context=tempering_context.duplicate(true)
+	target.tempering_enabled=tempering_enabled
 	target.school_training=school_training
 	target.hero_training=hero_training
 	target.experience_source=experience_source

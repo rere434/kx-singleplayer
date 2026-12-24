@@ -39,8 +39,11 @@ IMMORTAL_COMPOUND_IDS=("300101","300102","300103")
 GRADED_STATUS.update({sid:("buff507","NULL") for sid in IMMORTAL_COMPOUND_IDS})
 IMMORTAL_ALLY_COMPOUND_IDS=("200113","200114")
 GRADED_STATUS.update({sid:("NULL","NULL") for sid in IMMORTAL_ALLY_COMPOUND_IDS})
+# Tianmo's 12 real status rows always say four turns. Its selected local
+# mechanics may explicitly use another duration, never another source group.
+GRADED_STATUS['600004']=('demon_continue2','NULL')
 for sid,(lasting,periodic) in GRADED_STATUS.items():
- for grade,turns in enumerate((0,)*12 if sid=="400020" else (3,)*12 if sid in ("400001","200115","300072",*IMMORTAL_COMPOUND_IDS,*IMMORTAL_ALLY_COMPOUND_IDS) else (2,2,2,2,2,2,2,3,3,3,3,3) if sid=="300067" else (3,3,3,4,4,4,5,5,5,5,5,5) if sid=="300042" else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
+ for grade,turns in enumerate((0,)*12 if sid=="400020" else (4,)*12 if sid=="600004" else (3,)*12 if sid in ("400001","200115","300072",*IMMORTAL_COMPOUND_IDS,*IMMORTAL_ALLY_COMPOUND_IDS) else (2,2,2,2,2,2,2,3,3,3,3,3) if sid=="300067" else (3,3,3,4,4,4,5,5,5,5,5,5) if sid=="300042" else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
 # Exact original Shura control status rows by ordinary grade. Lockstone

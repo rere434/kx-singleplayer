@@ -8,10 +8,11 @@ const DIRTY="school_speed_dirty"
 const IDS=["200011","200010","200009","300011","300010","300009"]
 const DUAL="300101"
 const DUAL_POS="200113"
-const ALL=["200011","200010","200009","300011","300010","300009",DUAL,DUAL_POS]
+const DEMON="600004"
+const ALL=["200011","200010","200009","300011","300010","300009",DUAL,DUAL_POS,DEMON]
 const NEGATIVE=["300011","300010","300009",DUAL]
-const SPEED=["200009","300009"]
-const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct",DUAL_POS:"accuracy_evasion_pct"}
+const SPEED=["200009","300009",DEMON]
+const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct",DUAL_POS:"accuracy_evasion_pct",DEMON:"attack_agility_pct"}
 # Do not broaden the legacy native core's physical classification.
 const CORE_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005"]
 const SCHOOL_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
@@ -25,6 +26,9 @@ static func states(u:Dictionary)->Dictionary:
 static func valid_state(id:String,r)->bool:
 	if id not in ALL or not r is Dictionary or r.get("scope")!=STAT[id] or not integer(r.get("turns"),1,99) or not integer(r.get("percent"),-95,95) or not integer(r.get("rank"),1,12):return false
 	if (id in NEGATIVE and r.percent>=0) or (id not in NEGATIVE and r.percent<=0):return false
+	if id==DEMON:
+		var d=r.get("compound_stats",{});var n=int(r.rank)
+		return d is Dictionary and d.size()==2 and d.get("atk_pct")==n*2+3 and d.get("spd_pct")==n+4 and r.get("percent")==d.atk_pct and r.get("rounding") in ["nearest","truncate"]
 	if id in SPEED:return r.get("rounding") in ["nearest","truncate"]
 	return number(r.get("scale"),0,5) and r.get("hit_scope") in ["all_direct","physical"]
 static func state(u:Dictionary,id:String)->Dictionary:
@@ -71,8 +75,9 @@ static func speed_plan(u:Dictionary,next:Dictionary)->Dictionary:
 		if not next.has(id):continue
 		var r=next[id]
 		if not valid_state(id,r):return {}
-		pct+=int(r.percent)
-		var contribution=float(base)*float(r.percent)*.01
+		var rate=int(r.compound_stats.spd_pct) if id==DEMON else int(r.percent)
+		pct+=rate
+		var contribution=float(base)*float(rate)*.01
 		# Opposite same strengths cancel, also for truncated local rounding.
 		delta+=(roundi(contribution) if r.rounding=="nearest" else int(contribution))
 	var form=u.get("formation_speed_pct",0)
@@ -124,7 +129,7 @@ static func clear(u:Dictionary)->void:
 static func age(u:Dictionary)->void:
 	var next=states(u).duplicate(true);var changed=false
 	for id in ALL:
-		if not next.has(id):continue
+		if id==DEMON or not next.has(id):continue
 		var r=next[id]
 		if not valid_state(id,r):continue
 		changed=true;r.turns=int(r.turns)-1

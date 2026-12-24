@@ -13,6 +13,7 @@ const Compound=preload("res://fx/immortal_compound_presentation.gd")
 const AllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
+const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
 static func selected_row(snap:Dictionary,target:String)->Array:
 	var count_=snap.get("units",[]).filter(func(u):return u.get("side")=="enemy").size()
@@ -66,7 +67,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return Demon.NAMES.has(id) or TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -150,6 +151,8 @@ static func support_status(unit:Dictionary)->Array:
 	for id in ["200007","300067","300012","200024","400001","300072","300042","200083","300043","500006"]:
 		var status=values.get(id,{})
 		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","300012":"魔神%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d","300043":"嗜%d","500006":"火%d"}[id]%int(status.turns))
+	var demon=Demon.state(unit)
+	if not demon.is_empty():out.append("天魔%d"%int(demon.turns))
 	var tiger=TigerRainbow.state(unit)
 	if not tiger.is_empty():out.append("星煞%d"%int(tiger.turns))
 	var spring=values.get("200115",{})
@@ -173,7 +176,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"400041":["NULL","NULL"],"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300101":["buff507","NULL"],"300102":["buff507","NULL"],"300103":["buff507","NULL"],"200113":["NULL","NULL"],"200114":["NULL","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"300012":["magic512_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"600004":["demon_continue2","NULL"],"400041":["NULL","NULL"],"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300101":["buff507","NULL"],"300102":["buff507","NULL"],"300103":["buff507","NULL"],"200113":["NULL","NULL"],"200114":["NULL","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"300012":["magic512_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const CONTROL_GRADE_TURNS=[2,2,2,3,3,3,4,4,4,4,4,4]
 const SINGLE_CONTROL_TURNS=[3,3,3,4,4,4,5,5,5,5,5,5]
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
@@ -195,7 +198,7 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		var turns=0 if id=="400020" else CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072","400041"] or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
+		var turns=0 if id=="400020" else 4 if id==Demon.ID else CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072","400041"] or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
 		return [id+"%02d"%grade,raw[0],raw[1],str(turns)]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
@@ -523,6 +526,8 @@ static func lasting_states(u:Dictionary)->Dictionary:
 		if charge_state_bound(u):out["400020"]=1
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
+	var demon=Demon.state(u)
+	if not demon.is_empty():out[Demon.ID]=int(demon.turns)
 	var tiger=TigerRainbow.state(u)
 	if not tiger.is_empty():out[TigerRainbow.TIGER]=int(tiger.turns)
 	var ghost=values.get("300012",{})

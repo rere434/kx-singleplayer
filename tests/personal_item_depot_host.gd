@@ -39,7 +39,7 @@ func run():
 		if pop.terrain.phase!="checking":break
 		pop._process(.01)
 	var sys=pop.system;var site=pop.live;var facts=w.state()
-	if not ck(pop.live() and seen.size()==1 and sys.art.gui and sys.names.size()==17 and not sys.art.bg_present and not pop.bg_loaded,"5670 guide, native location, named graphic control and original resolution; missing real depot art disclosed"):done();return
+	if not ck(pop.live() and seen.size()==1 and sys.art.gui and sys.names.size()==57 and sys.wear_sources.size()==2 and not sys.art.bg_present and not pop.bg_loaded,"5670 guide, native location, named graphic control and original resolution; missing real depot art disclosed"):done();return
 	for k in ["9000",""]:
 		var wrong=facts.duplicate(true);wrong.known_travel_domain=k;ck(not Dep.onsite(wrong,true),"wrong or unknown logical domain refuses")
 	ck(not sys.prepare(p,"deposit","121072",1).ok and not sys.prepare(p,"deposit","431124",1).ok and not sys.prepare(p,"withdraw","111010",1).ok,"worn bound socket gear and missing stock refused")
@@ -70,6 +70,23 @@ func run():
 	var endp=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(saves==4 and endp[Dep.KEY].slots.is_empty() and endp[Dep.KEY].rev==4 and endp.inventory==old.inventory and Add.record(endp,"111010")==Add.record(old,"111010") and Add.record(endp,"110010").uid==other and endp.gold==725 and endp.wins==28 and endp.xp==old.xp,"cold both back with original quantities and UIDs, four writes only; neither money nor battle changed"):done();return
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Dep.LOCAL))
+	# Transfer the original level-60 robe the character purchased before M95, not a hand-made grant.
+	var robe_id="133030";var number=int(p[Add.KEY].next);var before=p.duplicate(true)
+	if not ck(Dep.wearable_id(robe_id) and sys.names.has(robe_id) and p.inventory.get(robe_id)==1 and not Add.inspect(p).pieces.has(robe_id) and p.armor_worn_v1.robe=="133082" and not sys.prepare(p,"deposit","133082",8).ok and not sys.prepare(p,"deposit","161004",8).ok,"actual unenhanced robe, unrelated upgraded equipped robe and belt protected"):done();return
+	var cat=Dep.Robe.new();var grades=preload("res://game/armor_grade_source.gd").new()
+	if not ck(cat.load_local(base) and grades.load_local(base),"actual robe loadout and original quality source verify previously worn upgraded robe"):done();return
+	cat.attach_grades(grades);var attempt=cat.change(p,robe_id,false,persist)
+	if not ck(attempt.ok and p.armor_worn_v1.robe==robe_id and not sys.prepare(p,"deposit",robe_id,8).ok,"equip the actual held same ID, then deposit is prohibited without implicit unequip"):done();return
+	var undo=cat.change(p,robe_id,true,persist)
+	if not ck(undo.ok and not p.armor_worn_v1.has("robe"),"explicitly unequip this UID with original robe catalog"):done();return
+	pop.flip(0);pop.choose(robe_id);pop.cell_clicked(7);pop.approve.pressed.emit()
+	var mid=Disk.unpack_slot(Disk.read_json(S).value).profile;var check_mid=Dep.state(mid)
+	if not ck(not check_mid.is_empty() and check_mid.slots["8"].mark.uid==number and not mid.inventory.has(robe_id) and not Add.inspect(mid).pieces.has(robe_id) and not cat.held(mid,robe_id),"cold warehouse has the real robe, absent from bag, no longer equippable"):done();return
+	pop.cell_clicked(7);pop.approve.pressed.emit()
+	var fin=Disk.unpack_slot(Disk.read_json(S).value).profile
+	print("ROBE_COLD ",JSON.stringify({"uid":Add.record(fin,robe_id).get("uid"),"expected":number,"same":fin.inventory==endp.inventory,"wear":cat.can_wear(fin,robe_id)}))
+	if not ck(Dep.state(fin).slots.is_empty() and fin.inventory==endp.inventory and fin.gold==before.gold and fin.wins==before.wins and Add.record(fin,robe_id).uid==number and cat.can_wear(fin,robe_id)=="","withdraw authentic robe same UID; can wear again, returns no gold/xp or free part"):done();return
+	var expected_writes=saves
 	var badsrc=FileAccess.open(base.path_join("ini/Helptxt.ini"),FileAccess.READ_WRITE);var q=sys.quote(p,"deposit","111010",1,site);badsrc.seek_end();badsrc.store_string("\n; test stale reference\n");badsrc.close()
-	ck(q.ok and not sys.commit(p,q.token,site,persist).ok and saves==4 and FileAccess.get_sha256(S)==rev,"changed original help on private QA copy rejects pending transfer")
+	ck(q.ok and not sys.commit(p,q.token,site,persist).ok and saves==expected_writes and FileAccess.get_sha256(S)==rev,"changed original help on private QA copy rejects pending transfer")
 	done()

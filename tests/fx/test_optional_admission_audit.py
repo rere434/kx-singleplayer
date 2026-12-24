@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from pathlib import Path
 HERE=Path(__file__).resolve().parents[2];sys.path.insert(0,str(HERE/"tools"))
-from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,SCHEMA,diff_rows,output_guard,counts,run_policy
+from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,SCHEMA,diff_rows,output_guard,counts,run_policy
 
 def row(passive=False,hash_="a"):
     return {"scope":"ordinary_school","passive":passive,"source_route_sha256":hash_}
@@ -24,6 +24,17 @@ class OptionalAdmissionAudit(unittest.TestCase):
         d=diff_rows(base,opt,RAINBOW)
         self.assertFalse(d["expected_difference_passed"])
         self.assertIn("100001:1",d["removed"]);self.assertIn("500011:1",d["changed"]);self.assertIn("500056:1",d["added"])
+    def test_demon_explicit_modes_and_joint_policy(self):
+        for mode in DEMON_MODES:
+            o,e=POLICIES["demon-"+mode.replace("_","-")]
+            self.assertEqual(o,{"immortal_demon.local.json":{"source_mode":mode}})
+            self.assertEqual(e,{f"600004:{i}":False for i in range(1,13)})
+            self.assertNotIn("600004:89",e)
+        o,e=POLICIES["demon-actual-with-rainbow-client-star"]
+        self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL)
+        self.assertEqual(len(e),27)
+        self.assertEqual(o["immortal_demon.local.json"],{"source_mode":"actual_5670"})
+        self.assertFalse(any(k in o for k in ("rules.local.json","god_power.local.json")))
     def test_no_passive_promotion_to_active(self):
         base={"rows":{}}
         d=diff_rows(base,{"rows":{k:row(False) for k in PASSIVE_TAIL}},PASSIVE_TAIL)

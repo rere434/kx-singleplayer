@@ -8,6 +8,7 @@ const GP=preload("res://game/god_power.gd")
 const Immortal=preload("res://game/school_immortal_thunder.gd")
 const ImmortalCompound=preload("res://game/school_immortal_compound.gd")
 const Dual=preload("res://game/school_combat_dual_attributes.gd")
+const ImmortalDemon=preload("res://game/school_immortal_demon.gd")
 const ImmortalDamage=preload("res://game/school_immortal_damage.gd")
 const ImmortalStrikes=preload("res://game/school_immortal_strikes.gd")
 const Souls=preload("res://game/shura_souls.gd")
@@ -52,6 +53,7 @@ const Iron=preload("res://game/iron_weapon.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Capture=preload("res://game/capture_system.gd")
 const PetJournal=preload("res://game/pet_journal.gd")
+const TemperingBattle=preload("res://game/pet_tempering_battle.gd")
 var book
 var auto_orders:Dictionary={} # Only local explicitly chosen current actor commands.
 var rng:=RandomNumberGenerator.new()
@@ -107,6 +109,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 				var row:Dictionary=extra.current_row(profile,sid)
 				if not row.get("world_passive",false):_school_rows[sid]=row
 	var medal_policy=preload("res://game/pet_stat_medals.gd").rules()
+	var temper_plan={}
+	if profile.has("local_pet_tempering_v1"):temper_plan=TemperingBattle.plan(profile,book.tempering_context,book.tempering_enabled,book.pet_offices.root_path)
 	var by_type:Dictionary={}
 	for row in roster:
 		if row.id in ["pet1","pet2"]:by_type[str(row.source_type)]=row
@@ -218,6 +222,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
+		if id in ["pet1","pet2"] and not active.is_empty():TemperingBattle.apply_entry(u,profile,ref_id,active,book.pet_core.births,temper_plan)
 		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
 		units[id]=u;order.append(id)
@@ -324,6 +329,10 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==ImmortalDemon.ID:
+		if not GP.binds(id,sk):return "原天魔版本或费用不符。"
+		var why=ImmortalDemon.obstacle(u,sk)
+		if why!="":return why
 	if id in ImmortalDamage.IDS and not GP.binds(id,sk):return "原仙术版本或费用不符。"
 	if id==ImmortalDamage.RAINBOW and not units.values().any(func(v):return v.side!=u.side and v.hp>0):return "无存活敌方，不耗法力或神力。"
 	if id in Arrays.IDS:return Arrays.obstacle(u,sk)
@@ -344,7 +353,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Arrays.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -554,13 +563,14 @@ func _advance(e:Array):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
-func _age(u,fresh_array:int=0):
+func _age(u,fresh_array:int=0,fresh_demon:bool=false):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
 	Support.age(u)
 	CapLayer.age(u)
 	Accuracy.age(u)
 	Dual.age(u)
+	ImmortalDemon.age(u,fresh_demon)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	Disarm.age(u)
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
@@ -592,7 +602,7 @@ func act(id:String,target:String)->Dictionary:
 	if id=="attack" and RowSkills.before_attack(self,e,u,v):
 		return finish_ground_action(e,u,str(u.name)+" · 先发制人已中断旧攻击。")
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if GP.binds(id,sk):
@@ -656,6 +666,7 @@ func act(id:String,target:String)->Dictionary:
 		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"400040","500055":ImmortalStrikes.cast(self,e,u,v,sk)
 		"400041","500056":ImmortalDamage.cast(self,e,u,v,sk)
+		"600004":fresh_demon=ImmortalDemon.cast(self,e,u,sk)
 		"300101","300102","300103","200113","200114":fresh_compound=ImmortalCompound.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
@@ -740,7 +751,7 @@ func act(id:String,target:String)->Dictionary:
 			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
-	_age(u,fresh_array)
+	_age(u,fresh_array,fresh_demon)
 	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))

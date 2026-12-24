@@ -3,7 +3,8 @@ extends RefCounted
 ## Removing the state does not manufacture healing or a direct wound.
 const ID="300102"
 const POS="200114"
-const ALL=[ID,POS]
+const DEMON="600004"
+const ALL=[ID,POS,DEMON]
 const SKEY="school_support_status"
 const UNIT="school_dual_attribute_delta"
 const STATS=["atk","def"]
@@ -12,6 +13,10 @@ static func integer(v,lo:int,hi:int)->bool:
 static func states(u:Dictionary)->Dictionary:
 	return u.get(SKEY,{}) if u.get(SKEY,{}) is Dictionary else {}
 static func valid(r,id:String=ID)->bool:
+	if id==DEMON:
+		if not r is Dictionary or r.get("scope")!="attack_agility_pct" or not integer(r.get("turns"),1,5) or not integer(r.get("rank"),1,12) or r.get("rounding") not in ["nearest","truncate"]:return false
+		var d=r.get("compound_stats",{});var n=int(r.rank)
+		return d is Dictionary and d.size()==2 and d.get("atk_pct")==n*2+3 and d.get("spd_pct")==n+4 and r.get("percent")==d.atk_pct
 	return id in ALL and r is Dictionary and r.get("scope")=="attack_defense_pct" and integer(r.get("turns"),1,99) and integer(r.get("percent"),1 if id==POS else -95,95 if id==POS else -1) and integer(r.get("rank"),1,12) and r.get("rounding") in ["nearest","truncate"]
 static func state(u:Dictionary,id:String=ID)->Dictionary:
 	var r=states(u).get(id,{})
@@ -30,7 +35,8 @@ static func plan(u:Dictionary,next:Dictionary)->Dictionary:
 		var prop=0
 		for id in ALL:
 			if not next.has(id):continue
-			var r=next[id];var part=basis*float(r.percent)*.01
+			var r=next[id];var rate=int(r.compound_stats.atk_pct) if id==DEMON and k=="atk" else 0 if id==DEMON else int(r.percent)
+			var part=basis*float(rate)*.01
 			prop+=roundi(part) if r.rounding=="nearest" else int(part)
 		var final=maxi(1 if k=="atk" and basis>0 else 0,basis+prop)
 		out[k]={"base":basis,"delta":final-basis,"before":int(cur),"after":final}
@@ -68,7 +74,7 @@ static func clear(u:Dictionary)->void:
 static func age(u:Dictionary)->void:
 	var next=states(u).duplicate(true);var changed=false
 	for id in ALL:
-		if not next.has(id) or not valid(next[id],id):continue
+		if id==DEMON or not next.has(id) or not valid(next[id],id):continue
 		changed=true;next[id].turns=int(next[id].turns)-1
 		if int(next[id].turns)<=0:next.erase(id)
 	if changed:recompose(u,next)
