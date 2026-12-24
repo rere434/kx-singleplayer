@@ -25,3 +25,5 @@ GODOT=/path/to/godot sh tests/local_routes_ui.sh --asset-root=/absolute/path/to/
 stash=$(mktemp -d /tmp/kx-route-fixture-XXXXXXXX)
 KX_ROUTES_FIXTURE="$stash" /path/to/godot --headless --path . -s tests/test_local_routes.gd
 ```
+
+> 后续已增独立有奖 [原传话／交物](reviewed-npc-dispatch.md)：3600 的真实本机结算与本章无奖走访账分开；3601/2/4/5 只在实际本机源、原域与前序均通过时办理。

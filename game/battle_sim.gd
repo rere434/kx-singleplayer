@@ -631,6 +631,9 @@ func act(id:String,target:String)->Dictionary:
 			var picks=[target]
 			for uid in legal:
 				if uid!=target and picks.size()<int(sk.get("targets",2)):picks.append(uid)
+			if id=="300054":
+				e[-1].merge(RowSkills.body_metadata(u,v,sk),true)
+				e[-1].merge({"wind_targets":picks.duplicate(),"target_count":picks.size()},true)
 			for uid in picks:
 				var foe:Dictionary=units[uid]
 				if id=="300005":
@@ -640,7 +643,9 @@ func act(id:String,target:String)->Dictionary:
 					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=int(foe.get("huabing_pct",10))
 				else:
 					var ratio=.01*int(sk.percent) if sk.has("percent") else (.55 if id=="400028" else .50)
+					var from=e.size()
 					_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))
+					if id=="300054":RowSkills.annotate(e,from,u,foe,id,sk)
 		"600008":
 			var lost=life_cost(u,sk);u.hp-=lost;_ev(e,"self_cost",u.id,u.id,id,lost)
 			for i in 3:

@@ -97,7 +97,7 @@ func run():
 	var prior=FileAccess.get_file_as_bytes(SLOT);var start=Time.get_ticks_msec()
 	if not ck(open_overview(),"original HUD task control opens main task log"):done();return
 	var h=overview()
-	if not ck(h.tree.visible and h.objects.size()==15 and row(h,"journey").cat=="available" and row(h,"trial").cat=="check" and row(h,"survey").cat=="check" and row(h,"first").cat=="guide","actual task tree includes all six families without pretending locked rows are available"):done();return
+	if not ck(h.tree.visible and h.objects.size()>=16 and h.objects.has("npc_dispatch") and row(h,"journey").cat=="available" and row(h,"trial").cat=="check" and row(h,"survey").cat=="check" and row(h,"first").cat=="guide","actual task tree includes all six families without pretending locked rows are available"):done();return
 	if not ck(await wait_until(func():return not h.loading and journal().story!=null and journal()._hunts.size()==5,120000),"real ordinary quest sources checked by their existing readers"):done();return
 	print("TASK_FIRST_PREP_MS ",Time.get_ticks_msec()-start)
 	if not ck(FileAccess.get_file_as_bytes(SLOT)==prior and select_row("journey") and h.prize.text.contains("35") and h.route_btn.disabled and press(h.open_btn) and FileAccess.get_file_as_bytes(SLOT)==prior,"browsing and opening existing journey does not accept or reward"):done();return

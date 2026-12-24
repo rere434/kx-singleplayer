@@ -463,7 +463,7 @@ func content_browser()->void:
 func codex()->void:
 	shell("codex")
 	var maincol=vbox(margin(panel(body),14),9)
-	var atlas=preload("res://app/codex_page.gd").new();maincol.add_child(atlas);atlas.setup(codex_path)
+	var atlas=preload("res://app/codex_page.gd").new();maincol.add_child(atlas);atlas.setup(codex_path,source)
 	maincol.add_child(btn("返回资源台",home))
 func show_rules()->void:
 	pop.dialog_text="单机补充规则可在规则JSON或Godot .tres调整。同种单副宠的初始属性若较高，默认吸收正差的75%；有历史算例，舍入、多副宠及其他属性不视为已证。\n存档备份位于本机用户数据目录。\n"+OS.get_user_data_dir();pop.title="规则与存档";pop.get_cancel_button().hide();pop.popup_centered(Vector2i(600,280))
@@ -619,6 +619,7 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
 	var story_journal=world_view.find_child("QuestJournalHost",true,false)
+	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.glowcat) and story_journal.glowcat.contact(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_newplayer_here") and story_journal.show_newplayer_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return

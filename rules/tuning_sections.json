@@ -955,6 +955,16 @@
         }
       }
     },
+    "local_npc_dispatch": {
+      "base": "local_npc_dispatch.json",
+      "file": "local_npc_dispatch.local.json",
+      "fields": {
+        "enabled": {"type":"bool","label":"启用已核验的原NPC单机交接","source":"本机适配；未知任务条件不会自动执行。"},
+        "entry_policy": {"type":"enum","choices":["local_entry","original"],"label":"原传话交物入场等级和独立开章模式","source":"本机适配：local_entry 仅允许已审定的3600以本机起点开章；original保留原等级及前置。"},
+        "local_min_level": {"type":"int","min":1,"max":300,"label":"本机传话交物最低等级","source":"单机适配，不代改原表Lv_min。"},
+        "hero_xp_divisor": {"type":"int","min":1,"max":100000,"label":"人物经验原表折算除数","source":"单机数值；元婴、金币与未知报酬不会折算或增发。"}
+      }
+    },
     "grocery": {
       "base": "grocery_shop_policy.json",
       "file": "grocery_shop.local.json",
@@ -2482,6 +2492,15 @@
         "blood_basis":{"type":"enum","choices":["cast_max_hp","actual_loss"],"label":"血毒后续基数","source":"官网总生命10%；单机可改实际初伤"},
         "fees.300072":{"type":"int","min":0,"max":1000000,"label":"群魔袭本机传习银"},
         "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
+      }
+    },
+    "school_family_wind_ranks": {
+      "base":"school_family_wind_ranks.json","file":"school_family_wind_ranks.local.json","complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放两种族被动与烈风上阶"},
+        "pricing.200041":{"type":"int_pair","min":0,"max":50000,"label":"海纳百川II阶银两/每阶加价"},
+        "pricing.300053":{"type":"int_pair","min":0,"max":50000,"label":"阴风惨惨II阶银两/每阶加价"},
+        "pricing.300054":{"type":"int_pair","min":0,"max":50000,"label":"烈风蚀骨II阶银两/每阶加价"}
       }
     },
     "school_family": {

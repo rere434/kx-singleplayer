@@ -14,10 +14,46 @@ var list:ItemList
 var detail:RichTextLabel
 var page_label:Label
 var status:Label
+const EggRoutes=preload("res://game/codex_egg_routes.gd")
+var route_root="";var route_index="";var route_stamp=""
+var route_btn:Button;var route_status:Label;var route_service
+const Worker=preload("res://app/codex_route_worker.gd")
+var route_job
+var current_idx=-1
+func _request_routes():
+	if route_root=="" or route_job!=null or not is_inside_tree():return
+	var owner_=get_tree().root;var worker=owner_.get_node_or_null("CodexAcquisitionWorker")
+	if worker==null:
+		worker=Worker.new();worker.name="CodexAcquisitionWorker";owner_.add_child(worker)
+	if not worker is Worker:route_status.text="本机核对服务未就绪；可继续查宝典。";return
+	route_service=null
+	var err=worker.request(route_root,route_index,route_stamp)
+	if err!=OK:
+		route_status.text="另一份导入目录正在核对；完成后再点，不混用旧数据。" if err==ERR_BUSY else "未能启动只读核对；原宝典可照常查阅。"
+		if current_idx>=0:_selected(current_idx)
+		return
+	route_job=worker
+	worker.finished.connect(_routes_ready,CONNECT_ONE_SHOT)
+	route_btn.disabled=true;route_status.text="正在核对本机来源，可直接离开宝典；稍后重开可继续同一次核对。"
+	if current_idx>=0:_selected(current_idx)
+func _routes_ready(ok:bool,found):
+	route_job=null
+	if not is_inside_tree() or is_queued_for_deletion():return
+	route_btn.disabled=false
+	if not ok or found.stamp!=route_stamp:
+		route_status.text=found.message if not ok else "宝典文件已更换。请重开宝典，旧页面不配新渠道。"
+		route_service=null
+	else:
+		route_service=found;route_status.text="已核本机来源；切换物种即可看获取路线，不会自动购买。"
+	if current_idx>=0:_selected(current_idx)
+func _exit_tree():
+	if is_instance_valid(route_job) and route_job.finished.is_connected(_routes_ready):route_job.finished.disconnect(_routes_ready)
+	route_job=null
 var data_meta:Dictionary={}
 func _label(t:String,p:int)->Label:
 	var n=Label.new();n.text=t;n.add_theme_font_size_override("font_size",p);n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return n
-func setup(path:String="user://kx_codex/catalog.json")->void:
+func setup(path:String="user://kx_codex/catalog.json",local_source:String="")->void:
+	route_root=local_source;route_index=path;set_process(false)
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL;size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation",10)
 	add_child(_label("幻兽宝典　｜　离线资料",28))
@@ -27,8 +63,9 @@ func setup(path:String="user://kx_codex/catalog.json")->void:
 	if not handle:
 		status.text="还没有本机宝典。用 Prepare-Local.cmd 的 --codex 参数指定你的原 Excel 或 CSV 合集，然后重开此页。";return
 	if handle.get_length()>24*1024*1024:status.text="索引超出 24 MiB 安全上限，未加载。";return
+	var raw=handle.get_buffer(handle.get_length());route_stamp=EggRoutes.P.digest(raw)
 	var j:=JSON.new()
-	if j.parse(handle.get_as_text())!=OK or not j.data is Dictionary or j.data.get("schema","")!="kx.codex/1" or not j.data.get("pets") is Array:
+	if j.parse(raw.get_string_from_utf8())!=OK or not j.data is Dictionary or j.data.get("schema","")!="kx.codex/1" or not j.data.get("pets") is Array:
 		status.text="这份本机索引格式不正确，未混入玩法。";return
 	data_meta=j.data
 	var ids:={}
@@ -52,6 +89,8 @@ func setup(path:String="user://kx_codex/catalog.json")->void:
 	bar.add_child(category)
 	map_filter=_build_filter(bar,"全部地图","maps");office_filter=_build_filter(bar,"全部官职","office")
 	search.text_changed.connect(func(_x):_filter());category.item_selected.connect(func(_i):_filter())
+	var routebar=HBoxContainer.new();add_child(routebar);route_btn=Button.new();route_btn.name="CheckLocalEggRoutes";route_btn.text="核对本机获取渠道";routebar.add_child(route_btn);route_btn.disabled=route_root=="";route_btn.pressed.connect(_request_routes)
+	route_status=_label("请先选择自己的客户端资料目录。" if route_root=="" else "点此核对获得途径；只读，不会发宠或消费。",13);routebar.add_child(route_status)
 	var split=HSplitContainer.new();split.size_flags_vertical=Control.SIZE_EXPAND_FILL;add_child(split)
 	list=ItemList.new();list.custom_minimum_size=Vector2(320,230);list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;split.add_child(list);list.item_selected.connect(_selected)
 	detail=RichTextLabel.new();detail.bbcode_enabled=false;detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail.custom_minimum_size.x=270;split.add_child(detail)
@@ -118,13 +157,14 @@ func _filter()->void:
 func _move(n:int)->void:
 	page=clampi(page+n,0,maxi(0,ceili(float(filtered.size())/PAGE)-1));_redraw()
 func _redraw()->void:
-	list.clear();detail.text="";var first:=page*PAGE
+	list.clear();detail.text="";current_idx=-1;var first:=page*PAGE
 	for idx in range(first,mini(first+PAGE,filtered.size())):
 		var p=filtered[idx];list.add_item("%03d  %s  ·  %s" % [int(p.pid),str(p.name),str(p.get("category",""))])
 	page_label.text="第 %d / %d 页，共 %d 只"%[page+1,maxi(1,ceili(float(filtered.size())/PAGE)),filtered.size()]
 	if list.item_count>0:list.select(0);_selected(0)
 func _selected(index:int)->void:
 	var which:=page*PAGE+index;if which<0 or which>=filtered.size():return
+	current_idx=index
 	var p=filtered[which];var text_s="%s\nPID %d　·　%s\n\n初始属性区间（不是成长率）\n"%[p.name,int(p.pid),str(p.get("category",""))]
 	var titles={"hp":"生命","mp":"法力","attack":"攻击","defense":"防御","agility":"敏捷","luck":"幸运"}
 	for k in titles:
@@ -139,6 +179,7 @@ func _selected(index:int)->void:
 	text_s+="\n\n属性类别：%s　内丹：%s\n官职：%s　飞升神技：%s"%[_known(p.get("attribute_category")),_known(p.get("core_category")),_known(p.get("office")),_known(p.get("god_skill"))]
 	text_s+="\n地图："+("、".join(maps) if maps is Array and not maps.is_empty() else "未列")+"　／　出现时间："+_known(p.get("appearance_time"))
 	text_s+="\n捕捉／蛋宠地点："+_known(p.get("capture"))+"\n形态 %s　形态/动作记录 %s"%[_known(p.get("shape_count")),_known(p.get("form_action_count"))]
+	if route_job==null and route_service!=null:text_s+="\n\n"+str(route_service.describe(p).text)
 	text_s+="\n\n星级技能　（资料，不代表已习得）"
 	var nodes:Dictionary=local_star_rows.get(str(int(p.pid)),{})
 	if nodes.is_empty():text_s+="\n"+(local_star_issue if not local_star_issue.is_empty() else "未列")

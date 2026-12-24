@@ -231,6 +231,10 @@ def main(argv=None):
         import map_puzzle_compare
         args.remove('--puzzle-review')
         return map_puzzle_compare.main(args)
+    if '--school-procurement' in args:
+        import school_procurement
+        args.remove('--school-procurement')
+        return school_procurement.main(args)
     if '--city-buildings' in args:
         import city_buildings
         args.remove('--city-buildings')
@@ -257,6 +261,7 @@ def main(argv=None):
     ap.add_argument('--reviewed-bridges',action='store_true',help='明确使用已人工多源核对的魔灯宝典桥，须同时指定 --codex；默认关闭')
     ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
     ap.add_argument('--puzzle-review',action='store_true',help='只读本地图块候选与对应原小地图的像素对照；不自动开门')
+    ap.add_argument('--school-procurement',action='store_true',help='只查师门原采购任务、柜台、物品和任务路标；独立 --school-procurement --help')
     ap.add_argument('--city-buildings',action='store_true',help='只查原建筑外观、方向、内景依赖；独立 --city-buildings --help')
     ap.add_argument('--scene-parts',action='store_true',help='只读建筑/场景部件、ANI、MSK与本机可选像素核对；独立 --scene-parts --help')
     ap.add_argument('--compare-tree',action='store_true',help='只查目标树与本机各份素材文件名和大小；单独使用 --compare-tree --help')

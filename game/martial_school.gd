@@ -8,6 +8,7 @@ const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const AccuracyRanks=preload("res://game/school_accuracy_ranks.gd")
+const FamilyWind=preload("res://game/school_family_wind_ranks.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
 const Poison=preload("res://game/school_poison.gd")
 const Family=preload("res://game/school_family_passives.gd")
@@ -59,6 +60,7 @@ var sword= Sword.new()
 var control_followups=ControlFollowups.new()
 var accuracy_skills=AccuracySkills.new()
 var accuracy_ranks=AccuracyRanks.new()
+var family_wind=FamilyWind.new()
 var limits=Limits.new()
 var ghoststep=GhostStep.new()
 var passive_ranks=PassiveRanks.new()
@@ -157,7 +159,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	vital_ranks=OriginalVitals.new();branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();immortal=Immortal.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
+	vital_ranks=OriginalVitals.new();branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();family_wind=FamilyWind.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();immortal=Immortal.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -252,6 +254,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in limits.load_limits(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	for addon in accuracy_skills.load_accuracy(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	accuracy_ranks.parse_accuracy(self)
+	family_wind.parse_ranks(self)
 	for addon in control_followups.load_followups(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	var learned_sword=sword.parse_sword(self)
 	if not learned_sword.is_empty():rows[learned_sword.id]=learned_sword;cfg.fees[learned_sword.id]=learned_sword.branch_fee
@@ -279,6 +282,7 @@ func ready()->bool:
 		if stamp(files[j])!=stamps[j]:return false
 	return true
 func supports_rank(id:String)->bool:
+	if id in FamilyWind.SCHOOLS.get(sid,[]):return true
 	if id in AccuracySkills.COURSE_IDS.get(sid,[]):return true
 	if id in RewardTiger.IDS:return RewardTiger.FACT[id].sid==sid
 	if id==Spirit.ID:return sid==3
@@ -291,7 +295,7 @@ func supports_rank(id:String)->bool:
 	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return accuracy_ranks if id in AccuracySkills.COURSE_IDS.get(sid,[]) else spirit if id==Spirit.ID else vital_ranks if id in OriginalVitals.CURSES else immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return family_wind if id in FamilyWind.SCHOOLS.get(sid,[]) else accuracy_ranks if id in AccuracySkills.COURSE_IDS.get(sid,[]) else spirit if id==Spirit.ID else vital_ranks if id in OriginalVitals.CURSES else immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -324,7 +328,10 @@ func rank_row(id:String,rk:int)->Dictionary:
 		if rk>1:return accuracy_ranks.levels.get(id,{}).get(rk,{}) if accuracy_ranks.unchanged(self) else {}
 	if Limits.FACT.has(id) and not limits.unchanged(self):return {}
 	if Poison.FACT.has(id) and not poison.unchanged(self):return {}
-	if id==Family.GHOST and rk==1:return family.current_row(self,rows.get(id,{}))
+	if id==Family.GHOST:
+		if rk==1:return family.current_row(self,rows.get(id,{}))
+		return family.current_row(self,family_wind.levels.get(id,{}).get(rk,{})) if family_wind.unchanged(self,id) else {}
+	if id==FamilyWind.WIND and rk>1:return family_wind.levels.get(id,{}).get(rk,{}) if family_wind.unchanged(self,id) else {}
 	if id==GhostStep.ID and (rk!=1 or not ghoststep.unchanged(self)):return {}
 	if SchoolControl.FACT.has(id) and not control.unchanged(self):return {}
 	if Injury.FACT.has(id) and not injury.unchanged(self):return {}

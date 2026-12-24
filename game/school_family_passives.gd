@@ -66,15 +66,16 @@ func current_row(m,row:Dictionary)->Dictionary:
 	var r=row.duplicate(true);r.reviewed=Review.current(m,review_record)
 	return r
 static func apply_start(u:Dictionary,active:Dictionary,r:Dictionary):
-	if r.is_empty() or active.get("deployed")!=true or u.get("side")!="ally" or active.get("id")!=u.get("source_pet_id") or str(active.get("id",""))=="" or active.get("type_id")!=u.get("source_type") or u.get("auto_template")=="unknown_pet" or not Review.matching(u,r.reviewed):return
+	if r.is_empty() or u.has(KEY) or active.get("deployed")!=true or u.get("side")!="ally" or active.get("id")!=u.get("source_pet_id") or str(active.get("id",""))=="" or active.get("type_id")!=u.get("source_type") or u.get("auto_template")=="unknown_pet" or not Review.matching(u,r.reviewed):return
 	# Require the actual roster individual and its own verified original look.
 	# Native/legacy missing-look variants are deliberately not guessed here.
 	if active.get("avatar")!=u.get("source_appearance"):return
-	u[KEY]={"skill":r.id,"mode":str(r.mode),"percent":int(r.percent),"key":active.id,"appearance":u.source_appearance,"uid":Aid.record_uid(active)}
+	var tier=int(r.get("rank",1));if tier not in range(1,13) or int(r.percent)!=tier+1:return
+	u[KEY]={"skill":r.id,"rank":tier,"mode":str(r.mode),"percent":int(r.percent),"key":active.id,"appearance":u.source_appearance,"uid":Aid.record_uid(active)}
 	if r.mode=="defense_pct":u.def=roundi(float(u.def)*(1.+.01*int(r.percent)))
 static func active_effect(u:Dictionary,mode:String)->Dictionary:
 	var x=u.get(KEY,{})
-	if x is Dictionary and x.get("mode")==mode and x.get("key")==u.get("source_pet_id") and x.get("appearance")==u.get("source_appearance") and x.get("uid")==str(u.get("assist_uid","")) and u.get("side")=="ally" and u.hp>0:return x
+	if x is Dictionary and int(x.get("rank",1)) in range(1,13) and int(x.get("percent",0))==int(x.get("rank",1))+1 and x.get("mode")==mode and x.get("key")==u.get("source_pet_id") and x.get("appearance")==u.get("source_appearance") and x.get("uid")==str(u.get("assist_uid","")) and u.get("side")=="ally" and u.hp>0:return x
 	return {}
 static func incoming(u:Dictionary,n:int)->int:
 	var a=active_effect(u,"damage_reduction")

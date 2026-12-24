@@ -42,7 +42,7 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		if id!="" and Gear.owned(p,id):worn.append(id)
 	var hand=Iron.hand(p)
 	if hand not in ["","invalid"] and Iron.mode(p,b.iron_weapon_facts)==hand and source.weapon_id(hand):worn.append(hand)
-	if worn.is_empty():return ""
+	if worn.is_empty() and preload("res://game/paired_reserve.gd").active(p).is_empty():return ""
 	if not source.current(true):return " · 耐久原谱暂缺，本次不扣耐久。"
 	var a=State.inspect(p).duplicate(true)
 	if a.is_empty():return " · 旧个体账本无法核验，本次不扣耐久。"
@@ -60,6 +60,7 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		reports.append(source.row(id).name+" "+str((cap-int(old.wear))/10.0)+"/"+str(cap/10.0))
 		if cap-int(old.wear)<=cap/5:
 			warnings.append(str(source.row(id).name)+("耐久0，下一战该件属性失效，先找特修。" if int(old.wear)==cap else "低耐久，请普通修理。"))
+	reports.append_array(preload("res://game/paired_reserve.gd").settle(p,b,step))
 	if reports.is_empty():return ""
 	p[State.KEY]=a
 	return " · 耐久："+", ".join(reports)+("；"+" ".join(warnings) if not warnings.is_empty() else "")

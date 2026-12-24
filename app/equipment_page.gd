@@ -89,6 +89,7 @@ var breeder_allowed:=false
 var breeder_button:BaseButton
 var paired_layout=preload("res://game/paired_slot_layout.gd").new()
 var secondary_sites:Dictionary={}
+var paired_popup:AcceptDialog
 var equip_native:=false
 var bag_native:=false
 
@@ -151,6 +152,9 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 		iron_counter=preload("res://app/iron_counter.gd").new();add_child(iron_counter);iron_counter.setup(profile,iron,iron_save)
 		iron_counter.committed.connect(_iron_changed)
 	refresh();_set_model()
+func open_pair(kind:String)->void:
+	if kind not in ["ring","ear"] or not iron_save.is_valid() or is_instance_valid(paired_popup) or not secondary_sites.has(kind+"_2") or secondary_sites[kind+"_2"].disabled:return
+	paired_popup=preload("res://app/paired_accessory_dialog.gd").new();add_child(paired_popup);paired_popup.changed.connect(refresh);paired_popup.setup(profile,growth.book,iron_save,kind);paired_popup.popup_centered()
 func _iron_changed():
 	growth.book.iron_weapon_facts=iron.facts_for(Iron.hand(profile)).duplicate(true) if iron.equipped_state(profile).ok else {}
 	receipt_item="";selected=iron.item_id;_set_model();refresh()
@@ -263,7 +267,7 @@ func _build()->void:
 			var box:Rect2i=paired_layout.slots[kind];b.position=Vector2(box.position);b.size=Vector2(box.size)
 		if site in ["ear_2","ring_2"]:
 			secondary_sites[site]=b;b.name=site+"Slot";b.disabled=true;b.focus_mode=FOCUS_NONE
-			b.tooltip_text=("耳环2" if site=="ear_2" else "指环2")+" · 原槽已定位；当前档尚未开放第二件，不复制已穿实物。";_slot(b,false,equip_native);continue
+			b.tooltip_text=("耳环2" if site=="ear_2" else "指环2")+" · 选择独立实物";b.pressed.connect(open_pair.bind(site.trim_suffix("_2")));_slot(b,false,equip_native);continue
 		if i==5 and (Iron.eligible(profile) or School.eligible(profile)):
 			# First inner column, second cell: native sword silhouette on Equip_BG.
 			weapon_slot=b;b.name="RightHandWeaponSlot";b.expand_icon=true
@@ -567,6 +571,12 @@ func refresh()->void:
 	for slot in armor_slots:
 		var id=growth.book.armor.worn(profile,slot) if main_hero else "";var b:Button=armor_slots[slot];b.disabled=id=="";b.icon=_icon(id) if id!="" else null
 		b.text=(growth.book.armor.LABEL[slot].left(1) if id!="" and b.icon==null else "");b.tooltip_text=growth.book.armor.LABEL[slot]+" · "+(_name(id) if id!="" else "未装备");_slot(b,id!="" and id==selected,equip_native)
+	var subledger=preload("res://game/paired_reserve.gd").inspect(profile)
+	for key in secondary_sites:
+		var kind=str(key).trim_suffix("_2");var uid=subledger.get("slots",{}).get(kind,"");var rec=subledger.get("pieces",{}).get(uid,{})
+		var b:Button=secondary_sites[key];b.disabled=not main_hero or not iron_save.is_valid() or subledger.is_empty()
+		b.icon=_icon(rec.id) if not rec.is_empty() and main_hero else null
+		b.tooltip_text=("指环2" if kind=="ring" else "耳环2")+" · "+((_name(rec.id)+" #"+str(uid)) if not rec.is_empty() else "空 · 选择实际拥有的单件")
 	# Keep actual worn icons/names and visual appearance explicitly separate.
 	var hand=Iron.actor_visual(profile,growth.book.iron_weapon_facts,"player_0001" if leader==0 else "player_0003")
 	appearance_note.text="示范造型（非实际穿戴）" if hand=="demo" else (("右手："+_name(Iron.hand(profile))+" · 原模型" if hand!="" else "右手：无已核实外观")+"\n衣、鞋、带、饰品目前仅属性")

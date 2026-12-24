@@ -233,6 +233,7 @@ func _guide()->Array:
 func collect()->Array:
 	var all=[_journey(),_story(),_dialogue()]
 	if is_instance_valid(journal.glowcat):all.append(journal.glowcat.overview_row(self))
+	if is_instance_valid(journal.npc_dispatch):all.append(journal.npc_dispatch.overview_row(self))
 	for id in journal.hunt_ids():all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
@@ -297,6 +298,8 @@ func _dispatch(id:String,route:bool):
 			if is_instance_valid(journal.glowcat):
 				journal.glowcat.open()
 				if route:journal.glowcat.navigate()
+		"npc_dispatch":
+			if is_instance_valid(journal.npc_dispatch):journal.npc_dispatch.open()
 		"3603":
 			journal.open_dialogue_journal()
 			if route:journal._story_go()

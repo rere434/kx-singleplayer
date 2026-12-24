@@ -791,6 +791,8 @@ func request_source_quest()->bool:
 	if _jump_active:return false
 	if _tour:return false
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
+	var dispatch=find_child("ReviewedNpcDispatch",true,false)
+	if dispatch!=null and dispatch.pending_at():return _request_original_dialogue()
 	if is_instance_valid(_merchant) and _merchant.offer():return true
 	var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.offer():return true
 	return _request_original_dialogue()

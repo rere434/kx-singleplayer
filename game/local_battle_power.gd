@@ -22,6 +22,10 @@ static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictio
 		if not r.has("unAddBat") or not str(r.get("usRequiredLevel","")).is_valid_int() or not str(r.unAddBat).is_valid_int() or int(r.usRequiredLevel)>int(p.level) or not Add.usable(p,id,r):continue
 		var a=part(id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),int(Add.record(p,id).get("rank",0)),int(r.unAddBat),settings)
 		if not a.is_empty():seen[id]=true;eq.append(a)
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,book.catalog.items):
+		var v=pair[0];var r=pair[1];var a=part(v.id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),0,int(r.get("unAddBat",0)),settings)
+		if not a.is_empty():
+			a.uid=int(v.uid);a.slot=str(r.slot)+"_2";eq.append(a)
 	for slot in book.armor.LABEL:
 		var id=book.armor.worn(p,slot)
 		if id=="" or seen.has(id):continue

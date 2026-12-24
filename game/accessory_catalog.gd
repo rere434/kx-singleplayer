@@ -100,6 +100,10 @@ static func modifiers(p:Dictionary,db:Dictionary)->Array:
 		var extra=Addition.bonus(p,id,r)
 		for i in 3:
 			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]);fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
+		var r:Dictionary=pair[1]
+		for i in 3:
+			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0));fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))
 	return [pct,fixed]
 static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_round_once")->Array:
 	var totals:Array=base.duplicate()
@@ -109,6 +113,9 @@ static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_r
 			if not owned(p,id) or not db.has(id) or int(p.get("level",0))<int(db[id].usRequiredLevel) or not Addition.usable(p,id,db[id]):continue
 			var extra=Addition.bonus(p,id,db[id])
 			for i in 3:totals[i]+=roundi(int(base[i])*(int(db[id].get("unAttrPercentAdd_"+str(i),0))+int(extra[i]))*.01)+int(db[id].get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
+		for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
+			var r:Dictionary=pair[1]
+			for i in 3:totals[i]+=roundi(int(base[i])*int(r.get("unAttrPercentAdd_"+str(i),0))*.01)+int(r.get("unAttrValueAdd_"+str(i),0))
 	else:
 		var mod=modifiers(p,db)
 		for i in 3:totals[i]+=roundi(int(base[i])*int(mod[0][i])*.01)+int(mod[1][i])

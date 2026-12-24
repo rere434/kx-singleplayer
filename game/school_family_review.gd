@@ -25,9 +25,9 @@ static func read(m,kind:String)->Dictionary:
 		var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw)
 		if ctx.finish().hex_encode()!=str(rec.get("row_sha256","")):continue
 		approved[id]=str(rec.look)
-	return {"file":path,"stamp":m.stamp(path),"rows":approved}
+	return {"file":path,"stamp":m.stamp(path),"rows":approved,"version_path":version_path,"version_stamp":m.stamp(version_path)}
 static func current(m,record:Dictionary)->Dictionary:
-	return record.rows.duplicate() if not record.is_empty() and m.stamp(record.file)==record.stamp else {}
+	return record.rows.duplicate() if not record.is_empty() and m.db._safe_file(["ini","EudemonType.ini"])==record.file and m.stamp(record.file)==record.stamp and m.db._safe_file(["version.dat"])==record.get("version_path") and m.stamp(record.version_path)==record.get("version_stamp") else {}
 static func matching(u:Dictionary,record:Dictionary)->bool:
 	var id=str(u.get("source_type",""));var look=str(record.get(id,""))
 	return look!="" and u.get("source_appearance","")=="monster_"+look

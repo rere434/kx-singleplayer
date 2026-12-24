@@ -60,7 +60,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052","300054"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -131,6 +131,7 @@ static func family_label(u:Dictionary)->String:
 	var uid=str(p.get("uid",""));var known=str(u.get("assist_uid",""))
 	if not uid.is_empty() and not known.is_empty() and uid!=known:return ""
 	var skill=str(p.get("skill",""));var mode=str(p.get("mode",""))
+	if int(p.get("rank",1)) not in range(1,13) or int(p.percent)!=int(p.get("rank",1))+1:return ""
 	if skill=="200041" and mode in ["damage_reduction","defense_pct"]:return ("海护%d%%" if mode=="damage_reduction" else "海防%d%%")%int(p.percent)
 	if skill=="300053" and mode=="direct_damage_bonus":return "鬼伤%d%%"%int(p.percent)
 	return ""
@@ -420,6 +421,15 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if (id in NEW_CONTROL or CONDITIONAL.has(id)) and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006","400027","400001"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
 	if id in ["400032","200640","400027","400001"] and (not cast.has("rank") or not cast.has("source_route")):return {}
+	if id=="300054":
+		var cap=2 if Native.rank(cast)<=3 else 3
+		if Native.rank(cast)>1:
+			if not cast.get("wind_targets") is Array or not cast.has("source_route") or not cast.has("source_body") or not cast.has("target_count"):return {}
+			var picks=cast.wind_targets
+			if picks.size()!=int(cast.target_count) or picks.size()<1 or picks.size()>cap or picks[0]!=cast.get("target") or picks.any(func(x):return picks.count(x)!=1):return {}
+			if not appearances.is_empty() and cast.source_body!=appearances.get(who):return {}
+		limit=int(cast.get("target_count",cap))
+		if limit<1 or limit>cap:return {}
 	if id=="200640":
 		var max_targets=2 if Native.rank(cast)<=3 else 3
 		if cast.has("target_count") and (int(cast.target_count)<1 or int(cast.target_count)>max_targets):return {}
@@ -472,6 +482,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if id=="500052" and Native.rank(cast)>1 and e.get("kind") in ["damage","defeat"]:
 			if not e.has("rank") or e.get("source_id")!=result_actor or e.get("source_body")!=cast.get("main_pet_appearance") or e.get("source_pet_key")!=cast.get("main_pet_key") or e.get("source_pet_uid")!=cast.get("main_pet_uid"):continue
 			if not appearances.is_empty() and e.get("target_body")!=appearances.get(dst):continue
+		if id=="300054" and Native.rank(cast)>1:
+			if dst not in cast.wind_targets or e.get("kind") not in ["damage","defeat"] or not e.has("rank") or e.get("source_id")!=who or e.get("source_body")!=cast.get("source_body"):continue
+			if not appearances.is_empty() and e.get("target_body")!=appearances.get(dst):continue
+			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")=="enemy" and int(v.get("hp",0))>0):continue
 		if id=="400032":
 			if dst not in cast.get("row_targets",[]):continue
 			if e.get("kind")=="damage":
