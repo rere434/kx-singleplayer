@@ -136,15 +136,16 @@ func _on_sign():
 func _list():
 	if not loaded:return
 	var l=logic.ledger(host.profile)
-	var g=logic.grade(host.profile,l);var prev=selected
+	var prev=selected
 	if preferred!="" and logic.recipes.has(preferred):
 		prev=preferred;var picked=logic.current_recipe(host.profile,preferred)
 		if not picked.is_empty():chooser.select(int(picked.cuisine)-1)
 	preferred="";rows.clear();selected=""
+	var c=int(chooser.get_item_metadata(chooser.selected));var g=logic.grade(host.profile,l,c)
 	var ids=logic.recipes.keys();ids.sort_custom(func(a,b):return int(a)<int(b));var i=0;var restore=-1
 	for id in ids:
 		var r=logic.current_recipe(host.profile,id)
-		if r.is_empty() or r.cuisine!=int(chooser.get_item_metadata(chooser.selected)) or r.req>maxi(1,g):continue
+		if r.is_empty() or r.cuisine!=int(chooser.get_item_metadata(chooser.selected)) or (r.req>maxi(1,g) and not l.get("learned",{}).has(id)):continue
 		rows.add_item(("✓ " if l.get("learned",{}).has(id) else "")+r.name+" L"+str(r.level));rows.set_item_metadata(i,id)
 		if id==prev:restore=i
 		i+=1
@@ -159,7 +160,7 @@ func _recipe():
 	var rel=str(icon_table.get("item"+r.product,""))
 	item_tex.texture=w._s.texture(w._s.locate(rel)) if rel.begins_with("data/") else null
 	item_tex.visible=item_tex.texture!=null
-	var g=logic.grade(host.profile,l);stats.text="厨师%d级　历练%d\n源菜谱经验+%d，厨师经验+%d\n原表耗时%d秒，评分尚未核实。"%[g,int(l.get("profession_xp",0)),r.skill,r.profession,r.seconds]
+	var g=logic.grade(host.profile,l,int(r.cuisine));stats.text="%s厨师%d级　经验%d\n菜谱经验+%d，本菜系经验+%d\n原表耗时%d秒，评分尚未核实。"%[Cook.CUISINES[r.cuisine],g,logic.cuisine_xp(l,int(r.cuisine)),r.skill,r.profession,r.seconds]
 	var cost=0;var text_=["原料                    需求 / 持有 / 缺"]
 	for k in r.ingredients:
 		var count=int(r.ingredients[k]);var have=mini(count,int(host.profile.inventory.get(k,0)));var missing=count-have;cost+=missing*logic.items[k].price
@@ -179,7 +180,7 @@ func _buttons():
 	go.disabled=not ready or at
 	var l=logic.ledger(host.profile) if ready else {}
 	var r=logic.current_recipe(host.profile,selected) if ready else {}
-	learn.disabled=not at or l.is_empty() or r.is_empty() or l.learned.has(selected) or not l.job.is_empty() or logic.grade(host.profile,l)<r.req or host.profile.gold<logic.settings.learn_fee
+	learn.disabled=not at or l.is_empty() or r.is_empty() or l.learned.has(selected) or not l.job.is_empty() or logic.grade(host.profile,l,int(r.cuisine))<r.req or host.profile.gold<logic.settings.learn_fee
 	start.disabled=not at or selected.is_empty() or not logic.offer(host.profile,selected).ok
 	var job=l.get("job",{})
 	done.disabled=not at or job.is_empty() or job.get("site")!=station_key or int(Time.get_unix_time_from_system())<int(job.get("end",0))

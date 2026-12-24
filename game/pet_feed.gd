@@ -29,6 +29,7 @@ var serial=0
 var values:Dictionary={}
 var births
 var clock:Callable
+var office=preload("res://game/office_transaction_bonus.gd").new()
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func rules(override_path:String=LOCAL)->Dictionary:
 	var d=JSON.parse_string(FileAccess.get_file_as_string(POLICY))
@@ -165,6 +166,13 @@ func check(p:Dictionary,key:String,op:String,id:String=ITEM)->Dictionary:
 	if daily_.is_empty():return no("该个体日限记录异常或系统日期倒退，未消费。")
 	var growth=Leveling.preview(who.pet,xp_per(id),values,p)
 	if not growth.ok or (p.has("experience_curve_v1") and int(growth.earned)<=0):return no("当前本机成长规则或宠属性无效、或已到经验上限。")
+	var receipt={}
+	if is_ball and op=="feed":
+		receipt=office.sphere(base,p,"pet",int(growth.earned),births)
+		if not receipt.is_empty():
+			var old=int(growth.earned);growth=Leveling.preview(who.pet,old+int(receipt.extra),values,p)
+			if not growth.ok:return no("善道本机额外经验不可计算，未消费。")
+			receipt.extra=int(growth.earned)-old
 	var fee=price(id);var name_=str(item(id).name)
 	if op=="buy":
 		if int(p.gold)<fee or stock>=999999:return no("银两不足或喂食品存量已满。")
@@ -174,7 +182,8 @@ func check(p:Dictionary,key:String,op:String,id:String=ITEM)->Dictionary:
 		if who.pet.level>int(p.level)+lead:return no(("本机经验球规定喂前幻兽不得高于主人%d级。" if is_ball else "喂食前幻兽等级不得超过主人%d级。")%lead)
 		if int(daily_.total)>=TOTAL or (not is_ball and int(daily_.crystals)>=LIMIT):return no("该个体今日已达魔晶/经验食物次数上限。")
 	var msg="本机银两%d：补给「%s」×1？"%[fee,name_] if op=="buy" else "%s：本机XP +%d，Lv.%d→%d，余%d/%d，生命 +%d，攻击 +%d；消耗「%s」×1？"%[who.name,growth.earned,who.pet.level,growth.level,growth.xp,growth.need,growth.hp-int(who.pet.attrs.hp),growth.atk-int(who.pet.attrs.atk),name_]
-	return {"ok":true,"message":msg,"kind":op,"key":key,"item":id,"who":who,"daily":daily_,"stock":stock,"gold":int(p.gold),"owner":int(p.level),"silver":fee,"growth":growth}
+	if not receipt.is_empty():msg+="（善道额外实际经验 +%d）"%int(receipt.extra)
+	return {"ok":true,"message":msg,"kind":op,"key":key,"item":id,"who":who,"daily":daily_,"stock":stock,"gold":int(p.gold),"owner":int(p.level),"silver":fee,"growth":growth,"office_return":receipt}
 func current()->bool:
 	var db=DB.new();db.root_path=base
 	return not path.is_empty() and db._safe_file(["ini","sdb_tsv","ItemType.tsv"])==path and FileAccess.get_size(path)<=64*1024*1024 and FileAccess.get_sha256(path)==sha and rules()==cfg
@@ -192,7 +201,7 @@ func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
 	if not current():return no("原表或配置变化，未成交。")
 	var fresh=check(p,q.key,q.kind,q.item)
 	if not fresh.ok:return fresh
-	for k in ["who","daily","stock","gold","owner","silver","growth"]:
+	for k in ["who","daily","stock","gold","owner","silver","growth","office_return"]:
 		if q[k]!=fresh[k]:return no("个体、主人状态、日限、价格或成长计算已变，请重试。")
 	if not write.is_valid():return no("没有实际存档写入接口。")
 	var after=p.duplicate(true)

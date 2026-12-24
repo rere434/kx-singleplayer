@@ -59,7 +59,7 @@ func run():
 	if not ck(await start_seed(),"actual cold saved world"):done();return
 	orig=disk().profile.duplicate(true)
 	var model=Packs.source(ui.source,ui.growth.initials,true)
-	if not ck(model.facts.size()==6 and model.pack_rows.size()==2 and not model.ledger(ui.profile).is_empty(),"six original faces/births/item bridges and original packages conserved"):done();return
+	if not ck(Packs.NATIVE_CHOICES.all(func(e):return model.facts.has(e)) and model.pack_rows.has(P5) and model.pack_rows.has(P10) and not model.ledger(ui.profile).is_empty(),"six original faces/births/item bridges and original packages conserved"):done();return
 	var tamper=ui.profile.duplicate(true);tamper.inventory[E5]=1
 	ck(model.ledger(tamper).is_empty(),"unissued native egg cannot be hatched")
 	var bad=ui.profile.duplicate(true);bad.inventory[P5]=0

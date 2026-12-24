@@ -7,7 +7,7 @@ const ASCEND_POLICY="res://rules/local_ascension.json"
 const ASCEND_OVERRIDE="user://local_ascension.local.json"
 const Ready=preload("res://game/disaster_readiness.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
-const Codec=preload("res://runtime/content_db.gd")
+const Authority=preload("res://game/ascension_authority.gd")
 var asc_cfg={}
 var start_profile={}
 var level_source={}
@@ -26,46 +26,9 @@ static func options()->Dictionary:
 	for k in ["enabled","allow_substitute","retry_on_defeat"]:
 		if not p.get(k) is bool:return {}
 	return p
-static func row11(base:String)->Dictionary:
-	if Yuan.read(base,"version.dat").get_string_from_ascii().strip_edges()!="5670":return {}
-	var bytes=Yuan.read(base,"ini/GodLevelType.dat",65536)
-	if bytes.is_empty() or bytes.find(0)>=0:return {}
-	var codec=Codec.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	var s=codec._decode(bytes,codec._utf8_probe(bytes));var lines=s.split("\n",false)
-	if lines.is_empty() or not lines[0].begins_with(";level name req_level req_godbaby_level godbaby_type godbaby_time hinder_type") or not "god_power_limit" in lines[0] or not "仙阶对应的灵气回复速度" in lines[0]:return {}
-	var rows={}
-	for line in lines:
-		if line.begins_with(";"):continue
-		var a=line.strip_edges().split("\t")
-		if a.is_empty() or str(a[0]) not in ["0","1","2","3","4","5","6","11"]:continue
-		if rows.has(a[0]) or a.size()!=20:return {}
-		for i in range(2,20):
-			if not a[i].is_valid_int():return {}
-		rows[a[0]]=a
-	for i in range(0,7):
-		var a=rows.get(str(i),[])
-		if a.size()!=20 or a[13]!="0":return {}
-	var lo=rows.get("6",[]);var hi=rows.get("11",[])
-	if lo.size()!=20 or lo[2]!="130" or lo[3]!="130" or lo[6]!="1":return {}
-	if hi.size()!=20 or hi[1]!="初级地仙下阶" or hi[2]!="130" or hi[3]!="130" or hi[6]!="2" or hi[13]!="1000" or hi[19]!="10":return {}
-	var ctx=HashingContext.new()
-	if ctx.start(HashingContext.HASH_SHA256)!=OK or ctx.update(bytes)!=OK:return {}
-	return {"rank":11,"name":hi[1],"hero_req":130,"yuan_req":130,"gp_limit":1000,"raw_recovery":10,"sha":ctx.finish().hex_encode()}
-static func valid_sha(v)->bool:
-	if not v is String or v.length()!=64:return false
-	for c in v:
-		if not c in "0123456789abcdef":return false
-	return true
-static func status(p:Dictionary)->Dictionary:
-	if not p.has(KEY):return {"ok":true,"phase":"mortal","rank":0}
-	var r=p[KEY];var ident=Yuan.owner(p)
-	if not r is Dictionary or r.size()!=8 or r.get("schema")!=SCHEMA or ident.is_empty() or not Yuan.owner_matches(r.get("owner"),ident) or r.get("phase") not in ["pending","ascended","failed"] or r.get("mode") not in ["original","practice"] or not valid_sha(r.get("source_sha")) or not Role._exact_int(r.get("rank"),0,11) or not r.get("waves") is Array or not Role._exact_int(r.get("finished_at"),1,99999999999):return no("原有单机飞升记录异常；保留原档，不覆盖。")
-	var finished=r.phase in ["pending","ascended"]
-	if (finished and r.waves.size()!=9) or (not finished and (r.waves.is_empty() or r.waves.size()>9)) or (int(r.rank)!=(11 if r.phase=="ascended" else 0)):return no("单机晋升的真实战绩数或阶位记录不符；不覆盖。")
-	for i in r.waves.size():
-		var q=r.waves[i];var win=finished or i<r.waves.size()-1
-		if not q is Dictionary or q.size()!=5 or q.get("index")!=i+1 or q.get("result")!=("win" if win else "lose") or q.get("enemy_count")!=slot_count(i) or q.get("lightning_pct")!=int(Source.LIGHTNING[i]) or not Role._exact_int(q.get("actual_lightning_loss"),0,4000000000):return no("单机晋升真实波次记录不一致；不覆盖。")
-	return {"ok":true,"phase":r.phase,"rank":int(r.rank),"record":r.duplicate(true)}
+static func row11(base:String)->Dictionary:return Authority.row11(base)
+static func valid_sha(v)->bool:return Authority.valid_sha(v)
+static func status(p:Dictionary)->Dictionary:return Authority.status(p)
 static func eligibility(p:Dictionary,base:String)->Dictionary:
 	var st=status(p);var cfg=options();var src=row11(base);var y=Yuan.status(p);var prep=Ready.status(p)
 	if not st.ok:return st

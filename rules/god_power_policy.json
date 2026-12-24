@@ -1,0 +1,9 @@
+{
+  "schema":"kx.god-power/1",
+  "enabled":true,
+  "recovery_per_action":10,
+  "needgod_mode":"client_rank11",
+  "consume_contribution":true,
+  "first_fee":65,
+  "upgrade":[18,5]
+}

@@ -149,10 +149,13 @@ func fill_species():
 	species_picker.clear()
 	if not loaded or service.index==null or service.panel_loading or service.error!="":return
 	var selected_i=-1;var raw=search.text.strip_edges().to_lower()
-	var all_rows=[] if service.native_only else service.index.list_rows()
+	var held_rows=service.owned_rows();var held_ids=held_rows.map(func(r):return str(r.egg))
+	var pending=service.job()
+	if pending.has("held") and not pending.pet.birth6.acquired.egg_item_id in held_ids:held_ids.append(pending.pet.birth6.acquired.egg_item_id)
+	var all_rows=[] if service.native_only else service.index.list_rows().filter(func(r):return not str(r.egg) in held_ids)
 	# Display only reorders the actual catalog: three ready candidates are immediately reachable,
 	# every other entry remains searchable and no synthetic category is introduced.
-	var rows=service.owned_rows()+all_rows.filter(func(r):return r.state=="ready")+all_rows.filter(func(r):return r.state!="ready")
+	var rows=held_rows+all_rows.filter(func(r):return r.state=="ready")+all_rows.filter(func(r):return r.state!="ready")
 	var j=service.job()
 	if j.has("held"):
 		var hold=service.choice_detail(str(j.pet.type_id))

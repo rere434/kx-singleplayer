@@ -59,7 +59,7 @@ func run():
 	put("user://rules.local.json",{"initial_xp_curve":"flat","level_xp":1,"reward_xp":45})
 	put(Yuan.OVERRIDE,{"level_xp":1,"hp":5000,"atk":600,"def":300})
 	if resume:
-		if not ck(await reload_host(),"cold genuine previously qualified save"):finish();return
+		if not ck(await start_host(),"cold genuine previously qualified save"):finish();return
 	else:
 		if not ck(await new_adventure() and ui.profile.level==13 and not ui.profile.has(Rise.KEY) and not ui.profile.has(Yuan.KEY),"actual formal new owner"):finish();return
 		# Early honest guard. Lower the local preflight display only; actual
@@ -92,6 +92,9 @@ func run():
 	# Lowered readiness display cannot substitute real original levels.
 	var fake=qualified.duplicate(true);fake.level=129
 	ck(not Rise.eligibility(fake,ui.source).eligible and not Rise.ascend(qualified,ui.source).ok,"strict original eligibility and no pending/no rank")
+	if "--strict-only" in OS.get_cmdline_user_args():
+		await strict_optional()
+		return
 	# First actual battle and exit leaves save exactly the same.
 	var plan=await open_formal(test_cfg("refill"))
 	if plan==null or not await current_wave(plan,0):finish();return
@@ -146,3 +149,31 @@ func run():
 	if not ck(not Rise.ascend(end,ui.source).ok and not Rise.eligibility(end,ui.source).eligible and end.gold==qualified.gold and end.wins==qualified.wins and end.level==qualified.level,"actual promotion no duplicate rewards/GP, original state intact"):finish();return
 	if not ck(await reload_host() and Rise.status(ui.profile).rank==11,"cold actual selected local ascension durable"):finish();return
 	audit.final=Rise.status(ui.profile);finish()
+
+func strict_optional():
+	# Genuine prior earned double130 bytes, not a mocked result.
+	put(Rise.ASCEND_OVERRIDE,{"allow_substitute":false,"retry_on_defeat":false})
+	if not ck(click("飞升 · 本机九阵晋升"),"actual strict original-required page"):finish();return
+	var f=form_()
+	if not ck(is_instance_valid(f) and f.find_child("FormalReplacementAscension",true,false).disabled and f.find_child("FormalOriginalAscension",true,false).disabled and stable_qualified(),"no original full source means actual strict mode disables both"):finish();return
+	if not ck(click("返回资源台"),"return strict preflight"):finish();return
+	put(Rise.ASCEND_OVERRIDE,{"allow_substitute":true,"retry_on_defeat":false})
+	var plan=await open_formal(test_cfg("carry"))
+	if plan==null:finish();return
+	for w in 9:
+		if not await current_wave(plan,w):finish();return
+		if ui.sim.result=="":await origin_win()
+		if plan.state=="failed":
+			var until=Time.get_ticks_msec()+20000
+			while ui.battle_presentation_blocked() and Time.get_ticks_msec()<until:await process_frame
+			ui.refresh_battle()
+			var btn=ui.stage.get_node("BattleHUD").ftr.get_node_or_null("SaveFormalAscension")
+			print("STRICT_FAIL_BUTTON ",JSON.stringify({"present":is_instance_valid(btn),"text":btn.text if is_instance_valid(btn) else "","disabled":btn.disabled if is_instance_valid(btn) else true,"unlocked":not ui.battle_presentation_blocked(),"stable":stable_qualified(),"state":plan.state,"cfg":plan.asc_cfg}))
+			if not ck(is_instance_valid(btn) and btn.text.contains("失败记录") and not btn.disabled and stable_qualified(),"actual defeat strict branch before save"):finish();return
+			if not ck(press(btn) and plan.settled and Rise.status(disk().profile).phase=="failed" and Rise.status(disk().profile).rank==0,"actual failure record only, no qualification"):finish();return
+			var raw=disk().profile;var old=raw.duplicate(true);old.erase(Rise.KEY)
+			if not ck(Compare.same_data(old,qualified) and not Rise.ascend(raw,ui.source).ok and not Rise.eligibility(raw,ui.source).eligible,"no ordinary rewards, no ascension on true defeat"):finish();return
+			if not ck(click("返回资源台") and await reload_host() and Rise.status(ui.profile).phase=="failed" and not Rise.eligibility(ui.profile,ui.source).eligible,"actual failed cold reload prevents retry"):finish();return
+			audit.failed=Rise.status(ui.profile).record;finish();return
+		if not ck(stable_qualified() and await next_wave(w),"strict success continues no write"):finish();return
+	ck(false,"expected real carry defeat");finish()

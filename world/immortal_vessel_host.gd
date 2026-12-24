@@ -73,7 +73,7 @@ func _tab(value:String):
 		catalogue=ItemList.new();sect.add_child(catalogue);h._bounds(catalogue,8,4,392,274)
 		catalogue.add_theme_font_size_override("font_size",14);catalogue.add_theme_color_override("font_color",Color("#713724"));catalogue.add_theme_stylebox_override("panel",h._style(Color("#fce1bb"),Color("#bd8865")))
 		for id in model.catalog:
-			var r=model.catalog[id];catalogue.add_item("%s · %d仙元%s"%[r.name,r.price," · 可换" if id==Model.LARGE else (" · 原包／需核验" if Model.PACKS.has(id) and model.pack_sig!="" else " · 待接")]);catalogue.set_item_metadata(catalogue.item_count-1,id)
+			var r=model.catalog[id];catalogue.add_item("%s · %d仙元%s"%[r.name,r.price," · 可换" if id==Model.LARGE else (" · 原包／需核验" if Model.is_pack(id) and (model.office_pack_sig!="" if id==Model.OFFICE_PACK else model.pack_sig!="") else (" · 菜系／需核验" if id==Model.COOK_BUN and model.cook_sig!="" else " · 待接"))]);catalogue.set_item_metadata(catalogue.item_count-1,id)
 		info=txt(sect,"原表非零仙元价%d行。未接实际消费者不出售。\n点击查看原商品。"%model.catalog.size(),412,6,187,190,14)
 		pot_btn=btn(sect,"换1件原道具",409,212,187,33,_buy_catalog,"BuyImmortalPotion");pot_btn.hide()
 		catalogue.item_selected.connect(_catalogue_select)
@@ -99,13 +99,13 @@ func _tab(value:String):
 func _catalogue_select(i:int):
 	if i<0 or i>=catalogue.item_count:return
 	var id=str(catalogue.get_item_metadata(i));var r=model.catalog[id];catalog_selected=id
-	var is_pack=Model.PACKS.has(id)
-	var note="实际已接原1小时药水。确认后扣仙元。" if id==Model.LARGE else ("原礼包含%d个同种原生蛋。购买仅入背包，另右键选种及逐枚真实孵化；无实际消费者不出售。"%int(Model.PACKS[id].qty) if is_pack else "未接独立真实消费者／当前物资证据，不出售、不模拟奖励。")
+	var is_pack=Model.is_pack(id);var is_cook=id==Model.COOK_BUN
+	var note="实际已接原1小时药水。确认后扣仙元。" if id==Model.LARGE else ("原礼包含%d个同种原蛋。购买仅入背包，另右键选种及逐枚真实孵化；无实际消费者不出售。"%Model.pack_qty(id) if is_pack else ("原厨神包点：选择一菜系增加10000厨师经验，购买先进入背包。独立于人物和菜谱经验。" if is_cook else "未接独立真实消费者／当前物资证据，不出售、不模拟奖励。"))
 	info.text="%s\n原ID %s\n原价格 %d仙元\n\n%s"%[r.name,id,r.price,note]
-	pot_btn.text="换1瓶大双倍" if id==Model.LARGE else "换1个原蛋宠包"
-	pot_btn.visible=id==Model.LARGE or is_pack;refresh()
+	pot_btn.text="换1瓶大双倍" if id==Model.LARGE else ("换1个厨神包点" if is_cook else "换1个原蛋宠包")
+	pot_btn.visible=id==Model.LARGE or is_pack or is_cook;refresh()
 func _buy_catalog():
-	if opened and context() and (catalog_selected==Model.LARGE or Model.PACKS.has(catalog_selected)):_write(model.buy(app.profile,Model.Rest.now(),catalog_selected,app.growth))
+	if opened and context() and (catalog_selected==Model.LARGE or Model.is_pack(catalog_selected) or catalog_selected==Model.COOK_BUN):_write(model.buy(app.profile,Model.Rest.now(),catalog_selected,app.growth))
 func refresh():
 	if not opened or model==null:return
 	var t=Model.Rest.now();var d=model.ledger(app.profile,t)

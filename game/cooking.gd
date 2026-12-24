@@ -3,12 +3,20 @@ const XPProgress=preload("res://game/experience_progression.gd")
 ## Reads local plaintext cooking recipes / item definitions. Offline silver and food XP are separately configurable.
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
+const GradeSource=preload("res://game/cooking_levels.gd")
+const BUN="2008338"
+const BUN_XP=10000
+const CAP=1000000000
+const WALLET="res://game/immortal_vessel.gd"
 const CFG="res://rules/cooking.json"
 const LOCAL="user://cooking.local.json"
 const KEY="singleplayer_cooking"
 const LEVEL_XP=[0,30326,101606,217728,435456,746496,1269043,1959552,3151872,4665600]
 const CUISINES={1:"鲁菜",2:"粤菜",3:"川菜",4:"湘菜",5:"闽菜",6:"浙菜",7:"苏菜",8:"徽菜"}
 var db=Db.new()
+var grade_source=GradeSource.new()
+var source_stamps=[]
+static var cached_cook
 var settings={}
 var recipes={}
 var items={}
@@ -27,9 +35,9 @@ static func config()->Dictionary:
 		var o=JSON.parse_string(file.get_as_text())
 		if not o is Dictionary:return {}
 		for field in o:
-			if field not in ["enabled","allow_apprentice","allow_hall_entry","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
+			if field not in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
 			v[field]=o[field]
-	for k in ["enabled","allow_apprentice","allow_hall_entry"]:
+	for k in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment"]:
 		if not v.get(k) is bool:return {}
 	for x in [["learn_fee",1,1000000],["price_divisor",1,10000],["time_divisor",1,100],["fresh_seconds",60,172800],["meal_xp",1,1000],["meals_per_day",1,32]]:
 		if not Role._exact_int(v.get(x[0]),x[1],x[2]):return {}
@@ -57,6 +65,8 @@ func _read_columns(f,required:Array)->Dictionary:
 func prepare(src:String)->bool:
 	source=src;db.root_path=src;settings=config();bad=0;recipes={};items={};signature=""
 	if settings.is_empty() or not settings.enabled:return _bad("烹饪已关闭或本机参数无效。")
+	grade_source=GradeSource.new();source_stamps=[]
+	if not grade_source.prepare(src):return _bad("原职业类型／菜系等级表未核。")
 	var p=_path("CookSkillType.tsv");var it=_path("ItemType.tsv")
 	if p=="" or it=="" or FileAccess.get_size(p)>16*1024*1024 or FileAccess.get_size(it)>64*1024*1024:return _bad("缺少可读菜谱表或物品表。")
 	var f=FileAccess.open(p,FileAccess.READ)
@@ -114,14 +124,40 @@ func prepare(src:String)->bool:
 	for id in recipes.keys():
 		if not recipes[id].has(1):recipes.erase(id)
 	signature=_seal()
+	for filename in ["CookSkillType.tsv","ItemType.tsv"]:
+		var path=_path(filename);source_stamps.append({"path":path,"size":FileAccess.get_size(path),"mtime":FileAccess.get_modified_time(path)})
 	if signature.is_empty() or recipes.is_empty():return _bad("没有品名、原料和费用共同匹配的菜谱。")
 	return true
-func fresh()->bool:return not signature.is_empty() and signature==_seal() and settings==config()
-func empty_state()->Dictionary:return {"version":1,"profession_xp":0,"learned":{},"job":{},"plates":[],"meal_receipts":[]}
+func fresh(deep:bool=true)->bool:
+	if signature.is_empty() or settings!=config() or not grade_source.fresh(deep) or source_stamps.size()!=2:return false
+	for f in source_stamps:
+		if FileAccess.get_size(f.path)!=f.size or FileAccess.get_modified_time(f.path)!=f.mtime:return false
+	return not deep or signature==_seal()
+static func cached(root:String):
+	if cached_cook==null or cached_cook.source!=root or not cached_cook.fresh(false):
+		cached_cook=load("res://game/cooking.gd").new()
+		if not cached_cook.prepare(root):return null
+	return cached_cook
+func empty_cuisines()->Dictionary:
+	var r={}
+	for c in CUISINES:r[str(c)]=0
+	return r
+func empty_state()->Dictionary:return {"version":2,"profession_xp":0,"learned":{},"job":{},"plates":[],"meal_receipts":[],"cuisine_xp":empty_cuisines(),"unassigned_xp":0,"bun_used":0}
 func ledger(p:Dictionary)->Dictionary:
-	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not Role._exact_int(p.get("gold"),0,1000000000) or not Role._exact_int(p.get("level"),1,100000) or not Role._exact_int(p.get("xp"),0,1000000000):return {}
+	if Role.get_role(p).is_empty() or not p.get("inventory") is Dictionary or not Role._exact_int(p.get("gold"),0,CAP) or not Role._exact_int(p.get("level"),1,100000) or not Role._exact_int(p.get("xp"),0,CAP):return {}
 	var v=p.get(KEY,empty_state())
-	if not v is Dictionary or v.size()!=6 or not Role._exact_int(v.get("version"),1,1) or not Role._exact_int(v.get("profession_xp"),0,1000000000) or not v.get("learned") is Dictionary or v.learned.size()>1000 or not v.get("job") is Dictionary or not v.get("plates") is Array or v.plates.size()>64 or not v.get("meal_receipts") is Array or v.meal_receipts.size()>32:return {}
+	if not v is Dictionary or not Role._exact_int(v.get("version"),1,2) or not Role._exact_int(v.get("profession_xp"),0,CAP) or not v.get("learned") is Dictionary or v.learned.size()>1000 or not v.get("job") is Dictionary or not v.get("plates") is Array or v.plates.size()>64 or not v.get("meal_receipts") is Array or v.meal_receipts.size()>32:return {}
+	var copy=v.duplicate(true)
+	if copy.version==1:
+		if copy.size()!=6 or copy.has("cuisine_xp") or copy.has("unassigned_xp") or copy.has("bun_used"):return {}
+		copy.version=2;copy.cuisine_xp=empty_cuisines();copy.unassigned_xp=int(v.profession_xp);copy.bun_used=0
+	elif copy.size()!=9:return {}
+	if not copy.get("cuisine_xp") is Dictionary or copy.cuisine_xp.size()!=8 or not Role._exact_int(copy.get("unassigned_xp"),0,CAP) or not Role._exact_int(copy.get("bun_used"),0,CAP/BUN_XP):return {}
+	var total=int(copy.unassigned_xp)
+	for c in CUISINES:
+		if not Role._exact_int(copy.cuisine_xp.get(str(c)),0,CAP):return {}
+		total+=int(copy.cuisine_xp[str(c)])
+	if total!=int(copy.profession_xp):return {}
 	for key in v.learned:
 		var row=v.learned[key]
 		if not key is String or not integer(key,1,999999) or not row is Dictionary or row.size()!=2 or not Role._exact_int(row.get("level"),1,10) or not Role._exact_int(row.get("xp"),0,100000000):return {}
@@ -133,13 +169,51 @@ func ledger(p:Dictionary)->Dictionary:
 		if not Role._exact_int(p.inventory.get(k),qty[k],999999):return {}
 	for t in v.meal_receipts:
 		if not Role._exact_int(t,1,4102444800):return {}
-	return v.duplicate(true)
-func grade(p:Dictionary,l:Dictionary)->int:
-	if l.is_empty() or settings.is_empty() or (int(p.level)<30 and not settings.allow_apprentice):return 0
-	var n=1
-	for i in range(1,10):
-		if int(p.level)>=30+10*i and int(l.profession_xp)>=LEVEL_XP[i]:n=i+1
+	return copy
+func cuisine_xp(l:Dictionary,c:int)->int:return int(l.get("cuisine_xp",{}).get(str(c),0))
+func grade(p:Dictionary,l:Dictionary,c:int=0)->int:
+	if l.is_empty() or settings.is_empty() or grade_source.levels.size()!=8:return 0
+	if c==0:
+		var highest=0
+		for k in CUISINES:highest=maxi(highest,grade(p,l,k))
+		return highest
+	if not CUISINES.has(c):return 0
+	var n=0;var rows=grade_source.levels[c];var xp=cuisine_xp(l,c)
+	for i in rows.size():
+		if (int(p.level)>=int(rows[i].hero) or (i==0 and settings.allow_apprentice)) and xp>=int(rows[i].xp):n=i+1
 	return n
+func can_cook_learned(p:Dictionary,l:Dictionary,r:Dictionary)->bool:
+	# Do not revoke a lawfully learnt recipe when migrating old global XP; ordinary source
+	# access at this cooker still excludes genuinely unlearned recipes of another cuisine.
+	return not l.is_empty() and not r.is_empty() and l.learned.has(r.id) and grade(p,l,int(r.cuisine))>=1
+func assign_legacy(p:Dictionary,c:int)->Dictionary:
+	if not fresh() or not settings.allow_legacy_assignment or not CUISINES.has(c):return no("旧档经验迁移关闭或原菜系未核。")
+	var l=ledger(p)
+	if l.is_empty() or l.unassigned_xp<1:return no("没有尚未分配的旧全局厨师经验。")
+	var value=int(l.unassigned_xp)
+	l.cuisine_xp[str(c)]+=value;l.unassigned_xp=0
+	return _after(p,l,"旧全局经验一次性归入%s +%d；已学菜谱保留。"%[CUISINES[c],value])
+static func bun_purchase_ready(root:String,p:Dictionary,bought:int)->bool:
+	var m=cached(root)
+	if m==null or int(p.get("level",0))<30 or bought<0:return false
+	var l=m.ledger(p)
+	return not l.is_empty() and bought>=int(l.bun_used) and bought-int(l.bun_used)==p.inventory.get(BUN,0) and int(l.profession_xp)<=CAP-BUN_XP
+func bun_ready(p:Dictionary,c:int)->bool:
+	if not CUISINES.has(c) or not fresh(false) or not ResourceLoader.exists(WALLET) or int(p.get("level",0))<30:return false
+	var l=ledger(p)
+	if l.is_empty() or int(l.profession_xp)>CAP-BUN_XP or not Role._exact_int(p.inventory.get(BUN,0),1,99):return false
+	var wallet=load(WALLET);var bought=wallet.cook_purchased(p,source)
+	return bought>int(l.bun_used) and bought-int(l.bun_used)==p.inventory.get(BUN,0)
+func use_bun(p:Dictionary,c:int)->Dictionary:
+	if not fresh() or not bun_ready(p,c):return no("未找到真实已付账厨神包点、原菜系等级未核或经验已满。")
+	var l=ledger(p);var wallet=load(WALLET)
+	if not wallet.cook_recheck(p,source):return no("原商城资料已变化，未消费。")
+	l.cuisine_xp[str(c)]+=BUN_XP;l.profession_xp+=BUN_XP;l.bun_used+=1
+	var out=_after(p,l,"厨神包点 ×1：%s厨师经验 +%d。"%[CUISINES[c],BUN_XP])
+	var qty=int(p.inventory[BUN])-1
+	if qty==0:out.profile.inventory.erase(BUN)
+	else:out.profile.inventory[BUN]=qty
+	return out
 func current_recipe(p:Dictionary,id:String)->Dictionary:
 	var l=ledger(p)
 	if l.is_empty() or not recipes.has(id):return {}
@@ -147,8 +221,8 @@ func current_recipe(p:Dictionary,id:String)->Dictionary:
 func offer(p:Dictionary,id:String)->Dictionary:
 	var l=ledger(p);var r=current_recipe(p,id)
 	if l.is_empty() or r.is_empty():return no("人物或原菜谱不可用。")
-	if grade(p,l)<r.req:return no("厨师级别不足：此方需%d级。"%r.req)
 	if not l.learned.has(id):return no("先学习此菜谱。")
+	if not can_cook_learned(p,l,r):return no("此菜系厨师还未开放。")
 	if not l.job.is_empty():return no("已有灶上订单，先出锅。")
 	var cost=0;var held={};var lines=[]
 	for mat in r.ingredients:
@@ -167,7 +241,7 @@ func _after(p:Dictionary,l:Dictionary,msg:String)->Dictionary:
 func learn(p:Dictionary,id:String)->Dictionary:
 	if not fresh():return no("原菜谱或本机参数已变更。")
 	var l=ledger(p);var r=current_recipe(p,id)
-	if l.is_empty() or r.is_empty() or grade(p,l)<r.req or l.learned.has(id) or p.gold<settings.learn_fee or not l.job.is_empty():return no("当前不能学习（厨师等级、银两或已有订单）。")
+	if l.is_empty() or r.is_empty() or grade(p,l,int(r.cuisine))<r.req or l.learned.has(id) or p.gold<settings.learn_fee or not l.job.is_empty():return no("当前不能学习（厨师等级、银两或已有订单）。")
 	l.learned[id]={"level":1,"xp":0}
 	var out=_after(p,l,"学会 "+r.name+"；单机基本技巧课含在学费内。")
 	out.profile.gold=int(p.gold)-settings.learn_fee;return out
@@ -197,13 +271,13 @@ func finish(p:Dictionary,site:String)->Dictionary:
 	if items[r.product].dish:
 		if l.plates.size()>=64:return no("菜肴太多，先处理背包内的成菜。")
 		l.plates.append({"item":r.product,"expires":int(j.fresh_until)})
-	l.job={};l.profession_xp=mini(1000000000,int(l.profession_xp)+r.profession)
+	l.job={};var earned=mini(CAP-int(l.profession_xp),int(r.profession));l.profession_xp+=earned;l.cuisine_xp[str(r.cuisine)]+=earned
 	var skill=l.learned[j.id]
 	skill.xp=mini(100000000,int(skill.xp)+r.skill)
 	# Source's threshold is interpreted as progress at the current recipe level; never jump a missing level.
 	if skill.level<10 and r.next_xp>0 and skill.xp>=r.next_xp and recipes[j.id].has(int(skill.level)+1):
 		skill.xp-=r.next_xp;skill.level=int(skill.level)+1
-	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，厨师经验+%d。"%( [r.name,r.skill,r.profession] ))
+	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，%s厨师经验+%d。"%( [r.name,r.skill,CUISINES[r.cuisine],earned] ))
 	out.profile.inventory[r.product]=int(p.inventory.get(r.product,0))+1
 	return out
 func eat(p:Dictionary,index:int,level_xp:int,discard:bool=false)->Dictionary:

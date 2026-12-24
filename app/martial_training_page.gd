@@ -93,9 +93,15 @@ func refresh():
 			source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
 		else:
 			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
-			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
+			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001","600006"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
+	if pick=="600006":
+		var GP=preload("res://game/god_power.gd");var Credit=preload("res://game/equipment_seal_credit.gd")
+		var cfg=GP.settings();var a=GP.authority(p,model.root_dir);var l=GP.ledger(p,a)
+		auxiliary_line.text="原需70法力、300神力，NeedGod=1；当前本机仙阶门槛%d。"%int(r.required_god_rank)
+		auxiliary_line.text+="\n原神力上限1000；当前实际账：%s。"%("%d/%d"%[int(l.gp),int(a.cap)] if not l.is_empty() else "未真实飞升或账未核")
+		var c=Credit.ledger(p);source_line.text+="\n原I阶 ClanProffer=180；当前本机共用师门贡献%s，%s。"%[str(Credit.balance(c)) if not c.is_empty() else "异常","默认实际扣除" if not cfg.is_empty() and cfg.consume_contribution else "只验门槛"]
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
 	var q=model.check(p,pick);btn.disabled=not q.ok
 	if not q.ok:status.text=q.message

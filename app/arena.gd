@@ -14,6 +14,7 @@ const SourceCues=preload("res://fx/source_combat_cues.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
 const InitiativeCue=preload("res://fx/initiative_presentation.gd")
+const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -597,6 +598,36 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if k=="god_power_gain":
+			if actors.has(dst):
+				var gp_note=ImmortalThunder.gain_label(source_state,actor_sources,events,event_i)
+				if not gp_note.is_empty():
+					var same_gp:String=dst
+					_after(maxf(.15,elapsed+.12),func():_pop(same_gp,gp_note,Color("#badbff")),[same_gp])
+			continue
+		if k=="cast" and s==ImmortalThunder.ID:
+			var lightning=ImmortalThunder.plan(source_state,actor_sources,events,event_i,_chest,_foot)
+			toast="雷霆之刃";title_time=1.15
+			if lightning.is_empty() or not actors.has(a):
+				toast+=" · 神力/实际目标来源未核，不播放原演出";continue
+			var rank_=int(e.rank)
+			toast+=" · %d阶 · 神力−%d"%[rank_,int(e.gp_cost)]
+			effect_time.merge(lightning.effect_time,true)
+			var actual_route=sk_fx.describe(s,rank_)
+			var route_ok=preload("res://game/martial_ranks.gd").exact_route(e.source_route,actual_route) and ImmortalThunder.original_recipe(actual_route)
+			flags[a].last_order=int(flags[a].get("last_order",0))+1
+			if route_ok:
+				var absent=_secondary_motion(a,lightning.motions,int(flags[a].last_order))
+				if not absent.is_empty():toast+=" · 缺本人动作903"
+				sk_fx.play_skill(s,_chest(a),_chest(dst),rank_,lightning.pulses)
+				for i in lightning.effect_time:control_cues[i]=320
+				var note=sk_fx.material_notice(s,rank_)
+				if not note.is_empty():toast+=" · "+note
+				if not sk_fx.missing_audio_refs(s,rank_).is_empty():toast+=" · 缺原音"
+			else:
+				toast+=" · 缺本阶精确原缓存，仅实际损血，不借低阶"
+			elapsed=.15;continue
+		if k=="damage" and s==ImmortalThunder.ID and not effect_time.has(event_i):continue
 		if k=="local_disaster_lightning":
 			if actors.has(dst) and s=="local_disaster_lightning" and amount>0:_pop(dst,"雷击 −%d"%amount,Color("#bdcbff"))
 			continue
@@ -1012,7 +1043,7 @@ func play_events(events:Array)->void:
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
-			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
+			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var exact_thunder=s==ImmortalThunder.ID;var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
 			if SecondarySchool.lasting_result(e):
 				var state_id=SecondarySchool.control_active_id(e) if SecondarySchool.control_result(e) else s
 				_stage_control_result(state_id,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(state_id) else 1)
@@ -1022,11 +1053,12 @@ func play_events(events:Array)->void:
 				if kk=="revive" and flags[target_id].has("ko"):return
 				var motion_done=false
 				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
-				if not motion_done and kk in ["damage","bleed"] and not flags[target_id].has("ko"):_action(target_id,"hit")
+				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
 func _skill_name(id:String)->String:
+	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])

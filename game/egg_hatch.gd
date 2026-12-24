@@ -288,7 +288,7 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="",expe
 	var role=Role.get_role(p);var digest=JSON.stringify([role.name,role.school_id,role.leader,id,selected,evidence.sha256]).sha256_text()
 	if held:
 		# This real shop nonce differs even when someone creates the same name in another slot.
-		digest=JSON.stringify([digest,p.get("local_immortal_pack_purchases",{}).get("last",{}).get("uid","")]).sha256_text()
+		digest=JSON.stringify([digest,Packs.payment_nonce(p,evidence.item)]).sha256_text()
 	var rng=RandomNumberGenerator.new();rng.seed=digest.left(15).hex_to_int()
 	if not ledger.assign_new(pet,id,rng,"egg-"+digest):return no("未能产生可信出生记录。")
 	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":evidence.item,"type_id":selected,"avatar":evidence.avatar,"receipt":"egg:"+id,"egg_binding":evidence.sha256}

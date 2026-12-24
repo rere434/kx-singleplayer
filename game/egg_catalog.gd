@@ -108,8 +108,8 @@ func _snapshot(db,rel:String,cap:int)->PackedByteArray:
 	if not data.is_empty():h.update(data)
 	table_snapshot[rel]={"cap":cap,"size":data.size(),"sha":h.finish().hex_encode()}
 	return data
-func source_current(sid:String)->bool:
-	if Role.NATIVE.has(sid) and not by_type.has(sid):return not native_body(sid).is_empty()
+func source_current(sid:String,held:bool=false)->bool:
+	if held or (Role.NATIVE.has(sid) and not by_type.has(sid)):return not held_body(sid).is_empty()
 	var row=detail(sid)
 	if row.is_empty() or row.state not in ["ready","not_allowed"] or ledger==null:return false
 	var db=Codec.new();db.root_path=root_path
@@ -309,8 +309,10 @@ func ensure(sid:String)->Dictionary:
 	return detail(sid)
 # Held native eggs use stable face/birth identity; their body is independently
 # admitted only after the same strict nine-file original model verification.
-func native_body(sid:String)->Dictionary:
-	if not Role.NATIVE.has(sid):return {}
+func held_body(sid:String)->Dictionary:
+	var pack=load("res://game/egg_package.gd")
+	var look=pack.expected_look(sid)
+	if look=="":return {}
 	var source_pool=pool
 	if not _index_ready():
 		if native_pool==null:
@@ -319,14 +321,12 @@ func native_body(sid:String)->Dictionary:
 			while native_pool.phase in ["types","monsters"]:native_pool.step(10)
 		source_pool=native_pool
 	else:source_pool=pool
-	var look=Role.NATIVE[sid]
 	var group=source_pool.local_groups.get(look,{})
 	if group.is_empty() or source_pool.duplicate_types.has(sid):return {}
 	source_pool.prioritize(look)
 	while source_pool.phase=="verify" and not source_pool.checked.has(look):source_pool.step(10)
 	var t=source_pool.rows.get(sid,{})
 	if t.is_empty() or t.look!=look or t.second_look!=look or not source_pool.source_current(look):return {}
-	var pack=load("res://game/egg_package.gd")
 	var source=pack.source(root_path,ledger,true)
 	var e=source.facts.get(pack.egg_for(sid),{})
 	return {"fact":e,"avatar":t.avatar} if not e.is_empty() and t.name==e.name else {}
@@ -336,10 +336,15 @@ func combat_pet(p:Dictionary,slot:String="")->Dictionary:
 	if not digits(sid,8):return {}
 	var a0=p.birth6.get("acquired",{})
 	if a0 is Dictionary and a0.get("native_held")==true:
-		var b=native_body(sid);if b.is_empty():return {}
+		var b=held_body(sid);if b.is_empty():return {}
 		var f=b.fact;var receipt=str(a0.get("receipt",""));var serial=receipt.trim_prefix("egg:hatched_")
 		if a0.get("type_id")!=sid or a0.get("route")!="local_egg_hatch" or a0.get("avatar")!=f.avatar or p.get("avatar")!=f.avatar or a0.get("egg_item_id")!=f.egg or a0.get("egg_binding")!=f.fingerprint or not receipt.begins_with("egg:hatched_") or not digits(serial,9) or int(serial)<1 or str(int(serial))!=serial or not Role._exact_int(p.get("contract_mp"),1,500):return {}
-		return {"name":str(p.get("name","")),"source_type":sid,"source_appearance":b.avatar,"skills":[],"mp":int(p.contract_mp),"auto_template":"hatched_catalog","id":slot}
+		# Where the already verified ordinary catalogue proves the same species'
+		# inherent skill, use that exact skill. No learned art is gifted.
+		var innate=[]
+		var standard=ensure(sid)
+		if not standard.is_empty() and standard.state in ["ready","not_allowed"] and standard.avatar==b.avatar and standard.skill_mode=="innate" and source_current(sid):innate.append(standard.skill)
+		return {"name":str(p.get("name","")),"source_type":sid,"source_appearance":b.avatar,"skills":innate,"mp":int(p.contract_mp),"auto_template":"hatched_catalog","id":slot}
 	var e=ensure(sid)
 	if e.is_empty() or e.state not in ["ready","not_allowed"] or p.get("avatar")!=e.avatar:return {}
 	var a=p.birth6.get("acquired",{})

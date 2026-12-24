@@ -46,6 +46,7 @@ var target_picker:OptionButton
 var manual:VBoxContainer
 var ftr:HBoxContainer
 var fallback_bg:Panel
+var god_power_meter
 const JADE=Color("#bdffef")
 const PALE=Color("#f1fcff")
 const RIM=Color("#5788a1")
@@ -121,6 +122,7 @@ func setup(root_path:String)->void:
 	add_menu("逃跑",func():open_mode("escape"),"escape",153,"退出本地战斗，不算胜利；不模拟原服逃跑率")
 	auto_btn=button(board,"自动 / 手动",func():change_auto.emit(),"auto","切换自动/手动战斗");rect(auto_btn,8,11,100,26)
 	auto_settings_btn=button(board,"修改自动指令",func():change_auto_orders.emit(),"amendbtn","修改本机当前人物/幻兽自动指令（不消耗回合）");auto_settings_btn.name="ModifyAutoOrders";rect(auto_settings_btn,112,11,56,26)
+	god_power_meter=preload("res://app/art/godpower_meter.gd").new();add_child(god_power_meter);god_power_meter.setup(root_path)
 	choice_box=PanelContainer.new();choice_box.name="CommandDetail";choice_box.add_theme_stylebox_override("panel",flat(BLUE,RIM));add_child(choice_box)
 	menu=VBoxContainer.new();menu.add_theme_constant_override("separation",3);choice_box.add_child(menu)
 	ftr=HBoxContainer.new();ftr.name="LocalShortcuts";ftr.add_theme_constant_override("separation",4);ftr.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(ftr)
@@ -152,7 +154,9 @@ func open_mode(next:String):
 		for a in actions:
 			var k=str(a.id)
 			if k in ["defend","attack"]:continue
-			var item=menu_button("%s　·　%d 法力"%[a.name,a.cost],choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
+			var caption="%s　·　%d 法力"%[a.name,a.cost]
+			if int(a.get("gp_cost",0))>0:caption+=" / %d 神力"%int(a.gp_cost)
+			var item=menu_button(caption,choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
 			var skill_icon=command_art.lookup(k,0 if a.enabled else 1)
 			if skill_icon!=null:
 				item.icon=skill_icon;item.add_theme_constant_override("icon_max_width",23);item.set_meta("original_skill_icon",true)
@@ -208,6 +212,7 @@ func cancel_command():
 	open_mode("order");cancelled.emit()
 func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
 	snap=snapshot;actions=opts;auto_on=auto
+	if is_instance_valid(god_power_meter):god_power_meter.sync(snapshot)
 	if reset:open_mode("order")
 	badge.text="";var active_name=""
 	for u in snap.get("units",[]):
@@ -267,6 +272,7 @@ func layout():
 	if not is_instance_valid(ftr):return
 	var x=maxf(1,size.x-185);var y=6.0
 	rect(board,x,y,174,212);rect(sidebar,0,0,174,212)
+	if is_instance_valid(god_power_meter):rect(god_power_meter,maxf(4,x-191),8,185,32)
 	var h=choice_box.get_combined_minimum_size().y;var w=minf(maxf(choice_box.get_combined_minimum_size().x,204),maxf(204,size.x*.42))
 	rect(choice_box,size.x-w-13,47,w,h)
 	ftr.position=Vector2(10,maxf(1,size.y-ftr.get_combined_minimum_size().y-28))

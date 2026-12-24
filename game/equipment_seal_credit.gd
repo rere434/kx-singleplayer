@@ -18,13 +18,19 @@ static func config()->Dictionary:
 	return x
 static func ownership(p:Dictionary)->String:
 	var r=Role.get_role(p)
-	return "" if r.is_empty() else JSON.stringify([r.name,r.school_id,r.leader]).sha256_text()
+	return "" if r.is_empty() else JSON.stringify([r.name,int(r.school_id),int(r.leader)]).sha256_text()
+static func legacy_ownership(p:Dictionary)->String:
+	# Old code hashed the unnormalized numerical JSON representation. A
+	# valid same-role cold-save ledger may contain the float-format digest.
+	var r=Role.get_role(p)
+	return "" if r.is_empty() else JSON.stringify([r.name,float(r.school_id),float(r.leader)]).sha256_text()
 static func ledger(p:Dictionary)->Dictionary:
 	var owner=ownership(p)
 	if owner=="":return {}
 	var x=p.get(KEY,{"schema":1,"owner":owner,"earned":0,"spent":0,"last_claimed_count":0})
-	if not x is Dictionary or x.size()!=5 or x.get("schema")!=1 or x.get("owner")!=owner or not Role._exact_int(x.get("earned"),0,1000000000) or not Role._exact_int(x.get("spent"),0,int(x.earned)) or not p.get("claimed") is Array or not Role._exact_int(x.get("last_claimed_count"),0,p.claimed.size()):return {}
-	return x.duplicate(true)
+	if not x is Dictionary or x.size()!=5 or x.get("schema")!=1 or x.get("owner") not in [owner,legacy_ownership(p)] or not Role._exact_int(x.get("earned"),0,1000000000) or not Role._exact_int(x.get("spent"),0,int(x.earned)) or not p.get("claimed") is Array or not Role._exact_int(x.get("last_claimed_count"),0,p.claimed.size()):return {}
+	var out=x.duplicate(true);out.owner=owner
+	return out
 static func balance(x:Dictionary)->int:return int(x.get("earned",0))-int(x.get("spent",0))
 static func settle(p:Dictionary,ordinary:bool,res:Dictionary)->String:
 	# Called exactly once, AFTER the existing normal victory ticket is claimed.

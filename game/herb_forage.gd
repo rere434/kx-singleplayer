@@ -14,6 +14,10 @@ var native_site:=false
 var spot:String=""
 var authorized={}
 var settled=false
+var office=preload("res://game/office_transaction_bonus.gd").new()
+var output_cache={}
+var output_cache_at=-1000
+var output_cache_profile=0
 static func config()->Dictionary:
 	var data=JSON.parse_string(FileAccess.get_file_as_string(HARVEST_POLICY))
 	if not data is Dictionary or data.get("schema")!="kx.herb-forage/1":return {}
@@ -154,13 +158,22 @@ func current(src:String,extra:String,id:String)->bool:
 	if phase!="ready" or src!=root_path or extra!=extra_path or id!=map_id or not sealed_source():return stop("原地图、原方、怪物资料或本机采药规则已改变。")
 	return true
 func _no(msg:String)->Dictionary:return {"ok":false,"message":msg}
-func check_harvest(p:Dictionary,now:int=-1)->Dictionary:
+func _office_output(p:Dictionary,force:bool)->Dictionary:
+	# This panel checks readiness per frame; expensive native file hashes and
+	# individual journal projection are refreshed at most twice a second for
+	# display. Actual authorization and settlement always revalidate.
+	var stamp=hash(p);var tick=Time.get_ticks_msec()
+	if not force and not output_cache.is_empty() and stamp==output_cache_profile and tick-output_cache_at<500:return output_cache
+	output_cache=office.forage(root_path,p,material,alchemy);output_cache_profile=stamp;output_cache_at=tick
+	return output_cache
+func check_harvest(p:Dictionary,now:int=-1,force:bool=false)->Dictionary:
 	if now<0:now=int(Time.get_unix_time_from_system())
 	if gather_rules.is_empty() or not gather_rules.enabled or spot.is_empty() or not alchemy.valid(p) or ROLE.get_role(p).is_empty() or not Alchemy.HERBS.has(material):return _no("正式人物、采药规则或背包状态不齐。")
 	var gate=alchemy.herb_gate(p,material,false)
 	if not gate.ok:return gate
 	if int(p.gold)<gather_rules.fee:return _no("胜后支付%d两；请先准备银两。"%gather_rules.fee)
-	if int(p.inventory.get(material,0))>=99:return _no("该种药材已达99份外勤上限。")
+	var output=_office_output(p,force)
+	if int(p.inventory.get(output.id,0))>=99:return _no("本次实际取得药材已达99份外勤上限。")
 	var ledger=p.get(KEY,{"version":1,"sites":{},"recent":[],"last_receipt":""})
 	if not ledger is Dictionary or ledger.size()!=4 or not ROLE._exact_int(ledger.get("version"),1,1) or not ledger.get("sites") is Dictionary or not ledger.get("recent") is Array or ledger.sites.size()>4096 or ledger.recent.size()>32 or not ledger.get("last_receipt") is String or ledger.last_receipt.length()>160:return _no("采药记录格式有误，未变更存档。")
 	var recent=[]
@@ -176,11 +189,11 @@ func check_harvest(p:Dictionary,now:int=-1)->Dictionary:
 		if now-int(t)<86400:stamps[k]=int(t)
 		if k==spot:held=int(t)
 	if held>0 and now-held<gather_rules.cooldown_seconds:return _no("此采点尚需 %d 秒恢复。"%(gather_rules.cooldown_seconds-(now-held)))
-	return {"ok":true,"ledger":{"version":1,"sites":stamps,"recent":recent,"last_receipt":ledger.last_receipt},"message":"胜后%d两，取%s×1。"%[gather_rules.fee,Alchemy.HERBS[material]]}
+	return {"ok":true,"ledger":{"version":1,"sites":stamps,"recent":recent,"last_receipt":ledger.last_receipt},"message":"胜后%d两，取%s（%s）×1。%s"%[gather_rules.fee,Alchemy.HERBS[output.id],output.id,output.get("note","")],"output":output}
 func authorize(p:Dictionary)->bool:
-	var r=check_harvest(p)
+	var r=check_harvest(p,-1,true)
 	if not r.ok:why=r.message;return false
-	authorized={"role":ROLE.get_role(p).duplicate(true),"spot":spot,"material":material}
+	authorized={"role":ROLE.get_role(p).duplicate(true),"spot":spot,"material":material,"output":r.output}
 	return true
 func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,id:String)->Dictionary:
 	if authorized.is_empty() or authorized.role!=ROLE.get_role(profile) or authorized.spot!=spot or authorized.material!=material:return _no("请在选定采点亲自确认。")
@@ -192,10 +205,12 @@ func make_battle(book,profile:Dictionary,sim,seed_:int,src:String,extra:String,i
 func stage_harvest(p:Dictionary,snap:Dictionary)->Dictionary:
 	if settled or phase!="consumed" or authorized.is_empty() or authorized.role!=ROLE.get_role(p) or snap.get("result")!="win" or authorized.get("battle_id","")=="" or snap.get("battle_id")!=authorized.battle_id or not sealed_source():return _no("未完成此场外勤，已结算或源资料已更换。")
 	var clock=int(Time.get_unix_time_from_system())
-	var r=check_harvest(p,clock)
+	var r=check_harvest(p,clock,true)
 	if not r.ok:return r
 	if r.ledger.last_receipt==snap.battle_id:return _no("此场采药已领取。")
+	if r.output!=authorized.output:return _no("百草任职、品质配置或原方已变，本次不扣银或发材料。")
 	var after=p.duplicate(true)
-	after.gold=int(after.gold)-gather_rules.fee;after.inventory[material]=int(after.inventory.get(material,0))+1
+	var obtained=str(r.output.id)
+	after.gold=int(after.gold)-gather_rules.fee;after.inventory[obtained]=int(after.inventory.get(obtained,0))+1
 	var ledger=r.ledger;ledger.sites[spot]=clock;ledger.recent.append(clock);ledger.last_receipt=snap.battle_id;after[KEY]=ledger
-	return {"ok":true,"profile":after,"message":"已获%s×1，付%d两；采点冷却%d秒。"%[Alchemy.HERBS[material],gather_rules.fee,gather_rules.cooldown_seconds]}
+	return {"ok":true,"profile":after,"message":"已获%s×1，付%d两；采点冷却%d秒。"%[Alchemy.HERBS[obtained],gather_rules.fee,gather_rules.cooldown_seconds]}

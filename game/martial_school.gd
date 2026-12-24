@@ -21,12 +21,15 @@ const CounterLessons=preload("res://game/school_counter_passives.gd")
 const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
 const GhostStep=preload("res://game/ghoststep.gd")
+const Immortal=preload("res://game/school_immortal_thunder.gd")
+const GodPower=preload("res://game/god_power.gd")
+const Credit=preload("res://game/equipment_seal_credit.gd")
 const PassiveRanks=preload("res://game/wangyue_passive_ranks.gd")
 const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007","100003","100709"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032"],5:["501001","501003","500011","500052","501224","501225","500006","500021"],6:["600008","600005","600001","600007","600003","600002","400043"]}
+const COURSES={1:["100001","100701","100708","100007","100003","100709"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032"],5:["501001","501003","500011","500052","501224","501225","500006","500021"],6:["600008","600005","600001","600007","600003","600002","400043","600006"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -59,6 +62,7 @@ var advanced_lessons=AdvancedLessons.new()
 var trap_lessons=TrapLessons.new()
 var counter_passives=CounterLessons.new()
 var coop_ranks=CoopRanks.new()
+var immortal=Immortal.new()
 var sid:int
 func setup_school(i:int):
 	sid=i;return self
@@ -66,6 +70,7 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if id==Immortal.ID:return "600007"
 	if id in RowLessons.IDS:return RowLessons.FACT[id].pre
 	if AdvancedLessons.FACT.has(id):return str(AdvancedLessons.FACT[id].pre)
 	if TrapLessons.FACT.has(id):return str(TrapLessons.FACT[id].pre)
@@ -85,6 +90,7 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if id==Immortal.ID:return "雷霆之刃"
 	if id in RowLessons.IDS:return RowLessons.FACT[id].name
 	if AdvancedLessons.FACT.has(id):return str(AdvancedLessons.FACT[id].name)
 	if TrapLessons.FACT.has(id):return str(TrapLessons.FACT[id].name)
@@ -143,7 +149,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
+	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new();immortal=Immortal.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -246,6 +252,8 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in row_lessons.parse_all(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	reward_tiger.parse_ranks(self)
 	coop_ranks.parse_coop(self)
+	var thunder=immortal.parse_thunder(self)
+	if not thunder.is_empty():rows[thunder.id]=thunder;cfg.fees[thunder.id]=thunder.branch_fee
 	ghoststep=GhostStep.new()
 	var step=ghoststep.load_ghoststep(self)
 	if not step.is_empty():rows[step.id]=step;cfg.fees[step.id]=step.branch_fee
@@ -260,6 +268,7 @@ func ready()->bool:
 	return true
 func supports_rank(id:String)->bool:
 	if id in RewardTiger.IDS:return RewardTiger.FACT[id].sid==sid
+	if id==Immortal.ID:return sid==6
 	if id in RowLessons.IDS:return RowLessons.FACT[id].sid==sid
 	if id in AdvancedLessons.IDS:return AdvancedLessons.FACT[id].sid==sid
 	if id in TrapLessons.IDS:return sid==5
@@ -267,7 +276,7 @@ func supports_rank(id:String)->bool:
 	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -285,6 +294,7 @@ func read(p:Dictionary)->Dictionary:
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
 	if id in RewardTiger.IDS and rk>1 and not reward_tiger.unchanged(self):return {}
+	if id==Immortal.ID and not immortal.unchanged(self):return {}
 	if id in RowLessons.IDS and not row_lessons.unchanged(self):return {}
 	if id in AdvancedLessons.IDS and not advanced_lessons.unchanged(self,id):return {}
 	if id in TrapLessons.IDS and not trap_lessons.unchanged(self):return {}
@@ -305,6 +315,7 @@ func current_row(p:Dictionary,id:String)->Dictionary:
 	var s=read(p)
 	if not s.ok or not ready() or identity(p)=="other":return {}
 	var row=rank_row(id,int(s.known.get(id,0)))
+	if id==Immortal.ID and not GodPower.needgod(p,root_dir):return {}
 	return row.duplicate(true) if not row.is_empty() and int(p.level)>=int(row.level) else {}
 func granted(p:Dictionary)->Array:
 	var out=[]
@@ -312,6 +323,19 @@ func granted(p:Dictionary)->Array:
 		if not current_row(p,id).is_empty():out.append(id)
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
+	if id==Immortal.ID:
+		var st=read(p)
+		if not st.ok:return st
+		if not ready() or identity(p)=="other":return fail("此门派原法术不适用当前本人。")
+		if not st.known.has("600007"):return fail("须先学会百影之刃 I。")
+		var tier=int(st.known.get(id,0))+1;var row=rank_row(id,tier)
+		if row.is_empty():return fail("原阶资料缺失或已到本机核实最高阶。")
+		if int(p.level)<130:return fail("须人物130级。")
+		var gate=immortal.learning_gate(p,root_dir,row)
+		if not gate.ok:return gate
+		var fee=int(cfg.fees[id]) if tier==1 else immortal.fee(id,tier)
+		if fee<0 or p.gold<fee:return fail("需本机传习银 %d 两。"%fee)
+		return {"ok":true,"message":"确认支付%d本机银两修习雷霆之刃%d阶。%s"%[fee,tier,("实际本机师门贡献%d（%s）"%[row.source_contribution,"将扣除" if immortal.frozen.consume_contribution else "只验门槛"]) if row.source_contribution>0 else "此阶原贡献要求0。"]}
 	if id==GhostStep.ID and not ghoststep.unchanged(self):return fail("鬼影步原资料/本机参数发生变化，未扣费。")
 	var r=read(p);if not r.ok:return r
 	if id in RowLessons.IDS and not row_lessons.unchanged(self):return fail("原同排/先发状态表已变化。")
@@ -343,7 +367,32 @@ func check(p:Dictionary,id:String)->Dictionary:
 	if int(p.level)<row.level:return fail("升至%d阶需人物%d级，当前%d级。"%[tier,row.level,p.level])
 	if int(p.gold)<fee:return fail("升阶需%d两，现有%d两。"%[fee,p.gold])
 	return {"ok":true,"message":"花%d两，将%s升至%d阶？"%[fee,row.name,tier]}
+func quote(p:Dictionary,id:String)->Dictionary:
+	var out=super.quote(p,id)
+	if out.ok and id==Immortal.ID:
+		var tier=int(pending.known.get(id,0))+1
+		var row=rank_row(id,tier);var gate=immortal.learning_gate(p,root_dir,row)
+		if not gate.ok:pending={};return gate
+		pending.immortal_gate=gate;pending.immortal_policy=immortal.frozen.duplicate(true)
+	return out
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
+	if not pending.is_empty() and pending.id==Immortal.ID:
+		if pending.token!=token:return fail("仙术确认已失效。")
+		var q=pending;pending={};var checked=check(p,Immortal.ID)
+		if not checked.ok:return checked
+		var st=read(p);var tier=int(q.known.get(Immortal.ID,0))+1;var row=rank_row(Immortal.ID,tier);var gate=immortal.learning_gate(p,root_dir,row)
+		if not gate.ok or not q.has("immortal_gate") or q.immortal_gate!=gate or q.immortal_policy!=immortal.frozen or p.gold!=q.gold or p.level!=q.level or q.known!=st.known or q.identity!=identity(p):return fail("人物/贡献/仙术资料已变化，请重新确认。")
+		var after=p.duplicate(true);var fee=int(cfg.fees[Immortal.ID]) if tier==1 else immortal.fee(Immortal.ID,tier)
+		after.gold=int(p.gold)-fee;var known=q.known.duplicate();known[Immortal.ID]=tier
+		after[store_key()]={"v":1,"kind":q.identity,"known":known}
+		if int(row.source_contribution)>0 and immortal.frozen.consume_contribution:
+			var balance=gate.ledger.duplicate(true);balance.spent=int(balance.spent)+int(row.source_contribution);after[Credit.KEY]=balance
+			if Credit.ledger(after).is_empty():return fail("师门贡献候选无效，未扣。")
+		var ack=writer.call(after) if writer.is_valid() else null
+		if not ack is Dictionary or ack.get("ok")!=true:return fail("未能原子保存仙术/银/贡献，原档不变。")
+		p.gold=after.gold;p[store_key()]=after[store_key()]
+		if after.has(Credit.KEY):p[Credit.KEY]=after[Credit.KEY]
+		return {"ok":true,"message":"已实际修习雷霆之刃%d阶；下一场正式普通斗法按真实神力施放。"%tier}
 	if pending.is_empty() or pending.token!=token:return fail("确认已失效。")
 	if not pending.known.has(pending.id):
 		var passive=pending.id==Opening.ID

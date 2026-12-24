@@ -76,6 +76,7 @@ var incense_open:Callable
 var potion_open:Callable
 var bless_open:Callable
 var vessel_open:Callable
+var cook_bun_open:Callable
 const Immortal=preload("res://game/immortal_vessel.gd")
 const Practice=preload("res://game/online_practice.gd")
 const DoublePotion=preload("res://game/double_experience_potion.gd")
@@ -367,6 +368,7 @@ func _name(id:String)->String:
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
 	if EggPacks.PACKS.has(id):return EggPacks.PACKS[id].name
 	if EggPacks.EGGS.has(id):return EggPacks.EGGS[id].name+"蛋"
+	if id==Immortal.COOK_BUN:return "厨神包点"
 	if id in [Immortal.BOTTLE,Immortal.CRYSTAL]:return Immortal.NAMES[id]
 	if Practice.FACTS.has(id):return str(Practice.FACTS[id][0])+"（在线练功）"
 	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
@@ -452,6 +454,9 @@ func apply_wear()->void:
 	if Permanent.PAUSED_PET.has(selected):return
 	if EggPacks.PACKS.has(selected):open_egg_package();return
 	if EggPacks.EGGS.has(selected):return
+	if selected==Immortal.COOK_BUN:
+		if cook_bun_open.is_valid() and selected in _inventory():cook_bun_open.call("bun",2)
+		return
 	if selected==Immortal.BOTTLE:
 		if vessel_open.is_valid() and selected in _inventory():vessel_open.call()
 		return
@@ -563,7 +568,7 @@ func refresh()->void:
 	var numbers=[stats.max_hp,stats.max_mp,stats.atk,stats.def,stats.spd,"—"]
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
-	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected==Immortal.BOTTLE else "佩戴"
+	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected in [Immortal.BOTTLE,Immortal.COOK_BUN] else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
 	if ExperienceDraught.FACTS.has(selected):
 		var mode=experience_model.cfg.get("mode","guide");wear.disabled=not iron_save.is_valid() or not experience_model.available_item(selected);wear.tooltip_text="战外选择该经验丹实际拥有的个体。";clear_wear.disabled=true
@@ -574,10 +579,13 @@ func refresh()->void:
 	elif Permanent.PAUSED_PET.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 原物品写暂停使用。保留实物，不改幻兽出生值或成长。"%[Permanent.PAUSED_PET[selected],int(profile.inventory.get(selected,0))]
 	elif EggPacks.PACKS.has(selected):
-		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择同一种原生蛋，确认开启原包。"
-		detail.text="%s ×%d · 右键打开，选择同种原生蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),EggPacks.PACKS[selected].qty]
+		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择本包指定同一种蛋，确认开启。"
+		detail.text="%s ×%d · 右键打开，选择同种%s蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),"官职" if selected==EggPacks.OFFICE else "原生",EggPacks.PACKS[selected].qty]
 	elif EggPacks.EGGS.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 到捕兽与出征 → 孵化所。持蛋孵化不再扣银，缺原体只作储备。"%[_name(selected),int(profile.inventory.get(selected,0))]
+	elif selected==Immortal.COOK_BUN:
+		wear.disabled=not cook_bun_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="确认所选菜系，再使用实际包点。"
+		detail.text="厨神包点 ×%d · 右键使用：指定一系 +10000 厨师经验。"%int(profile.inventory.get(selected,0))
 	elif selected==Immortal.BOTTLE:
 		wear.disabled=not vessel_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="到地图确认使用原炼妖瓶；不自动消费。"
 		detail.text="炼妖瓶 ×%d · 右键开启，普通实战收集妖晶；再确认炼化。"%int(profile.inventory.get(selected,0))

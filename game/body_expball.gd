@@ -14,6 +14,7 @@ const ITEM=Feed.BALL
 const MAX_BODY=130
 const LIMIT=10
 var source_model=Feed.new()
+var office=preload("res://game/office_transaction_bonus.gd").new()
 var base=""
 var growth_values={}
 var cfg={}
@@ -71,7 +72,17 @@ func target(p:Dictionary,tab:String)->Dictionary:
 		return {"ok":true,"body":"breeder","level":int(b.level),"xp":int(b.xp),"step":status.threshold,"name":"保育员（修行中）","identity":who,"record":b,"policy":bc}
 	return {"ok":true,"body":"hero","level":int(p.level),"xp":int(p.xp),"step":XPProgress.threshold(p,"hero",int(p.level),int(step)),"name":str(who.name),"identity":who}
 func preview_growth(p:Dictionary,t:Dictionary)->Dictionary:
-	var body=str(t.body);var amount=int(cfg[body+"_xp"]);var after=p.duplicate(true)
+	var base_gain=_preview_growth(p,t,int(cfg[str(t.body)+"_xp"]))
+	if not base_gain.ok:return base_gain
+	var receipt=office.sphere(base,p,str(t.body),int(base_gain.added))
+	if receipt.is_empty():return base_gain
+	var final=_preview_growth(p,t,int(base_gain.added)+int(receipt.extra))
+	if not final.ok:return final
+	receipt.extra=int(final.added)-int(base_gain.added)
+	final.office_return=receipt
+	return final
+func _preview_growth(p:Dictionary,t:Dictionary,amount:int)->Dictionary:
+	var body=str(t.body);var after=p.duplicate(true)
 	if body=="breeder":
 		# B.divert is a read-only active-mode XP calculation, not a battle receipt.
 		# Use it directly for the officially supported ball with no victory/gold issuance.
@@ -128,7 +139,10 @@ func check(p:Dictionary,tab:String,op:String)->Dictionary:
 		state.human=int(state.human)+1
 		if body=="breeder":state.breeder=int(state.breeder)+1
 	after[KEY]=state
-	return {"ok":true,"message":"%s：本机XP +%d，Lv.%d→%d，经验余%d/%d；消耗普通经验值球×1？"%[target_.name,growth.added,target_.level,growth.level,growth.xp,growth.step],"kind":op,"target":target_,"daily":counter,"after":after,"added":growth.added,"level":growth.level}
+	var receipt=growth.get("office_return",{})
+	var msg="%s：本机XP +%d，Lv.%d→%d，经验余%d/%d；消耗普通经验值球×1？"%[target_.name,growth.added,target_.level,growth.level,growth.xp,growth.step]
+	if not receipt.is_empty():msg+="（善道额外实际经验 +%d）"%int(receipt.extra)
+	return {"ok":true,"message":msg,"kind":op,"target":target_,"daily":counter,"after":after,"added":growth.added,"level":growth.level,"office_return":receipt}
 func current()->bool:return source_model.current() and rules()==cfg
 func quote(p:Dictionary,tab:String,op:String)->Dictionary:
 	pending={}
@@ -146,6 +160,7 @@ func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
 	if not now.ok:return now
 	for k in ["target","daily","after"]:
 		if not Same.same_data(now[k],q[k]):return no("目标、日限或经验预览已变化，未操作。")
+	if not Same.same_data(now.get("office_return",{}),q.get("office_return",{})):return no("善道官职或本机范围已变，未耗球。")
 	var saved=write.call(now.after)
 	if not saved is Dictionary or saved.get("ok")!=true:return no("保存失败：银两、经验球、身体经验、修行、日限全部不变。")
 	p.assign(now.after)

@@ -1,5 +1,6 @@
 {
   "enabled": true,
   "local_silver_per_unit": 136,
+  "local_soul_silver": 29,
   "fee_basis": "rank_difference"
 }

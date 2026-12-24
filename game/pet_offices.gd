@@ -32,7 +32,7 @@ static func cfg()->Dictionary:
 		for k in q:
 			if not p.has(k):return {}
 			p[k]=q[k]
-	if p.size()!=12 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or not p.get("general_extended_source") is bool or p.get("opposite_mode") not in ["closest_lane","off"] or not p.get("hot_heal_ticks") is bool or not p.get("heal_above_cap") is bool or p.get("resist_rounding") not in ["nearest","floor","ceil"] or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
+	if p.size()!=16 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or not p.get("general_extended_source") is bool or p.get("opposite_mode") not in ["closest_lane","off"] or not p.get("hot_heal_ticks") is bool or not p.get("heal_above_cap") is bool or p.get("ball_return_scope") not in ["person_only","selected","off"] or p.get("ball_return_rounding") not in ["nearest","floor","ceil"] or p.get("herb_quality_mode") not in ["minimum","off"] or p.get("herb_quality_index") not in ["zero_based","one_based"] or p.get("resist_rounding") not in ["nearest","floor","ceil"] or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
 	return p
 func fail(msg:String)->bool:
 	issue=msg;admitted.clear();return false
@@ -130,6 +130,15 @@ func candidate(p:Dictionary,id:String,key:String,projection:Dictionary={}) -> Di
 	return {"key":key,"uid":uid.uid,"type":pet.type_id,"stars":rank,"name":str(pet.get("name","")),"school":int(Role.get_role(p).school_id)}
 func effect(id:String,r:Dictionary,settings:Dictionary)->Dictionary:
 	return Civil.effect(id,r,rows.get(id,{}).get(r.get("type"),{}),settings)
+func reviewed_effect(p:Dictionary,id:String)->Dictionary:
+	var state=records(p);var settings=cfg()
+	if state.is_empty() or settings.is_empty() or not settings.enabled or not state.roles.has(id) or not fresh():return {}
+	var r=state.roles[id];var active=candidate(p,id,r.key)
+	if active.is_empty() or active.uid!=r.uid or active.type!=r.type:return {}
+	var e=effect(id,active,settings)
+	if e.is_empty():return {}
+	e.merge(active);e.role=id
+	return e
 func bonuses(p:Dictionary,base_mp:int,base_hp:int=0,base_spd:int=0)->Dictionary:
 	var out={"mp":0,"hp":0,"atk":0,"def":0,"spd":0,"damage_out_bp":0,"damage_in_bp":0,"xp_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"parts":[],"rounding":"nearest","hot_heal_ticks":false,"heal_above_cap":true}
 	var state=records(p);var settings=cfg()

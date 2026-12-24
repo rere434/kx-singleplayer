@@ -66,12 +66,12 @@ func run():
 	if not ck(await reload_host(),"cold reload during cooking"):finish();return
 	k=await kitchen()
 	if not ck(k!=null and k.loaded and k.station_key==station and k._arrived() and disk().profile.singleplayer_cooking.job.product=="4240020","same physical station and pending order after restart"):finish();return
-	if not ck(await await_finish(k) and click("出锅领取") and not click("出锅领取") and disk().profile.inventory.get("4240020",0)==1 and disk().profile.singleplayer_cooking.profession_xp==100,"original flour produced once, source profession experience"):finish();return
+	if not ck(await await_finish(k) and click("出锅领取") and not click("出锅领取") and disk().profile.inventory.get("4240020",0)==1 and disk().profile.singleplayer_cooking.profession_xp==100 and disk().profile.singleplayer_cooking.cuisine_xp["1"]==100 and disk().profile.singleplayer_cooking.cuisine_xp["8"]==0,"original flour produced once, source profession experience"):finish();return
 	if not ck(select_recipe(k,8,"8005") and click("学习菜谱"),"learn authentic Qingzha lake shrimp recipe"):finish();return
 	var offer=k.logic.offer(ui.profile,"8005");var wallet=int(ui.profile.gold)
 	if not ck(offer.ok and int(offer.held.get("4240020",0))==1 and offer.recipe.product=="4251020" and offer.cost==16,"the second dish really consumes our prior flour; only shortage purchased"):finish();return
 	if not ck(click("开始烹饪") and not disk().profile.inventory.has("4240020") and disk().profile.gold==wallet-16,"ingredient + silver atomically committed"):finish();return
-	if not ck(await await_finish(k) and click("出锅领取") and disk().profile.inventory.get("4251020",0)==1 and disk().profile.singleplayer_cooking.plates.size()==1 and disk().profile.singleplayer_cooking.profession_xp==240 and int(disk().profile.singleplayer_cooking.learned["8005"].level)==2,"actual dish, source skill/cook XP and level progression"):finish();return
+	if not ck(await await_finish(k) and click("出锅领取") and disk().profile.inventory.get("4251020",0)==1 and disk().profile.singleplayer_cooking.plates.size()==1 and disk().profile.singleplayer_cooking.profession_xp==240 and disk().profile.singleplayer_cooking.cuisine_xp["1"]==100 and disk().profile.singleplayer_cooking.cuisine_xp["8"]==140 and disk().profile.singleplayer_cooking.unassigned_xp==0 and int(disk().profile.singleplayer_cooking.learned["8005"].level)==2,"actual dish, source skill/cook XP and level progression"):finish();return
 	k.close();await process_frame
 	if not ck(await reload_host(),"dish persists after full restart"):finish();return
 	k=await kitchen()
@@ -96,5 +96,5 @@ func run():
 	if not ck(disabled.prepare(ui.source) and disabled.grade(ui.profile,disabled.ledger(ui.profile))==0,"default official 30 gate available when local apprenticeship turned off"):finish();return
 	fixture_opts({"price_divisor":0})
 	if not ck(Kitchen.config().is_empty(),"invalid conversion refused instead of free market"):finish();return
-	measures={"station":station,"duration":dur,"catalog":k.logic.recipes.size(),"silver":after.gold,"profession_xp":after.singleplayer_cooking.profession_xp,"hero_xp":[before.xp,after.xp],"level":[before.level,after.level],"wins":after.wins}
+	measures={"station":station,"duration":dur,"catalog":k.logic.recipes.size(),"silver":after.gold,"profession_xp":after.singleplayer_cooking.profession_xp,"cuisines":after.singleplayer_cooking.cuisine_xp,"hero_xp":[before.xp,after.xp],"level":[before.level,after.level],"wins":after.wins}
 	finish()

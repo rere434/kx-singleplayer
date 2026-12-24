@@ -7,9 +7,10 @@ const CONTROLS={"0-2345":[268,170,532,369],"2345-5611":[287,42,111,24],"0-2404":
 var root=""
 var files=[]
 var fee_rows={}
+var soul_fee=0
 var layout={}
 var error=""
-func fail(s:String)->bool:error=s;files=[];fee_rows={};layout={};return false
+func fail(s:String)->bool:error=s;files=[];fee_rows={};soul_fee=0;layout={};return false
 func current(deep:=false)->bool:
 	if files.size()!=PATHS.size():return false
 	var db=DB.new();db.root_path=root
@@ -18,7 +19,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];fee_rows={};layout={};error=""
+	root=path;files=[];fee_rows={};soul_fee=0;layout={};error=""
 	if not root.is_absolute_path():return fail("缺实际客户端根。")
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var text=[]
@@ -36,6 +37,9 @@ func load_local(path:String)->bool:
 		if f.size()!=2 or not RefineSource.num(f[0],120) or not RefineSource.num(f[1],1000000) or int(f[0])<1 or int(f[1])!=136 or fee_rows.has(int(f[0])):return fail("传承原收费阶谱未核。")
 		fee_rows[int(f[0])]=int(f[1])
 	if fee_rows.size()!=120:return fail("原传承收费120阶缺失。")
+	var raw_soul_fee=parser.section(text[1],"SoulInheritedPrice").strip_edges()
+	if raw_soul_fee!="29":return fail("原附灵传承29登记缺失。")
+	soul_fee=int(raw_soul_fee)
 	for clue in ["281606=副装备无精炼属性","281609=主装备的精炼必需小于副装备","281611=绑定装备不可被作为副装备","281612=传承后副装备的精炼等级或附灵属性将被清零","281623=该装备有未选择的附灵属性","281624=传承后副装备的精炼或附灵属性将被清空并覆盖到主装备上","281626=请放入同一部位的装备"]:
 		if not text[2].contains(clue):return fail("原传承条件未核。")
 	for k in CONTROLS:

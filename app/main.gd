@@ -1056,7 +1056,7 @@ func _start_configured_field(plan,drill:bool)->bool:
 		field_previous.slot_sha=gate.slot_sha;field_previous.source=source;field_previous.slot=SLOT
 	if herb:field_previous.herb_plan=plan
 	avatar_ids=result.avatars;field_label=result.label
-	if drill and not herb:sim.enable_yuanying(profile,source)
+	if drill and not herb:sim.enable_yuanying(profile,source);sim.enable_god_power(profile,source)
 	shell("battle");battle_layout();header_tag.text=("采药外勤" if herb else "本机练功" if drill else "玩家自编遭遇")+"  /  "+battle_map_id;tell(field_label+(" · 胜后付银取药，不发普通奖。" if herb else " · 普通战奖励，不是原服配置。"))
 	return true
 # Ignore walk coordinates: the initial formal save predates the default empty journey being attached in memory.
@@ -1100,7 +1100,7 @@ func enter_battle(as_quest:bool=false)->void:
 			var bound=journey.begin_battle(battle_map_id,r.sim.snapshot())
 			if not bound.ok:sim.setup(previous_book);tell(str(bound.message));return
 		field_previous={"book":previous_book,"avatars":avatar_ids};avatar_ids=r.avatars;field_label=str(r.label)
-		if not as_quest:sim.enable_yuanying(profile,source)
+		if not as_quest:sim.enable_yuanying(profile,source);sim.enable_god_power(profile,source)
 	shell("battle");battle_layout()
 	if not field_label.is_empty():header_tag.text=("单机委托试炼" if as_quest else "本机普通遭遇")+"  /  "+str(field_catalog.MAPS.get(battle_map_id,""))
 	tell((field_label+" · " if not field_label.is_empty() else "")+"选择技能，再选择目标。普通结算用本地规则。")
@@ -1326,7 +1326,7 @@ func refresh_battle()->void:
 		if not training:journey.on_battle_result(battle_map_id,snap)
 		tell(result_text);return
 	for a in sim.actions():
-		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP"%[a.name,a.cost]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
+		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP%s"%[a.name,a.cost,(" / %d GP"%int(a.gp_cost)) if int(a.get("gp_cost",0))>0 else ""]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
 	update_targets()
 	if expired_auto:tell("自定义自动指令达到本机回合上限，已恢复手动。")
 	_schedule_battle_auto()
@@ -1360,6 +1360,11 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 	var boss_offer=preload("res://game/local_world_boss.gd").offer(profile,candidate,snap,source,battle_map_id,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),field_catalog)
 	var spirit_award=preload("res://game/local_spirit_shop.gd").stage_win(profile,candidate,snap,source,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),int(field_previous.get("rest_finished_at",-1)))
 	var crystal_award=preload("res://game/immortal_vessel.gd").stage_win(profile,candidate,snap,source,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false),preload("res://game/local_rest.gd").now())
+	var gp_award=preload("res://game/god_power.gd").stage(profile,candidate,snap,source,ordinary_field)
+	if not gp_award.ok:
+		if retry==null:
+			retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
+		retry.show();hud.leave_btn.text="放弃本次未保存奖励";tell(gp_award.message);return
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -1376,7 +1381,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		if tex!=null:
 			var pic=TextureRect.new();pic.texture=tex;pic.custom_minimum_size=Vector2(24,24);pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;mark.add_child(pic)
 		mark.add_child(label("保育员 +%d"%int(loot.breeder_xp),13,GOLD))
-	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else "")+(" · 本机灵石 +%d"%spirit_award if spirit_award>0 else "")+(" · 炼妖瓶妖晶 +%d"%crystal_award if crystal_award>0 else ""))
+	tell("战斗胜利，已保存："+str(loot.get("message",""))+(" · "+str(gp_award.message) if gp_award.get("changed",false) else "")+(" · 出现本机原Boss挑战机会，回地图可选择。" if boss_offer else "")+(" · 本机灵石 +%d"%spirit_award if spirit_award>0 else "")+(" · 炼妖瓶妖晶 +%d"%crystal_award if crystal_award>0 else ""))
 func _finish_herb_win(snap:Dictionary,hud:Control)->void:
 	var plan=field_previous.herb_plan
 	if plan.settled:tell("本场采药已保存，不重复领取。");return
@@ -1534,7 +1539,7 @@ func equipment_page(purchased_id:String="")->void:
 	var container=vbox(margin(panel(body),3),3)
 	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless;page.vessel_open=_use_immortal_vessel
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless;page.vessel_open=_use_immortal_vessel;page.cook_bun_open=_cook_xp_dialog
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.binding_requested.connect(binding_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -1578,6 +1583,9 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+func _cook_xp_dialog(mode:String,cuisine:int=2)->void:
+	if mode not in ["bun","legacy"] or screen not in ["equipment","profession"] or training or block_save or not scan_result.get("ok",false) or not _wild_slot_current() or get_node_or_null("CuisineXpDialog")!=null:return
+	var d=preload("res://app/cuisine_xp_dialog.gd").new();add_child(d);d.setup(self,mode,cuisine)
 func _use_immortal_vessel()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	enter_world(true)
@@ -1618,7 +1626,7 @@ func profession_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	shell("profession");header_tag.text="OFFLINE  /  副职业"
 	var pg=preload("res://app/profession_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	pg.back_requested.connect(equipment_page);pg.cook_requested.connect(_profession_cook);pg.hall_requested.connect(_profession_hall);pg.setup(profile,source,supplement,str(world_record.get("map","")))
+	pg.back_requested.connect(equipment_page);pg.cook_requested.connect(_profession_cook);pg.hall_requested.connect(_profession_hall);pg.xp_requested.connect(_cook_xp_dialog);pg.setup(profile,source,supplement,str(world_record.get("map","")))
 func _profession_cook(id:String)->void:
 	if screen!="profession" or training or block_save:return
 	enter_world(true)

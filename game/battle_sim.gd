@@ -3,6 +3,8 @@ extends RefCounted
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
 const Office=preload("res://game/pet_offices.gd")
+const GP=preload("res://game/god_power.gd")
+const Immortal=preload("res://game/school_immortal_thunder.gd")
 const CivilOffice=preload("res://game/pet_office_civil_effects.gd")
 const Core=preload("res://game/pet_core.gd")
 const AutoOrders=preload("res://game/auto_orders.gd")
@@ -65,6 +67,7 @@ var advanced_dot_config:Dictionary={}
 var last_message:String=""
 var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
+var god_context:Dictionary={}
 var office_xp_receipt:Dictionary={}
 var vital_snapshot:Dictionary={}
 var vitality_ordered_speed:=false
@@ -75,7 +78,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
-	auto_orders={};traps={};office_xp_receipt={}
+	auto_orders={};traps={};office_xp_receipt={};god_context={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
@@ -141,7 +144,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and key!=GP.SKILL))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
@@ -233,6 +236,9 @@ func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
 	if not traps.is_empty():info.traps=traps.duplicate(true)
+	# A bound formal GP session that fails to reconcile must not silently
+	# turn into a no-receipt ordinary victory. The settlement guard refuses.
+	if result=="win" and not god_context.is_empty():info[GP.RECEIPT]=GP.receipt(self)
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
 		if not office_xp_receipt.is_empty():info[Office.XP_RECEIPT]=office_xp_receipt.duplicate(true)
@@ -291,6 +297,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==GP.SKILL:return GP.obstacle(self,u,sk)
 	if id in Traps.IDS and Traps.targets(self,u,sk).is_empty():return "没有可用空地格、已到本机陷阱上限或当前身体不可摆放。"
 	if (id in Assist.ACTIVE or id==Poison.GROUP or id==RowSkills.HURRICANE) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
 	if id==Sword.ID and sk.get("learned_sword",false) and sk.get("require_formation",true) and int(u.get("formation",0))<=0:return "须在己方当前实际剑阵中使用御剑术。"
@@ -357,6 +364,7 @@ func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
 	if v.guard:core*=_v.guard_factor
 	return maxi(1,roundi(core))
 # Host enables only on actual ordinary fights; no trial, borrowed roster or quest seed.
+func enable_god_power(profile:Dictionary,source:String)->bool:return GP.enable(self,profile,source)
 func enable_yuanying(profile:Dictionary,source:String)->bool:
 	if not yuan_context.is_empty() or not units.has("hero1") or not result.is_empty() or battle_id.is_empty():return false
 	# Interface shared with breeder integration: their active mode keeps exclusive XP.
@@ -529,6 +537,7 @@ func act(id:String,target:String)->Dictionary:
 	var e:Array=[]
 	if id in Traps.IDS:
 		if not Traps.place(self,e,u,target,sk):return _err("原陷阱或地格已不可用。")
+		GP.recover(self,e,u) # real voluntary accepted ground placement, not a trap interruption
 		return finish_ground_action(e,u,str(u.name)+" · 真实空格摆放"+str(sk.name))
 	var v:Dictionary=units[target];var who:String=u.name
 	if id=="attack" and Traps.approach(self,e,u,v):
@@ -540,6 +549,9 @@ func act(id:String,target:String)->Dictionary:
 	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if id==GP.SKILL:
+		if not GP.spend(self,e,u,sk):u.mp+=cost;return _err("本场实际神力或原术不符。")
+		e[-1].target_count=mini(int(sk.targets),legal.size())
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
@@ -586,6 +598,7 @@ func act(id:String,target:String)->Dictionary:
 		"200032","200024","200012","200083":Recovery.cast(self,e,u,v,id,sk)
 		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
 		"400032":RowSkills.hurricane(self,e,u,target,legal,sk)
+		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
@@ -669,6 +682,7 @@ func act(id:String,target:String)->Dictionary:
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
 	_age(u)
+	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
 	if fresh_accuracy:
@@ -706,6 +720,8 @@ func auto_step()->Dictionary:
 	elif actor=="hero1" and "600008" in _school_rows:
 		priority=["600005","600008","attack"] if targets("600005").size()>1 else ["600008","600005","attack"]
 		if "600007" in _school_rows and targets("600007").size()>3 and _skill("600007").targets>2:priority.push_front("600007")
+		# Persistent scarce GP is not auto-spent by the generic policy.
+		# A user may intentionally select it in AutoOrders or manual action.
 	elif actor=="hero1" and ("300005" in _school_rows or "300526" in _school_rows or "300054" in _school_rows):
 		var fresh=targets("300005").any(func(x):return int(units[x].get("huabing",0))==0)
 		var sleep_fresh=targets("300526").any(func(x):return int(units[x].get("shura_sleep",0))==0)

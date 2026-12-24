@@ -55,7 +55,7 @@ static func checked_avatar(p:Dictionary,pet:Dictionary,registry,egg_catalog=null
 	if pet.get("origin")=="local_egg_hatch":
 		if egg_catalog==null:return ""
 		var body=egg_catalog.combat_pet(pet,"pet1")
-		if body.is_empty() or not egg_catalog.source_current(str(pet.get("type_id",""))):return ""
+		if body.is_empty() or not egg_catalog.source_current(str(pet.get("type_id","")),pet.get("birth6",{}).get("acquired",{}).get("native_held",false)==true):return ""
 		return str(body.get("source_appearance",""))
 	if registry==null:return ""
 	var type=pet.get("type_id");var avatar=""
