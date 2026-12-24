@@ -242,7 +242,7 @@ func choose_cage_frame(state:int=0)->void:
 func build_roster():
 	var p=panels[2]
 	var line=hbox(p);var title=lbl("出征阵列",19,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;line.add_child(title);line.add_child(lbl("单机双席　／　队伍编排",13))
-	care_button=button("照料本宠",_open_care,line);care_button.tooltip_text="对已选随身幻兽购买或服用原忠诚丹"
+	care_button=button("照料本宠",_open_care,line);care_button.tooltip_text="对已选随身幻兽使用忠诚丹或真实清洁丹"
 	feed_button=button("喂食魔晶/球",_open_feed,line);feed_button.tooltip_text="已选本人宠的原魔晶与经验值球，今日共享5次"
 	var seats=hbox(p)
 	for i in 2:
@@ -648,7 +648,7 @@ func _open_care()->void:
 	if is_instance_valid(care_popup):return
 	var popup=preload("res://app/pet_care_window.gd").new();care_popup=popup;add_child(popup)
 	popup.updated.connect(func(msg):refresh();status.text=msg)
-	popup.open(user_profile,picked_pet,root_path,persist_profile,face_for(user_profile.pets[picked_pet]))
+	popup.open(user_profile,picked_pet,root_path,persist_profile,face_for(user_profile.pets[picked_pet]),birth_ledger)
 
 func _open_feed()->void:
 	if not attached or feed_values.is_empty() or not persist_profile.is_valid() or not user_profile.pets.has(picked_pet):return

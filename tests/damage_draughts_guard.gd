@@ -90,7 +90,7 @@ func run():
 	put(V.LOCAL,'{"damage_bonus_enabled":false}')
 	var snap=v.battle_snapshot(qprofile)
 	ck(snap.hero.has("incoming_reduce_pct") and snap.hero.has("max_hp") and snap.hero.has("spd") and not snap.hero.has("outgoing_damage_pct"),"live independent disable suppresses only attack group despite previously loaded service")
-	var a=A.new();ck(a.load_local(src,"","").ok and a.recipes.size()==74 and not a.recipes.has("10801") and a.recipes.has("10905"),"off only blocks five outgoing recipes, previous29+incoming+sleep survive")
+	var a=A.new();ck(a.load_local(src,"","").ok and a.recipes.size()==76 and not a.recipes.has("10801") and a.recipes.has("10905"),"off only blocks five outgoing recipes, previous29+incoming+sleep survive")
 	put(V.LOCAL,'{"damage_bonus_duration_seconds":2,"damage_reduce_duration_seconds":3}')
 	var short=V.new();short.load_source(src,b);short.clock=v.clock
 	ck(short.active_records(qprofile,"hero",t).outgoing_damage_pct.until==t+1800 and short.active_records(qprofile,"hero",t).incoming_reduce_pct.until==t+1800,"reconfig later doesn't re-time older two paid states")

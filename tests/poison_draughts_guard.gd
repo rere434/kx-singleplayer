@@ -6,7 +6,7 @@ func run():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(1);return
-	ck(model.recipes.size()==79 and model.verified_herbs.size()==199 and model.resist.items.size()==27,"complete real 79 prescriptions,199 original materials,27 actual battle resist medicines")
+	ck(model.recipes.size()==81 and model.verified_herbs.size()==202 and model.resist.items.size()==27,"complete real 81 prescriptions,202 original materials,27 actual battle resist medicines")
 	var points=[3,6,9,12,15,20]
 	for i in 6:
 		var id=str(1100065+i);var rid=str(11401+i);var q=model.recipes.get(rid,{})
@@ -47,7 +47,7 @@ func run():
 	var quote=model.quote(p,"11401","collect",true);var unchanged=p.duplicate(true)
 	put(R.POISON_LOCAL,'{"enabled":false}')
 	ck(quote.ok and not model.commit(p,quote.token,true,func(_x):return {"ok":true}).ok and unchanged==p,"disable after quote rejects stale spend")
-	ck(model.load_local(src,"","").ok and model.recipes.size()==73 and model.recipes.has("11305") and model.recipes.has("11205") and not model.recipes.has("11401"),"disable only six, never touches other groups")
+	ck(model.load_local(src,"","").ok and model.recipes.size()==75 and model.recipes.has("11305") and model.recipes.has("11205") and not model.recipes.has("11401"),"disable only six, never touches other groups")
 	put(R.POISON_LOCAL,'{"full_rounds":4,"resist_pct_per_point":7}')
 	ck(R.for_group(R.POISON).full_rounds==4 and R.for_group(R.POISON).resist_pct_per_point==7 and R.for_group(R.STONE).full_rounds==10,"independent poison rules")
 	put(R.POISON_LOCAL,'{"full_rounds":0}')

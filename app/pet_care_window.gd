@@ -18,6 +18,10 @@ var use={}
 var counts={}
 var portrait:TextureRect
 var closed=false
+var hygiene_popup:Window
+var hygiene_base=""
+var hygiene_birth
+var hygiene_face:Texture2D
 func label(s:String,p:Node,pt:int=16,wrap:bool=false)->Label:
 	var n=Label.new();n.text=s;n.add_theme_font_size_override("font_size",pt)
 	n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
@@ -26,10 +30,10 @@ func button(s:String,p:Node,cb:Callable)->Button:
 	var b=Button.new();b.text=s;b.custom_minimum_size.y=31;b.pressed.connect(cb);p.add_child(b);return b
 func hbox(p:Node)->HBoxContainer:
 	var n=HBoxContainer.new();n.add_theme_constant_override("separation",8);p.add_child(n);return n
-func open(p:Dictionary,key:String,base:String,sink:Callable,face:Texture2D)->void:
+func open(p:Dictionary,key:String,base:String,sink:Callable,face:Texture2D,birth=null)->void:
 	name="PetCareWindow";title="幻兽照料 · 本机补给";min_size=Vector2i(510,376);size=Vector2i(556,414)
 	transient=true;exclusive=true;unresizable=true;close_requested.connect(close)
-	profile=p;picked=key;writer=sink;service.load_source(base)
+	profile=p;picked=key;writer=sink;hygiene_base=base;hygiene_birth=birth;hygiene_face=face;service.load_source(base)
 	var pad=MarginContainer.new();pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+edge,12)
 	add_child(pad)
@@ -58,6 +62,7 @@ func open(p:Dictionary,key:String,base:String,sink:Callable,face:Texture2D)->voi
 	hint=label("先选择丹药及操作。",v,14,true);hint.custom_minimum_size.y=47
 	var actions=hbox(v);approve=button("确认操作",actions,commit);cancel=button("取消核对",actions,discard)
 	var spacer=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;actions.add_child(spacer)
+	if hygiene_birth!=null:button("清洁丹",actions,open_hygiene)
 	button("返回出征",actions,close)
 	refresh()
 	popup_centered()
@@ -91,6 +96,11 @@ func commit()->void:
 	var r=service.commit(profile,q.token,writer);hint.text=r.message
 	refresh()
 	if r.ok:updated.emit(r.message)
+func open_hygiene()->void:
+	if is_instance_valid(hygiene_popup) or not quote.is_empty():return
+	var popup=preload("res://app/pet_hygiene_window.gd").new();hygiene_popup=popup;add_child(popup)
+	popup.updated.connect(func(msg):refresh();updated.emit(msg))
+	popup.open(profile,picked,hygiene_base,hygiene_birth,writer,hygiene_face)
 func close()->void:
 	if closed:return
 	closed=true;service.cancel();quote={};hide();queue_free()

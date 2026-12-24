@@ -128,6 +128,8 @@ func prepare(base:String)->Dictionary:
 static func slot_count(w:int)->int:
 	if w<0 or w>=9:return 0
 	return int(Source.SOLDIERS[w])+int(Source.KINGS[w])+(1 if w==8 else 0)
+func required_slots(w:int)->int:return slot_count(w)
+func lightning_for(w:int)->int:return int(Source.LIGHTNING[w])
 func wave_roster(mode_:String,w:int)->Array:
 	if not verified_rosters.has(mode_) or slot_count(w)==0:return []
 	var source:Array=verified_rosters[mode_];var out=[]
@@ -175,7 +177,7 @@ func _make(w:int,carry:Dictionary)->Dictionary:
 	if not source_current(mode):return no("开战以来原资料内容已变更；终止本次预演，不写档。")
 	var rows=wave_roster(mode,w)
 	var count=rows.size()
-	if count!=slot_count(w) or count==0:return no("本机波次编队不一致。")
+	if count!=required_slots(w) or count==0:return no("本机波次编队不一致。")
 	var copy=Book.new();frozen_book.snapshot_for_battle(copy)
 	if not Formation.extend_disaster(copy.encounter,count):return no("九战独立编队创建失败。")
 	var appearances={}
@@ -211,7 +213,7 @@ func _make(w:int,carry:Dictionary)->Dictionary:
 	if not carry.is_empty() and carry.size()!=actors.size():return no("跨波队伍席位有变化；停止预演。")
 	# Local split: percent of each currently alive allied unit's max/current HP.
 	# This is not a normal attack or original special-effect assertion.
-	var losses=[];var events=[];var percent=int(Source.LIGHTNING[w])
+	var losses=[];var events=[];var percent=lightning_for(w)
 	for id in actors:
 		var u=next.units[id];var before=int(u.hp);var basis=int(u.max_hp if cfg.lightning_basis=="max" else before)
 		var loss=mini(before,maxi(0,roundi(basis*percent*.01))) if before>0 else 0

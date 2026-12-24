@@ -61,7 +61,7 @@ func run():
 	ck(view.hero.has("max_hp") and not view.hero.has("spd"),"on-disk disabled agility blocks only that stat even on previously loaded service")
 	var off=V.new();off.load_source(src,b);off.clock=v.clock
 	ck(off.items.size()==20 and off.active_records(combo,"hero",ts[0]).has("max_hp") and not off.active_records(combo,"hero",ts[0]).has("spd"),"old capacities remain playable with speed disabled")
-	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==74 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
+	var alch=A.new();ck(alch.load_local(src,"","").ok and alch.recipes.size()==76 and alch.recipes.has("10605") and not alch.recipes.has("11001"),"disabled agility doesn't mint unusable advanced ingredients or remove old recipes")
 	put(V.LOCAL,'{"agility_duration_seconds":3,"duration_seconds":1800}')
 	var shorter=V.new();shorter.load_source(src,b);shorter.clock=v.clock
 	ck(shorter.active_records(combo,"hero",ts[0]).spd.until==start+1805 and shorter.active_records(combo,"hero",ts[0]).max_hp.until==start+1800,"future speed duration doesn't rewrite already consumed HP or speed")

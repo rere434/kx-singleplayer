@@ -57,7 +57,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	recipe_scroll=ScrollContainer.new();recipe_scroll.custom_minimum_size=Vector2(0,200);recipe_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;recipe_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;left.add_child(recipe_scroll)
 	var list=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;recipe_scroll.add_child(list)
 	for id in model.IDS:
-		if id in ["10001","10101","10301","10601","10701","10801","10901","11001","11301","11101","11201","11401","12101","11801","11601","11501"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠","11101":"战斗 · 幻兽抗混乱","11201":"战斗 · 幻兽抗石化","11401":"战斗 · 幻兽抗毒","12101":"战外 · 人物永久自由点","11801":"战外 · 人物/元婴永久自由点","11601":"战外 · 经验丹","11501":"战斗 · 抗冰冻"}[id],13,Color("#f4c891"))
+		if id in ["10001","10101","10201","10301","10601","10701","10801","10901","11001","11301","11101","11201","11401","12101","11801","11601","11501"]:_label(list,{"10001":"战斗 · 生命","10101":"战斗 · 法力","10201":"照料 · 清洁","10301":"照料 · 幻兽","10601":"战外 · 生命上限","10701":"战外 · 法力上限","10801":"战外 · 提高直伤","10901":"战外 · 直伤减免","11001":"战外 · 敏捷","11301":"战斗 · 幻兽抗眠","11101":"战斗 · 幻兽抗混乱","11201":"战斗 · 幻兽抗石化","11401":"战斗 · 幻兽抗毒","12101":"战外 · 人物永久自由点","11801":"战外 · 人物/元婴永久自由点","11601":"战外 · 经验丹","11501":"战斗 · 抗冰冻"}[id],13,Color("#f4c891"))
 		if model.recipes.has(id):
 			var b=_button(list,model.recipes[id].name,func():choose(id));b.custom_minimum_size.y=30;choices[id]=b
 		else:
@@ -73,7 +73,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var lower=_margin(self,Color("#523b3c"));formula=_label(lower,"",15,Color("#f5dac0"),true);price_info=_label(lower,"",14,Color("#d9c09e"),true)
 	var actions=HBoxContainer.new();lower.add_child(actions);request_btn=_button(actions,"委托采药",func():propose("collect"));brew_btn=_button(actions,"开炉炼制",func():propose("craft"));confirm=_button(actions,"确认",finish);cancel=_button(actions,"取消",abort)
 	status=_label(lower,"选一张药方，先看已有材料。",14,Color("#ffdda5"),true)
-	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗性丹走辅助道具（抗性丹仅幻兽）；忠诚丹走幻兽照料；临时丹、经验丹及人物／元婴永久属性丹战外背包使用。原幻兽永久丹仍暂停。",11,Color("#dbbca8"),true)
+	sdk_note=_label(self,"原配方；本机借鼎、保成即取。可步行采药或已领奖胜场委托。战斗药与抗性丹走辅助道具（抗性丹仅幻兽）；清洁丹、忠诚丹走幻兽照料；临时丹、经验丹及人物／元婴永久属性丹战外背包使用。原幻兽永久丹仍暂停。",11,Color("#dbbca8"),true)
 	refresh();return verdict
 func new_pot()->TextureRect:
 	var v=TextureRect.new();var img=Image.new();if img.load_svg_from_string(Pot.SVG)==OK:v.texture=ImageTexture.create_from_image(img)
@@ -88,7 +88,8 @@ func refresh():
 		choices[id].text=("◆ " if selected==id else "  ")+str(model.recipes[id].name)
 		choices[id].tooltip_text=model.grade_gate(p,id).message+("；官网丹药%d级"%model.recipes[id].medicine_level)
 	title.text=r.name
-	if r.stat=="experience_pct":desc.text="普通实战本人／元婴／幻兽各自经验 +%d%% · %s（官网逐阶5/10/15/20%%；原5670均100%%）"%[int(r.amount),"指南口径" if model.experience.cfg.mode=="guide" else "客户端表口径"]
+	if r.stat=="cleanliness":desc.text="幻兽脏度 −%d（%s） · 使用时仅消耗实际一枚"%[int(r.amount),"旧官网统一1000" if model.hygiene.cfg.historical_guide_dose else "5670原物品表"]
+	elif r.stat=="experience_pct":desc.text="普通实战本人／元婴／幻兽各自经验 +%d%% · %s（官网逐阶5/10/15/20%%；原5670均100%%）"%[int(r.amount),"指南口径" if model.experience.cfg.mode=="guide" else "客户端表口径"]
 	elif r.stat=="permanent_point":desc.text="永久自由属性点 +1 · %s · 每种每身体一次"%("限人物" if preload("res://game/permanent_draughts.gd").FACTS[r.product][2]=="hero" else "人物／元婴")
 	elif r.stat=="loyalty":desc.text="照料本人幻兽，忠诚 +%d"%r.amount
 	elif r.stat in preload("res://game/vital_draughts.gd").STATS:desc.text="战外服用 · %s +%s（临时）"%[preload("res://game/vital_draughts.gd").stat_title(r.stat),preload("res://game/vital_draughts.gd").amount_text(r.stat,r.amount)]

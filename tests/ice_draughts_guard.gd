@@ -6,9 +6,9 @@ func run():
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(1);return
 	if "--without-trap" in OS.get_cmdline_user_args():
-		ck(not R.ice_source_ok(src) and model.recipes.size()==73 and not model.recipes.has("11501") and model.resist.items.size()==21,"earlier engine without actual ground trap stays closed")
+		ck(not R.ice_source_ok(src) and model.recipes.size()==73+int(model.recipes.has("10201"))+int(model.recipes.has("10202")) and not model.recipes.has("11501") and model.resist.items.size()==21,"earlier engine without actual ground trap stays closed")
 		print("ICE_DRAUGHT_DISABLED_WITHOUT_TRAP ",JSON.stringify({"checks":checks,"failures":fail}));quit(0 if fail.is_empty() else 1);return
-	ck(R.ice_source_ok(src) and model.recipes.size()==79 and model.verified_herbs.size()==199 and model.resist.items.size()==27,"integrated verified trap and 79 actual raw prescriptions,199 herbs,27 resist drugs")
+	ck(R.ice_source_ok(src) and model.recipes.size()==81 and model.verified_herbs.size()==202 and model.resist.items.size()==27,"integrated verified trap and 81 actual raw prescriptions,202 herbs,27 resist drugs")
 	var points=[3,6,9,12,15,20]
 	for i in 6:
 		var id=str(1100071+i);var rid=str(11501+i);var q=model.recipes.get(rid,{})
@@ -51,7 +51,7 @@ func run():
 	var quote=model.quote(p,"11501","collect",true);var unchanged=p.duplicate(true)
 	put(R.ICE_LOCAL,'{"enabled":false}')
 	ck(quote.ok and not model.commit(p,quote.token,true,func(_x):return {"ok":true}).ok and unchanged==p,"disable after preview rejects stale spend")
-	ck(model.load_local(src,"","").ok and model.recipes.size()==73 and model.recipes.has("11406") and not model.recipes.has("11501"),"disable only six ice recipes")
+	ck(model.load_local(src,"","").ok and model.recipes.size()==75 and model.recipes.has("11406") and not model.recipes.has("11501"),"disable only six ice recipes")
 	put(R.ICE_LOCAL,'{"full_rounds":4,"resist_pct_per_point":7}')
 	ck(R.for_group(R.ICE).full_rounds==4 and R.for_group(R.ICE).resist_pct_per_point==7 and R.for_group(R.POISON).full_rounds==10,"independent local points/rounds")
 	put(R.ICE_LOCAL,'{"full_rounds":0}')

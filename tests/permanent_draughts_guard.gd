@@ -21,7 +21,7 @@ func run():
 		if arg.begins_with("--asset-root="):source=arg.trim_prefix("--asset-root=")
 	var a=A.new();var h=H.new();var model=P.new()
 	if not a.load_local(source,"","").ok or not h.prepare(source,13).ok or not model.load_source(source,h):printerr(a.reason," ",model.why);quit(1);return
-	ck(a.recipes.size()==79 and a.verified_herbs.size()==199 and model.items.size()==9 and F.PAUSED_PET.size()==9,"all79 source recipes,199 distinct herbs, nine active human and nine paused pet")
+	ck(a.recipes.size()==81 and a.verified_herbs.size()==202 and model.items.size()==9 and F.PAUSED_PET.size()==9,"all81 source recipes,202 distinct herbs, nine active human and nine paused pet")
 	for id in F.FACTS:
 		var x=F.FACTS[id]
 		var recipes=a.recipes.values().filter(func(r):return r.product==id)
@@ -57,7 +57,7 @@ func run():
 	ck(not Y.status(z).ok,"wrong-body record rejected")
 	put(P.LOCAL,'{"enabled":false}')
 	ck(not model.check(p,"hero","1100102").ok and h.status(p).draught_points==2 and D.view(Y.status(p).data).remaining==0 and Y.stats(Y.status(p).data,Y.policy()).atk>ybase.atk,"disable future use does not remove earned permanent points")
-	ck(a.load_local(source,"","").ok and a.recipes.size()==70,"disable only newly added family")
+	ck(a.load_local(source,"","").ok and a.recipes.size()==72,"disable only newly added family")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(P.LOCAL))
 	ck(a.load_local(source,"","").ok and a.current_grade(p)==9 and a.needed_wins("11805")==7 and a.fee("11805")==40,"true new cap grade9 through seven actual receipt-shaped guard fixture, fee40")
 	var less=p.duplicate(true);less.wins=6;less.claimed.pop_back()

@@ -22,7 +22,7 @@ func run():
 	var book=B.new();book.setup();var p=G.new().setup(book).new_profile()
 	# Isolated guard copies, not normal player saves or victory evidence.
 	p.gold=1000;p.wins=6;p.claimed=["receipt1","receipt2","receipt3","receipt4","receipt5","receipt6"]
-	ck(model.recipes.size()==79 and model.verified_herbs.size()==199,"exact 79+199 from real source")
+	ck(model.recipes.size()==81 and model.verified_herbs.size()==202,"exact 81+202 from real source")
 	ck(model.current_grade(p)==8 and model.grade_gate(p,"10006").ok and model.fee("10006")==36 and model.needed_wins("10006")==6,"local default grade eight gate and fee")
 	var dup=p.duplicate(true);dup.claimed=["same","same","same","same","same","same"]
 	ck(model.earned(dup)==1 and model.current_grade(dup)==3 and not model.grade_gate(dup,"10006").ok,"duplicate receipts cannot unlock high tier")

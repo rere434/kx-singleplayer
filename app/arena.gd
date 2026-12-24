@@ -22,6 +22,7 @@ const ImmortalCompound=preload("res://fx/immortal_compound_presentation.gd")
 const ImmortalAllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const ImmortalArray=preload("res://fx/immortal_array_presentation.gd")
+const ImmortalSever=preload("res://fx/immortal_sever_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
@@ -82,6 +83,7 @@ signal presentation_opened(epoch:int)
 var hot_event_ref:Dictionary={};var dew_event_ref:Dictionary={};var injury_event_ref:Dictionary={}
 var native_flight_refs:Dictionary={}
 var immortal_array_status={}
+var immortal_sever_no_status=false
 var native_array_refs:Dictionary={}
 var trap_recipes:Dictionary={}
 var trap_path_feedback:Dictionary={}
@@ -221,6 +223,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(ImmortalAllyCompound.NAMES)
 	source_skills.merge(GuardFormation.NAMES)
 	source_skills.merge(ImmortalArray.NAMES)
+	source_skills.merge(ImmortalSever.NAMES)
 	source_skills.merge(TigerRainbow.NAMES)
 	source_skills.merge(Demon.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
@@ -232,6 +235,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	native_flight_refs=SecondarySchool.direct_flight_refs(root_path)
 	native_array_refs=SecondarySchool.direct_array_refs(root_path)
 	immortal_array_status=SecondarySchool._match_status_rows(root_path,ImmortalArray.source_status_specs())
+	immortal_sever_no_status=ImmortalSever.actual_absent_status(root_path)
 	trap_recipes=TrapCues.recipes(root_path)
 	control_refs.clear();null_status_verified.clear();control_attempted.clear();control_pending.clear()
 	for k in SecondarySchool.CONTROL.keys()+SecondarySchool.SLEEP_STATUS.keys()+SecondarySchool.PERIODIC.keys()+SecondarySchool.DOT_STATUS.keys()+SecondarySchool.CAP_STATUS.keys():
@@ -633,7 +637,8 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=ImmortalArray.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=ImmortalSever.gain_label(source_state,actor_sources,events,event_i)
+				if gp_note.is_empty():gp_note=ImmortalArray.gain_label(source_state,actor_sources,events,event_i)
 				if gp_note.is_empty():gp_note=Demon.gain_label(source_state,actor_sources,events,event_i)
 				if gp_note.is_empty():gp_note=TigerRainbow.gain_label(source_state,actor_sources,events,event_i)
 				if gp_note.is_empty():gp_note=ImmortalAllyCompound.gain_label(source_state,actor_sources,events,event_i)
@@ -745,6 +750,37 @@ func play_events(events:Array)->void:
 				_after(.15,func():_pop(who,"星煞内伤 −%d"%loss,Color("#ffde59")),[who])
 			# All initial outcomes have already been attached to the exact
 			# original pulses above. No generic duplicate popup/animation.
+			continue
+		if s==ImmortalSever.ID or str(e.get("incoming_skill",""))==ImmortalSever.ID:
+			if k=="cast" and s==ImmortalSever.ID:
+				toast=ImmortalSever.NAME;title_time=1.15
+				var sp=ImmortalSever.plan(source_state,actor_sources,events,event_i)
+				if sp.is_empty() or not actors.has(a) or not actors.has(dst):
+					toast+=" · 仙阶/神力/当前HP实据未核，不播放";continue
+				var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+				var original_ok=immortal_sever_no_status and ImmortalSever.original(grade,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route)
+				toast+=" · %d阶 · 神力−500 · 原当前HP削减%d%% / 上限%d"%[grade,int(e.hp_cut_pct),int(e.hp_cut_cap)]
+				toast+=" · 本机%s"%("直伤管线" if e.damage_mode=="direct_pipeline" else "当前HP直减")
+				if original_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					for miss in _secondary_motion(a,sp.motions,int(flags[a].last_order)):toast+=" · 缺本人动作%d"%miss
+					sk_fx.play_phase(s,"intone",_chest(a),_chest(dst),grade)
+					if sp.contact:
+						sk_fx.play_phase(s,"hit",_chest(a),_chest(dst),grade,{"contacts":[{"id":dst,"pos":_chest(dst)}]})
+						var victim=dst
+						if loaded.get(victim,false) and actors[victim].has_source_action(320):
+							_after(.01,func():_source_cast(victim,320),[a,victim])
+						else:toast+=" · 缺目标自身320"
+					toast+=" · 原主图音NULL；无原持续状态"
+				else:toast+=" · 本阶原路线/无状态源未核，只有实际结果"
+				for j in sp.labels:
+					var outcome=events[j];var who=str(outcome.target);var caption=str(sp.labels[j]);var is_loss=outcome.get("kind")=="damage" and int(outcome.amount)>0
+					if not actors.has(who):continue
+					if is_loss:damage_delays[who]=maxf(.01,float(damage_delays.get(who,0.)))
+					_after(.01,func():_pop(who,caption,Color("#ffde59") if is_loss else Color("#ded0ff")),[a,who])
+				elapsed=.01
+			# Actual HP events already rendered once, no false target attack
+			# for evade/rounding zero, no original FX for local guardian split.
 			continue
 		if ImmortalArray.NAMES.has(s):
 			if k=="cast":
@@ -1384,6 +1420,7 @@ func _skill_name(id:String)->String:
 	if ImmortalDirect.NAMES.has(id):return ImmortalDirect.NAMES[id]
 	if ImmortalCompound.NAMES.has(id):return ImmortalCompound.NAMES[id]
 	if ImmortalAllyCompound.NAMES.has(id):return ImmortalAllyCompound.NAMES[id]
+	if ImmortalSever.NAMES.has(id):return ImmortalSever.NAMES[id]
 	if ImmortalArray.NAMES.has(id):return ImmortalArray.NAMES[id]
 	if GuardFormation.NAMES.has(id):return GuardFormation.NAMES[id]
 	if TigerRainbow.NAMES.has(id):return TigerRainbow.NAMES[id]

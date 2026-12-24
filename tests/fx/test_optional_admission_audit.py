@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from pathlib import Path
 HERE=Path(__file__).resolve().parents[2];sys.path.insert(0,str(HERE/"tools"))
-from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,LINGXIAO,SCHEMA,diff_rows,output_guard,counts,run_policy
+from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,LINGXIAO,DEW,SCHEMA,diff_rows,output_guard,counts,run_policy
 
 def row(passive=False,hash_="a"):
     return {"scope":"ordinary_school","passive":passive,"source_route_sha256":hash_}
@@ -45,6 +45,16 @@ class OptionalAdmissionAudit(unittest.TestCase):
         self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO)
         self.assertEqual(len(e),39)
         self.assertEqual(o["immortal_arrays.local.json"],{"lingxiao_mode":"actual_5670"})
+    def test_dew_client_and_historical_rank_tail_only(self):
+        for mode in ("client_table","historical_guide"):
+            o,e=POLICIES["dew-"+mode.replace("_","-")]
+            self.assertEqual(o,{"school_healing_ranks.local.json":{"dew_conflict_mode":mode}})
+            self.assertEqual(e,{f"200083:{i}":False for i in range(6,13)})
+            self.assertNotIn("200083:5",e)
+        o,e=POLICIES["reviewed-client-modes-with-dew"]
+        self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW)
+        self.assertEqual(len(e),46)
+        self.assertEqual(o["school_healing_ranks.local.json"],{"dew_conflict_mode":"client_table"})
     def test_no_passive_promotion_to_active(self):
         base={"rows":{}}
         d=diff_rows(base,{"rows":{k:row(False) for k in PASSIVE_TAIL}},PASSIVE_TAIL)

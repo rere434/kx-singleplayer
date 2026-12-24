@@ -13,6 +13,7 @@ const Compound=preload("res://fx/immortal_compound_presentation.gd")
 const AllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const ImmortalArray=preload("res://fx/immortal_array_presentation.gd")
+const ImmortalSever=preload("res://fx/immortal_sever_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
@@ -68,7 +69,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return ImmortalArray.NAMES.has(id) or Demon.NAMES.has(id) or TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return ImmortalSever.NAMES.has(id) or ImmortalArray.NAMES.has(id) or Demon.NAMES.has(id) or TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:

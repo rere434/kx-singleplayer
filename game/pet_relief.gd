@@ -8,21 +8,28 @@ const FIRST_CAP=9
 const CFG="res://rules/pet_relief.json"
 const OVERRIDE="user://pet_relief.local.json"
 var policy={};var bank={};var keys=[];var auto_keys=[];var labels={};var affiliation={};var origin="";var last_manual=-1
+var last_manual_receipt:Dictionary={}
 var entered=[];var change_round=-1;var owner_level=0;var error=""
 static func bad(message:String)->Dictionary:return {"ok":false,"message":message}
-static func policy_data()->Dictionary:
-	var p=JSON.parse_string(FileAccess.get_file_as_string(CFG))
-	if not p is Dictionary:return {}
-	if FileAccess.file_exists(OVERRIDE):
-		var f=FileAccess.open(OVERRIDE,FileAccess.READ);if f==null or f.get_length()>16384:return {}
-		var o=JSON.parse_string(f.get_as_text());if not o is Dictionary:return {}
-		for k in o:
-			if k not in ["manual","auto_on_ko","consume_owner_turn","first_echelon_manual"] or not o[k] is bool:return {}
-		p.merge(o,true)
-	if p.size()!=5 or p.get("schema")!="kx.pet-relief/1":return {}
-	for k in ["manual","auto_on_ko","consume_owner_turn","first_echelon_manual"]:
+static func parse_policy(defaults,over)->Dictionary:
+	if not defaults is Dictionary or not over is Dictionary:return {}
+	var p=defaults.duplicate()
+	if p.size()!=7 or p.get("schema")!="kx.pet-relief/2":return {}
+	for k in over:
+		if k=="schema" or not p.has(k):return {}
+		p[k]=over[k]
+	# Old explicit unified policy is a user choice; do not reinterpret its true/false.
+	if over.has("consume_owner_turn") and not over.has("cost_mode"):p.cost_mode="uniform"
+	if p.get("cost_mode") not in ["historical_2009","uniform"]:return {}
+	for k in ["manual","auto_on_ko","consume_owner_turn","first_echelon_manual","recall_consumes_turn"]:
 		if not p.get(k) is bool:return {}
 	return p
+static func policy_data()->Dictionary:
+	var over={}
+	if FileAccess.file_exists(OVERRIDE):
+		var f=FileAccess.open(OVERRIDE,FileAccess.READ);if f==null or f.get_length()>16384:return {}
+		over=JSON.parse_string(f.get_as_text())
+	return parse_policy(JSON.parse_string(FileAccess.get_file_as_string(CFG)),over)
 static func ranked(p:Dictionary)->Array:
 	if not p.get("pets") is Dictionary:return []
 	var a=["",""]
@@ -98,7 +105,7 @@ static func register_first(p:Dictionary,key:String,writer:Callable,seat:int=0)->
 	if not r is Dictionary or not r.get("ok",false):return bad("未能保存第一梯队设置，没有改动。")
 	p.clear();p.merge(copy,true);return {"ok":true,"message":msg,"persisted":true}
 func prepare(sim,p:Dictionary,registry)->bool:
-	policy=policy_data();bank={};keys=[];auto_keys=[];labels={};entered=[];affiliation={};error="";last_manual=-1;change_round=-1
+	policy=policy_data();last_manual_receipt={};bank={};keys=[];auto_keys=[];labels={};entered=[];affiliation={};error="";last_manual=-1;change_round=-1
 	if policy.is_empty() or not p.get("pets") is Dictionary or not sim.units.has("pet1") or registry==null or not sim.units.has("hero1"):return false
 	var ranked_keys=ranked(p);var first_keys=first(p)
 	if ranked_keys.size()!=2 or first_keys.size()!=FIRST_CAP:return false
@@ -121,6 +128,12 @@ func prepare(sim,p:Dictionary,registry)->bool:
 		if deputy>=0:auto_keys.append(k);labels[k]="第%d副将"%(deputy+1)
 		else:labels[k]="第一梯队 %d"%(first_keys.find(k)+1)
 	return not keys.is_empty()
+func turn_quote(id:String)->Dictionary:
+	if policy.is_empty() or id.is_empty():return {}
+	var category="origin" if id==origin else ("deputy" if id in auto_keys else ("first" if id in keys else ""))
+	if category=="":return {}
+	var spent=policy.consume_owner_turn if policy.cost_mode=="uniform" else (policy.recall_consumes_turn if category=="origin" else category=="first")
+	return {"group":category,"owner_turn_spent":bool(spent),"cost_mode":str(policy.cost_mode),"evidence":"explicit_uniform_local" if policy.cost_mode=="uniform" else ("recall_local" if category=="origin" else "historical_2009")}
 func options(sim)->Array:
 	var out=[];var pool=keys.duplicate()
 	if not origin in pool:pool.append(origin)
@@ -134,12 +147,14 @@ func _replace(sim,key:String,reason:String)->Dictionary:
 	preload("res://game/frontback.gd").inherit_position(from,next)
 	bank.erase(key);bank[str(from.source_pet_id)]=from;sim.units.pet1=next;change_round=sim.round_no
 	if not key in entered:entered.append(key)
-	return {"kind":"pet_swap","actor":"hero1","target":"pet1","amount":0,"skill":"relief","previous_id":from.source_pet_id,"new_id":key,"previous_appearance":from.source_appearance,"new_appearance":next.source_appearance,"reason":reason}
+	return {"kind":"pet_swap","actor":"hero1","target":"pet1","amount":0,"skill":"relief","previous_id":from.source_pet_id,"new_id":key,"previous_appearance":from.source_appearance,"new_appearance":next.source_appearance,"previous_uid":str(from.get("birth_source_uid",from.get("assist_uid",""))),"new_uid":str(next.get("birth_source_uid",next.get("assist_uid",""))),"physical_slot":preload("res://game/frontback.gd").slot(next),"reason":reason}
 func manual(sim,id:String,token:String)->Dictionary:
 	if not ready(sim) or token!=ticket(sim) or not bank.has(id) or not affiliation.get(id,false) or bank[id].hp<=0:return bad("本回合不能这样召唤；没有消耗行动。")
-	var event=_replace(sim,id,"manual");last_manual=sim.round_no;var e=[event]
-	sim.last_message="召唤 · "+str(sim.units.pet1.name)+"接替主战位。"
-	if policy.consume_owner_turn:
+	var cost=turn_quote(id)
+	if cost.is_empty():return bad("未确认这只个体的召唤梯队，本回合未动。")
+	var event=_replace(sim,id,"manual");event.merge(cost,true);last_manual=sim.round_no;event.round=last_manual;last_manual_receipt=event.duplicate(true);var e=[event]
+	sim.last_message="召唤 · "+str(sim.units.pet1.name)+"接替主战位。"+("本次占用主人行动。" if cost.owner_turn_spent else "主人仍可行动。")
+	if cost.owner_turn_spent:
 		sim._age(sim.units.hero1);sim._advance(e)
 	if sim.result!="":sim._ev(e,"end","","","")
 	return {"ok":true,"events":e,"result":sim.result,"message":sim.last_message}

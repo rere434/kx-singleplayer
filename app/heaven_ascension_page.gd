@@ -1,0 +1,95 @@
+extends VBoxContainer
+## Local flow grounded in official Tianxian flow chart; native battle UI and
+## original enemy appearances are separate, not claimed original Tianxian scene.
+signal back_requested
+signal refresh_requested
+signal start_requested
+const Rec=preload("res://game/heaven_ascension_record.gd")
+const Points=preload("res://game/heaven_points.gd")
+var model
+var profile:Dictionary
+var writer:Callable
+var status:Label
+var confirm:ConfirmationDialog
+var pending={}
+var controls={}
+func label_(parent:Node,t:String,sz:int=15)->Label:
+	var l=Label.new();l.text=t;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",sz);parent.add_child(l);return l
+func button_(parent:Node,t:String,cb:Callable)->Button:
+	var b=Button.new();b.text=t;b.custom_minimum_size.y=36;b.pressed.connect(cb);parent.add_child(b);return b
+func setup(m,p:Dictionary,w:Callable):
+	name="HeavenAscensionPage";model=m;profile=p;writer=w;add_theme_constant_override("separation",8)
+	var top=HBoxContainer.new();add_child(top);var title=label_(top,"天仙一阶 · 本机九场晋升",24);title.size_flags_horizontal=SIZE_EXPAND_FILL
+	button_(top,"返回资源台",func():back_requested.emit())
+	status=label_(self,"原天仙一阶真实原表21、双172；原九场地图与敌阵未证，不冒称官服复刻。")
+	confirm=ConfirmationDialog.new();confirm.name="HeavenActionConfirm";add_child(confirm);confirm.confirmed.connect(_commit)
+	var scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;add_child(scroll)
+	var area=VBoxContainer.new();area.size_flags_horizontal=Control.SIZE_EXPAND_FILL;area.add_theme_constant_override("separation",8);scroll.add_child(area)
+	var c=model.context(p)
+	if not c.ok:status.text=c.message;return
+	label_(area,"当前实际 %s（原%d）  人物 %d / 172　元婴 %d / 172"%( [c.rank.source.name,c.rank.rank,c.hero_level,c.yuan_level]),19)
+	label_(area,"前九次真实飞升 → 双172 → 购/兑一件飞升令·天仙 → 真消费一次 → 独立九胜 → 保存待飞升 → 确认原21。原新上限2358、回复列19，现有神力不赠。")
+	var icon=model.item_icons.get(Rec.TOKEN,{}).get("texture",null)
+	if icon!=null:
+		var pic=TextureRect.new();pic.texture=icon;pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;pic.custom_minimum_size=Vector2(54,54);pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pic.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;area.add_child(pic)
+	else:label_(area,"飞升令原DDS缺源时只显示原物名，不借其它图。")
+	if c.rank.rank==Rec.GRADE:
+		label_(area,"已实际获得天仙原21；目前后续22+未接，不重复消费、晋升或重发地仙点。",18)
+		var pt=Points.status(p,model.root_path)
+		if not pt.ok:label_(area,pt.message);return
+		label_(area,"天仙独立原次数 %d/%d、剩%d（不属于地仙20或元婴）"%[pt.spent,pt.limit,pt.remaining],18)
+		var grid=GridContainer.new();grid.columns=3;area.add_child(grid)
+		for k in Points.FIELDS:
+			label_(grid,Points.LABEL[k]);label_(grid,"已用%d，本机每次+%d"%[int(pt.record.points[k]),int(pt.record.coeff[k])])
+			var spin=SpinBox.new();spin.min_value=0;spin.max_value=pt.remaining;spin.step=1;spin.editable=pt.remaining>0;grid.add_child(spin);controls[k]=spin
+		var allocate=button_(area,"确认天仙独立属性分配",func():
+			var delta=Points.empty_vector()
+			for k in controls:delta[k]=int(controls[k].value)
+			ask("points","确认独立天仙配点？不变旧地仙及元婴点。",delta))
+		allocate.name="HeavenAllocate";allocate.disabled=pt.remaining<=0
+		return
+	if not model.cfg.allow_local:
+		status.text="严格原链默认关闭。需在本机参数中启用明确九战原种替代；已经真实消费的令、进度与晋升保留。"
+		return
+	if not c.roster_ready:
+		status.text="六种原身体未齐，本页不购买或消耗。可保留合法已购令，待资源实际齐再用。"
+		return
+	label_(area,"九场独立本机参数：敌人数 "+str(model.cfg.counts)+" / 雷百分比 "+str(model.cfg.lightning)+" / 波间 "+str(model.cfg.between_waves)+"。这些不是原服务器编队或雷击证据。")
+	var e=model.token.eligibility(p,model.cfg)
+	if not e.ok:status.text=e.message;return
+	if not c.state.exists:
+		var mode=str(model.cfg.payment_mode);var price=Rec.price_for(model.cfg);var ledger=Rec.payment_ledger(p,mode);var balance=int(ledger.get("earned",0))-int(ledger.get("spent",0))
+		label_(area,"原商城货位2001994、原uEmoneyPrice=980；原贡献兑换价无实证。当前"+("原价980灵石" if mode=="source_spirit" else "明确本机贡献%d（非原价）"%price)+"，实际余额%d。"%balance,18)
+		var purchase=button_(area,"购飞升令（原980灵石）" if mode=="source_spirit" else "兑飞升令（明确本机贡献）",func():ask("buy","确认扣实际%d%s，购入唯一一件原飞升令并保存付款收据？不领取仙阶。"%[price,"灵石" if mode=="source_spirit" else "本机贡献（非原价）"]))
+		purchase.name="HeavenBuy";purchase.disabled=not model.token.preview(p,mode,false).ok
+		return
+	var record=c.state.record
+	if record.policy!=model.cfg:
+		status.text="购得令时的本机参数已变化，恢复原同一参数才能续；既有真实付款/库存不丢。";return
+	label_(area,"真实已付款原令；实际 %d %s，原收据序列%s。当前：%s"%[record.purchase.price,"灵石" if record.purchase.currency=="source_spirit" else "本机贡献（非原价）",str(record.purchase.serial),record.phase])
+	match record.phase:
+		"token":
+			var b=button_(area,"使用实际天仙飞升令",func():ask("use","只消耗本次实际购得一件令，确认后才可进入9场本机替代。尚不获资格。"));b.name="HeavenUse"
+		"ready":
+			var b=button_(area,"开始独立天仙九战",func():ask("start","使用已消耗的实际资格挑战9场本机原种替代，失败/中途退出不授仙阶，严格无普通奖励。"));b.name="HeavenStart"
+		"pending":
+			var b=button_(area,"确认真实本机天仙晋升",func():ask("ascend","已获并保存真实9胜，确认原天仙一阶21。保持原神力余额/赚取/消耗，新增独立5次数，不重复地仙20。"));b.name="HeavenAscend"
+		"failed":status.text="实际失败锁定；本机尚未实现官方转世或雪魄冰晶失败任务奖励，不自动升仙。"
+func ask(op:String,text:String,delta:Dictionary={}):
+	pending={"op":op,"snapshot":profile.duplicate(true),"delta":delta.duplicate(true)}
+	confirm.title="本机真实天仙操作";confirm.dialog_text=text;confirm.ok_button_text="确认";confirm.popup_centered(Vector2i(400,220))
+func _commit():
+	if pending.is_empty() or profile!=pending.snapshot or not writer.is_valid():pending={};status.text="确认已过期，未交易。";return
+	var q=pending;pending={}
+	if q.op=="start":start_requested.emit();return
+	var r={}
+	match q.op:
+		"buy":r=model.buy(profile)
+		"use":r=model.use_token(profile)
+		"ascend":r=model.ascend(profile)
+		"points":r=Points.preview(profile,model.root_path,q.delta)
+	if not r.get("ok",false):status.text=str(r.get("message","原资格不足，未保存。"));return
+	var ack=writer.call(r.profile)
+	if not ack is Dictionary or not ack.get("ok",false):status.text="实际存档写入失败，原材料、灵石、贡献、配点与资格不变。";return
+	profile.clear();profile.merge(r.profile,true)
+	status.text=r.message;refresh_requested.emit()

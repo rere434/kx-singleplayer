@@ -21,6 +21,7 @@ RAINBOW={f"500056:{n}":False for n in range(1,13)}
 DEMON={f"600004:{n}":False for n in range(1,13)}
 DEMON_MODES=("actual_5670","current_explain","historical_guide")
 LINGXIAO={f"100023:{n}":False for n in range(1,13)}
+DEW={f"200083:{n}":False for n in range(6,13)}
 POLICIES={
     "wangyue-client-star":({"wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},PASSIVE_TAIL),
     "wangyue-historical-base3":({"wangyue_passive_ranks.local.json":{"target_mode":"historical_base3"}},PASSIVE_TAIL),
@@ -51,6 +52,17 @@ POLICIES["lingxiao-actual-with-demon-rainbow-client-star"]=(
     {**POLICIES["demon-actual-with-rainbow-client-star"][0],
      "immortal_arrays.local.json":{"lingxiao_mode":"actual_5670"}},
     DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO)
+# Original sixth-grade Dew cost and upper late-rank heal caps conflict.
+# Explicit client_table is the reviewed current-source choice for the
+# joint highest-coverage probe. Keep historical separately selectable.
+POLICIES.update({
+    "dew-"+mode.replace("_","-"):({"school_healing_ranks.local.json":{"dew_conflict_mode":mode}},DEW)
+    for mode in ("client_table","historical_guide")
+})
+POLICIES["reviewed-client-modes-with-dew"]=(
+    {**POLICIES["lingxiao-actual-with-demon-rainbow-client-star"][0],
+     "school_healing_ranks.local.json":{"dew_conflict_mode":"client_table"}},
+    DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO|DEW)
 SCHEMA="kx.fx-admitted-optional-policy-audit/2"
 
 def counts(rows):
@@ -82,7 +94,7 @@ def validate_default(base,commit,raw):
         source=raw[k]
         if canonical(route(source))!=v.get("source_route_sha256"):raise ValueError("baseline original route changed: "+k)
         if isinstance(source.get("strNameEffect"),str) and name_hash(source["strNameEffect"])!=v.get("source_name_effect_sha256"):raise ValueError("baseline original name source changed: "+k)
-    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()|LINGXIAO.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
+    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()|LINGXIAO.keys()|DEW.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
 
 def original_evidence(raw,keys):
     out={}
@@ -162,6 +174,11 @@ def main():
                 mode=override["immortal_arrays.local.json"]["lingxiao_mode"]
                 d["lingxiao_policy_scope"]={"mode":mode,"expected_local_god_rank":16 if mode=="actual_5670" else 19,
                     "original_guard_minimum_stars":12,"note":"Admission coverage proves exact original ordinary grades, not a particular player's guard, deity qualification or actual cast."}
+            if "school_healing_ranks.local.json" in override:
+                mode=override["school_healing_ranks.local.json"]["dew_conflict_mode"]
+                d["dew_policy_scope"]={"mode":mode,"expected_ordinary_grade_VI_MP":253 if mode=="client_table" else 235,
+                    "expected_ordinary_grade_X_XII_heal_cap":None if mode=="client_table" else 3000,
+                    "note":"Source explanation lacks late-rank cap in client_table. Admission coverage verifies exact source rank rows, not the real chosen heal amount."}
             result["policies"][name]=d
             result["pending_policies"].remove(name)
             path_guard(output);atomic_json(output,result)

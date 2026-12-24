@@ -42,6 +42,9 @@ func run():
 	if not ck(await owner_swap("pet2"),"manual summon at owner's action through visible confirmation"):finish();return
 	ck(sim.units.pet1.source_appearance=="monster_146" and sim.units.pet1.source_type=="311700" and sim.units.pet1.name=="BOSS树妖" and sim.units.pet1.skills!=first.skills and sim.units.pet2.source_pet_id=="pet1","genuine tree stats, skills and skin, stable other pet")
 	ck(not rot.manual(sim,"feed1",q).ok and not sim.actor=="pet1" and old_mem==FileAccess.get_file_as_bytes(SLOT),"stale confirm rejected; incoming pet gets no instant extra move, no write")
+	if sim.actor=="hero1":
+		if not ck(not rot.ready(sim),"free deputy summon still limited to one per owner round"):finish();return
+		ui.handle_turn(sim.act("defend","hero1"))
 	if not ck(await wait_for_owner(),"next owner command"):finish();return
 	ck(ui.stage.actors.pet1.unit_id=="monster_146" and ui.stage.loaded.pet1 and ui.stage.actor_sources.pet1=="monster_146","verified original tree mesh actually replaced previous projected avatar")
 	var tree=sim.units.pet1.duplicate(true);var prev_r=sim.round_no

@@ -58,8 +58,12 @@ static func preview(p:Dictionary,base:String,delta:Dictionary)->Dictionary:
 	return {"ok":true,"profile":after,"delta":delta.duplicate(true),"rank":s.rank,"config":s.config,"message":"已使用%d次本机仙阶独立分配；原表次数、增益为明确本机默认。"%sum(delta)}
 static func bonus(p:Dictionary,base:String)->Dictionary:
 	var out=empty_vector()
-	if not p.has(KEY):return out
-	var s=status(p,base)
-	if not s.ok:return out
-	for k in FIELDS:out[k]=int(s.record.points[k])*int(s.record.coeff[k])
+	if p.has(KEY):
+		var s=status(p,base)
+		if not s.ok:return out
+		for k in FIELDS:out[k]=int(s.record.points[k])*int(s.record.coeff[k])
+	var Heaven=load("res://game/heaven_points.gd")
+	if p.has(Heaven.KEY):
+		var b=Heaven.bonus(p,base)
+		for k in FIELDS:out[k]+=int(b[k])
 	return out

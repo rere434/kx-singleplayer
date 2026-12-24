@@ -4,6 +4,7 @@ const Role=preload("res://game/role_creation.gd")
 const Keeper=preload("res://game/city_pet_keeper.gd")
 const Source=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
+const Hygiene=preload("res://game/pet_hygiene.gd")
 const Custody=preload("res://game/mature_egg_custody.gd")
 const FIELD="local_hygiene_v1";const RECEIPT="local_roster_bath_v1";const RULE="res://rules/roster_bath.json";const OVER="user://roster_bath.local.json";const COIN=10000
 var source="";var birth;var onsite=false;var anchor=false;var serial=0;var ticket={};var bound={}
@@ -45,12 +46,7 @@ func open(path:String,ledger,world:Dictionary={},talk:bool=false):
 	source=path;birth=ledger;anchor=npc_identity(path);onsite=at_npc(world,talk);cancel()
 func access(entry:String)->bool:
 	var c=config();return anchor and not c.is_empty() and ((entry=="npc" and onsite) or (entry=="offsite" and c.allow_offsite_test_counter))
-static func row(pet:Dictionary)->Dictionary:
-	var uid=str(pet.get("birth6",{}).get("uid","")) if pet.get("birth6") is Dictionary else ""
-	if not pet.has(FIELD):return {"ok":true,"known":false,"uid":uid,"text":"未记录"}
-	var x=pet[FIELD]
-	if not x is Dictionary or x.size()!=4 or not Role._exact_int(x.get("v"),1,1) or uid=="" or x.get("uid")!=uid or not Role._exact_int(x.get("value"),0,0) or not Role._exact_int(x.get("batch"),1,100000000):return no("清洁记录与个体不一致")
-	return {"ok":true,"known":true,"uid":uid,"text":"焕然一新 · 0"}
+static func row(pet:Dictionary)->Dictionary:return Hygiene.observe(pet)
 static func price_row_ok(a,expected:int)->bool:
 	return a is Array and a.size()==5 and Role._exact_int(a[0],expected,expected) and Role._exact_int(a[1],COIN,COIN) and Role._exact_int(a[2],1,COIN) and Role._exact_int(a[3],local_cost(int(a[2])),local_cost(int(a[2]))) and Role._exact_int(a[4],1,64)
 static func last(p:Dictionary)->Dictionary:
@@ -80,9 +76,9 @@ func batch(p:Dictionary)->Dictionary:
 		var b=birth.inspect(pet);if not b.ok:return no("随身栏存在未核实出生的个体，保留旧数据，不整队扣款。")
 		var uid=str(b.uid);var why=Custody.conflict(p,k,uid,"roster",k)
 		if why!="" or seen.has(uid):return no(why if why!="" else "随身存在重复个体。")
-		seen[uid]=true;var val=row(pet);if not val.ok or (val.known and int(pet[FIELD].batch)>hist.n):return no("历史清洁数据异常，不改任何个体。")
-		change=change or not val.known
-		result.append({"key":k,"uid":uid,"name":str(pet.get("name","")),"known":val.known})
+		seen[uid]=true;var val=row(pet);if not val.ok or int(val.get("batch",0))>hist.n:return no("历史清洁数据异常，不改任何个体。")
+		change=change or not val.known or int(val.value)>0
+		result.append({"key":k,"uid":uid,"name":str(pet.get("name","")),"known":val.known,"value":val.value,"text":val.text})
 	return {"ok":true,"n":hist.n,"rows":result,"change":change}
 func quote(p:Dictionary,entry:String)->Dictionary:
 	cancel()
@@ -93,16 +89,17 @@ func quote(p:Dictionary,entry:String)->Dictionary:
 	var rate=int(c.original_coins_per_local_coin);var fee=local_cost(rate)
 	if not Role._exact_int(p.get("gold"),fee,2100000000):return no("普通币不足%d，未清洁也未扣费。"%fee)
 	if q.n>=100000000 or last(p).history.size()>=4096:return no("本机收据序号已满，不能覆盖旧记录。")
-	serial+=1;bound=p;ticket={"token":serial,"entry":entry,"rows":q.rows,"n":q.n+1,"before":p.duplicate(true),"fee":fee,"rate":rate}
+	serial+=1;bound=p;ticket={"token":serial,"entry":entry,"rows":q.rows,"n":q.n+1,"before":p.duplicate(true),"fee":fee,"rate":rate,"hygiene_cfg":Hygiene.config()}
 	return {"ok":true,"token":serial,"rows":q.rows,"message":"原价10000金币；本机 %d:1，实付%d普通币，为当前随身%d只幻兽清洁。确认付款？"%[rate,fee,q.rows.size()]}
 func cancel():ticket={};bound={}
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if ticket.is_empty() or ticket.token!=token or not is_same(p,bound) or not writer.is_valid():return no("没有有效确认，不扣钱。")
 	var t=ticket;cancel();if p!=t.before or not npc_identity(source) or not access(t.entry):return no("角色、柜台或配置已变化；请重新确认。")
-	var newcfg=config();if newcfg.is_empty() or int(newcfg.original_coins_per_local_coin)!=t.rate:return no("报价后本机折算已变，请重新确认。")
+	var newcfg=config();if newcfg.is_empty() or int(newcfg.original_coins_per_local_coin)!=t.rate or Hygiene.config()!=t.hygiene_cfg:return no("报价后本机折算已变，请重新确认。")
 	var q=batch(p);if not q.ok or not q.change or q.rows!=t.rows or q.n+1!=t.n or not Role._exact_int(p.get("gold"),int(t.fee),2100000000):return no("随身名单、状态或余额已变，不扣钱。")
 	var d=p.duplicate(true);var ids=[]
 	for a in t.rows:
+		Hygiene.washed(d.pets[a.key],t.n,t.hygiene_cfg)
 		d.pets[a.key][FIELD]={"v":1,"uid":a.uid,"value":0,"batch":t.n};ids.append(a.uid)
 	var history=last(p).history.duplicate(true);history.append([t.n,COIN,t.rate,t.fee,ids.size()]);d[JOURNAL]=history
 	d.gold=int(p.gold)-int(t.fee);d[RECEIPT]={"v":2,"n":t.n,"paid":t.fee,"original":COIN,"divisor":t.rate,"npc":"4189","uids":ids}

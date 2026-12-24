@@ -1,1 +1,1 @@
-{"schema":"kx.pet-relief/1","manual":true,"auto_on_ko":true,"consume_owner_turn":true,"first_echelon_manual":true}
+{"schema":"kx.pet-relief/2","manual":true,"auto_on_ko":true,"consume_owner_turn":true,"first_echelon_manual":true,"cost_mode":"historical_2009","recall_consumes_turn":true}

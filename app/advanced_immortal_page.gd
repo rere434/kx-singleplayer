@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Source-inspired local operations, not a claim of native quest scene/HUD.
 signal back_requested
 signal refresh_requested
+signal heaven_requested
 signal fight_requested(kind:String)
 const Logic=preload("res://game/local_immortal_progression.gd")
 const Points=preload("res://game/immortal_points.gd")
@@ -32,7 +33,8 @@ func setup(m,p:Dictionary,save_:Callable):
 	var area=VBoxContainer.new();area.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(area);area.add_theme_constant_override("separation",8)
 	var complete=bool(e.get("complete",false))
 	if complete:
-		label_(area,"当前本机第九地仙阶已到；更高天仙独立晋升未开放，不重复授资格。可继续分配本阶原表允许的独立仙阶次数。",19)
+		label_(area,"当前第九地仙履历完整；天仙使用独立真实资格、飞升令与九场替代，不重复授地仙次数。",19)
+		var go=button_(area,"天仙 · 本机晋升",func():heaven_requested.emit());go.name="OpenHeavenAscension"
 	else:
 		label_(area,"下一阶：%s（%d）　人物 %d/%d　元婴 %d/%d"%[e.next.name,e.target,e.hero_level,e.next.hero_req,e.yuan_level,e.next.yuan_req],19)
 		label_(area,"真实普通斗法的元婴经验可自然增长至下一原阶要求。原始级别、原属性次数与本机配点增量分开。")

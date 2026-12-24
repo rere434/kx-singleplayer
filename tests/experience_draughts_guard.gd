@@ -29,7 +29,7 @@ func run():
 	book.load_accessories(source);book.load_quality(source);book.load_sockets(source);book.load_durability(source);book.armor.load_local(source)
 	growth=Growth.new().setup(book);growth.load_birth_source(source);book.vital_effects.load_source(source,growth.initials)
 	model=Dose.new();var recipe=Alchemy.new()
-	if not ck(model.load_source(source,growth.initials) and recipe.load_local(source,"","").ok and recipe.recipes.size()==79 and recipe.verified_herbs.size()==199 and model.items.size()==4,"exact 4 original products and 79 total recipes, 199 real herbs"):finish();return
+	if not ck(model.load_source(source,growth.initials) and recipe.load_local(source,"","").ok and recipe.recipes.size()==81 and recipe.verified_herbs.size()==202 and model.items.size()==4,"exact 4 original products and 81 total recipes, 202 real herbs"):finish();return
 	if "--atomic-only" in OS.get_cmdline_user_args():
 		atomic_check();return
 	for i in 4:
@@ -96,7 +96,7 @@ func run():
 	put(Dose.LOCAL,{"enabled":false})
 	fresh=Dose.new()
 	ck(not fresh.load_source(source,growth.initials) and fresh.load_source(source,growth.initials,true) and fresh.active_record(p,"hero",fresh.now()).pct==20 and not fresh.available_item("1100077"),"future disable preserves paid effect but locks new use")
-	ck(recipe.load_local(source,"","").ok and recipe.recipes.size()==75,"disable removes only four new recipes")
+	ck(recipe.load_local(source,"","").ok and recipe.recipes.size()==77,"disable removes only four new recipes")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Dose.LOCAL));model=Dose.new();model.load_source(source,growth.initials)
 	await relief_check()
 	source_variant(recipe)

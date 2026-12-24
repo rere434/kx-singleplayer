@@ -21,7 +21,7 @@ func run():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(1);return
-	ck(model.recipes.size()==79 and model.verified_herbs.size()==199 and model.resist.items.size()==27,"complete real 79 recipes,199 original material variants,27 native resistance medicines")
+	ck(model.recipes.size()==81 and model.verified_herbs.size()==202 and model.resist.items.size()==27,"complete real 81 recipes,202 original material variants,27 native resistance medicines")
 	var points=[3,5,7,8,9]
 	for g in [R.STONE,R.CONFUSION]:
 		for i in 5:
@@ -69,7 +69,7 @@ func run():
 	var quote=model.quote(p,"11201","collect",true);var prior=p.duplicate(true)
 	put(R.CONTROL_LOCAL,'{"stone_enabled":false}')
 	ck(quote.ok and not model.commit(p,quote.token,true,func(_x):return {"ok":true}).ok and prior==p,"one-group disable after preview blocks only that stale action")
-	ck(model.load_local(src,"","").ok and model.recipes.size()==74 and model.recipes.has("11105") and model.recipes.has("11305") and not model.recipes.has("11201"),"only disabled stone chain removed; sleep and confusion preserved")
+	ck(model.load_local(src,"","").ok and model.recipes.size()==76 and model.recipes.has("11105") and model.recipes.has("11305") and not model.recipes.has("11201"),"only disabled stone chain removed; sleep and confusion preserved")
 	put(R.CONTROL_LOCAL,'{"stone_full_rounds":6,"confusion_resist_pct_per_point":2}')
 	ck(R.for_group(R.STONE).full_rounds==6 and R.for_group(R.CONFUSION).resist_pct_per_point==2 and R.for_group(R.SLEEP).full_rounds==10,"separate locally tunable durations and point conversion")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(R.CONTROL_LOCAL))

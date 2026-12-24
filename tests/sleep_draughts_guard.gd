@@ -23,7 +23,7 @@ func run():
 	ck(medicines.load_source(src) and medicines.items.size()==27,"all 27 raw original resistance items; five sleep separately checked")
 	var model=A.new()
 	if not model.load_local(src,"","").ok:printerr(model.reason);quit(2);return
-	ck(model.recipes.size()==79 and model.verified_herbs.size()==199,"all 79 original recipes + 199 exact raw herbs")
+	ck(model.recipes.size()==81 and model.verified_herbs.size()==202,"all 81 original recipes + 202 exact raw herbs")
 	var all_points=[3,5,5,8,9]
 	for i in 5:
 		var id=str(1100060+i);var rid=str(11301+i);var result=model.recipes.get(rid,{})
@@ -71,7 +71,7 @@ func run():
 	var quote=model.quote(pv,"11301","collect",true);var prior=pv.duplicate(true)
 	put(R.SLEEP_LOCAL,'{"enabled":false}')
 	ck(quote.ok and not model.commit(pv,quote.token,true,func(_x):return {"ok":true}).ok and pv==prior,"config disabled after preview prevents stale craft acquisition")
-	ck(medicines.load_source(src) and not medicines.items.has("1100060") and medicines.items.has("1100050") and model.load_local(src,"","").ok and not model.recipes.has("11301") and model.recipes.has("10905") and model.recipes.size()==74,"disabled family doesn't disable previous HP/MP/direct chains")
+	ck(medicines.load_source(src) and not medicines.items.has("1100060") and medicines.items.has("1100050") and model.load_local(src,"","").ok and not model.recipes.has("11301") and model.recipes.has("10905") and model.recipes.size()==76,"disabled family doesn't disable previous HP/MP/direct chains")
 	put(R.SLEEP_LOCAL,'{"full_rounds":11}')
 	ck(R.rules().is_empty(),"forbid invalid >10 raw rounds")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(R.SLEEP_LOCAL))

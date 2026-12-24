@@ -29,6 +29,7 @@ var addition
 var potion=Potion.new()
 var blessing=preload("res://game/online_practice.gd").new()
 var refine=null
+var heaven_source=null
 const REFINE_SCRIPT="res://game/equipment_refine_smith.gd"
 const REFINE_SOURCE="res://game/equipment_refine_source.gd"
 var why=""
@@ -145,10 +146,16 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 	if book!=null and ResourceLoader.exists(REFINE_SCRIPT) and ResourceLoader.exists(REFINE_SOURCE) and constants.get("REFINE_SUPPLY")=="refine_stones" and constants.get("REFINE_STONE")=="8003070":
 		var service=load(REFINE_SCRIPT)
 		if service.config().get("enabled",false) and service.ensure_source(book,root,true):refine=book.refine_source
+	heaven_source=null
+	var heaven_policy=load("res://game/heaven_ascension_record.gd").settings()
+	if not heaven_policy.is_empty() and heaven_policy.enabled and heaven_policy.allow_local and heaven_policy.payment_mode=="source_spirit" and goods.has("2001994") and goods["2001994"].price==980:
+		var h=load("res://game/heaven_token_source.gd").new()
+		if h.prepare(root):heaven_source=h
 	for id in goods:
 		var r=goods[id]
 		if r.price<1 or int(r.uAmountLimit)!=1 or int(r.usRequiredLevel)!=0 or int(r.ucRequiredSex)!=0 or int(r.ucRequiredProfession)!=0 or int(r.unReqStatus)!=0:continue
-		if id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
+		if id=="2001994" and r.price==980 and heaven_source!=null:r.route="heaven_token"
+		elif id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
 		elif id==State.PACK and addition!=null and addition.materials.has(id) and proof_batch.addition_current(addition) and Add.config().get("enabled",false):r.route="addition"
@@ -231,6 +238,9 @@ static func stage_win(before:Dictionary,candidate:Dictionary,snap:Dictionary,roo
 func cancel()->void:bound={};pending={}
 func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 	var r=goods.get(id,{})
+	if r.get("route","")=="heaven_token":
+		if id!="2001994" or r.price!=980 or heaven_source==null:return no("原天仙令消费者未核。")
+		return heaven_source.preview(p,"source_spirit",deep)
 	if r.get("route","")=="" or not p.get("inventory") is Dictionary:return no("尚无本机实际用途。")
 	var qty=p.inventory.get(id,0);var cap=r.stack if r.stack>0 else policy.unstacked_local_cap
 	if not n(qty,0,cap-1):return no("本机库存已满或无法核验。")
@@ -277,6 +287,14 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if not fresh(true):return no("原目录或规则已变；不扣灵石。")
 	var a=ledger(p);var t=Rest.now()
 	if a.is_empty() or t<a.last or a.balance<q.price or a.count>=MAX or goods.get(q.id,{}).get("price")!=q.price:return no("原确认、时钟或余额已变化。")
+	if goods.get(q.id,{}).get("route","")=="heaven_token":
+		if q.id!="2001994" or q.price!=980 or heaven_source==null:return no("原天仙令确认不符。")
+		var h=heaven_source.buy(p,"source_spirit",t)
+		if not h.ok:return h
+		var receipt=writer.call(h.profile.duplicate(true))
+		if not receipt is Dictionary or not receipt.get("ok",false):return no("保存失败；实物、原980灵石与唯一天仙令收据未扣。")
+		p.clear();p.merge(h.profile,true)
+		return {"ok":true,"message":h.message}
 	var r=inventory_candidate(p,q.id,true)
 	if not r.ok:return r
 	var debit=debit_verified(p,q.id,int(q.price),t)

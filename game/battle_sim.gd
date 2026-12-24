@@ -33,6 +33,7 @@ const Recovery=preload("res://game/school_recovery.gd")
 const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
 const Arrays=preload("res://game/school_shushan_arrays.gd")
+const HeavenCut=preload("res://game/school_heaven_cut.gd")
 const ImmortalArrays=preload("res://game/school_immortal_arrays.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
@@ -350,6 +351,11 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==HeavenCut.ID:
+		if not GP.binds(id,sk) or not HeavenCut.row_valid(sk):return "原破仙斩配方或实际天仙资格不符。"
+		var cut_reason=HeavenCut.obstacle(u,sk)
+		if cut_reason!="":return cut_reason
+		return GP.obstacle(self,u,sk)
 	if id==ImmortalDemon.ID:
 		if not GP.binds(id,sk):return "原天魔版本或费用不符。"
 		var why=ImmortalDemon.obstacle(u,sk)
@@ -385,7 +391,8 @@ func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictiona
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={})->bool:
 	if v.hp<=0:return false
-	if total>0 and Core.evades(self,e,u,v,id):return false
+	var cut_limit=total if id==HeavenCut.ID else 0
+	if total>0 and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)) and Core.evades(self,e,u,v,id):return false
 	# Native weapon damage gems are flat additional damage, not base attack and
 	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
 	# before the existing defender reductions and hit segmentation.
@@ -417,6 +424,9 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		total=reduced
 	if id in [Poison.BLOOD,AdvancedLessons.POISON] and _school_rows.has(id):total=mini(total,int(_school_rows[id].cap))
 	total=Family.incoming(v,total)
+	if id==HeavenCut.ID:
+		total=clampi(total,0,cut_limit)
+		if total==0:_ev(e,"cut_zero",u.id,v.id,id,0);return true
 	var used:=0
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -712,6 +722,7 @@ func act(id:String,target:String)->Dictionary:
 		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"400040","500055":ImmortalStrikes.cast(self,e,u,v,sk)
 		"400041","500056":ImmortalDamage.cast(self,e,u,v,sk)
+		"100027":HeavenCut.cast(self,e,u,v,sk)
 		"600004":fresh_demon=ImmortalDemon.cast(self,e,u,sk)
 		"300101","300102","300103","200113","200114":fresh_compound=ImmortalCompound.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)

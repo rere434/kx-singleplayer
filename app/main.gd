@@ -373,6 +373,8 @@ func home()->void:
 	if has_map and saved and not block_save and not xp_source_mismatch and preload("res://game/role_creation.gd").opening_mode(profile)=="adventure":
 		side.add_child(btn("九战预演 · 无奖励",disaster_practice_page))
 		side.add_child(btn("飞升 · 本机九阵晋升",formal_ascension_page))
+		var earth=preload("res://game/ascension_authority.gd").effective_status(profile,source)
+		if earth.ok and earth.rank>=19:side.add_child(btn("天仙 · 本机晋升",heaven_ascension_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -838,6 +840,7 @@ func advanced_immortal_page():
 	view.back_requested.connect(func():
 		shell("home");formal_ascension_page())
 	view.refresh_requested.connect(advanced_immortal_page)
+	view.heaven_requested.connect(heaven_ascension_page)
 	view.fight_requested.connect(_start_advanced_immortal.bind(view))
 	view.setup(advanced_immortal_logic,profile,_commit_mode_candidate.bind("advanced_immortal",source))
 func _start_advanced_immortal(kind:String,view):
@@ -870,6 +873,56 @@ func _claim_advanced_immortal_battle():
 	slot_revision=str(written.sha256);sparring_backup.slot_sha=_wild_slot_sha()
 	profile.clear();profile.merge(q.profile,true);plan.confirm_saved();refresh_battle();tell(q.message)
 
+var heaven_logic
+func heaven_ascension_page()->void:
+	if screen not in ["home","formal_ascension","advanced_immortal","heaven_ascension","battle"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	shell("heaven_ascension");header_tag.text="OFFLINE / 本机天仙"
+	var L=preload("res://game/heaven_ascension.gd");var R=preload("res://game/heaven_ascension_record.gd")
+	if heaven_logic==null or heaven_logic.root_path!=source or heaven_logic.cfg!=R.settings() or heaven_logic.state!="ready" or not heaven_logic.current():
+		heaven_logic=L.new()
+		var pre=heaven_logic.prepare(source)
+		if not pre.ok:
+			var wrap=vbox(margin(panel(body),8),4);wrap.add_child(btn("返回资源台",home));tell(pre.message);return
+	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/heaven_ascension_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(home);view.refresh_requested.connect(heaven_ascension_page);view.start_requested.connect(_start_heaven_ascension.bind(view))
+	view.setup(heaven_logic,profile,_commit_mode_candidate.bind("heaven_ascension",source))
+func _start_heaven_ascension(view)->void:
+	if screen!="heaven_ascension" or not is_instance_valid(view) or view.is_queued_for_deletion() or view.model!=heaven_logic or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or not _points_valid_for_battle():return
+	var plan=heaven_logic;var r=plan.begin(book,profile,"practice",int(Time.get_unix_time_from_system())%2000000000)
+	if not r.ok:view.status.text=r.message;tell(r.message);return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"heaven_formal":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	_show_disaster_wave(r)
+func _settle_heaven_ascension()->bool:
+	if screen!="battle" or not sparring_backup.get("heaven_formal",false) or not sparring_backup.has("disaster_plan") or not _wild_slot_current() or training or block_save or xp_source_mismatch:return false
+	if source!=sparring_backup.root or SLOT!=sparring_backup.slot or sparring_backup.slot_sha!=_wild_slot_sha():tell("原档或资源改变，不保存本机天仙。");return false
+	var plan=sparring_backup.disaster_plan
+	if plan.settled:return true
+	var r=plan.candidate(profile)
+	if not r.ok:tell(r.message);return false
+	if not preload("res://game/experience_progression.gd").source_matches(r.profile,book.experience_source):return false
+	var written=Disk.write_json_if_sha(SLOT,Disk.pack_slot(r.profile,world_record,str(scan_result.get("version",""))),slot_revision)
+	if not written.ok:tell("真实本机九场尚未保存；现有原令及账不改，可重试。");return false
+	slot_revision=str(written.sha256);sparring_backup.slot_sha=_wild_slot_sha()
+	profile.clear();profile.merge(r.profile,true);plan.settled=true;tell(r.message);return true
+func _refresh_heaven_ascension(hud)->void:
+	var plan=sparring_backup.disaster_plan;var phase=plan.update_result()
+	header_tag.text="本机天仙替代 / %d / 9"%(int(plan.index)+1)
+	var next=hud.ftr.get_node_or_null("DisasterNextWave")
+	if next==null:
+		next=btn("下一战",_next_disaster_wave);next.name="DisasterNextWave";hud.ftr.add_child(next)
+	next.visible=phase=="await_next";next.disabled=not next.visible or battle_presentation_blocked();next.text="确认进入第%d战"%(int(plan.index)+2)
+	var saveb=hud.ftr.get_node_or_null("SaveHeavenPending")
+	if saveb==null:
+		saveb=btn("保存待天仙",func():
+			if not battle_presentation_blocked() and _settle_heaven_ascension():_refresh_heaven_ascension(hud))
+		saveb.name="SaveHeavenPending";hud.ftr.add_child(saveb)
+	var fail=phase=="failed" and not plan.cfg.retry_on_defeat
+	saveb.visible=(phase=="complete" or fail) and not plan.settled;saveb.disabled=not saveb.visible or battle_presentation_blocked()
+	saveb.text="保存本机失败锁定（不晋升）" if fail else "保存待天仙"
+	hud.leave_btn.text="返回天仙" if plan.settled or phase in ["failed","aborted"] else "退出本机天仙九场"
+	hud.summary.text="真实九胜 · 保存待天仙" if phase=="complete" and not plan.settled else "已保存本机待天仙" if phase=="complete" else "实际失败 · 无晋升资格" if phase=="failed" else "真实本机第%d场（非原天仙编队）"%(int(plan.index)+1)
+	hud.summary.tooltip_text="无普通银、经验、胜场及GP奖励；已消费的实际原令保留，失败时未实现原转世/冰晶，不授资格。"
+	hud.layout()
 func _start_formal_ascension(mode:String,form)->void:
 	if screen!="formal_ascension" or not is_instance_valid(form) or form.is_queued_for_deletion() or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or form.plan.root_path!=source or not _points_valid_for_battle():return
 	var plan=form.plan;var r=plan.begin(book,profile,mode,int(Time.get_unix_time_from_system())%2000000000)
@@ -946,8 +999,9 @@ func _show_disaster_wave(r:Dictionary)->void:
 			sparring_backup.disaster_plan.state="aborted";exit_battle();tell("预演停止：实际敌方原模型未能呈现，不借其他身体。");return
 	var total=0
 	for item in r.losses:total+=int(item.loss)
-	tell("%s %d/9：实际本轮雷击扣除%d生命（本机分配，无原雷特效）。%s"%[("本机晋升（原候选）" if r.mode=="original" else "本机晋升（原种替代）") if sparring_backup.get("formal_ascension",false) else sparring_backup.disaster_plan.MODES[r.mode],int(r.index)+1,total,"本次失败。" if sparring_backup.disaster_plan.state=="failed" else ""])
+	tell("%s %d/9：实际本轮雷击扣除%d生命（本机分配，无原雷特效）。%s"%[("本机天仙替代" if sparring_backup.get("heaven_formal",false) else "本机晋升（原候选）" if r.mode=="original" else "本机晋升（原种替代）") if sparring_backup.get("formal_ascension",false) or sparring_backup.get("heaven_formal",false) else sparring_backup.disaster_plan.MODES[r.mode],int(r.index)+1,total,"本次失败。" if sparring_backup.disaster_plan.state=="failed" else ""])
 func _refresh_disaster_practice(hud)->void:
+	if sparring_backup.get("heaven_formal",false):_refresh_heaven_ascension(hud);return
 	if sparring_backup.get("formal_ascension",false):_refresh_formal_ascension(hud);return
 	var plan=sparring_backup.disaster_plan;var phase=plan.update_result()
 	header_tag.text="九战预演  /  %d / 9 · 无奖"%(int(plan.index)+1)
@@ -1015,6 +1069,8 @@ func sparring_start(ids:Array,pet_trial:bool=false)->void:
 func _points_valid_for_battle()->bool:
 	if not training and profile.has("local_immortal_progress_v1") and not preload("res://game/ascension_authority.gd").effective_status(profile,source).ok:
 		tell("已获高级地仙记录与当前来源不符，不静默降阶出战。");return false
+	if not training and profile.has("local_heaven_attributes_v1") and not preload("res://game/heaven_points.gd").status(profile,source).ok:
+		tell("天仙独立5次数账异常；不静默修改。");return false
 	if not training and profile.has("local_immortal_attributes_v1") and not preload("res://game/immortal_points.gd").status(profile,source).ok:
 		tell("独立仙阶分配记录异常，原档不变。");return false
 	var additions=preload("res://game/addition_state.gd")
@@ -1395,6 +1451,8 @@ func refresh_battle()->void:
 				tell("本机独立晋升战："+str(sim.result)+"；无普通奖励。"+("真实胜利已保存。" if sparring_backup.advanced_immortal.settled else "胜利后请保存本机战绩。"));return
 			if sparring_backup.has("disaster_plan"):
 				var dp=sparring_backup.disaster_plan
+				if sparring_backup.get("heaven_formal",false):
+					tell("独立本机天仙完成%d/9；%s，无普通奖。"%[dp.completed,"真实待飞升已保存" if dp.settled else "按当前九场提示操作"]);return
 				if sparring_backup.get("formal_ascension",false):
 					tell("本机晋升：完成%d/9战；%s。无普通奖励。"%[dp.completed,"已保存" if dp.settled else "请按本机晋升提示操作"]);return
 				tell("九战预演：完成%d/9战；%s。未发奖励、未写正式档。"%[dp.completed,"确认下一战" if dp.state=="await_next" else "本次结束"]);return
@@ -1446,6 +1504,7 @@ func _save_ordinary_win(snap:Dictionary,hud:Control)->void:
 		if retry==null:
 			retry=btn("重试保存战利品",func():refresh_battle());retry.name="RetryOrdinaryReward";hud.ftr.add_child(retry)
 		retry.show();hud.leave_btn.text="放弃本次未保存奖励";tell(gp_award.message);return
+	preload("res://game/pet_hygiene.gd").stage(profile,candidate,snap,source,growth.initials,ordinary_field and not field_previous.get("custom",false) and not field_previous.get("drill",false))
 	var saved=_commit_mode_candidate(candidate,"battle",source)
 	if not saved.get("ok",false):
 		if retry==null:
@@ -1597,6 +1656,9 @@ func exit_battle()->void:
 			sparring_backup.advanced_immortal.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};advanced_immortal_page();return
 		if sparring_backup.has("disaster_plan"):
 			var dp=sparring_backup.disaster_plan
+			if sparring_backup.get("heaven_formal",false):
+				if dp.state=="failed" and not dp.cfg.retry_on_defeat and not dp.settled and not _settle_heaven_ascension():return
+				dp.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};heaven_ascension_page();return
 			if sparring_backup.get("formal_ascension",false) and dp.state=="failed" and not dp.asc_cfg.retry_on_defeat and not dp.settled and not _settle_formal_ascension():return
 			dp.cancel()
 		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return

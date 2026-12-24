@@ -1,0 +1,9 @@
+extends SceneTree
+const Record=preload("res://game/heaven_ascension_record.gd")
+const Token=preload("res://game/heaven_token_source.gd")
+const Trial=preload("res://game/heaven_ascension.gd")
+const Points=preload("res://game/heaven_points.gd")
+const Cut=preload("res://game/school_heaven_cut.gd")
+const Main=preload("res://app/main.gd")
+const Page=preload("res://app/heaven_ascension_page.gd")
+func _initialize():quit(0)
