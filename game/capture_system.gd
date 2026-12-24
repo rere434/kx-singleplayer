@@ -158,6 +158,9 @@ func release_preview(p:Dictionary,id:String)->Dictionary:
 	var room_=carry_room(p)
 	if not room_.ok:return _r(false,"party_full" if room_.get("full",false) else "space",Custody.full_message(Custody.occupied(p),int(room_.limit),true) if room_.get("full",false) else str(room_.message)+" 本笼保留。")
 	var c:Dictionary=p.capture.cages[id].pet;var uid=""
+	if c.get("origin")=="local_school_park":
+		var Park=load("res://game/school_park_state.gd")
+		if Park==null or not Park.owns(p,c,id):return _r(false,"custody","后山原生宠日票/UID/入笼纪录未核；不改其出生或释放。")
 	if c.has("birth6"):
 		var born=c.birth6
 		if not born is Dictionary or not born.get("uid") is String or born.uid.strip_edges()=="" or born.uid.length()>160:return _r(false,"custody","原个体记录不完整，原笼保留，不重造 UID。")
@@ -172,7 +175,7 @@ func release_cage(p:Dictionary,id:String)->Dictionary:
 	pet.deployed=false;pet.xp=0
 	var b=pet.get("birth6");var a=b.get("acquired") if b is Dictionary else null
 	var born_wild=pet.get("origin")=="ordinary_local" and a is Dictionary and a.get("route")=="ordinary_local" and a.get("receipt")==p.capture.cages[id].battle_id and a.get("type_id")==pet.get("type_id")
-	if not born_wild and (pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract"):
+	if pet.get("origin")!="local_school_park" and not born_wild and (pet.get("origin")!="bamboo_field_contract" or not a is Dictionary or a.get("route")!="bamboo_field_contract"):
 		if pet.get("origin","")!="local_taming_contract" or pet.get("taming_contract","")!=str(pet.get("type_id","")):pet.origin="local_capture_training"
 	p.pets[id]=pet;p.capture.cages.erase(id)
 	if birth_issuer!=null:preload("res://game/pet_journal.gd").released(p,id,birth_issuer.ledger)

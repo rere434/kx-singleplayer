@@ -1,0 +1,5 @@
+import json,sys
+from pathlib import Path
+a,b,h=map(Path,sys.argv[1:]);p,q=[json.loads(i.read_text())["profile"] for i in (a,b)];r=json.loads(next(x.split(" ",1)[1] for x in h.read_text().splitlines() if x.startswith("EARNED_DAO_CONTROL_HOST ")));e=r["evidence"];k=e["key"];u=e["uid"];s,t=p["pets"][k],q["pets"][k];rec=t["local_pet_core"]
+v=[not r["failed"],"local_pet_core" not in s and rec["points"]==150000 and rec["claimed_wins"]==30 and rec["house_points"]==0 and rec["uid"]==u,s["birth6"]==t["birth6"],p["wins"]+1==q["wins"] and e["ticket"] not in p["claimed"] and q["claimed"].count(e["ticket"])==1,p["local_pet_journal"]["individuals"][u]["wins"]==30 and q["local_pet_journal"]["individuals"][u]["wins"]==31,e["cast"]["mp_before"]-e["cast"]["mp_after"]==800 and e["cast"]["uid"]==u,e["cast"]["skill"]=="6197175" and e["cast"]["authority"]=="宝典" and e["cast"]["reviewed_index"]==654 and e["cast"]["chance"]==50 and len(e["hits"])<=1 and len(e["rolls"])<=1,all("earned_dao_control" not in v and "pet_stun" not in v for v in q["pets"].values())]
+print("EARNED_DAO_CONTROL_COLD",sum(v),"/",len(v));sys.exit(not all(v))

@@ -8,6 +8,7 @@ import atexit
 from plain_config import choose
 from fx_baker import c3, bake
 import native_effect_lists as composites
+import native_status_candidates as raw_status_media
 from native_action_attachment_audit import audit as action_attachment_audit, normalize as action_attachment_queries
 from formation_media_audit import audit as formation_media_audit, FORMS as FORMATION_ROOTS
 
@@ -407,7 +408,15 @@ def main():
   needed.add(parent)
   if parent in priority:priority.update(x['group'] for x in plan['leaves'])
  compound_leaf_keys={x['group'] for p in compound_plans.values() for x in p['leaves']}
- compound_texture_only=composites.texture_only_dirs(sources,compound_leaf_keys,dirs)
+ # The existing runtime selection is immutable. Broader raw status records
+ # keep their independently resumable atlas work in the private cache only.
+ runtime_needed=set(needed)
+ full_table=not (a.formation_media_only or a.skills or a.admitted_only or a.action_attachment)
+ raw_status=raw_status_media.collect(root) if full_table else raw_status_media.empty("not_selected")
+ raw_status_keys=set(raw_status['groups'])
+ needed.update(raw_status_keys)
+ texture_only_keys=compound_leaf_keys|raw_status_keys
+ compound_texture_only=composites.texture_only_dirs(sources,texture_only_keys,dirs)
  def expected_missing():
   out=defaultdict(list);mp=root/'_manifest/manifest_full.tsv.gz'
   if not mp.is_file() or mp.is_symlink() or mp.stat().st_size>32<<20:return out
@@ -441,7 +450,7 @@ def main():
   bake.A=cache/'atlases';bake.A.mkdir(exist_ok=True);bake.I=tmp/'mesh';bake.I.mkdir();bake.Q=tmp
   verified={}
   present_candidates={}
-  for n in sorted(needed,key=lambda x:(0 if x in ('magic_100003_3','conjure-moon') else 1 if x in priority else 2,x)):
+  for n in sorted(needed,key=lambda x:(0 if x in ('magic_100003_3','conjure-moon') else 1 if x in priority else 2 if x in runtime_needed else 3,x)):
    if not re.fullmatch(r'[A-Za-z0-9_+.-]{1,120}',n) or n in ('.','..'):continue
    opt=sorted(dirs.get(n,[]));present_candidates[n]=opt
    if n in compound_plans:
@@ -480,17 +489,22 @@ def main():
   for k,(si,d,rows) in verified.items():
    if source_record(sources[si],d)!=rows:raise ValueError('effect group source changed during preparation: '+k)
   if composites.load(root)!=compound_meta:raise ValueError('compound source definitions changed during preparation')
-  if composites.texture_only_dirs(sources,compound_leaf_keys,latest)!=compound_texture_only:raise ValueError('composite child DDS-only paths changed during preparation')
+  if composites.texture_only_dirs(sources,texture_only_keys,latest)!=compound_texture_only:raise ValueError('candidate DDS-only paths changed during preparation')
+  if full_table and raw_status_media.collect(root)!=raw_status:raise ValueError('raw SkillStatus candidate source changed during preparation')
+  raw_status_out=raw_status_media.attach_prepared(raw_status,groups,runtime_needed,cache)
+  # Candidate-only art lives in Cache's content-addressed private work
+  # records, but is deliberately absent from effects.json/groups.
+  groups={key:value for key,value in groups.items() if key in runtime_needed}
   compound_out=composites.finalize(compound_meta,compound_plans,groups,verified,sources,strict,cache)
   stats=gc.stats()
   if direct_stage is not None:
    for g in groups.values():
     if 'src' in g:g['src']='atlases/'+filehash(cache/g['src'])+'.webp'
   if a.formation_media_only:routes={k:v for k,v in routes.items() if k in arrays}
-  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed',effectLists=compound_out)
+  result=dict(version=1,routes=routes,audio=audio,groups=groups,statusDependencies=status,rawStatusCandidates=raw_status_out,flightDependencies=flight,arrayDependencies=arrays,trapDependencies=traps,coverage=coverage_counts(routes,runtime_needed,groups),missingAudio=sorted({ref for r in routes.values() for ref in r['sounds'].values() if ref not in audio}),admission=admission,incremental=stats,actionAttachmentQueries=queries,actionAttachmentAudit=attachments,formationMediaAudit=formation,materialPolicy='exact_embedded_name_only' if strict else 'same_number_preview_allowed',effectLists=compound_out)
  if a.formation_media_only:result.update(runtimePlayback='not_enabled',candidateSchema='kx.formation_effect_candidates/1')
  atomic_json((resume if direct_stage is not None else cache)/('formation-effects.json' if a.formation_media_only else 'effects.json'),result)
  if direct_stage is not None:
   direct_stage.cleanup();direct_guard.__exit__(None,None,None);atexit.unregister(direct_guard.__exit__)
- print(json.dumps({'coverage':result['coverage'],'admission':admission,'incremental':stats},ensure_ascii=False))
+ print(json.dumps({'coverage':result['coverage'],'admission':admission,'incremental':stats,'raw_status_candidates':raw_status_out['summary']},ensure_ascii=False))
 if __name__=='__main__':raise SystemExit(main())

@@ -11,6 +11,9 @@ const Scenery=preload("res://world/battle_scenery.gd")
 var scenery:Dictionary={}
 const PartyCast=preload("res://fx/source_party_cast.gd")
 const SourceCues=preload("res://fx/source_combat_cues.gd")
+const DaoReflectCues=preload("res://fx/dao_reflect_presentation.gd")
+const DaoActive=preload("res://fx/dao_control_presentation.gd")
+const DaoControl=preload("res://game/pet_dao_control.gd")
 const DaoCounterLabels=preload("res://fx/earned_dao_counter_labels.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
@@ -1208,6 +1211,45 @@ func play_events(events:Array)->void:
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
 			continue
+		if k=="dao_reflect_contact":
+			var caption=DaoReflectCues.label(source_state,actor_sources,e)
+			if not caption.is_empty() and actors.has(a):
+				var who=a;var peer=dst
+				_after(maxf(.15,float(damage_delays.get(who,elapsed))+.12),func():_pop(who,caption,JADE),[who,peer])
+			continue
+		if s in DaoControl.IDS and k=="cast":
+			toast="内丹 · "+str(DaoControl.NAMES[s]);title_time=1.15
+			var plan=DaoActive.cast_plan(source_state,actor_sources,events,event_i)
+			if plan.is_empty() or not actors.has(a) or not actors.has(dst):
+				toast+=" · 本次实际身份/施法未核";continue
+			var route=sk_fx.describe(s,1)
+			if preload("res://game/martial_ranks.gd").exact_route(plan.proof,route):
+				if not _source_cast(a,901):toast+=" · 缺本人901动作"
+				if not DaoActive.exact(plan.proof,route,sk_fx.groups):toast+=" · 原特效组缺件"
+				if plan.damage>0:
+					var pulse={"contacts":[{"id":dst,"pos":_chest(dst)}]}
+					var beats=int(route.actions.uHitCount);var impacts=[]
+					for j in range(beats):impacts.append(pulse)
+					sk_fx.play_skill(s,_chest(a),_chest(dst),1,impacts)
+					elapsed=1.8+(.8 if beats==2 else 0.)
+					if beats==2:toast+=" · 原两拍，单次伤害"
+				else:sk_fx.play_phase(s,"attack",_chest(a),_chest(dst),1);elapsed=.15
+				if plan.proof.groups.is_empty():toast+=" · 原图音组为空（按原表）"
+			else:
+				toast+=" · 缺精确原组，仅实际结果";elapsed=.15
+			continue
+		if s in DaoControl.IDS and k=="dao_control_roll":
+			if not DaoActive.proof(source_state,actor_sources,events,event_i).is_empty() and actors.has(dst):
+				var who=dst;var desc=str(DaoControl.NAMES[s])+" · "+str(e.get("reason",""))
+				if e.get("applied",false):desc+=" · 2回合"
+				_after(elapsed+.12,func():_pop(who,desc,Color("#ded0ff")),[a,who])
+			continue
+		if s in DaoControl.IDS and k=="dao_control_status":continue
+		if s in DaoControl.IDS and k=="skip":
+			if e.get("active_skill")==s and str(e.get("status_source_pet_uid",""))!="" and actors.has(dst):
+				var who=dst;var desc=str(DaoControl.NAMES[s])+" · 未行动"
+				_after(elapsed+.12,func():_pop(who,desc,Color("#ded0ff")),[who])
+			continue
 		if k=="dao_counter_contact" or (k=="counter_immune" and s=="6198030"):
 			var dao_note=DaoCounterLabels.label(source_state,actor_sources,events,event_i)
 			if not dao_note.is_empty() and actors.has(a):
@@ -1442,6 +1484,7 @@ func play_events(events:Array)->void:
 			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0 or int(e.get("ice_draught_pct",0))>0 or int(e.get("office_resist_pct",0))>0):label=str(e.get("reason","抗眠"))
 			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
 			if s=="6101376" and k=="damage" and e.get("phase")=="thorns_reflected":label="荆棘 −%d"%amount
+			if e.get("phase")=="dao_reflected" and k=="damage":label="内丹返伤 −%d"%amount
 			if s==InitiativeCue.ID and k=="damage":
 				if not initiative_results.has(event_i):continue
 				label="先发 −%d"%amount
@@ -1472,11 +1515,12 @@ func play_events(events:Array)->void:
 				if kk=="revive" and flags[target_id].has("ko"):return
 				var motion_done=false
 				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
-				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and s!="6101376" and not flags[target_id].has("ko"):_action(target_id,"hit")
+				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and s!="6101376" and e.get("phase")!="dao_reflected" and not flags[target_id].has("ko"):_action(target_id,"hit")
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
 func _skill_name(id:String)->String:
+	if id in DaoControl.IDS:return DaoControl.NAMES[id]
 	if ImmortalDirect.NAMES.has(id):return ImmortalDirect.NAMES[id]
 	if ImmortalCompound.NAMES.has(id):return ImmortalCompound.NAMES[id]
 	if ImmortalAllyCompound.NAMES.has(id):return ImmortalAllyCompound.NAMES[id]

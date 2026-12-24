@@ -53,6 +53,8 @@ const Yuan=preload("res://game/yuan_ying.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const SleepDraught=preload("res://game/sleep_draughts.gd")
 const XpDraught=preload("res://game/experience_draughts.gd")
+const DaoReflect=preload("res://game/pet_dao_reflect.gd")
+const DaoControl=preload("res://game/pet_dao_control.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const PetThorns=preload("res://game/pet_thorns_art.gd")
 const PetSpring=preload("res://game/pet_spring_heal_art.gd")
@@ -427,6 +429,7 @@ func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 	if id==PetFortitude.ID and (not PetFortitude.stamp_ok(u,sk) or not CapLayer.set_status(u.duplicate(true),id,int(sk.turns),int(sk.percent),sk.policy.refresh=="replace",PetFortitude.identity_proof(u,sk)).get("ok",false)):return "本宠刚毅之躯实际原本阶、个体或上限账不符。"
 	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal" and not PetSpring.stamp_ok(u,sk):return "本宠春风拂体身份或原本阶不符。"
+	if id in DaoControl.IDS and not DaoControl.valid(u,id,sk):return "原内丹主动技同一幻兽身份/配置未核实。"
 	if id==HeavenCut.ID:
 		if not GP.binds(id,sk) or not HeavenCut.row_valid(sk):return "原破仙斩配方或实际天仙资格不符。"
 		var cut_reason=HeavenCut.obstacle(u,sk)
@@ -465,6 +468,7 @@ func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictiona
 	BookGuard.leave(v)
 	if v.get("id")=="hero1":BookGuard.clear_owner(self)
 	ActiveProtect.death(self,v)
+	DaoControl.clear(v)
 	StarBite.clear(v);PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	var survived=Core.try_revive(self,e,v)
@@ -516,8 +520,12 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 	if id==HeavenCut.ID:
 		total=clampi(total,0,cut_limit)
 		if total==0:_ev(e,"cut_zero",u.id,v.id,id,0);return true
-	var used:=0;var thorn_segments=[];var lethal_received=false
-	var observe_thorns=not PetThorns.state(v).is_empty()
+	var reaction=DaoReflect.window(self,e,u,v,id,total)
+	# Deflect only the exact primary return. Reflection precedes guard transfer;
+	# no owner, guardian or defender loses HP on a successful remote reflection.
+	if not reaction.is_empty() and reaction.row.range=="ranged" and DaoReflect.direct(self,e,u,v,reaction,mini(int(v.hp),total),total,false):return false
+	var used:=0;var thorn_segments=[];var lethal_received=false;var received=0;var pre_received=0
+	var observe_thorns=reaction.is_empty() and not DaoReflect.owns_action(e,u,v) and not PetThorns.state(v).is_empty()
 	var paid_guard=BookGuard.plan(self,u,v,id,paid_area) if active_order.is_empty() and total>0 else {}
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
@@ -526,6 +534,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		elif active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
+		received+=actual;pre_received+=chunk
 		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":chunk})
 		_ev(e,"damage",u.id,v.id,id,actual)
 		if not star_hit.is_empty():e[-1].pet_star_hit=star_hit.duplicate(true)
@@ -537,6 +546,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		if v.hp==0:
 			lethal_received=true;_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
 	if not thorn_segments.is_empty():PetThorns.queue(self,u,v,id,thorn_segments,lethal_received)
+	if not reaction.is_empty() and reaction.row.range=="melee":DaoReflect.direct(self,e,u,v,reaction,received,pre_received,lethal_received)
 	return true
 func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={})->int:
 	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
@@ -691,8 +701,9 @@ func _advance(e:Array):
 		if stunned:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1)
-			_ev(e,"skip",actor,actor,"6101342")
-			if not stun_proof.is_empty():e[-1].merge({"rank":stun_proof.rank,"active_skill":"6101342","status_source_id":stun_proof.source_id,"status_source_body":stun_proof.source_body,"status_source_pet_uid":stun_proof.source_pet_uid,"target_body":u.source_appearance},true)
+			var stun_id=str(stun_proof.get("skill","6101342"))
+			_ev(e,"skip",actor,actor,stun_id)
+			if not stun_proof.is_empty():e[-1].merge({"rank":stun_proof.rank,"active_skill":stun_id,"status_source_id":stun_proof.source_id,"status_source_body":stun_proof.source_body,"status_source_pet_uid":stun_proof.source_pet_uid,"target_body":u.source_appearance},true)
 			_age(u);continue
 		if shura_sleeping:
 			Followup.on_control(self,e,u)
@@ -793,6 +804,7 @@ func act(id:String,target:String)->Dictionary:
 		if e[-1].rank>=3:
 			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
 	match id:
+		"6197174","6197175":DaoControl.cast(self,e,u,v,sk)
 		"6197192","6297192":Core.heal(self,e,u,v,sk)
 		"6197191","6197196":Core.cast_recovery(self,e,u,v,sk)
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
@@ -923,10 +935,10 @@ func act(id:String,target:String)->Dictionary:
 			if id=="attack":
 				if landed:HiddenGuard.tag(e,first_hit,guard_proof)
 				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
-				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
-				if landed and u.has("learned_pet_double_strike"):preload("res://game/pet_book_double_strike.gd").after_basic(self,e,u,v,first_hit)
+				if landed and u.hp>0 and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
+				if landed and u.hp>0 and u.has("learned_pet_double_strike"):preload("res://game/pet_book_double_strike.gd").after_basic(self,e,u,v,first_hit)
 				if landed:
-					var answered=v.has("earned_dao_counter") and preload("res://game/pet_core_counter.gd").answer(self,e,u,v,first_hit)
+					var answered=DaoReflect.owns_action(e,u,v) or (v.has("earned_dao_counter") and preload("res://game/pet_core_counter.gd").answer(self,e,u,v,first_hit))
 					if not answered and v.has(preload("res://game/pet_book_counter.gd").FLAG):answered=preload("res://game/pet_book_counter.gd").after_basic(self,e,u,v,first_hit)
 					if not answered:Counter.after_basic(self,e,u,v,first_hit)
 			if id=="6100320" and rng.randf()<_v.clone_chance:

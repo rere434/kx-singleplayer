@@ -107,7 +107,7 @@ def verify_recipes(root,expected):
 def fingerprint(catalog,extra,skills):
     h=hashlib.sha256(b'kx.prepare/3\0'); h.update(str(catalog['root_id']).encode())
     h.update(json.dumps(recipe_catalog(catalog),sort_keys=True,ensure_ascii=True).encode())
-    for src in [HERE/'fx_prepare.py',HERE/'fx_group_cache.py',HERE/'native_effect_lists.py',HERE/'fx_admitted_rows.json',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
+    for src in [HERE/'fx_prepare.py',HERE/'fx_group_cache.py',HERE/'native_effect_lists.py',HERE/'native_status_candidates.py',HERE/'fx_admitted_rows.json',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
         h.update(filehash(src).encode())
     for k,v in sorted(catalog['entries'].items()):
         lower=k.casefold()
@@ -364,7 +364,7 @@ def main(argv=None):
         prior=js(cfg) if cfg.is_file() else {}
         if not isinstance(prior,dict):raise ValueError('原 connection.json 无法安全更新，请先检查')
         prior['root']=str(root);prior['supplement']=str(sm or '');import_assets.dump(cfg,prior)
-        high.update(mode=mode,coverage=m['coverage'],admission=m.get('admission',{}),incremental=m.get('incremental',{}),material_policy=m.get('materialPolicy',''),missing_audio=len(m.get('missingAudio',[])),group_status=dict(collections.Counter(g.get('status','unknown') for g in m['groups'].values())))
+        high.update(mode=mode,coverage=m['coverage'],admission=m.get('admission',{}),incremental=m.get('incremental',{}),raw_status_candidates=m.get('rawStatusCandidates',{}).get('summary',{}),material_policy=m.get('materialPolicy',''),missing_audio=len(m.get('missingAudio',[])),group_status=dict(collections.Counter(g.get('status','unknown') for g in m['groups'].values())))
         import_assets.dump(data/'prepare.local.json',high)
         emit(high);return 0
     except ImportError as e:say(str(e),True);emit({'ok':False,'status':'dependency_missing'});return 3

@@ -5,5 +5,6 @@
   "hero_xp_divisor": 100,
   "silver_divisor": 100,
   "local_link_enabled": false,
+  "local_npc_send_enabled": false,
   "station_radius": 8
 }

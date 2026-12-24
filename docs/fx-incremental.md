@@ -2,6 +2,8 @@
 
 用户本机完整解包资源不需要上传或每次全部重烘。正常 Prepare-Local.cmd "D:\KXClient" 仍读取整个MagicType（5670样本3668原行，非已实现数量），先构建现有已准入技能依赖，然后再做其余原组。外部补充目录仅在主资源没有该原组时作为独立来源，不跨组混借材质。
 
+
+默认全量还读取原 SkillStatus 全表的合法 add/status/event 原组作为独立[私有缓存候选](fx-raw-status-candidates.md)：原严格运行时组/状态授权保持不变，候选只做内容地址预备以供日后的已核具体技能复用。统计分列实际额外可绘/缺原/仅DDS/失败与额外图集字节。
 只测试普通门派/独立训练全准入演出时，可指定独立缓存：
 
     Prepare-Local.cmd "D:\KXClient" --admitted-only --fx-cache "D:\KX-school-fx"

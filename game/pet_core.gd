@@ -100,17 +100,20 @@ func load_local(root:String,traits)->Dictionary:
 	var wanted=["idType","uLevel","uSort","strUsrOrPet","dwCostMp","dwCostHp","dwCostGp","uTarget","bHasAtk","uAtkAction","bHasHit","uHitCount","strHitEffect","strAtkEffect"]
 	for k in wanted:
 		if head.count(k)!=1:return bad("内丹法术原表字段不合法")
-	var actual={};var routes={};var counter_meta={}
+	var actual={};var routes={};var counter_meta={};var control_meta={}
 	for line in data:
 		var cells=line.strip_edges().split("\t",true)
 		if cells.size()!=head.size():continue
 		var key=cells[head.find("idType")]+cells[head.find("uLevel")].pad_zeros(2)
 		if not skills.has(key):continue
-		if actual.has(key):actual[key]=[];routes.erase(key);counter_meta.erase(key);continue
+		if actual.has(key):actual[key]=[];routes.erase(key);counter_meta.erase(key);control_meta.erase(key);continue
 		actual[key]=[cells[head.find("uSort")],cells[head.find("strUsrOrPet")],cells[head.find("dwCostMp")],cells[head.find("dwCostHp")],cells[head.find("dwCostGp")]]
-		if key in ["619803001","619840001"] and head.count("idBookItem")==1:
+		if key in ["619803001","619840001","619807101","629807101","619807201"] and head.count("idBookItem")==1:
 			counter_meta[key]=[cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strAtkEffect")].to_lower(),cells[head.find("strHitEffect")].to_lower(),cells[head.find("idBookItem")]]
 
+		if key in ["619717401","619717501"] and head.count("idBookItem")==1:
+			control_meta[key]=[cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strAtkEffect")].to_lower(),cells[head.find("strHitEffect")].to_lower(),cells[head.find("idBookItem")]]
+			routes[key]=SourceRoute.provenance(head,cells)
 		var active_visual={"619719201":["magic_200020","null"],"629719201":["magic_200020","null"],"619719101":["null","null"],"619719601":["eud_removebad","magic_fz_discharge"]}
 		if active_visual.has(key) and [cells[head.find("uTarget")],cells[head.find("bHasAtk")],cells[head.find("uAtkAction")],cells[head.find("bHasHit")],cells[head.find("uHitCount")],cells[head.find("strHitEffect")].to_lower(),cells[head.find("strAtkEffect")].to_lower()]==["2","1","901","1","1"]+active_visual[key]:
 			routes[key]=SourceRoute.provenance(head,cells)
@@ -118,6 +121,14 @@ func load_local(root:String,traits)->Dictionary:
 	for code in skills:
 		var row=skills[code]
 		if row.level!=1:continue
+		if code in ["619717401","619717501"]:
+			var stun=code=="619717401"
+			var title_="眩晕" if stun else "麻痹"
+			var about_="主动：消耗800点法力，攻击目标，被攻击目标有30%的几率进入眩晕状态2回合" if stun else "主动：消耗800点法力，攻击单个目标，并有35%的几率使其进入麻痹状态2回合"
+			var fields=["1","1","901","1","2","qingm_reel","qingm_reelac","0"] if stun else ["1","1","901","1","1","null","null","0"]
+			if actual.get(code)==["1002","E","800","0","0"] and control_meta.get(code,[])==fields and row.name==title_ and row.desc==about_ and not routes.get(code,{}).is_empty():
+				row.effect="dao_control";row.amount=30 if stun else 35;row.turns=2;row.cost=800;row.route_proof=routes[code];matched+=1
+			continue
 		if code in ["619719201","629719201"]:
 			var rank_=1 if code=="619719201" else 2
 			var mana=400 if rank_==1 else 500;var cap=6000 if rank_==1 else 8000
@@ -140,6 +151,11 @@ func load_local(root:String,traits)->Dictionary:
 				row.effect="earned_counter";matched+=1
 			continue
 
+		if id in ["6198071","6298071","6198072"]:
+			var fact=preload("res://game/pet_dao_reflect.gd").NATIVE[id]
+			if row.name==fact.name and row.desc==fact.desc and counter_meta.get(code,[])==["0","0","901","0","1","null","null","0"]:
+				row.effect="dao_reflect";row.amount=fact.pct;row.chance=fact.chance;matched+=1
+			continue
 		if id=="6100087" and row.name=="1级强化敏捷" and row.desc=="使幻兽自身敏捷属性提升5%。":
 			row.effect="same_book_percent";row.attr="spd";row.amount=5;matched+=1;continue
 		if id.length()==7 and id.begins_with("6") and id.ends_with("97083") and grade>=1 and grade<=8:
@@ -190,6 +206,18 @@ static func rank_for(points:int)->int:
 		if points>=cut:rank+=1
 		else:break
 	return rank
+func dao_control_row(root_type:String,row:Dictionary)->Dictionary:
+	var native_name=str(births.rows.get(root_type,{}).get("name","")) if births!=null else ""
+	var admit={}
+	for level_ in plans.get(root_type,{}):
+		if row.id+"01" in plans[root_type][level_]:admit[str(level_)+":"+row.id]=true
+	return preload("res://game/pet_dao_control.gd").row(row,root_type,native_name,admit)
+func dao_reflect_row(root_type:String,row:Dictionary)->Dictionary:
+	var native_name=str(births.rows.get(root_type,{}).get("name","")) if births!=null else ""
+	var admit={}
+	for level_ in plans.get(root_type,{}):
+		if row.id+"01" in plans[root_type][level_]:admit[str(level_)+":"+row.id]=true
+	return preload("res://game/pet_dao_reflect.gd").row(row,root_type,native_name,admit)
 func source_plan(type:String,rank:int)->Array:
 	var out=[]
 	for code in plans.get(type,{}).get(rank,[]):
@@ -291,6 +319,15 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 			out.book_shared[row.id]={"attr":row.attr,"percent":row.amount}
 		elif kind=="heal" and (strongest.is_empty() or int(row.amount)>int(strongest.amount)):strongest=row
 		elif kind=="revive" and (out.revive.is_empty() or int(row.amount)>int(out.revive.amount)):out.revive=row.duplicate(true)
+		elif kind=="dao_reflect":
+			var earned=dao_reflect_row(str(pet.type_id),row)
+			if not earned.is_empty():
+				if not out.has("dao_reflect"):out.dao_reflect={}
+				var family_=earned.get("range","")
+				if not out.dao_reflect.has(family_) or int(earned.pct)>int(out.dao_reflect[family_].pct):out.dao_reflect[family_]=earned
+		elif kind=="dao_control":
+			var active=dao_control_row(str(pet.type_id),row)
+			if not active.is_empty():out.active[row.id]=active
 		elif kind in ["revive_active","cleanse"]:
 			var desc_=str(row.desc)+"。本机仅处理现有可核验状态，不影响装备或持久化。"
 			var active={"id":row.id,"name":row.name,"kind":"core_"+kind,"rank":1,"target_kind":"dead_ally" if kind=="revive_active" else "ally","targets":1,"level":1,"cost":int(row.cost),"description":desc_,"route_proof":row.route_proof.duplicate(true)}
@@ -306,6 +343,8 @@ func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictio
 	var e=effects(p,key,pet)
 	if e.is_empty():return {}
 	preload("res://game/pet_core_counter_proof.gd").install(unit,pet,e)
+	preload("res://game/pet_dao_control.gd").install(unit,pet,e)
+	preload("res://game/pet_dao_reflect.gd").install(unit,pet,e)
 	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
 	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
 	for skill in e.get("book_shared",{}):

@@ -49,6 +49,18 @@ func issue(p:Dictionary,pet:Dictionary,key:String,kind:String,receipt:String)->b
 	if not ledger.assign_new(pet,key,rng,"caught-"+digest):return false
 	pet.birth6["acquired"]={"route":kind,"monster_id":a.monster_id,"type_id":pet.type_id,"avatar":a.avatar,"receipt":receipt}
 	return true
+## Narrow second acquisition route, not a generic wild-eligibility expansion.
+func issue_school(p:Dictionary,pet:Dictionary,key:String,model,offer:Dictionary)->bool:
+	var Park=load("res://game/school_park_state.gd")
+	if Park==null or model==null or ledger==null or root_path!=ledger.root_path or root_path!=model.root or p.get("pet_individual_schema")!=ledger.SCHEMA or ledger.version!="5670" or pet.has("birth6"):return false
+	var d=Park.state(p)
+	if d.is_empty() or int(d.school)!=model.active or not Park.active(p) or d.visit.battle.is_empty() or not d.visit.battle.native or d.visit.battle.finished!="" or d.visit.battle.caught!="" or offer.get("ticket")!=d.visit.battle.ticket or offer.get("receipt")!=Park.capture_receipt(d.visit,int(d.school)) or not model.current(d.visit.domain) or not model.media_current() or d.visit.ground!=model.visit_stamp() or d.visit.media!=model.media.binding:return false
+	var RPark=Park.R;var q=RPark.PARK[int(d.school)]
+	if pet!=RPark.local_pet(int(d.school),d.visit.policy) or ledger.rows.get(q[4],{}).get("name")!=q[5] or not key.begins_with("captured_"):return false
+	var uid=Park.expected_uid(d.owner,offer.receipt,key,q[4]);var rng=RandomNumberGenerator.new();rng.seed=uid.substr(7,15).hex_to_int()
+	if not ledger.assign_new(pet,key,rng,uid):return false
+	pet.birth6["acquired"]={"route":"local_school_park","monster_id":q[7],"type_id":q[4],"avatar":pet.avatar,"receipt":offer.receipt}
+	return Park.pet_shape(pet,key,int(d.school))
 func describe(pet:Dictionary)->String:
 	if pet.is_empty() or ledger==null:return ""
 	var b=ledger.inspect(pet)

@@ -349,7 +349,13 @@ func _preview_core():
 		var grade="尚未达到1阶" if v.rank==0 else "%d星神兽 · 内丹评分 %d星"%[v.rank,v.score]
 		var lines=["%s　%s"%[v.name,grade],"独立修为 %d / %d　（不是总星级）"%[v.points,v.next_threshold],"原当前内丹技能："]
 		for sk in v.skills:
-			lines.append("· "+sk.name+"  "+("已实装："+sk.desc.trim_prefix("被动：") if sk.has("effect") else "原资料可查，作用尚未接入"))
+			if sk.get("effect")=="dao_reflect":
+				var effective=pet_core.dao_reflect_row(v.type,sk)
+				lines.append("· "+sk.name+"  "+("当前："+effective.description if not effective.is_empty() else "原技能已列，本机配置/版本冲突锁定；不影响内丹阶。"))
+			elif sk.get("effect")=="dao_control":
+				var effective=pet_core.dao_control_row(v.type,sk)
+				lines.append("· "+sk.name+"  "+("当前："+effective.description if not effective.is_empty() else "原技能已列，本机配置/版本冲突锁定；不影响已得内丹阶。"))
+			else:lines.append("· "+sk.name+"  "+("已实装："+sk.desc.trim_prefix("被动：") if sk.has("effect") else "原资料可查，作用尚未接入"))
 		if v.skills.is_empty():lines.append("无")
 		if v.next_skills.size()>0:lines.append("下一内丹阶原技能："+str(v.next_skills.map(func(x):return x.name)).replace('"',"").left(180))
 		lines.append("本人未领取胜场 %d；本次使用 %d 场，增加 %d 修为。" % [v.available,v.use,v.win_gain])

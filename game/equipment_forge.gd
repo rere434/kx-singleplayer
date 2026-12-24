@@ -346,8 +346,11 @@ func stage_equipment_transition(candidate:Dictionary,q:Dictionary)->Dictionary:
 			if not Gear.change(candidate,row.slot,q.dest):return bad("部位不符，原物品不变。")
 		elif row.kind=="weapon":
 			var receipt_key=School.RECEIPTS if School.eligible(candidate) else Iron.RECEIPTS
-			var receipts=candidate.get(receipt_key,{}).duplicate(true)
-			receipts.erase(q.id);receipts[q.dest]=1;candidate[receipt_key]=receipts;candidate[Iron.KEY]=q.dest
+			var premium=preload("res://game/premium_weapon_title.gd").transition(candidate,q.id,q.dest)
+			if premium<0:return bad("商城武器UID来源迁移失败；物品与费用不动。","weapon")
+			if premium==0:
+				var receipts=candidate.get(receipt_key,{}).duplicate(true);receipts.erase(q.id);receipts[q.dest]=1;candidate[receipt_key]=receipts
+			candidate[Iron.KEY]=q.dest
 			if not weapon_source.equipped(candidate,q.dest,true):return bad("目标本人主手原身份/熟练/外形策略未核，未保存。","weapon")
 		else:
 			var slots=candidate.get(Armor.KEY,{}).duplicate();slots[row.slot]=q.dest;candidate[Armor.KEY]=slots

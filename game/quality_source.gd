@@ -11,6 +11,7 @@ var snapshots: Array = []
 var items: Dictionary = {} # the five retained rows of each approved family
 var edges: Dictionary = {}
 var converted={} # Wearable, expressly paired target only; never a seller nor a grade-up edge.
+var shop_alternates={} # Exactly two verified rank-three spirit-shop items. Not exchange edges.
 var conversion_bases={} # Source-only grade-zero training vectors.
 var advanced_items={}
 var advanced_edges={}
@@ -34,10 +35,10 @@ func current(deep:bool=false)->bool:
 	return true
 
 func fail(why:String)->bool:
-	gem.clear();items.clear();edges.clear();advanced_items={};converted={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
+	gem.clear();items.clear();edges.clear();advanced_items={};converted={};shop_alternates={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots.clear();armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new();error=why;return false
 
 func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=true)->bool:
-	source=path; gem={}; items={}; edges={}; advanced_items={};converted={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
+	source=path; gem={}; items={}; edges={}; advanced_items={};converted={};shop_alternates={};conversion_bases={};advanced_edges={};advanced_levels={};level_stone={};snapshots=[]; error="";armor_grade=preload("res://game/armor_grade_source.gd").new();weapon_grade=preload("res://game/weapon_grade_source.gd").new()
 	if path.is_empty() or not path.is_absolute_path():return fail("缺少已展开的原始资料。")
 	var db=Db.new();db.root_path=path
 	for ix in FILES.size():
@@ -195,14 +196,16 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	if include_weapon:weapon_grade.load_local(path)
 	return true
 
-func accessory_has(id:String)->bool:return items.has(id) or advanced_items.has(id) or converted.has(id)
-func accessory_row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,converted.get(id,{})))
+func accessory_has(id:String)->bool:return items.has(id) or advanced_items.has(id) or converted.has(id) or shop_alternates.has(id)
+func accessory_row(id:String)->Dictionary:return items.get(id,advanced_items.get(id,converted.get(id,shop_alternates.get(id,{}))))
 func all_accessories()->Dictionary:
-	var out=items.duplicate();out.merge(advanced_items);out.merge(converted);return out
+	var out=items.duplicate();out.merge(advanced_items);out.merge(converted);out.merge(shop_alternates);return out
 func armor_id(id:String)->bool:return armor_grade.has(id)
 func weapon_id(id:String)->bool:return weapon_grade.has(id)
 func supports(id:String)->bool:return accessory_has(id) or armor_id(id) or weapon_id(id)
-func target(id:String)->String:return str(edges.get(id,advanced_edges.get(id,armor_grade.next_grade(id) if armor_grade.has(id) else weapon_grade.next_grade(id))))
+func target(id:String)->String:
+	if shop_alternates.has(id):return str(shop_alternates[id].premium_quality_target)
+	return str(edges.get(id,advanced_edges.get(id,armor_grade.next_grade(id) if armor_grade.has(id) else weapon_grade.next_grade(id))))
 func entry(id:String)->Dictionary:return accessory_row(id) if accessory_has(id) else (armor_grade.row(id) if armor_grade.has(id) else weapon_grade.row(id))
 func entry_current(id:String,deep:=false)->bool:return current(deep) and (accessory_has(id) or (armor_id(id) and armor_grade.current(deep)) or (weapon_id(id) and weapon_grade.current(deep)))
 func statline(id:String)->String:
@@ -267,9 +270,14 @@ func read_alternate(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Di
 		var pair=[int(r[pc]),int(r[fx])]
 		if pair[0]<=0 or pair[0]>250 or pair[1]<=0 or pair[1]>10000 or pair[0]<previous[0] or pair[1]<previous[1] or pair==previous:return
 		previous=pair
-	for id in [white,dst]:
+	var include=[white,dst]
+	var third=str(int(white)+3)
+	if third in ["141033","151023"] and rows[third].get("uEmoneyPrice")=="98" and ((slot=="ring" and rows[third].get("szName")=="金龙戒指") or (slot=="ear" and rows[third].get("szName")=="天霜耳坠")):include.append(third)
+	for id in include:
 		var result=rows[id].duplicate();result.erase("strDesc");result.erase("strTypeDesc");result.slot=slot;result.quality_rank=int(id.right(1))
 		if slot=="ring":result.paired_secondary="spd"
 		if id==dst:
 			result.paired_original=src;converted[id]=result
+		elif id==third:
+			result.premium_quality_target=dst;shop_alternates[id]=result
 		else:conversion_bases[id]=result

@@ -68,6 +68,7 @@ func preview(p:Dictionary,id:String,physical_uid:int=0)->Dictionary:
 	elif a.pieces.has(id) or Resale.wearing_issue(p,id)!="":return no("此物有标记、已穿戴、绑定、锁定或记录异常，不会损失它。")
 	for q in j.pieces.values():
 		if q.id==id:return no("这类物品有独立双槽实物，请勿在普通件流程中消耗。")
+	if preload("res://game/premium_weapon_title.gd").issued(p,id):return no("持有独立商城来源的本人主手，不当作普通回收材料。")
 	for bag in ["singleplayer_school_weapon_receipts_v1","singleplayer_sword_receipts_v1"]:
 		var r=p.get(bag,{})
 		if not r is Dictionary or r.has(id):return no("有本人武器或未核领用记录，不作为普通材料。")

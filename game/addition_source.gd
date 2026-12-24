@@ -156,8 +156,9 @@ func load_local(path:String,proof=null)->bool:
 			hist[str(rank)]=data
 		if hist.size()<3:continue
 		if quality.conversion_bases.has(id):
-			var target=str(int(id)+4);var q=quality.converted.get(target,{})
-			if not q.is_empty() and q.ucAddLevelLimit=="12":converted_rows[target]={"id":target,"name":q.szName,"level":int(q.usRequiredLevel),"uAmountLimit":q.uAmountLimit,"bonus":hist}
+			for target in [str(int(id)+4),str(int(id)+3)]:
+				var q=quality.converted.get(target,quality.shop_alternates.get(target,{}))
+				if not q.is_empty() and q.ucAddLevelLimit=="12":converted_rows[target]={"id":target,"name":q.szName,"level":int(q.usRequiredLevel),"uAmountLimit":q.uAmountLimit,"bonus":hist}
 			continue
 		var catalog=rows if id in Gear.IDS else advanced_rows
 		catalog[id]={"id":id,"name":b.szName,"level":int(b.usRequiredLevel),"uAmountLimit":b.uAmountLimit,"bonus":hist}

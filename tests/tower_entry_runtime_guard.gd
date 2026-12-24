@@ -4,11 +4,12 @@ extends SceneTree
 ## fixtures, not an actual original world/route or actual save.
 const S=preload("res://quests/tower_entry/source.gd")
 const K=preload("res://quests/tower_entry/contract.gd")
+const Send=preload("res://quests/tower_entry/npc_transfer.gd")
 class FixtureSource:
 	extends "res://quests/tower_entry/source.gd"
 	func receipt_stamp()->String:return "f".repeat(64)
 	func fresh()->bool:return source_ok
-	func terrain(id:String)->Dictionary:return {"ok":id in ["2050","2060"],"fixture_geometry_not_native":true}
+	func terrain(id:String)->Dictionary:return {"ok":id in ["2050","2060","10080"] and maps[id].file_exists,"fixture_geometry_not_native":true}
 class FixtureWorld:
 	extends Node2D
 	var v={}
@@ -49,12 +50,12 @@ func _run():
 	var original:Dictionary=slot.profile;var p=original.duplicate(true);var s=S.new()
 	if not s.prepare(root):push_error(str(s.gaps));quit(1);return
 	var actual=K.new();actual.set_source(s,100)
-	check(not actual.config.local_link_enabled and actual.config.admission_mode=="actual_5670","default explicit local crossing off")
+	check(not actual.config.local_link_enabled and not actual.config.local_npc_send_enabled and actual.config.admission_mode=="actual_5670","default explicit local crossing off")
 	if not s.maps["2050"].file_exists or not s.maps["2060"].file_exists:
 		check(actual.state(p).is_empty() and not actual.status(p).ok and not actual.paid_predecessor(p,"6182"),"missing true source maps block real live task")
 	check(actual.logical({"map":"fengling","known_travel_domain":""})=="2050","unique physical domain can be identified, not prove current terrain")
 	check(actual.logical({"map":"dragon","known_travel_domain":""})=="" and actual.logical({"map":"dragon","known_travel_domain":"6060"})=="" and actual.logical({"map":"dragon","known_travel_domain":"2060"})=="2060","shared dragon requires correct known domain")
-	check(actual.logical({"map":"dragon-boss","known_travel_domain":"10080"})=="","future map not in live contract")
+	check(actual.logical({"map":"dragon-boss","known_travel_domain":""})=="" and actual.logical({"map":"dragon-boss","known_travel_domain":"2061"})=="" and actual.logical({"map":"dragon-boss","known_travel_domain":"10080"})=="10080","shared tower-top physical map requires exact 10080 (domain identity, not proof of terrain)")
 	var f=FileAccess.open(K.LOCAL,FileAccess.WRITE);f.store_string('{"local_link_enabled":true}');f.close()
 	var synthetic=FixtureSource.new();synthetic.root=s.root;synthetic.extra=s.extra;synthetic.source_ok=true;synthetic.quests=s.quests.duplicate(true);synthetic.maps=s.maps.duplicate(true)
 	for id in ["2050","2060"]:synthetic.maps[id].file_exists=true;synthetic.maps[id].digest=("a" if id=="2050" else "b").repeat(64);synthetic.maps[id].actual_refs=int(synthetic.maps[id].refs)
@@ -96,6 +97,48 @@ func _run():
 	check(k.state(wrong).is_empty(),"cold malformed token receipt rejected")
 	check(k.paid_predecessor(p,"6182") and not k.paid_predecessor(p,"6184"),"controlled future helper only exact paid predecessor")
 	check(not actual.paid_predecessor(p,"6182"),"true actual source cannot import synthetic geometry/receipt as earned")
+	# Extend the exact old phase5 in the DETACHED fixture only. This verifies
+	# the original-predecessor ledger, shape guard and later settlement;
+	# not a live NPC transport, terrain, scene or actual save.
+	var old_paid=k.state(p).paid.duplicate(true)
+	check(k.status(p).blocked!="","new NPC local send default off; old paid first two retained")
+	f=FileAccess.open(K.LOCAL,FileAccess.WRITE);f.store_string('{"local_link_enabled":true,"local_npc_send_enabled":true}');f.close()
+	synthetic.maps["10080"].file_exists=true;synthetic.maps["10080"].digest="c".repeat(64);synthetic.maps["10080"].actual_refs=int(synthetic.maps["10080"].refs)
+	k.set_source(synthetic,100)
+	check(k.state(p).phase==5 and k.state(p).paid==old_paid and k.status(p).id=="6184" and k.status(p).blocked=="","old phase5 exact receipts retained; separate 6184 opt-in")
+	check(at(k,p,w,synthetic,S.CLOUD,"2060") and k.confirm(p,w,wr.save).ok and k.state(p).phase==6 and wr.writes==6,"controlled original 6184 accept without awards")
+	check(int(p.gold)==int(original.gold)+200,"accept third no extra award")
+	check(at(k,p,w,synthetic,S.CLOUD,"2060") and not k.confirm(p,w,wr.save).ok and wr.writes==6,"ordinary F cannot claim upstairs teleport")
+	# Pure transition proof on a synthetic landing. Real validate_transition
+	# must reject current actual missing DMAPs. Never call production writer.
+	var before_send=p.duplicate(true);var next=p.duplicate(true);next[K.KEY].phase=7
+	var send=Send.make(next[K.KEY].uid,"b".repeat(64),"c".repeat(64),[37,37]);next[K.KEY].send=send
+	var destination={"map":"dragon-boss","logical_arrival":"10080","cell":[37,37],"leader":0,"zoom":1.1}
+	var witness=w.state().duplicate(true);witness.loaded_dmap_sha256=w._loaded_dmap
+	check(Send.shape(p,next,destination,witness),"controlled exact pure transfer shape")
+	if not s.maps["10080"].file_exists or not s.maps["2060"].file_exists:
+		check(not Send.validate_transition(p,next,destination,witness),"real transition validator refuses absent original DMAP despite shape")
+	var cheat=next.duplicate(true);cheat.gold+=1
+	check(not Send.shape(p,cheat,destination,witness),"cannot put free money through shared landing")
+	cheat=next.duplicate(true);cheat[K.KEY].paid["6182"].xp+=1
+	check(not Send.shape(p,cheat,destination,witness),"cannot rewrite old paid 6182 through send")
+	var wrong_dest=destination.duplicate(true);wrong_dest.logical_arrival="2061"
+	check(not Send.shape(p,next,wrong_dest,witness),"wrong physical alias cannot become 10080")
+	wrong_dest=destination.duplicate(true);wrong_dest.cell=[12,12]
+	check(not Send.shape(p,next,wrong_dest,witness),"changed landing does not match receipt")
+	var wrong_witness=witness.duplicate(true);wrong_witness.known_travel_domain="6060"
+	check(not Send.shape(p,next,destination,wrong_witness),"wrong originating logic rejects")
+	check(p==before_send and k.state(next).phase==7,"detached proposed marker valid, old person untouched")
+	# This is an explicit in-memory candidate only, not an actual scene
+	# send (which is impossible on current incomplete real source).
+	p.assign(next)
+	check(k.state(p).send.uid==send.uid and int(p.gold)==int(original.gold)+200,"fixture retains unique send marker, no transport reward")
+	check(not at(k,p,w,synthetic,S.CHILD,"2061"),"controlled incorrect top instance refuses")
+	check(at(k,p,w,synthetic,S.CHILD,"10080") and k.confirm(p,w,wr.save).ok and k.state(p).phase==8 and k.state(p).send==send and wr.writes==7,"controlled actual contract turnin after hypothetical exact marker")
+	check(int(p.gold)==int(original.gold)+300 and k.state(p).paid["6184"].original_xp==12400 and k.state(p).paid["6184"].token=="","third exact original reward fold (fixture only), no earlier token reused")
+	check(k.state(p).paid["6175"]==old_paid["6175"] and k.state(p).paid["6182"]==old_paid["6182"],"previous receipts unchanged")
+	check(not k.confirm(p,w,wr.save).ok and wr.writes==7 and not k.state(p).paid.has("6185"),"6185 strictly not admitted, no replay")
+	check(not actual.paid_predecessor(p,"6184"),"actual absent source cannot import detached 6184 as earned")
 	for key in ["local_ascension_v1","local_god_power_v1","local_contribution_v1","local_immortal_progress_v1","wins","inventory","pets"]:
 		check(p.get(key)==original.get(key),"controlled unrelated gameplay ledger unchanged "+key)
 	check(raw==FileAccess.get_file_as_string(file),"true archived profile bytes untouched")

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Exact grade-three goods from section 503 only. Physical item markers and
 ## player wealth are changed together. Never issue an ordinary NPC order.
+const Titles=preload("res://game/premium_weapon_title.gd")
 const A=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Pair=preload("res://game/paired_reserve.gd")
@@ -27,11 +28,17 @@ static func shelf(m,id:String)->bool:
 static func facts(m,b,id:String,deep:=false)->Dictionary:
 	if b==null or not shelf(m,id) or b.quality_source.source!=m.root:return {}
 	var s=b.quality_source;var z=m.goods[id]
-	if not s.supports(id) or s.weapon_id(id) or not s.entry_current(id,deep):return {}
+	if not s.supports(id) or not s.entry_current(id,deep):return {}
 	var r=s.entry(id)
 	if r.get("quality_rank")!=3 or r.get("szName",r.get("name",""))!=z.szName or str(r.get("usRequiredLevel",""))!=z.usRequiredLevel or A.wear_cap(r)!=A.wear_cap(z):return {}
 	var slot=str(r.get("slot",""))
-	if s.accessory_has(id):
+	if s.weapon_id(id):
+		var ws=b.socket_source.weapon_source
+		if not Titles.plausible(id) or ws==null or ws.root!=m.root or not ws.item_current(id,deep):return {}
+		var x=ws.row(id)
+		if x.get("name")!=z.szName or x.get("school")!=int(z.ucRequiredProfession) or x.get("required_skill")!=int(z.uReqWeaponSkillLev) or x.get("quality_rank")!=3 or x.get("class")!=id.left(3) or A.wear_cap(x)!=A.wear_cap(r) or x.get("pct")!=r.get("pct") or x.get("fixed")!=r.get("fixed"):return {}
+		slot="right_hand"
+	elif s.accessory_has(id):
 		var live=b.catalog.items.get(id,{})
 		if slot=="" or Gear.slot_for(id)!=slot or str(z.ucRequiredProfession)!="0" or live.get("quality_rank")!=3 or live.get("szName")!=z.szName or z.uReqWeaponSkillLev!="0":return {}
 	elif s.armor_id(id):
@@ -56,6 +63,17 @@ static func eligible(p:Dictionary,m,b,id:String,deep:=false)->Dictionary:
 	var role=A.Role.get_role(p);var wallet=m.ledger(p);var rec=history(p,wallet);var marks=A.inspect(p);var bank=Depot.state(p);var pair=Pair.inspect(p)
 	if role.is_empty() or rec.is_empty() or marks.is_empty() or bank.is_empty() or pair.is_empty() or not p.get("inventory") is Dictionary or not A.number(marks.next,1,999999999) or rec.orders.size()>=4096:return no("人物、装备/仓库或实物订单账异常。")
 	if f.school>0 and int(role.school_id)!=f.school:return no("本机仅售本门可穿的原装备，不代签其他门派。")
+	if id=="141033" and not preload("res://game/converted_accessory_levels.gd").ring_permitted(id):return no("已关闭5670敏捷戒指的解释，不签新单，已有实物不变。")
+	if f.slot=="right_hand":
+		var ws=b.socket_source.weapon_source;var svc=ws.actual_service(p);var own=svc.facts_for(id) if svc!=null else {}
+		if own.is_empty() or int(own.get("quality_rank",-1))!=3 or A.wear_cap(own)!=f.wear or not Titles.plausible(id) or Titles.state(p).is_empty():return no("此门派的原品级、实战主手资料或独立商城执照未核。")
+		var sh=preload("res://game/school_weapon.gd")
+		if sh.eligible(p):
+			if not sh.settings().get("enabled",false) or svc.policy!=sh.settings() or sh.skill(p,id.left(3),svc.policy)<int(own.required_skill) or not svc.facts.current(deep,own.get("files",[])):return no("当前门派武器熟练、原表或原外形策略不足。")
+		else:
+			if not svc.proven_member(id,deep) or preload("res://game/sword_training.gd").rank(p,own.local_rules)<int(own.required_skill):return no("蜀山剑术熟练或原剑事实未就绪。")
+		var perm=p.get("singleplayer_sword_receipts_v1" if f.school==1 else "singleplayer_school_weapon_receipts_v1",{})
+		if not perm is Dictionary or perm.has(id):return no("该ID已有另一来源的武器持有凭据，不合并。")
 	if not A.number(p.get("level"),int(f.req),9999):return no("单机柜台只出售当前等级可穿的装备（Lv.%d）。"%int(f.req))
 	if not A.number(p.inventory.get(id,0),0,0) or marks.pieces.has(id):return no("同ID背包/标记装备已存在，本机不把两件合成一个UID。")
 	for e in pair.pieces.values()+bank.slots.values():
@@ -68,5 +86,6 @@ static func issue(p:Dictionary,m,b,id:String,proof:Dictionary,w:Dictionary)->Dic
 	if not proof.get("ok",false) or h.is_empty() or marks.is_empty() or t.get("id")!=id or t.get("price")!=98 or int(w.count)!=int(prior.count)+1 or int(w.balance)!=int(prior.balance)-98 or int(w.spent)!=int(prior.spent)+98 or int(marks.next)!=int(proof.uid):return no("购买或实体签名失效。")
 	var c=p.duplicate(true);c.inventory[id]=1;var u=int(marks.next);marks.next=u+1;marks.pieces[id]={"uid":u,"rank":0,"points":0,"wear":0};c[A.KEY]=marks;c[m.KEY]=w
 	h.orders.append({"id":id,"uid":u,"serial":int(w.count),"price":98,"ticket":t.uid});c[KEY]=h
+	if proof.facts.slot=="right_hand" and not Titles.start(c,id,u,t.uid):return no("商城独立持有证签发失败，不扣灵石。")
 	if history(c,m.ledger(c)).is_empty() or A.inspect(c).is_empty() or Depot.state(c).is_empty():return no("实物或人物订单写前二次校验失败。")
 	return {"ok":true,"profile":c}

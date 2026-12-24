@@ -64,6 +64,8 @@ static func slot_for(id:String)->String:
 	if id.length()==6 and id.is_valid_int() and str(int(id))==id and id.right(1)=="4":
 		if id.left(3)=="141" and int(id.right(3)) in [34,44,54,64,74]:return "ring"
 		if id.left(3)=="151" and int(id.right(3)) in [24,34,44,54,64,74]:return "ear"
+	if id=="141033":return "ring"
+	if id=="151023":return "ear"
 	if id in IDS:return str(TYPESLOT.get(id.left(3),""))
 	# A non-base ID is only wearable/stats-bearing if its actual table row is in the loaded catalog.
 	if id.length()==6 and id.right(1) in ["1","2","3","4"] and id.left(5)+"0" in IDS:return str(TYPESLOT.get(id.left(3),""))

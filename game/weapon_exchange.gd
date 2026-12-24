@@ -57,7 +57,7 @@ static func enable(s,p:Dictionary,root:String)->void:
 		var q=p.duplicate(true);q[W.HAND]=id
 		var f=svc.facts_for(id)
 		if f.is_empty() or not svc.equipped_state(q,true).ok or not W.A.usable(q,id,f) or Iron.mode(q,f)!=id:s.weapon_note="武器条件或实际原表不齐；不强行只换名字。";return
-		var row={"item":id,"name":str(f.name),"uid":int(W.piece(p,id).uid),"attack":Iron.attack(s.weapon_base_attack,q,f,s.book.addition_source),"visual":Iron.actor_visual(q,f,str(hero.source_appearance)),"melee":known_melee and id.left(3) not in ["500","431"]}
+		var row={"item":id,"name":str(f.name),"uid":int(W.piece(p,id).uid),"attack":Iron.attack(s.weapon_base_attack,q,f,s.book.addition_source),"visual":Iron.actor_visual(q,f,str(hero.source_appearance)),"melee":known_melee and id.left(3) not in ["500","431"],"verified_range":known_melee}
 		if hero.has(Counter.Power.KEY) and not ps.is_empty():
 			# Existing strength display is an entry snapshot including pet offices; change its weapon basis, not other participants.
 			var saved=s.book.iron_weapon_facts;s.book.iron_weapon_facts=f
@@ -81,6 +81,7 @@ static func perform(s)->Dictionary:
 	u.atk=prior+delta;u.right_hand=next.visual;u.battle_weapon_item=next.item
 	if next.melee:u[Counter.MELEE]=true
 	else:u.erase(Counter.MELEE)
+	preload("res://game/pet_dao_reflect.gd").weapon(u,next.item if next.verified_range else "")
 	if next.has("power"):u[Counter.Power.KEY]=next.power.duplicate(true)
 	p.active=next.item;p.round=s.round_no;p.serial+=1
 	var msg="%s：%s → %s（实际攻击 %d → %d）。"%[u.name,before.name,next.name,prior,u.atk]

@@ -33,7 +33,7 @@ static func settings()->Dictionary:
 static func issued(p:Dictionary,id)->bool:
 	if not Src.weapon_id(id) or not eligible(p):return false
 	var r=p.get(RECEIPTS,{})
-	return Src.CLASSES[id.left(3)][0]==int(Role.get_role(p).school_id) and r is Dictionary and integer(r.get(id),1,1)
+	return Src.CLASSES[id.left(3)][0]==int(Role.get_role(p).school_id) and r is Dictionary and (integer(r.get(id),1,1) or preload("res://game/premium_weapon_title.gd").issued(p,id))
 static func hand(p:Dictionary)->String:
 	var id=p.get(KEY,"")
 	return id if id is String and (id=="" or issued(p,id)) else "invalid"

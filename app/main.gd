@@ -63,6 +63,9 @@ var last_journey_key=""
 var battle_map_id=""
 var field_catalog
 var field_previous:Dictionary={}
+# Parsed source identity/terrain is reused across park battles; every actual
+# transfer/capture still rechecks its exact source hashes in the contract.
+var school_park_source
 var gather_session:Dictionary={} # Non-persistent interrupted raw work; no partial saved product.
 const GatherInterruption=preload("res://game/gather_interruption.gd")
 var field_label=""
@@ -510,13 +513,17 @@ func report()->void:
 	left.add_child(btn("返回",home))
 func enter_world(exact_resume:bool=false)->void:
 	if not training and preload("res://game/local_rebirth.gd").locked(profile):rebirth_page();return
+	if not training and preload("res://game/school_park_state.gd").active(profile):
+		if not preload("res://game/school_park_state.gd").allowed_world(profile,str(world_record.get("logical_arrival","")),str(world_record.get("map",""))):
+			tell("本人后山日票与实际保存图域不符；不移人或覆盖旧档。");return
+		exact_resume=true
 	if not training and xp_source_mismatch:tell("此角色绑定的原经验表与所选目录不符；更换正确原目录后才可继续，未改档。");return
 	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
 	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
-	if not training and world_view.has_method("set_auxiliary_move_guard"):world_view.set_auxiliary_move_guard(func(_kind:String)->String:return preload("res://game/cargo_movement.gd").reason(profile))
-	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and FileAccess.file_exists(SLOT) and not preload("res://game/role_creation.gd").get_role(profile).is_empty() and journey.can_enter(map_id))
+	if not training and world_view.has_method("set_auxiliary_move_guard"):world_view.set_auxiliary_move_guard(func(_kind:String)->String:return "本机后山访问仅实际步行，先找护宠师返回师门。" if preload("res://game/school_park_state.gd").active(profile) else preload("res://game/cargo_movement.gd").reason(profile))
+	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and not preload("res://game/school_park_state.gd").active(profile) and FileAccess.file_exists(SLOT) and not preload("res://game/role_creation.gd").get_role(profile).is_empty() and journey.can_enter(map_id))
 	if not training and world_view.has_method("set_travel_persist"):world_view.set_travel_persist(_persist_native_landing.bind(world_view,profile,source,SLOT))
 	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
 	if not training and world_view.has_signal("source_quest_requested"):
@@ -621,6 +628,31 @@ func _ghoststep_world(avatar:String,expected_world,expected_profile:Dictionary,e
 	return preload("res://game/ghoststep.gd").active_pct(profile,book.combat_school_advanced.get(6),avatar)
 
 func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
+	return _persist_landing_common(profile,destination,w,expected_profile,expected_root,expected_slot)
+
+## Shared narrow quest bridge used ONLY as World._install_map's final commit
+## after a real scene/terrain/target proof. It may alter exactly one named
+## quest ledger (never money, skills, gear, pets, XP or other profile fields).
+## The owning feature's validator must prove its exact NPC/witness, prior
+## state, source/target and receipt; existing native landing is unchanged.
+func _persist_validated_quest_landing(candidate:Dictionary,destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String,quest_key:String,validate_transition:Callable)->Dictionary:
+	if quest_key not in ["native_tower_entry_v1","local_school_park_v1"] or not validate_transition.is_valid() or not is_instance_valid(w) or not is_instance_valid(world_view) or w!=world_view or w.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot or training or block_save or screen!="world":
+		return {"ok":false,"message":"独立任务转场身份或已核事务写入器不符，未写。"}
+	var recovery=preload("res://game/local_rebirth.gd")
+	if recovery.locked(profile) or recovery.locked(candidate) or not candidate.has(quest_key):
+		return {"ok":false,"message":"封存人物或缺唯一任务账，未转场。"}
+	var compare=preload("res://quests/bamboo_trial/trial.gd")
+	var a=profile.duplicate(true);var b=candidate.duplicate(true);a.erase(quest_key);b.erase(quest_key)
+	if not compare.same_data(a,b) or compare.same_data(profile.get(quest_key),candidate.get(quest_key)):
+		return {"ok":false,"message":"只允许本次指定任务账变化，其他人物、物品、经验均不得变化。"}
+	var state=w.state();state["loaded_dmap_sha256"]=w._loaded_dmap
+	var before=profile.duplicate(true);var chosen=candidate.duplicate(true);var landing=destination.duplicate(true)
+	var verified=validate_transition.call(before.duplicate(true),chosen.duplicate(true),landing.duplicate(true),state.duplicate(true))
+	if not verified is bool or not verified or not compare.same_data(profile,before):
+		return {"ok":false,"message":"真实任务身份、原目标或拟入账标记未核/校验期间原档变化，未转场。"}
+	return _persist_landing_common(chosen,landing,w,expected_profile,expected_root,expected_slot)
+
+func _persist_landing_common(candidate:Dictionary,destination:Dictionary,w,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
 	if training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(w) or w!=world_view or w.is_queued_for_deletion() or not is_same(profile,expected_profile) or source!=expected_root or SLOT!=expected_slot:
 		return {"ok":false,"message":"已离开该场景或人物档；转场未存入。"}
 	var current_role=preload("res://game/role_creation.gd").get_role(profile)
@@ -637,8 +669,10 @@ func _persist_native_landing(destination:Dictionary,w,expected_profile:Dictionar
 	var now=w.state()
 	if not now.external or now.tour or now.engaged or now.steps_left!=0 or now.source!=source or not journey.can_enter(str(destination.get("map",""))):
 		return {"ok":false,"message":"当前人物或目标不允许转场。"}
-	var r=_store_slot(profile,destination)
-	if r.get("ok",false):world_record=destination.duplicate(true)
+	var r=_store_slot(candidate,destination)
+	if r.get("ok",false):
+		if not is_same(profile,candidate):profile.assign(candidate)
+		world_record=destination.duplicate(true)
 	return r
 
 func _commit_field_cage(candidate:Dictionary,marker,expected_world,expected_profile:Dictionary,expected_root:String,expected_slot:String)->Dictionary:
@@ -667,6 +701,7 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if story_journal!=null and is_instance_valid(story_journal.tower_entry) and story_journal.tower_entry.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.cultivation_followup) and story_journal.cultivation_followup.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.cultivation_story) and story_journal.cultivation_story.from_here(logical_id,npc_id,source_cell):return
+	if story_journal!=null and is_instance_valid(story_journal.school_park) and story_journal.school_park.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.school_hearts) and story_journal.school_hearts.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.multi_hunt) and story_journal.multi_hunt.from_here(logical_id,npc_id,source_cell):return
@@ -805,6 +840,9 @@ func _finish_hunt()->void:
 	else:
 		var b=stage.get_node("BattleHUD").ftr.get_node_or_null("RetryHuntReceipt");if b!=null:b.hide()
 func select_world_map(id:String)->bool:
+	if not training and preload("res://game/school_park_state.gd").active(profile):
+		if is_instance_valid(world_view) and world_view.state().map==id:return true
+		tell("本机后山日票尚有效，须实际向护宠师返回师门；不快捷换图。");return false
 	if not training:
 		var cargo=preload("res://game/cargo_movement.gd").reason(profile)
 		if cargo!="":
@@ -1313,6 +1351,7 @@ func start_wild_drill(plan)->bool:
 func start_custom_field(plan)->bool:
 	return _start_configured_field(plan,false)
 func _start_configured_field(plan,drill:bool)->bool:
+	if preload("res://game/school_park_state.gd").active(profile):tell("后山仅用本机专属实际走路遭遇，不开启普通练功或自编遭遇。");return false
 	if plan==null or sim==null or training or block_save or screen!="world" or not scan_result.get("ok",false) or not is_instance_valid(world_view) or world_view.state().get("tour",true):return false
 	if not hunt_session.is_empty() or not sparring_backup.is_empty() or not field_previous.is_empty() or not _points_valid_for_battle():return false
 	var here=world_view.save_state()
@@ -1359,7 +1398,78 @@ func _battle_daylight()->Dictionary:
 	if not is_instance_valid(world_view):return {}
 	var node=world_view.get_node_or_null("OriginalDaylight")
 	return node.battle_snapshot() if node!=null and node.has_method("battle_snapshot") else {}
+## Called only by the journal's real manual-step signal. One saved ticket
+## precedes switching to a genuine battle simulator; failed disk CAS changes
+## neither counters/pity nor character position nor arena.
+func _start_school_park(host,request:Dictionary)->bool:
+	var State=preload("res://game/school_park_state.gd")
+	var R=State.R
+	if training or block_save or xp_source_mismatch or screen!="world" or not is_instance_valid(world_view) or not is_instance_valid(host) or host!=world_view.find_child("OriginalSchoolPark",true,false) or not host.alive() or host.scanning or not preload("res://quests/bamboo_trial/trial.gd").same_data(host.queued,request) or not _wild_slot_current() or not scan_result.get("ok",false) or not field_previous.is_empty() or not gather_session.is_empty() or not hunt_session.is_empty() or not sparring_backup.is_empty() or not bamboo_trial_session.is_empty() or not local_boss_session.is_empty() or journey.summary().battle_bound:return false
+	var w=world_view;var st=w.state();var d=State.state(profile)
+	if d.is_empty() or not State.allowed_world(profile,str(st.get("known_travel_domain","")),str(st.get("map",""))) or not host.rules.normal(w,d.visit.domain) or st.get("cell")!=request.get("cell") or host.rules.source.root!=source or not _points_valid_for_battle():return false
+	var t=R.Rest.now();var q=request.get("plan",{})
+	var r=preload("res://game/school_park_encounter.gd").make(book,profile,host.rules.source,q,t)
+	if not r.ok:tell(r.message);return false
+	# Verify real runtime Avatar loading as well as the source file contract.
+	# This refuses a renderer failure before publishing the day's encounter
+	# ticket or replacing the existing world. Never borrow a placeholder.
+	var checked={}
+	for u in r.sim.units.values():
+		if u.side!="enemy":continue
+		var appearance=str(u.source_appearance)
+		if checked.has(appearance):continue
+		var probe=preload("res://units/unit_avatar.gd").new();probe.hide();w.add_child(probe)
+		var real=probe.configure(source,appearance,"idle","demo")
+		if real:
+			for clip in (["walk","run","attack","hit","ko"] if r.native else ["attack","hit","ko"]):
+				if not probe.set_action(clip):real=false;break
+		probe.free()
+		if not real:tell("后山实际原敌身体/动作未能载入；未开始战斗，不计日票。");return false
+		checked[appearance]=true
+	var c=State.begin_battle(profile,t,host.rules.source.policy,q,str(r.sim.battle_id))
+	if not c.ok:tell(c.message);return false
+	var backend=null
+	if r.native:
+		backend=preload("res://game/school_park_capture.gd").new()
+		if not backend.setup(host.rules.source,growth.initials,r.sim,c.profile,_commit_mode_candidate.bind("battle",source)):tell("本人原生宠实际捕捉入口未绑定，本次不生成战票。");return false
+	var saved=_commit_world_shop(c.profile,w,profile,source,SLOT)
+	if not saved.ok:tell("本机后山实际战票未保存；未开启战斗。");return false
+	profile.assign(c.profile)
+	if backend!=null:backend.profile=profile
+	field_previous={"book":sim.book,"avatars":avatar_ids,"custom":true,"school_park":{"ticket":c.ticket,"id":str(r.sim.battle_id),"backend":backend,"native":r.native,"source":source,"slot":SLOT}}
+	avatar_ids=r.avatars;sim=r.sim;field_label=r.label;battle_map_id=str(st.map)
+	sim.enable_yuanying(profile,source);sim.enable_god_power(profile,source)
+	preload("res://game/frontback.gd").enable(sim,profile,source)
+	preload("res://game/weapon_exchange.gd").enable(sim,profile,source)
+	shell("battle");battle_layout()
+	for u in sim.units.values():
+		if u.side=="enemy" and not stage.loaded.get(u.id,false):
+			# A source move/renderer failure after an already saved start:
+			# close that real ticket, no capture and no replacement body.
+			field_previous.school_park.backend=null
+			var hud=stage.get_node_or_null("BattleHUD")
+			if hud!=null and is_instance_valid(hud.wild_capture):hud.wild_capture.queue_free();hud.wild_capture=null
+			exit_battle();tell("真实战场未呈现原敌体，已拒捕；已存战票保留。");return false
+	header_tag.text="后山捕宠 / 本机专属遭遇";tell(r.label+" · 本场不发普通胜场、掉落或金钱；实际入笼另存。")
+	return true
+
+func _finish_school_park_battle(result:String)->bool:
+	var q=field_previous.get("school_park",{})
+	if q.is_empty() or screen!="battle" or q.id!=str(sim.battle_id) or q.source!=source or q.slot!=SLOT:return false
+	var State=preload("res://game/school_park_state.gd")
+	var d=State.state(profile)
+	if d.is_empty() or not State.active(profile) or d.visit.battle.get("ticket")!=q.ticket:return false
+	var x=State.finish(profile,State.R.Rest.now(),q.id,result)
+	if not x.ok:tell(x.message);return false
+	if not x.get("unchanged",false):
+		var saved=_commit_mode_candidate(x.profile,"battle",source)
+		if not saved.ok:tell("实际后山战票尚未保存结算；已入笼保持，返回按钮可重试。");return false
+		profile.assign(x.profile)
+	tell("本机后山实际战票已封："+result+"；未发普通胜场、原料、银两或经验。")
+	return true
+
 func enter_battle(as_quest:bool=false)->void:
+	if not training and preload("res://game/school_park_state.gd").active(profile):tell("请在本人真实后山图实际步行触发专属遭遇，不走普通斗法入口。");return
 	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and (world_view.is_jumping() or world_view.flying()):tell("在空中，请落地后再进入斗法。");return
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
@@ -1514,6 +1624,11 @@ func battle_layout()->void:
 		var vitals_clock=preload("res://app/vital_battle_clock.gd").new();stage.add_child(vitals_clock);vitals_clock.attach(self,stage,hud)
 	hud.yuan_swap=swap_yuanying
 	if hud.has_method("bind_medicine"):hud.bind_medicine(self)
+	if field_previous.has("school_park"):
+		var native=field_previous.school_park.get("backend")
+		if native!=null and field_previous.school_park.id==str(sim.battle_id):
+			hud.wild_capture=preload("res://app/ordinary_catch_bridge.gd").new();hud.add_child(hud.wild_capture);hud.wild_capture.setup(self,hud,native)
+			var cursor=preload("res://app/capture_source_cursor.gd").new();hud.add_child(cursor);cursor.setup(hud,source)
 	if not training and not block_save and not field_previous.is_empty() and not field_previous.get("custom",false) and sparring_backup.is_empty() and hunt_session.is_empty() and not journey.summary().battle_bound and field_catalog!=null:
 		var wild=preload("res://game/ordinary_capture.gd").new()
 		if wild.setup(source,field_catalog.registry,battle_map_id,growth.initials,sim,profile,_commit_mode_candidate.bind("battle",source)):
@@ -1621,6 +1736,7 @@ func refresh_battle()->void:
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
+		if field_previous.has("school_park"):_finish_school_park_battle("win" if snap.result=="win" else "loss");return
 		if not local_boss_session.is_empty():_finish_local_world_boss();return
 		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
@@ -1848,6 +1964,10 @@ func handle_turn(res:Dictionary)->void:
 	tell(str(res.get("message","行动已结算"))+(" · "+note if not note.is_empty() else ""));refresh_battle()
 func exit_battle()->void:
 	if screen!="battle":return
+	if field_previous.has("school_park"):
+		var status="left" if sim.result=="" else ("win" if sim.result=="win" else "loss")
+		if not _finish_school_park_battle(status):return
+		auto_t.stop();automated=false;sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label="";enter_world(true);return
 	if gather_session.get("state")!="ready":gather_session={}
 	if not local_boss_session.is_empty():
 		if not local_boss_session.settled:
@@ -1983,6 +2103,7 @@ func _use_incense()->void:
 	var h=world_view.find_child("AvoidIncenseHost",true,false)
 	if h!=null:h.dialog("use")
 func _return_scroll(id:String)->void:
+	if preload("res://game/school_park_state.gd").active(profile):tell("后山日票尚有效，请实际向护宠师返校，不使用回城卷。");return
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var cargo_block=preload("res://game/cargo_movement.gd").reason(profile)
 	if cargo_block!="":tell(cargo_block);return

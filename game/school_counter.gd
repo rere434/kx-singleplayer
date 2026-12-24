@@ -50,6 +50,7 @@ static func setup(sim,p:Dictionary)->Dictionary:
 		# Original two ranged IDs excluded. Source weapon records have a
 		# verified school/class; do not infer range from material or icon.
 		var cls=right.left(3)
+		preload("res://game/pet_dao_reflect.gd").weapon(h,right)
 		if cls not in ["500","431"] and right.length()==6 and right.is_valid_int():h[MELEE]=true
 	elif hand=="" and cfg.unarmed_melee:h[MELEE]=true
 	if cfg.native_monster_melee:
@@ -57,7 +58,7 @@ static func setup(sim,p:Dictionary)->Dictionary:
 			if monster_body(str(sim.book.pet_arts.path),u,sim.book):u[MELEE]=true
 	return cfg.duplicate(true) if cfg.enabled else {}
 static func strip_alternate(u:Dictionary)->void:
-	for k in [Power.KEY,MELEE,TURN,"local_pet_office","school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold","trap_frozen","trap_burning"]:u.erase(k)
+	for k in [Power.KEY,MELEE,TURN,"local_native_attack_range","local_pet_office","school_bad_resist_pct","school_bad_resist_rank","counter_immune_skill","counter_immune_threshold","trap_frozen","trap_burning"]:u.erase(k)
 static func can_counter(u:Dictionary,n:int,cap:int)->bool:
 	if int(u.get("hp",0))<=0 or u.get(MELEE)!=true or u.get("id","")=="" or u.get("source_type")=="yuan":return false
 	for k in ["sleep","bind","shura_sleep","pet_stun"]:

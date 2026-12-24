@@ -158,7 +158,11 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 		if fresh.worn==fresh.id:
 			if fresh.weapon:
 				var key=School.RECEIPTS if School.eligible(c) else Iron.RECEIPTS
-				var receipts=c.get(key,{}).duplicate(true);receipts.erase(fresh.id);receipts[result]=1;c[key]=receipts;c[Iron.KEY]=result
+				var premium=preload("res://game/premium_weapon_title.gd").transition(c,fresh.id,result)
+				if premium<0:return no("weapon","商城武器UID来源迁移失败；不收费。")
+				if premium==0:
+					var receipts=c.get(key,{}).duplicate(true);receipts.erase(fresh.id);receipts[result]=1;c[key]=receipts
+				c[Iron.KEY]=result
 				if not weapon.equipped(c,result,true):return no("weapon","改良目标的本人主手原身份、熟练或外形未核，未保存。")
 			elif fresh.armor:
 				var slots=c.get(Armor.KEY,{}).duplicate();slots[fresh.slot]=result;c[Armor.KEY]=slots

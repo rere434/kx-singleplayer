@@ -77,8 +77,8 @@ func load_local(path:String)->bool:
 				var cap=State.wear_cap(row)
 				if cap>0:items[n]={"name":row.szName,"level":int(row.usRequiredLevel),"uAmountLimit":row.uAmountLimit,"max":cap}
 	if grades:
-		for id in quality.converted:
-			var r=quality.converted[id];var cap=State.wear_cap(r)
+		for id in quality.converted.keys()+quality.shop_alternates.keys():
+			var r=quality.accessory_row(id);var cap=State.wear_cap(r)
 			if cap>0:converted_items[id]={"name":r.szName,"level":int(r.usRequiredLevel),"uAmountLimit":r.uAmountLimit,"max":cap}
 		for id in quality.advanced_items:
 			var row=quality.advanced_items[id];var cap=State.wear_cap(row)

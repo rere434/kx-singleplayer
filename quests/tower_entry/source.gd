@@ -15,7 +15,7 @@ const CHILD={"name":"舍利童子","id":"1783","map":"10080","cell":[36,37]}
 const NPC={"1773":NAN,"4008":GUANG,"2948":MONK,"1778":CLOUD,"1782":CHEST,"1783":CHILD}
 const FIELDS=["type","name","canaccept","lv_min","lv_max","rank","auto","first","map","sex","beginnpcid","finishnpcid","prize","intentiondesp","intentamount","intention0","content","synopsis"]
 const Names={"2020":"流金海岸","2050":"封灵岛","2060":"金龙塔","10080":"金龙塔顶"}
-const LIVE_IDS=["6175","6182"]
+const LIVE_IDS=["6175","6182","6184"]
 const BOX="2006263"
 const TOKEN="2011036"
 var root=""
@@ -159,7 +159,7 @@ func prepare(path:String,supplement:String="")->bool:
 	for id in maps:
 		if not maps[id].file_exists:gaps.append("缺原DMAP："+maps[id].physical)
 		if maps[id].actual_refs!=int(maps[id].refs):gaps.append("原基准PUL首帧未齐："+maps[id].physical+" %d/%d"%[maps[id].actual_refs,int(maps[id].refs)])
-	gaps.append("6184原NPC送塔顶后段尚未开放；6185试炼失败/潜力机制缺证，严格锁。")
+	gaps.append("6184只能明确本机NPC送真实10080域；6185试炼失败/潜力机制缺证，严格锁。")
 	return true
 func fresh()->bool:
 	if not source_ok or not src.is_current():return false
@@ -180,8 +180,8 @@ func receipt_stamp()->String:
 		var m=maps[id];a.append([id,m.physical,m.digest,m.pul_sha,m.ani_sha])
 	return JSON.stringify(a,"",true).sha256_text()
 func terrain(id:String)->Dictionary:
-	if id not in ["2050","2060"] or not fresh() or not maps[id].file_exists:return {"ok":false,"message":"缺真实可核原封灵岛/金龙塔；不开放其他地图或PUX候选。"}
-	var m:Dictionary=maps[id];var n=MONK if id=="2050" else CLOUD
+	if id not in ["2050","2060","10080"] or not fresh() or not maps[id].file_exists:return {"ok":false,"message":"缺真实可核原封灵岛/金龙塔/金龙塔顶；不开放PUX候选。"}
+	var m:Dictionary=maps[id];var n=MONK if id=="2050" else (CLOUD if id=="2060" else CHILD)
 	var t:Dictionary=native.terrain(root,extra,m.physical,Vector2i(n.cell[0],n.cell[1]))
 	if not t.ok:return {"ok":false,"message":str(t.reason)}
 	var last:Dictionary=t.raw.layers[-1]

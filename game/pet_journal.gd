@@ -6,6 +6,7 @@ const Role=preload("res://game/role_creation.gd")
 const Birth=preload("res://game/pet_birth_stats.gd")
 const LIMIT=512
 const SPEC={"100110":["10033","monster_400"],"401800":["10007","monster_480"],"200110":["10022","monster_101"]}
+const PARK=preload("res://game/school_park_rules.gd")
 const MAPS={"southgate":"南门","hou-pk01":"演武场"}
 static func text_ok(v,max_n:int=160)->bool:return v is String and not v.is_empty() and v.length()<=max_n
 static func egg_digits(s,n:int)->bool:
@@ -34,6 +35,13 @@ static func proof(pet:Dictionary)->Dictionary:
 		var receipt=str(a.get("receipt",""));var token=receipt.trim_prefix("asc-monkey:")
 		if sid!="211300" or a.size()!=4 or a.get("type_id")!=sid or a.get("avatar")!="monster_443" or pet.get("avatar")!="monster_443" or pet.get("origin")!="local_ascension_monkey" or not receipt.begins_with("asc-monkey:") or token.length()!=64 or not token.is_valid_hex_number() or token!=token.to_lower():return {}
 		return {"route":"local_ascension_monkey","receipt":receipt,"where":"本机飞升领取","source":"historical_reward"}
+	if a.get("route")=="local_school_park":
+		for q in PARK.PARK.values():
+			if sid!=q[4]:continue
+			var f=str(a.receipt).split(":",true)
+			if a.size()!=5 or f.size()!=4 or f[0]!="school-park" or f[1]!=q[1] or not PARK.hex(f[2]) or f[3]!=sid or a.get("type_id")!=sid or a.get("monster_id")!=q[7] or a.get("avatar")!="monster_"+q[6] or pet.get("avatar")!=a.avatar or pet.get("origin")!=a.route or pet.get("name")!=q[5] or pet.get("manifested_variant")!="local_native_ordinary":return {}
+			return {"route":a.route,"monster":q[7],"receipt":a.receipt,"where":"后山·"+q[0]}
+		return {}
 	if not SPEC.has(sid):return {}
 	var check:Array=SPEC[sid]
 	if a.get("type_id")!=sid or a.get("monster_id")!=check[0] or a.get("avatar")!=check[1] or pet.get("avatar")!=check[1]:return {}
@@ -74,9 +82,17 @@ static func valid(j)->bool:
 		elif a.get("route")=="local_ascension_monkey":
 			var fake={"origin":a.route,"type_id":r.type,"avatar":"monster_443","birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":"monster_443","receipt":a.get("receipt","")}}}
 			if r.type!="211300" or uid!="asc-monkey-"+str(a.get("receipt","")).trim_prefix("asc-monkey:") or proof(fake)!=a:return false
+		elif a.get("route")=="local_school_park":
+			if not uid.begins_with("caught-") or not PARK.hex(uid.substr(7)) or not str(r.key).begins_with("captured_"):return false
+			var yes=false
+			for q in PARK.PARK.values():
+				if r.type!=q[4] or r.name!=q[5]:continue
+				var fake={"origin":a.route,"type_id":r.type,"name":r.name,"avatar":"monster_"+q[6],"manifested_variant":"local_native_ordinary","birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":"monster_"+q[6],"monster_id":q[7],"receipt":a.get("receipt","")}}}
+				yes=proof(fake)==a
+			if not yes:return false
 		elif not a.is_empty() and (a.size()!=4 or a.get("route") not in ["ordinary_local","training","bamboo_field_contract","contract"] or not SPEC.has(r.type) or a.get("monster")!=SPEC[r.type][0] or not text_ok(a.get("receipt"),256) or a.get("where") not in ["","南门","演武场","竹林"]):return false
 		if r.created!=a.is_empty():return false
-		if not a.is_empty() and not egg and a.get("route") not in ["local_ascension_monkey","original_quest_6133"]:
+		if not a.is_empty() and not egg and a.get("route") not in ["local_ascension_monkey","original_quest_6133","local_school_park"]:
 			var fake={"origin":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"birth6":{"acquired":{"route":a.route,"type_id":r.type,"avatar":SPEC[r.type][1],"monster_id":a.get("monster",""),"egg_item_id":a.get("egg_item",""),"receipt":a.receipt}}}
 			if proof(fake)!=a:return false
 	return true

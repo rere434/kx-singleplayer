@@ -130,8 +130,8 @@ func load_local(path:String)->bool:
 				var target=str(int(id)+rank);var q=quality.items.get(target,{})
 				if q.get("ucGem1")=="0" and q.get("ucGem2")=="0":items[target]=equipment(target,q)
 	if grades:
-		for id in quality.converted:
-			var r=quality.converted[id]
+		for id in quality.converted.keys()+quality.shop_alternates.keys():
+			var r=quality.accessory_row(id)
 			if r.get("ucGem1")=="0" and r.get("ucGem2")=="0":converted_items[id]=equipment(id,r)
 		for id in quality.advanced_items:
 			var row=quality.advanced_items[id]

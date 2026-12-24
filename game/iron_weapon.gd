@@ -35,7 +35,7 @@ static func eligible(p:Dictionary)->bool:return candidate_look(p)!=0
 static func number(v,low,high)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=low and v<=high
 static func issued(p:Dictionary,id:String)->bool:
 	var v=p.get(RECEIPTS,{})
-	return id==ID or (Sword.item_id(id) and v is Dictionary and number(v.get(id),1,1))
+	return id==ID or (Sword.item_id(id) and v is Dictionary and (number(v.get(id),1,1) or preload("res://game/premium_weapon_title.gd").issued(p,id)))
 static func hand(p:Dictionary)->String:
 	if School.eligible(p):return School.hand(p)
 	var id=p.get(KEY,"")
