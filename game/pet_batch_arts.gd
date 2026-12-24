@@ -9,6 +9,7 @@ const Prog=preload("res://game/pet_art_ranks.gd")
 const Direct=preload("res://game/direct_egg_sources.gd")
 const J=preload("res://game/pet_journal.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
+const Strikes=preload("res://game/pet_batch_strikes.gd")
 const FrontBack=preload("res://game/frontback.gd")
 const POLICY="res://rules/pet_batch_arts.json"
 const OVER="user://pet_batch_arts.local.json"
@@ -16,6 +17,7 @@ const REVIEW="res://rules/reviewed_egg_families.json"
 const OTHER=["offline_pet_art_lesson","local_pet_art_progress","local_native_divine_art_v1","local_magic_lamp_thorns_v1","local_pet_spring_heal_v1","local_pet_venom_v1","local_pet_fortitude_v1"]
 var identity=Native.new()
 var species={}
+var candidate_species={} # exact raw identity, even when acquisition is not established
 var grades={}
 var policy={}
 var progress={}
@@ -32,7 +34,7 @@ static func settings()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["adjacency","cleanse_chance","refresh","damage_scope","heal_scope","rounding"]:return {}
+			if k not in ["adjacency","cleanse_chance","refresh","damage_scope","heal_scope","rounding","defense_stack","triple_failure","puncture_damage_pct","breath_mode","bite_duration_mode","chain_cap","chain_requires_hit","dot_hp_basis"]:return {}
 			c[k]=o[k]
 	return c if C.policy_ok(c) else {}
 static func text_blob(h,rel:String)->String:
@@ -59,14 +61,25 @@ static func egg_items(h)->Dictionary:
 		if seen.has(id):found.erase(id);continue
 		seen[id]=true
 		var a=line.strip_edges().split("\t",true);var v=required[id]
-		if a.size()==head.size() and a[cols.szName]==v[1]+"蛋" and a[cols.uEmoneyPrice]==str(v[5]) and a[cols.strTypeDesc]=="宠物蛋" and a[cols.uAmountLimit]=="0" and a[cols.ucUseRule]=="0" and a[cols.uIDAction]=="0":found[id]=true
+		if a.size()==head.size() and a[cols.szName]==v[1]+"蛋" and a[cols.uEmoneyPrice]==str(v[5]) and a[cols.strTypeDesc]=="宠物蛋" and a[cols.uAmountLimit]==str(v[8] if v.size()>6 else 0) and a[cols.ucUseRule]=="0" and a[cols.uIDAction]=="0":found[id]=true
 	return found
+static func trade_species(h)->Dictionary:
+	var ids={};var names={}
+	for line in text_blob(h,"ini/PetBuyPriceInfo.dat").split("\n",false):
+		var a=line.strip_edges().replace("\t"," ").split(" ",false)
+		if a.size()!=5 or not a[0].is_valid_int():continue
+		if ids.has(a[0]):ids[a[0]]=""
+		else:ids[a[0]]=a[1]
+		names[a[1]]=int(names.get(a[1],0))+1
+	for sid in ids.keys():
+		if ids[sid]=="" or names.get(ids[sid])!=1:ids.erase(sid)
+	return ids
 func index(root:String,h,petbytes:PackedByteArray,ex:Dictionary,magic:PackedStringArray,status:PackedStringArray)->void:
-	identity=Native.new();identity.root_path=root;species={};grades={};policy=settings();progress=Prog.policy_data();review={}
+	identity=Native.new();identity.root_path=root;species={};candidate_species={};grades={};policy=settings();progress=Prog.policy_data();review={}
 	var reviews=JSON.parse_string(FileAccess.get_file_as_string(REVIEW))
 	if not reviews is Dictionary or reviews.get("schema")!="kx.egg-family-review/1" or reviews.get("client")!="5670" or not reviews.get("rows") is Dictionary:return
 	review=reviews.rows
-	var bridge=Direct.parse(text_blob(h,"ini/SynPetEgg.ini"),text_blob(h,"ini/BuyEggType.ini"));var items=egg_items(h)
+	var bridge=Direct.parse(text_blob(h,"ini/SynPetEgg.ini"),text_blob(h,"ini/BuyEggType.ini"));var items=egg_items(h);var trade=trade_species(h)
 	var utf=h.c._utf8_probe(petbytes);var pos=0;var seen={}
 	while pos<petbytes.size():
 		var end=petbytes.find(10,pos)
@@ -74,13 +87,27 @@ func index(root:String,h,petbytes:PackedByteArray,ex:Dictionary,magic:PackedStri
 		var raw=petbytes.slice(pos,end);pos=end+1
 		var sid=raw.get_string_from_ascii().get_slice("\t",0)
 		if not C.SPEC.has(sid):continue
-		if seen.has(sid):species.erase(sid);continue
+		if seen.has(sid):species.erase(sid);candidate_species.erase(sid);continue
 		seen[sid]=true
 		var v=C.SPEC[sid];var a=h.c._decode(raw,utf).strip_edges().split("\t",true)
 		var r=review.get(sid,{});var egg=v[3];var link=bridge.get("bridge",{}).get(egg,[]);var listing=bridge.get("listing",{}).get(egg,[])
-		if a.size()<81 or a[1]!=v[1] or a[77]!=v[0] or a[79]!=v[2] or a[80]!=v[2] or r.get("pid")!=v[4] or r.get("name")!=v[1] or link.size()!=4 or link[0]!=sid or link[3]!=egg or listing.size()!=3 or listing[0]!=v[1] or listing[2]!=str(v[5]) or not items.has(egg):continue
+		if a.size()<81 or a[1]!=v[1] or a[77]!=v[0] or a[79]!=v[2] or a[80]!=v[2]:continue
 		var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(raw)
-		species[sid]={"id":v[0],"name":v[1],"body":"monster_"+v[2],"egg":egg,"fingerprint":ctx.finish().hex_encode(),"pid":v[4],"review_bounds":r.get("bounds_proof","")}
+		var fact={"id":v[0],"name":v[1],"body":"monster_"+v[2],"egg":egg,"fingerprint":ctx.finish().hex_encode(),"pid":v[4],"review_bounds":v[6] if v.size()>6 else r.get("bounds_proof","")}
+		if v.size()>6:
+			# Exact official bounds fingerprint + independent source trade identity;
+			# actual acquisition still requires the current verified EggPackage
+			# source AND the real receipt. A textual purchase candidate is not a pet.
+			var cells=PackedStringArray()
+			for col in [2,5,8,11,17,14]:
+				cells.append(a[col]);cells.append(a[col+1])
+			var same_bounds=",".join(cells).sha256_text()==v[6]
+			fact.candidate_reason=str(v[7]) if v[7]!="eligible" else "bounds_conflict" if not same_bounds else "source_acquisition_pending"
+			candidate_species[sid]=fact
+			if v[7]!="eligible" or not same_bounds or trade.get(sid)!=v[1] or (not link.is_empty() and (link.size()!=4 or link[0]!=sid or link[3]!=egg)):continue
+		elif r.get("pid")!=v[4] or r.get("name")!=v[1] or link.size()!=4 or link[0]!=sid or link[3]!=egg:continue
+		if listing.size()!=3 or listing[0]!=v[1] or listing[2]!=str(v[5]) or not items.has(egg):continue
+		species[sid]=fact
 	identity.species=species
 	if magic.is_empty() or status.is_empty():return
 	var head=magic[0].strip_edges().split("\t",true)
@@ -103,7 +130,7 @@ func index(root:String,h,petbytes:PackedByteArray,ex:Dictionary,magic:PackedStri
 	for ln in status:
 		var k=ln.get_slice("\t",sh.find("dwSkillID"));var id=k.left(-2)
 		if id not in C.IDS:continue
-		if id not in [C.SHIELD,C.WOUND] or k.length()!=9 or not k.right(2).is_valid_int() or int(k.right(2))<1 or int(k.right(2))>9:malformed[id]=true;continue
+		if id not in C.SOURCE_STATUS_IDS or k.length()!=9 or not k.right(2).is_valid_int() or int(k.right(2))<1 or int(k.right(2))>9:malformed[id]=true;continue
 		var a=ln.strip_edges().split("\t",true)
 		if statuses.has(k) or duplicate.has(k):statuses.erase(k);duplicate[k]=true;continue
 		if a.size()!=sh.size():continue
@@ -142,6 +169,7 @@ func offer(p:Dictionary,key:String,ledger,lesson:Dictionary)->Dictionary:
 	var n=old+1
 	if n>9:return fail("本宠神技已经九阶，不再收费。")
 	if not grades[id].has(n):return fail("该原阶原数据未核，不收费。")
+	if not C.runnable(id,n,policy):return fail("该阶存在原说明与原状态或目标数分歧；严格模式未开放，已有记录保留。")
 	var g=grades[id][n];var fee=int(lesson.silver_fee);var wins=int(lesson.required_wins)
 	if old:
 		if progress.is_empty() or not progress.get("enabled",false):return fail("未开启本机逐阶进修。")
@@ -163,7 +191,7 @@ func commit(p:Dictionary,now:Dictionary,writer:Callable)->Dictionary:
 func combat_row(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledger)->Dictionary:
 	if not C.policy_ok(policy) or u.get("side")!="ally" or u.get("id") not in ["pet1","pet2"] or u.get("auto_template")!="hatched_catalog" or u.get("source_pet_id")!=key:return {}
 	var n=rank_of(pet)
-	if n==0:return {}
+	if n==0 or not C.runnable(str(pet[C.KEY].id),n,policy):return {}
 	var proof=owned(p,key,ledger)
 	if proof.is_empty() or proof.uid!=u.get("birth_source_uid") or proof.type!=u.get("source_type") or proof.body!=u.get("source_appearance") or p.pets[key][C.KEY]!=pet[C.KEY]:return {}
 	var r=grades[species[proof.type].id][n].duplicate(true)
@@ -172,10 +200,14 @@ func combat_row(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledger)->Dic
 	return r
 static func stamp_ok(u:Dictionary,r:Dictionary)->bool:
 	return C.actor_ok(u,r) and C.row_ok(r) and u.get(C.KEY)==r
+static func dispatch(id:String,r:Dictionary)->bool:
+	# 6101360 already names ordinary sea lion/chief/monster bites. Only the
+	# actually learned owned-divine row enters this new shared mechanism.
+	return id in C.IDS and (id!=C.BITE or r.get("kind")=="owned_divine_batch")
 static func eligible(sim,u:Dictionary,r:Dictionary)->Array:
 	if u.get("hp",0)<=0 or not stamp_ok(u,r):return []
 	var friendly=r.id in [C.SHIELD,C.CLEANSE]
-	return sim.units.keys().filter(func(k):return int(sim.units[k].hp)>0 and (sim.units[k].side==u.side)==friendly)
+	return sim.units.keys().filter(func(k):return int(sim.units[k].hp)>0 and (sim.units[k].side==u.side)==friendly and (r.id!=C.BREATH or Strikes.front_eligible(sim,k)))
 static func slot_index(k:String)->int:
 	if k.begins_with("enemy") and k.trim_prefix("enemy").is_valid_int():return int(k.trim_prefix("enemy"))
 	var i=["hero1","hero2","pet1","pet2"].find(k)
@@ -195,6 +227,8 @@ static func geometry(sim)->Dictionary:
 static func chosen(sim,u:Dictionary,target:String,r:Dictionary)->Array:
 	var pool=eligible(sim,u,r)
 	if not target in pool:return []
+	if r.id==C.BREATH:return Strikes.breath_targets(sim,target,sim.units.keys().filter(func(k):return int(sim.units[k].hp)>0 and sim.units[k].side!=u.side))
+	if r.id in C.STRIKES:return [target]
 	pool.erase(target)
 	if r.id==C.SWEEP:
 		var loc=geometry(sim)
@@ -216,6 +250,8 @@ static func cast(sim,e:Array,u:Dictionary,target:String,r:Dictionary)->String:
 	var id:String=r.id
 	var before=int(u.mp)+int(r.cost);var base=provenance(u,sim.units[target],r)
 	e[-1].merge(base,true);e[-1].merge({"batch_targets":picks.duplicate(),"target_count":picks.size(),"source_visual_beats":1,"policy":r.policy.duplicate(true),"mp_before":before,"mp_after":int(u.mp),"mp_cost":r.cost},true)
+	if id in C.STRIKES:
+		Strikes.cast(sim,e,u,target,r,picks);return ""
 	var shared=0
 	if id==C.CLEANSE and r.policy.cleanse_chance=="shared":shared=sim.rng.randi_range(1,100)
 	var fresh=""

@@ -4,6 +4,8 @@
   "allow_auto16_manual": false,
   "allow_closed_root_manual": false,
   "local_task_satchel": false,
+  "reviewed_cemetery": false,
+  "heart_units": 1,
   "hero_xp_divisor": 100,
   "silver_divisor": 100
 }

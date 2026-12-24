@@ -101,6 +101,7 @@ static func group_proof(a,ref:Dictionary)->Dictionary:
 	return a.sk_fx.pet_direct_media.check_child(str(ref.name),a.sk_fx.groups)
 static func missing_note(a,ref:Dictionary)->String:
 	var name_=str(ref.name);var g=a.sk_fx.groups.get(name_,{});var kind=str(g.get("status",""))
+	if name_=="windfire":return "原组同名父路径未决 "+name_
 	match kind:
 		"source_group_missing":return "缺原组 "+name_
 		"no_renderable_material":return "有原C3、缺精确材质 "+name_
@@ -111,13 +112,24 @@ static func missing_note(a,ref:Dictionary)->String:
 static func status_ref(a,u:Dictionary,id:String)->Dictionary:
 	var st=E.state(u,id);var who=str(u.get("id",""))
 	if st.is_empty() or int(u.get("hp",0))<=0 or not real_body(a,who) or a.actor_sources.get(who)!=u.get("source_appearance") or not Ranks.exact_route(C.route(id),a.sk_fx.describe(id,int(st.rank))):return {}
-	var ref={"name":C.status_group(id),"field":"SkillStatus.strStatusEffect","anchor":"target"}
+	var status=C.status_group(id)
+	if status=="NULL":return {}
+	var ref={"name":status.to_lower(),"field":"SkillStatus.strStatusEffect","anchor":"target"}
 	return ref if group_proof(a,ref).get("ok",false) else {}
+static func state_key(a,who:String,group:String)->String:
+	return who+":"+group.to_lower()+":"+str(a._seat_generation.get(who,0))
 static func present(a,events:Array,start:int)->void:
 	var cast:Dictionary=events[start];var id=str(cast.get("skill",""));var n=int(cast.get("rank",0));var route=a.sk_fx.describe(id,n)
 	var p=plan(a.source_state,a.actor_sources,events,start,route)
 	if p.is_empty():a.toast=str(NAMES.get(id,"神技"))+" · 原阶/本宠/实际结算未核，不播";a.title_time=1.5;return
+	render_plan(a,p,str(NAMES[id]))
+
+# Shared by both cohorts. A plan has only accepted actual contacts. Numeric
+# multi-strikes do not turn into duplicate original target or screen layers.
+static func render_plan(a,p:Dictionary,label:String)->void:
+	var id:String=p.id;var route:Dictionary=p.route
 	var who:String=p.actor;var notes:Array=[]
+	notes.append_array(p.get("notes",[]))
 	var own=real_body(a,who)
 	if not own:notes.append("缺原身体，仅实际数值")
 	else:
@@ -125,7 +137,8 @@ static func present(a,events:Array,start:int)->void:
 		if not a._secondary_motion(who,[{"at":0.,"code":p.motion}],int(a.flags[who].last_order)).is_empty():notes.append("缺自身%d动作"%p.motion)
 	var native_hits=[]
 	for dst in p.hits:
-		if real_body(a,dst):native_hits.append(dst)
+		if real_body(a,dst):
+			if not dst in native_hits:native_hits.append(dst)
 		else:notes.append("受术者缺原身体")
 	for ref in active_refs(route):
 		var proof=group_proof(a,ref)
@@ -144,17 +157,43 @@ static func present(a,events:Array,start:int)->void:
 			elif ref.anchor=="screen":
 				var screen_pos=a.sk_fx.get_global_transform_with_canvas().affine_inverse()*a.sk_fx.get_viewport_rect().get_center()
 				a._after(p.hit_at,func():a.sk_fx._push_layer(id,ref,screen_pos),[who]+native_hits)
+	# SkillStatus.strAddEffect is an independent one-shot, never an extra
+	# damage packet or persistent animation. Only an actual refreshed state
+	# names a receiving body and enters this list.
+	for row in p.get("extra_hit_refs",[]):
+		var ref:Dictionary=row.ref;var proof=group_proof(a,ref)
+		if not proof.get("ok",false):notes.append("新增："+missing_note(a,ref));continue
+		if a.sk_fx.groups[ref.name].get("status")=="partial":notes.append("新增原组部分 "+str(ref.name))
+		if not own:continue
+		for dst in row.targets:
+			if not real_body(a,dst):continue
+			if a._present_build and a.sk_fx._material_texture(str(ref.name))!=null:
+				a._present_media=true
+				a._present_motion_span=maxf(a._present_motion_span,p.hit_at+clampf(float(a.sk_fx.groups[ref.name].get("duration",0.)),0.,20.))
+			a._after(p.hit_at,func():a.sk_fx._push_layer(id,ref,a._chest(dst)),[who,dst])
+	var posed={}
+	# A genuinely applied persistent group should start no earlier than the
+	# actual source impact, while an older already-active layer may remain.
+	for row in p.get("state_activations",[]):
+		var dst:String=row.target;var group:String=row.group
+		if group=="NULL" or not real_body(a,dst) or not group_proof(a,{"name":group.to_lower()}).get("ok",false):continue
+		var key=state_key(a,dst,group);a.control_serial+=1;var serial:int=a.control_serial;a.control_pending[key]=serial
+		a._after(maxf(.01,p.hit_at),func():
+			if a.control_pending.get(key)==serial:
+				a.control_pending.erase(key);a._sync_control_layers(),[dst])
 	for result in p.results:
 		var dst:String=result.target
 		if not a.actors.has(dst):continue
-		var impact=own and result.damage and p.target_motion>0 and real_body(a,dst) and a.actors[dst].has_source_action(p.target_motion)
-		if own and result.damage and p.target_motion>0 and not impact:notes.append("缺目标自身%d动作"%p.target_motion)
+		var impact=own and result.damage and p.target_motion>0 and not posed.has(dst) and real_body(a,dst) and a.actors[dst].has_source_action(p.target_motion)
+		if impact:posed[dst]=true
+		elif own and result.damage and p.target_motion>0 and not posed.has(dst):notes.append("缺目标自身%d动作"%p.target_motion)
 		a._after(maxf(p.hit_at,.01),func():
 			if impact and not a.flags[dst].has("ko"):a._source_cast(dst,p.target_motion)
-			a._pop(dst,result.text,Color("#ffde59") if result.damage else Color("#ded0ff")),[who,dst])
-	if id in [C.SHIELD,C.WOUND] and not group_proof(a,{"name":C.status_group(id)}).get("ok",false):notes.append("持续："+missing_note(a,{"name":C.status_group(id)}))
+			a._pop(dst,result.text,Color("#ffde59") if result.damage else Color("#ded0ff"),float(result.get("offset",0.))),[who,dst])
+	var state_group=C.status_group(id)
+	if state_group!="NULL" and not group_proof(a,{"name":state_group.to_lower()}).get("ok",false):notes.append("持续："+missing_note(a,{"name":state_group.to_lower()}))
 	var unique=[]
 	for note in notes:
 		if not note in unique:unique.append(note)
-	a.toast=str(NAMES[id])+" %d阶"%p.rank+(" · "+" / ".join(unique) if not unique.is_empty() else " · 原阶段媒体")
+	a.toast=label+" %d阶"%p.rank+(" · "+" / ".join(unique) if not unique.is_empty() else " · 原阶段媒体")
 	a.title_time=1.5

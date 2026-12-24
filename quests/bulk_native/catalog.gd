@@ -6,6 +6,7 @@ const Codec=preload("res://runtime/content_db.gd")
 const Prof=preload("res://game/harvest_profession.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Registry=preload("res://quests/hunt3557/registry.gd")
+const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
 const BASE="res://rules/bulk_native_quests.json"
 const LOCAL="user://bulk_native_quests.local.json"
 # Existing handwritten owners and old no-reward routes are never reissued
@@ -31,7 +32,7 @@ static func digit(s,lo:int,hi:int)->bool:
 	return s is String and not s.is_empty() and s.length()<=9 and s.is_valid_int() and int(s)>=lo and int(s)<=hi and str(int(s))==s
 static func config()->Dictionary:
 	var raw=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not raw is Dictionary or raw.size()!=7 or raw.get("schema")!="kx.bulk-native-quests/1":return {}
+	if not raw is Dictionary or raw.size()!=9 or raw.get("schema")!="kx.bulk-native-quests/1":return {}
 	var ud=DirAccess.open("user://")
 	if ud==null or ud.is_link(LOCAL.get_file()) or ud.dir_exists(LOCAL.get_file()):return {}
 	if FileAccess.file_exists(LOCAL):
@@ -42,8 +43,10 @@ static func config()->Dictionary:
 		for k in p:
 			if k=="schema" or not raw.has(k) or text.count('"'+k+'"')!=1:return {}
 			raw[k]=p[k]
-	for k in ["enabled","allow_auto16_manual","allow_closed_root_manual","local_task_satchel"]:
+	for k in ["enabled","allow_auto16_manual","allow_closed_root_manual","local_task_satchel","reviewed_cemetery"]:
 		if not raw.get(k) is bool:return {}
+	if not number(raw.get("heart_units"),1,20):return {}
+	raw.heart_units=int(raw.heart_units)
 	for k in ["hero_xp_divisor","silver_divisor"]:
 		if not number(raw.get(k),1,100000):return {}
 		raw[k]=int(raw[k])
@@ -124,7 +127,7 @@ func point(ep:Dictionary,flags:Dictionary,nicks:Dictionary)->Dictionary:
 	var d=ep.duplicate(true);d["physical"]=domains[ep.domain];d["flag"]=f;d["nick"]=str(n.get("nickname",""))
 	return d
 func prepare(path:String,supplement:String="")->bool:
-	root=path;extra=supplement;ready=false;rows.clear();source_rows.clear();items.clear();domains.clear();by_map.clear();reserved.clear();summary={"source_rows":0,"types":0,"exact_literal":0,"reserved":0,"metadata_ready":0,"source_rejected":0}
+	root=path;extra=supplement;ready=false;rows.clear();source_rows.clear();items.clear();domains.clear();by_map.clear();reserved.clear();summary={"source_rows":0,"types":0,"exact_literal":0,"reserved":0,"metadata_ready":0,"source_rejected":0,"reviewed_rows":0,"reviewed_ready":0}
 	policy=config();if policy.is_empty():return fail("批量原任务参数无效。")
 	src=Src.new();src.root=root;src.contract={"legacy":false};src._files.open(root);src._codec.root_path=root;src._codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if src._raw("version.dat",128).get_string_from_ascii().strip_edges()!="5670":return fail("仅核当前5670原明文版本。")
@@ -158,15 +161,29 @@ func prepare(path:String,supplement:String="")->bool:
 		else:
 			var m=handoff.search(obj)
 			if m!=null and m.get_string(2)==end:kind="handoff";item=m.get_string(3);label=m.get_string(1);wanted[item]=true
+		var special={}
+		if id in Review.REVIEWED:
+			if id in Review.FIELD_IDS:special=Review.field(id,q)
+			elif id in Review.ALT_IDS:special=Review.manual_alt(id,q,end)
+			elif kind=="dialogue":special=Review.heart(id,q)
+		if kind!="":summary.exact_literal+=1
+		if not special.is_empty():
+			kind=special.kind;summary.reviewed_rows+=1
+			for n in special.goals:wanted[n.item]=true
+			if special.tool!="":wanted[special.tool]=true
+			if special.heart:wanted[Review.HEART]=true
 		if kind=="":continue
-		summary.exact_literal+=1
 		var r={"id":id,"book":source_rows[id].book,"type":typ,"name":str(q.get("name",id)),"kind":kind,"item":item,"item_name":label,"start":{},"end":{},"previous":str(q.get("prequest","0")),"reward":{},"lv_min":str(q.get("lv_min","")),"lv_max":str(q.get("lv_max","")),"auto":str(q.get("auto","")),"canaccept":str(q.get("canaccept","")),"blocked":[],"stamp":""}
+		if not special.is_empty():
+			r["reviewed"]=special
+			if not policy.reviewed_cemetery:r.blocked.append("墓地原固定实地行动/明确本机心奖补完默认关闭")
+			if not policy.local_task_satchel and kind=="field":r.blocked.append("实地任务物仅在明确本机任务袋中使用")
 		if reserved.has(id):r.blocked.append("既有专线领取权保留")
 		for k in q:
-			if k not in FIELDS:r.blocked.append("未确认的原字段 "+str(k))
+			if k not in FIELDS and not (kind=="field" and k in ["useitem","intention1","intention2"] and ((k=="useitem" and special.tool!="") or (k=="intention1" and special.goals.size()>=2) or (k=="intention2" and special.goals.size()==3))):r.blocked.append("未确认的原字段 "+str(k))
 		for k in FIELDS:
 			if k!="prequest" and str(q.get(k,"")).is_empty():r.blocked.append("缺原固定字段 "+k)
-		if q.get("rank")!="1" or q.get("map")!="0" or q.get("sex")!="0" or q.get("intentamount")!="1" or q.get("canaccept") not in ["0","1"] or not digit(str(q.get("first","")),1,99999):r.blocked.append("原特殊门槛/非单任务组")
+		if q.get("rank")!="1" or q.get("map")!="0" or q.get("sex")!="0" or q.get("intentamount")!=(str(special.goals.size()) if kind=="field" else "1") or q.get("canaccept") not in ["0","1"] or not digit(str(q.get("first","")),1,99999):r.blocked.append("原特殊门槛/非单任务组")
 		if not digit(r.lv_min,1,300) or not digit(r.lv_max,1,300) or int(r.lv_min)>int(r.lv_max):r.blocked.append("原等级范围异常")
 		if r.auto not in ["2","16"]:r.blocked.append("原Auto类型未核")
 		elif r.auto=="16" and not policy.allow_auto16_manual:r.blocked.append("原Auto16未知；本机手动替代默认锁")
@@ -176,7 +193,10 @@ func prepare(path:String,supplement:String="")->bool:
 		r.start=point(endpoint(str(q.get("beginnpcid",""))),fg.rows,nn.rows)
 		r.end=point(endpoint(str(q.get("finishnpcid",""))),fg.rows,nn.rows)
 		if r.start.is_empty() or r.end.is_empty():r.blocked.append("原NPC四键/真实原名证据不吻合")
-		r.reward=reward(str(q.get("prize","")))
+		if not special.is_empty():
+			if r.start.get("domain")!=Review.DOMAIN or r.end.get("domain")!=Review.DOMAIN or r.start.get("physical")!=Review.MAP or r.end.get("physical")!=Review.MAP:r.blocked.append("墓地原域/同图身份不吻合")
+			if id not in Review.CHAIN or not digit(r.previous,1,999999999):r.blocked.append("墓地明确原前序未核")
+		r.reward=reward(str(q.get("prize","")).get_slice("\\n",0) if special.get("heart",false) else str(q.get("prize","")))
 		if r.reward.is_empty():r.blocked.append("原奖非纯固定数字或含额外物品")
 		rows[id]=r
 	if not wanted.is_empty() and not item_rows(wanted):return fail("原任务物品表不可可靠读取。")
@@ -190,7 +210,24 @@ func prepare(path:String,supplement:String="")->bool:
 			if it.is_empty() or it.get("szName")!=r.item_name or it.get("strTypeDesc")!="任务物品" or it.get("uPrice")!="0" or it.get("uIDAction")!="0" or it.get("uAmountLimit")!="1" or it.get("ucUseRule")!="0":r.blocked.append("不是原确切单个零价安全任务物品")
 			elif not policy.local_task_satchel:r.blocked.append("原取得过程未知；本机独立任务袋默认锁")
 		var q=source_rows[id]
-		r.stamp=JSON.stringify([q,r.start,r.end,items.get(r.item,{})],"",true).sha256_text()
+		var proof=[q,r.start,r.end,items.get(r.item,{})]
+		if r.has("reviewed"):
+			var special=r.reviewed;var used={}
+			for n in special.goals:
+				var obj=items.get(n.item,{})
+				if not Review.item_ok(obj,n.item_name):r.blocked.append("原实地任务物字段不匹配 "+n.item)
+				used[n.item]=obj
+			if special.tool!="":
+				var t=items.get(special.tool,{})
+				if not Review.item_ok(t,"旋风铲","9200000"):r.blocked.append("原旋风铲精确物品/动作字段不吻合")
+				used[special.tool]=t
+			if special.heart:
+				var h=items.get(Review.HEART,{})
+				if not Review.item_ok(h,"蛋宠之心"):r.blocked.append("原单个蛋宠之心物品字段不吻合")
+				used[Review.HEART]=h
+			proof.append(special);proof.append(used)
+			if r.blocked.is_empty():summary.reviewed_ready+=1
+		r.stamp=JSON.stringify(proof,"",true).sha256_text()
 		if reserved.has(id):summary.reserved+=1
 		elif r.blocked.is_empty():summary.metadata_ready+=1
 		else:summary.source_rejected+=1

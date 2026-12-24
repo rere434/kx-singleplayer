@@ -77,8 +77,8 @@ func update_view():
 	var unpin=slot.held(profile,str(data.item_id))
 	var offer=slot.bind_option(profile,str(data.item_id),data,true) if unpin else {}
 	reserve.text=("解除第二武器位 · " if unpin else "登记到第二武器位 · ")+name_
-	reserve.disabled=not save_to.is_valid() or (not offer.get("ok",false) if unpin else not slot.good_id(data.item_id) or data.hand(profile)==data.item_id or slot.piece(profile,str(data.item_id)).is_empty())
-	reserve.tooltip_text="选择本人已持有、不同于主手的一把原白品。第二位不叠加属性；战中辅助→换兵器。"
+	reserve.disabled=not save_to.is_valid() or (not offer.get("ok",false) if unpin else not slot.good_id(data.item_id) or data.hand(profile)==data.item_id or slot.piece(profile,str(data.item_id)).is_empty() or slot.piece(profile,data.hand(profile)).is_empty())
+	reserve.tooltip_text="选择本人已合法取得、不同实际UID的原武器。高品/高阶须原实物UID；仅简单普通追加与磨损可交换，有孔/其他效果暂锁。第二位平时不叠加属性；战中辅助→换兵器。"
 func _reserve_change():
 	var slot=preload("res://game/second_weapon_slot.gd");var id=str(data.item_id)
 	var r=slot.store(profile,id,data,slot.held(profile,id),save_to);status.text=r.message;update_view()

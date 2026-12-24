@@ -35,7 +35,7 @@ func run():
 		var k=r.type+"/"+r.kind
 		type_counts[k]=int(type_counts.get(k,0))+1
 		if r.previous=="0":roots.append(id)
-		for n in [r.start,r.end]:
+		for n in [r.start,r.end]+r.get("reviewed",{}).get("goals",[]):
 			var p=key(n)
 			if not needs.has(n.physical):needs[n.physical]={}
 			needs[n.physical][p]=n
@@ -60,8 +60,12 @@ func run():
 		if r.blocked.is_empty():
 			var a=points[key(r.start)];var b=points[key(r.end)]
 			t["start"]=a;t["end"]=b
+			var actions=[]
+			for n in r.get("reviewed",{}).get("goals",[]):actions.append(points[key(n)])
+			t["actions"]=actions
+			if r.has("reviewed"):t["reviewed"]=r.reviewed
 			var state="terrain_missing_or_unverified"
-			if a.ok and b.ok:
+			if a.ok and b.ok and actions.all(func(z):return z.ok):
 				terrain_count+=1;state="terrain_and_points_only"
 				if slot!="":
 					var q=m.status(profile,id,false)

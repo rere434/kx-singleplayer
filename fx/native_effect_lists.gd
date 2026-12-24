@@ -122,12 +122,19 @@ func setup_pet_direct(root_path:String,cache_path:String,profile:Dictionary,mate
 	source_root=root_path;cache_root=ProjectSettings.globalize_path(cache_path);proof.clear();proof_results.clear()
 	if material_policy!="exact_embedded_name_only" or profile.get("schema")!="kx.pet-batch-media-source/1" or profile.get("scope")!="independent_pet_source_candidates_only":return
 	var names=profile.get("required_groups");var rows=profile.get("media_proofs")
-	if not names is Array or names.size()>16 or not rows is Dictionary or rows.size()!=names.size():return
+	if not names is Array or names.size()>64 or not rows is Dictionary or rows.size()!=names.size():return
 	var seen={}
 	for k in names:
 		if not name_ok(k) or k in seen or not rows.get(k) is Dictionary:return
 		seen[k]=true
 	proof=rows.duplicate(true)
+	# 5670 lists two independent original windfire parent directories and
+	# the skill's raw name cannot disambiguate them. A truncated local copy
+	# (or an edited prepared report) must not accidentally authorize one.
+	proof.erase("windfire")
+	var unresolved=profile.get("binding_unresolved",{})
+	if unresolved is Dictionary:
+		for k in unresolved:proof.erase(k)
 func is_composite(key:String)->bool:return known.has(key)
 
 # Only exact actual original MagicType 500052 return phase. Do not turn an

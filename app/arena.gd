@@ -34,6 +34,7 @@ const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
 const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
 const FortitudePresentation=preload("res://fx/pet_fortitude_presentation.gd")
 const BatchPetPresentation=preload("res://fx/pet_batch_presentation.gd")
+const AdvancedPetPresentation=preload("res://fx/pet_advanced_presentation.gd")
 const StarBitePresentation=preload("res://fx/pet_star_bite_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -221,6 +222,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge({"6101362":true,"6101363":true,"6101364":true,"6100178":true,"6200178":true})
 	source_skills.merge(BatchPetPresentation.NAMES)
+	source_skills.merge(AdvancedPetPresentation.NAMES)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true,"300012":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
@@ -502,10 +504,10 @@ func _sync_control_layers()->void:
 		if not fortitude_ref.is_empty():
 			var key=uid+":"+str(fortitude_ref.name)+":"+str(_seat_generation.get(uid,0))
 			_trap_layer(key,"6101363",fortitude_ref,_chest(uid),wanted)
-		for batch_id in ["6101359","6101358"]:
+		for batch_id in ["6101359","6101358","6101355","6101367","6101360","6101373"]:
 			var batch_ref=BatchPetPresentation.status_ref(self,u,batch_id)
 			if batch_ref.is_empty():continue
-			var key=uid+":"+batch_id+":"+str(_seat_generation.get(uid,0))
+			var key=BatchPetPresentation.state_key(self,uid,str(batch_ref.name))
 			_trap_layer(key,batch_id,batch_ref,_chest(uid),wanted)
 		for id in SecondarySchool.lasting_states(u):
 			var rank_=SecondarySchool.state_rank(u,id)
@@ -685,6 +687,12 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if AdvancedPetPresentation.owns_event(events,event_i):
+			if k=="cast":AdvancedPetPresentation.present(self,events,event_i)
+			elif k=="damage" and e.get("phase")=="batch_dot_tick" and AdvancedPetPresentation.tick_ok(source_state,actor_sources,e) and amount>0 and actors.has(dst):
+				_pop(dst,str(AdvancedPetPresentation.NAMES.get(s,"神技"))+" −%d"%amount,Color("#ffde59"))
+			elif k=="damage" and e.get("art_scope")!="owned_divine_batch" and amount>0 and actors.has(dst):_pop(dst,"−%d"%amount,Color("#ffde59"))
+			continue
 		if BatchPetPresentation.NAMES.has(s) or (e.get("art_scope")=="owned_divine_batch" and BatchPetPresentation.NAMES.has(e.get("incoming_skill",""))):
 			if k=="cast":BatchPetPresentation.present(self,events,event_i)
 			# Real diverted HP loss without a matching source receipt remains
@@ -1559,6 +1567,7 @@ func _skill_name(id:String)->String:
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
 	if BatchPetPresentation.NAMES.has(id):return str(BatchPetPresentation.NAMES[id])
+	if id!="6101360" and AdvancedPetPresentation.NAMES.has(id):return str(AdvancedPetPresentation.NAMES[id])
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])
 	if SecondarySchool.NAMES.has(id):return str(SecondarySchool.NAMES[id])

@@ -11,7 +11,7 @@ func _initialize():
 	ok(X.key("[TRADE]\nKey=ALT,X")=="" and X.key("[CHG_WEAPON]\nKey=ALT,X\n[CHG_WEAPON]\nKey=ALT,X")=="","absent and duplicate section fail")
 	ok(X.parse(base,{}).cost=="consume_turn" and X.parse(base,{"cost":"free_once_per_round"}).cost=="free_once_per_round","separate local costs")
 	ok(X.parse(base,{"enabled":1}).is_empty() and X.parse(base,{"extra":2}).is_empty() and X.parse(base,{"cost":"0"}).is_empty(),"bad rules don't silently revert")
-	ok(W.good_id("431010") and W.good_id("440000") and not W.good_id("431121") and not W.good_id(431000),"actual distinct low white classes only")
+	ok(W.good_id("431010") and W.good_id("440000") and W.good_id("431121") and W.good_id("431254") and not W.good_id("431255") and not W.good_id("564003") and not W.good_id(431000),"original candidate classes and bounds only, not a grant or actual ownership")
 	var p={W.KEY:{"item":"440000"}}
 	ok(W.held(p,"440000") and not W.held(p,"431010"),"chosen vs other lawful reference")
 	ok(W.held({W.KEY:42},"440000") and not W.held({W.KEY:42},"163000") and not W.held({},"440000"),"malformed fail-closed only for weapons")

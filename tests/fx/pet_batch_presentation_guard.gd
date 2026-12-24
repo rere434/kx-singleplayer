@@ -72,13 +72,14 @@ func run():
 	if not ck(source.is_absolute_path() and OS.get_environment("HOME").get_file().begins_with("kx-batch-fx-"),"isolated original source guard"):done();return
 	var art=Art.new();art.load_local(source);var m=art.batch
 	var routes=N.routes_from_source(source,P.NAMES)
-	if not ck(m.species.size()==7 and m.grades.size()==6 and routes.size()==54,"actual six source routes, 54 ranks and seven species"):done();return
-	for sid in C.IDS:
+	if not ck(C.SPEC.keys().filter(func(k):return P.NAMES.has(C.SPEC[k][0])).all(func(k):return m.species.has(k)) and P.NAMES.keys().all(func(k):return m.grades.get(k,{}).size()==9) and routes.size()==54,"actual six source routes, 54 ranks and seven species"):done();return
+	for sid in P.NAMES:
 		for n in range(1,10):
 			var r=routes.get(sid+":"+str(n),{});var field_names=P.active_refs(r).map(func(g):return g.name)
 			ck(r==C.route(sid) and not "pet_fire" in field_names and r.sounds.is_empty(),"exact active route/raw dormant group "+sid+":"+str(n))
 	var saved={};var tested=0
 	for species in C.SPEC:
+		if not P.NAMES.has(C.SPEC[species][0]):continue
 		for n in [1,9]:
 			var id=C.SPEC[species][0];var sim=make(m,species,n);var target="hero1" if id in [C.SHIELD,C.CLEANSE] else "enemy2"
 			var snap=sim.snapshot();var before=snap.duplicate(true);var shapes=appearances(snap);var z=sim.act(id,target);var start=first_cast(z.get("events",[]),id);var route=routes[id+":"+str(n)]

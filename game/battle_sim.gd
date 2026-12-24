@@ -273,7 +273,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.fortitude.combat_row(u,profile,ref_id,active,book.pet_core.births)
-			if BatchC.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code not in BatchC.IDS)
+			if BatchC.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code not in BatchC.IDS or code==BatchC.BITE)
 			if art.is_empty():art=book.pet_arts.batch.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			book.native_traits.star_melee.apply_start(u,profile,ref_id,active,book.pet_core.births)
 			u.skills=u.skills.filter(func(code):return code not in StarBite.IDS)
@@ -426,7 +426,7 @@ func targets(id:String)->Array:
 	if cast_obstacle(id,units[actor],sk)!="":return []
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal":return PetSpring.eligible(self,units[actor],sk)
 	if id==PetVenom.ID and sk.get("kind")=="owned_divine_venom":return PetVenom.eligible(self,units[actor],sk)
-	if id in BatchC.IDS:return Batch.eligible(self,units[actor],sk)
+	if Batch.dispatch(id,sk):return Batch.eligible(self,units[actor],sk)
 	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
 	if id==GhostRev.ID:return units.keys().filter(func(k):return GhostRev.eligible(units[k],sk)) if actor=="hero1" else []
@@ -446,7 +446,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
-	if id in BatchC.IDS and not Batch.stamp_ok(u,sk):return "本宠原神技阶、本人真实身份或实际配方不符。"
+	if Batch.dispatch(id,sk) and not Batch.stamp_ok(u,sk):return "本宠原神技阶、本人真实身份或实际配方不符。"
 	if id in StarBite.IDS and not StarBite.stamp_ok(u,sk):return "本宠原普通撕咬星档、实际个体或版本不符。"
 	if id==PetFortitude.ID and (not PetFortitude.stamp_ok(u,sk) or not CapLayer.set_status(u.duplicate(true),id,int(sk.turns),int(sk.percent),sk.policy.refresh=="replace",PetFortitude.identity_proof(u,sk)).get("ok",false)):return "本宠刚毅之躯实际原本阶、个体或上限账不符。"
 	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
@@ -572,8 +572,8 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 	if not thorn_segments.is_empty():PetThorns.queue(self,u,v,id,thorn_segments,lethal_received)
 	if not reaction.is_empty() and reaction.row.range=="melee":DaoReflect.direct(self,e,u,v,reaction,received,pre_received,lethal_received)
 	return true
-func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={})->int:
-	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
+func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={},ignore_defense:int=0,def_rounding:String="nearest")->int:
+	var core:=maxf(1.,u.atk*ratio-BatchEffects.defense(v,ignore_defense,def_rounding)*_v.defense_weight)
 	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
 	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
 	if u.formation>0 and Arrays.active(u).is_empty():core*=1.+u.get("formation_rate",_v.formation_bonus)
@@ -697,6 +697,9 @@ func _advance(e:Array):
 		if PetVenom.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
+		if BatchEffects.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue
 		if Poison.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal toxins cannot grant a bonus turn to an immediately revived body
@@ -792,7 +795,7 @@ func act(id:String,target:String)->Dictionary:
 	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
 	var u:Dictionary=units[actor];var sk:=_skill(id)
 	if u.mp<sk.cost:return _err("法力不足。")
-	if id in BatchC.IDS and Batch.chosen(self,u,target,sk).is_empty():return _err("原神技实际对象/站位不符，未耗法力。")
+	if Batch.dispatch(id,sk) and Batch.chosen(self,u,target,sk).is_empty():return _err("原神技实际对象/站位不符，未耗法力。")
 	var e:Array=[]
 	if id in Traps.IDS:
 		if not Traps.place(self,e,u,target,sk):return _err("原陷阱或地格已不可用。")
@@ -829,7 +832,9 @@ func act(id:String,target:String)->Dictionary:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 		if e[-1].rank>=3:
 			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
-	match id:
+	var dispatch_id="owned_divine_batch_strike" if id in BatchC.STRIKES and Batch.dispatch(id,sk) else id
+	match dispatch_id:
+		"owned_divine_batch_strike":fresh_batch=Batch.cast(self,e,u,target,sk)
 		"6197174","6197175":DaoControl.cast(self,e,u,v,sk)
 		"6197192","6297192":Core.heal(self,e,u,v,sk)
 		"6197191","6197196":Core.cast_recovery(self,e,u,v,sk)

@@ -12,6 +12,7 @@ const Helper=preload("res://game/native_pet_traits.gd")
 const Recovery=preload("res://game/school_recovery.gd")
 const Core=preload("res://game/pet_core.gd")
 const Civil=preload("res://game/pet_office_civil_effects.gd")
+const OLD_IDS=[C.FLOWER,C.WAVE,C.SWEEP,C.SHIELD,C.CLEANSE,C.WOUND]
 var checks:=0
 var errs=[]
 var writes=0
@@ -27,7 +28,7 @@ func done():
 func writer(_p:Dictionary)->Dictionary:writes+=1;return {"ok":allow_write}
 func row_count(m)->int:
 	var n=0
-	for id in m.grades:n+=m.grades[id].size()
+	for id in OLD_IDS:n+=m.grades.get(id,{}).size()
 	return n
 func make(m,sid:String,n:int,count:int=10):
 	var rb=DB.new();rb.setup()
@@ -63,16 +64,17 @@ func run():
 	if not ck(OS.get_environment("HOME").get_file().begins_with("kx-batch-arts-") and root_.is_absolute_path() and red.is_absolute_path() and monkey.is_absolute_path(),"isolated root and two genuine archive paths"):done();return
 	var art=A.new();art.load_local(root_)
 	var m=art.batch
-	if not ck(m.species.size()==7 and m.grades.size()==6 and row_count(m)==54 and art.rows.size()==2 and art.spring.grades.size()==9,"actual seven specific species/six roots/54 ranks, old native grades intact "+str(m.species.keys())+" / "+str(m.grades.keys())):done();return
-	for id in C.IDS:
+	if not ck(m.species.keys().filter(func(k):return C.SPEC[k][0] in OLD_IDS).size()==7 and OLD_IDS.all(func(k):return m.grades.has(k)) and row_count(m)==54 and art.rows.size()==2 and art.spring.grades.size()==9,"actual seven specific species/six roots/54 ranks, old native grades intact "+str(m.species.keys())+" / "+str(m.grades.keys())):done();return
+	for id in OLD_IDS:
 		for n in range(1,10):
 			var r=m.grades[id][n];var f=C.row(id,n)
 			ck(r==f and r.cost==C.FACT[id].mp[n-1] and r.description==C.description(id,n) and r.hits==1,"exact original known grade "+id+"/"+str(n))
 	# One common source rejection mechanism exercised against isolated copies.
 	var h=Helper.new();h.c.root_path=root_;h.c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	ck(Batch.egg_items(h).size()==7,"seven independently matching actual ordinary ItemType egg rows")
+	var egg_items=Batch.egg_items(h)
+	ck(C.SPEC.keys().filter(func(k):return C.SPEC[k][0] in OLD_IDS and egg_items.has(C.SPEC[k][3])).size()==7,"seven independently matching actual ordinary ItemType egg rows")
 	var pet=h.blob("ini/EudemonType.ini");var need={}
-	for id in C.IDS:need[id]=true
+	for id in OLD_IDS:need[id]=true
 	var ex=h.sections(h.blob("ini/MagicExplain.ini"),need);var magic=h.blob("ini/sdb_tsv/MagicType.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false);var st=h.blob("ini/sdb_tsv/SkillStatus.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false)
 	var dup=magic.duplicate()
 	for ln in magic:
@@ -89,6 +91,7 @@ func run():
 	ck(blocked.grades.get(C.WOUND,{}).size()==4 and row_count(blocked)==49,"true raw wound state mismatch stops that grade and higher")
 	for sid in C.SPEC:
 		var id=C.SPEC[sid][0]
+		if id not in OLD_IDS:continue
 		for n in range(1,10):
 			var s=make(m,sid,n);var u=s.units.pet1;var r=s._pet_rows.fixture[id];var target="enemy2" if id in C.DIRECT+[C.WOUND] else "pet1" if id==C.SHIELD else "hero1"
 			if id==C.CLEANSE:

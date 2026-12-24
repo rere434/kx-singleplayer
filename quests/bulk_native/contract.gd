@@ -14,6 +14,7 @@ const Compare=preload("res://quests/bamboo_trial/trial.gd")
 const Recovery=preload("res://game/local_rebirth.gd")
 const Park=preload("res://game/school_park_state.gd")
 const Seal=preload("res://quests/cultivation_story/contract.gd")
+const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
 const KEY="native_bulk_quest_v1"
 var catalog
 var step=100
@@ -34,7 +35,43 @@ static func digest(s)->bool:
 static func number(v,lo:int,hi:int)->bool:return Cat.number(v,lo,hi)
 static func uid(ledger:String,id:String,stamp:String)->String:return ("kx_bulk_quest/1/"+ledger+"/"+id+"/"+stamp).sha256_text()
 static func receipt(rec:Dictionary)->String:
-	return JSON.stringify([rec.uid,rec.previous,rec.prior_proof,int(rec.original.hero),int(rec.original.yuan),int(rec.original.gold),int(rec.hero_divisor),int(rec.silver_divisor),int(rec.hero),int(rec.silver)],"",true).sha256_text()
+	var proof=[rec.uid,rec.previous,rec.prior_proof,int(rec.original.hero),int(rec.original.yuan),int(rec.original.gold),int(rec.hero_divisor),int(rec.silver_divisor),int(rec.hero),int(rec.silver)]
+	if rec.has("extra"):
+		var e=rec.extra;proof.append([e.variant,e.tool,e.done,int(e.heart_units)])
+	return JSON.stringify(proof,"",true).sha256_text()
+static func extra_valid(id:String,r:Dictionary)->bool:
+	var e=r.get("extra")
+	if not e is Dictionary or e.size()!=4 or id not in Review.REVIEWED or not e.get("done") is Dictionary:return false
+	var kind="field" if id in Review.FIELD_IDS else "heart" if id in Review.HEART_IDS else "alt"
+	var chain_index=Review.CHAIN.find(id)
+	if chain_index<=0 or r.previous!=Review.CHAIN[chain_index-1] or e.get("variant")!=kind or r.kind!=("field" if kind=="field" else "dialogue"):return false
+	var tool=Review.SPEC[id].tool if kind=="field" else ""
+	if e.get("tool")!=tool or not number(e.get("heart_units"),1 if kind=="heart" else 0,20 if kind=="heart" else 0):return false
+	var goal_ids=Review.spec_goal_ids(id)
+	if e.done.size()>goal_ids.size() or (r.phase==2 and e.done.size()!=goal_ids.size()):return false
+	for i in e.done.size():
+		var item=goal_ids[i]
+		if e.done.get(item)!=Review.point_uid(r.uid,item):return false
+	if r.phase==1:
+		var bag={}
+		if tool!="":bag[tool]=1
+		for item in e.done:bag[item]=1
+		if r.bag.size()!=bag.size():return false
+		for item in bag:
+			if not number(r.bag.get(item),1,1):return false
+	return true
+static func heart_earned(p:Dictionary)->Dictionary:
+	# Structural receipt validation is independent of the wallet. The wallet
+	# calls this to account for only genuine completed reviewed source UIDs.
+	var d=ledger(p)
+	if d.is_empty():return {}
+	var out={"total":0,"claims":{}}
+	for id in Review.HEART_IDS:
+		var v=d.records.get(id,{})
+		if v.get("phase")==2 and v.has("extra") and v.extra.variant=="heart":
+			out.claims[id]={"uid":v.uid,"receipt":v.receipt,"units":int(v.extra.heart_units)}
+			out.total+=int(v.extra.heart_units)
+	return out
 static func owner_valid(p:Dictionary)->bool:
 	return not Role.get_role(p).is_empty() and Role.opening_mode(p)=="adventure" and not Recovery.locked(p) and not Seal.sealed(p) and not Park.active(p)
 static func blank()->Dictionary:return {"v":1,"owner":{},"uid":"","records":{}}
@@ -44,23 +81,25 @@ static func ledger(p:Dictionary)->Dictionary:
 	if not d is Dictionary or d.size()!=4 or not number(d.get("v"),1,1) or not digest(d.get("uid")) or not Owner.owner_matches(d.get("owner"),Owner.owner(p)) or not d.get("records") is Dictionary or d.records.size()>512:return {}
 	for id in d.records:
 		var r=d.records[id]
-		if not Cat.digit(id,1,999999999) or not r is Dictionary or r.size()!=14 or not digest(r.get("stamp")) or r.get("uid")!=uid(d.uid,id,r.stamp) or r.get("kind") not in ["dialogue","handoff"] or not number(r.get("phase"),1,2) or not Cat.digit(r.get("previous"),0,999999999) or r.previous==id:return {}
+		if not Cat.digit(id,1,999999999) or not r is Dictionary or r.size()!=(15 if r.has("extra") else 14) or not digest(r.get("stamp")) or r.get("uid")!=uid(d.uid,id,r.stamp) or r.get("kind") not in ["dialogue","handoff","field"] or (r.kind=="field" and not r.has("extra")) or not number(r.get("phase"),1,2) or not Cat.digit(r.get("previous"),0,999999999) or r.previous==id:return {}
 		if r.previous=="0":
 			if r.get("prior_proof")!="":return {}
 		elif not digest(r.get("prior_proof")):return {}
-		if not r.get("item") is String or (r.kind=="dialogue" and r.item!="") or (r.kind=="handoff" and not Cat.digit(r.item,1,999999999)):return {}
+		if not r.get("item") is String or (r.kind in ["dialogue","field"] and r.item!="") or (r.kind=="handoff" and not Cat.digit(r.item,1,999999999)):return {}
 		if not r.get("bag") is Dictionary or not r.get("original") is Dictionary or r.original.size()!=3:return {}
 		for k in ["hero","yuan","gold"]:
 			if not number(r.original.get(k),0,999999999):return {}
 		for k in ["hero_divisor","silver_divisor"]:
 			if not number(r.get(k),1,100000):return {}
 		if not number(r.get("hero"),0,floori(float(r.original.hero)/r.hero_divisor)) or not number(r.get("silver"),0,floori(float(r.original.gold)/r.silver_divisor)):return {}
+		if r.has("extra") and not extra_valid(id,r):return {}
 		if r.phase==1:
 			if r.get("receipt")!="" or r.hero!=0 or r.silver!=0:return {}
 			if (r.kind=="handoff" and (r.bag.size()!=1 or not number(r.bag.get(r.item),1,1))) or (r.kind=="dialogue" and not r.bag.is_empty()):return {}
 		elif not r.bag.is_empty() or r.receipt!=receipt(r):return {}
 	for id in d.records:
 		var r=d.records[id]
+		if r.has("extra") and not d.records.has(r.previous):return {}
 		if d.records.has(r.previous):
 			var old=d.records[r.previous]
 			if old.phase!=2 or old.receipt!=r.prior_proof:return {}
@@ -94,8 +133,12 @@ func prepare_row(id:String)->Dictionary:
 	if not r.blocked.is_empty():return fail("；".join(r.blocked))
 	var a=check_point(r.start);if not a.ok:return a
 	var b=check_point(r.end);if not b.ok:return b
+	var actions=[]
+	for n in r.get("reviewed",{}).get("goals",[]):
+		var c=check_point(n);if not c.ok:return c
+		actions.append(c)
 	if not catalog.current():return fail("原源在地表检查期间变化")
-	var proof={"ok":true,"start":a,"end":b,"stamp":r.stamp,"message":"双端原地表与原脚格已实际核验；不等于本人已到原域。"}
+	var proof={"ok":true,"start":a,"end":b,"actions":actions,"stamp":r.stamp,"message":"双端原地表与原脚格已实际核验；不等于本人已到原域。"}
 	verified_rows[id]=proof;return proof
 func old_predecessor(p:Dictionary,id:String)->Dictionary:
 	# Owned legacy tasks are never reissued. Only actual validated legacy
@@ -160,7 +203,10 @@ func status(p:Dictionary,id:String,terrain:bool=true)->Dictionary:
 	var row=catalog.rows[id];var l=ledger(p)
 	if l.is_empty():return fail("当前批量任务独立账损坏，保留旧档")
 	var rec=l.records.get(id,{})
-	var out={"ok":true,"row":row,"phase":int(rec.get("phase",0)),"blocked":"","target":row.start if rec.is_empty() else row.end}
+	var out={"ok":true,"row":row,"phase":int(rec.get("phase",0)),"blocked":"","target":row.start if rec.is_empty() else row.end,"action":"accept" if rec.is_empty() else "finish"}
+	if not rec.is_empty() and rec.phase==1 and row.kind=="field":
+		for n in row.get("reviewed",{}).get("goals",[]):
+			if not rec.get("extra",{}).get("done",{}).has(n.item):out.target=n;out.action="field";break
 	if rec.get("phase")==2:
 		out.blocked="已有同一ID实际签收；永久不重复领取。";return out
 	if not rec.is_empty() and rec.stamp!=row.stamp:out.blocked="该任务原来源变化；保留尚未交付旧材料，不重领。";return out
@@ -171,7 +217,7 @@ func status(p:Dictionary,id:String,terrain:bool=true)->Dictionary:
 	if not rec.is_empty() and rec.prior_proof!=prev.proof:out.blocked="原前置签发来源变化；旧任务袋保留。";return out
 	if terrain:
 		if not verified_rows.has(id) or verified_rows[id].stamp!=row.stamp:out.blocked="须先核此条确切NPC脚格。";return out
-		for n in [row.start,row.end]:
+		for n in [row.start,row.end]+row.get("reviewed",{}).get("goals",[]):
 			if not map_proofs.has(n.physical):out.blocked="双原图及NPC脚格未实际核验。";return out
 		var a=map_proofs[row.start.physical];var b=map_proofs[row.end.physical]
 		if not a.ok or not b.ok:out.blocked="原地形未通过。";return out
@@ -184,14 +230,26 @@ func actual(w,n:Dictionary,stationary:bool=true)->bool:
 	return st.get("map")==n.physical and st.get("source")==catalog.root and st.get("supplement_root","").replace("\\","/").trim_suffix("/")==catalog.extra.replace("\\","/").trim_suffix("/") and st.get("external",false) and not st.get("tour",true) and not st.get("engaged",true) and not st.get("sword_flying",false) and (not stationary or st.get("steps_left",1)==0) and Native.allows_domain(str(st.get("known_travel_domain","")),n.domain,catalog.by_map.get(n.physical,[])) and not w._merchant_open() and w._loaded_dmap==q.sha and st.get("tile_references")==q.total and st.get("tile_present")==q.total
 func fresh_row(r:Dictionary)->bool:
 	if not catalog.current():return false
-	for n in [r.start,r.end]:
+	for n in [r.start,r.end]+r.get("reviewed",{}).get("goals",[]):
 		if not audits.has(n.physical) or not audits[n.physical].unchanged():return false
 	return true
 func route(p:Dictionary,w,id:String)->bool:
 	cancel();var q=status(p,id)
 	if not q.ok or q.blocked!="" or not fresh_row(q.row) or not actual(w,q.target):return false
 	var n=q.target
-	return w.navigate_source_quest(n.domain,n.id,Vector2i(n.cell[0],n.cell[1]))
+	var pt=Vector2i(n.cell[0],n.cell[1])
+	if q.action!="field":return w.navigate_source_quest(n.domain,n.id,pt)
+	if not w.is_reachable_cell(pt) or not w.move_to_cell(pt,false,false):return false
+	w._apply_poi(n.domain,pt,"◇ "+n.name+"：本机任务实地行动","")
+	return true
+func here_field(w,n:Dictionary)->bool:
+	if n.get("id")!="" or not actual(w,n):return false
+	var s=w.state();var pt=Vector2i(n.cell[0],n.cell[1])
+	return Compare.same_data(s.get("cell",[]),n.cell) and Compare.same_data(s.get("poi_cell",[]),n.cell) and s.get("poi_domain")==n.domain and s.get("poi_npc_id")=="" and not s.get("jumping",true) and w._travel_key=="" and w.is_reachable_cell(pt) and w._feet.distance_to(w._xy(pt))<.5
+func contact_field(p:Dictionary,w,id:String)->bool:
+	cancel();var q=status(p,id)
+	if not q.ok or q.blocked!="" or q.action!="field" or not fresh_row(q.row) or not here_field(w,q.target):return false
+	witness={"id":id,"phase":q.phase,"action":q.action,"target":q.target.duplicate(true),"stamp":q.row.stamp,"prior":q.prior,"p":p.duplicate(true),"world":w.get_instance_id()};return true
 func here(w,n:Dictionary)->bool:
 	if not actual(w,n):return false
 	var st=w.state();var v=Vector2i(n.cell[0],n.cell[1]);var foot=Vector2i(st.cell[0],st.cell[1])
@@ -199,16 +257,17 @@ func here(w,n:Dictionary)->bool:
 func contact(p:Dictionary,w,id:String,dom:String,npc:String,cell:Vector2i)->bool:
 	cancel()
 	var q=status(p,id)
-	if not q.ok or q.blocked!="" or not fresh_row(q.row):return false
+	if not q.ok or q.blocked!="" or q.action=="field" or not fresh_row(q.row):return false
 	var n=q.target
 	if n.domain!=dom or n.id!=npc or n.cell!=[cell.x,cell.y] or not here(w,n):return false
-	witness={"id":id,"phase":q.phase,"stamp":q.row.stamp,"prior":q.prior,"p":p.duplicate(true),"world":w.get_instance_id()}
+	witness={"id":id,"phase":q.phase,"action":q.action,"target":q.target.duplicate(true),"stamp":q.row.stamp,"prior":q.prior,"p":p.duplicate(true),"world":w.get_instance_id()}
 	return true
 func confirm(p:Dictionary,w,id:String,writer:Callable)->Dictionary:
 	var q=status(p,id)
 	if not q.ok:return q
-	if q.blocked!="" or witness.get("id")!=id or witness.get("phase")!=q.phase or witness.get("stamp")!=q.row.stamp or witness.get("prior")!=q.prior or witness.get("world")!=w.get_instance_id() or not Compare.same_data(witness.get("p",{}),p) or not fresh_row(q.row) or not here(w,q.target) or not writer.is_valid():return fail("原现场/材料/前置/角色已变化，不提交。")
+	if q.blocked!="" or witness.get("id")!=id or witness.get("phase")!=q.phase or witness.get("action")!=q.action or not Compare.same_data(witness.get("target"),q.target) or witness.get("stamp")!=q.row.stamp or witness.get("prior")!=q.prior or witness.get("world")!=w.get_instance_id() or not Compare.same_data(witness.get("p",{}),p) or not fresh_row(q.row) or not (here_field(w,q.target) if q.action=="field" else here(w,q.target)) or not writer.is_valid():return fail("原现场/材料/前置/角色已变化，不提交。")
 	var c=p.duplicate(true);var l=ledger(c);var v=l.records.get(id,{})
+	var award_heart=false
 	if q.phase==0:
 		if l.records.size()>=512:return fail("独立任务收据达到512安全上限；旧记录保留，不再领取。")
 		if l.uid=="":
@@ -216,7 +275,15 @@ func confirm(p:Dictionary,w,id:String,writer:Callable)->Dictionary:
 			if not digest(l.uid):return fail("无法建立本机任务UID。")
 		var bag={}
 		if q.row.kind=="handoff":bag[q.row.item]=1
+		if q.row.kind=="field" and q.row.reviewed.tool!="":bag[q.row.reviewed.tool]=1
 		v={"uid":uid(l.uid,id,q.row.stamp),"stamp":q.row.stamp,"phase":1,"kind":q.row.kind,"previous":q.row.previous,"prior_proof":q.prior,"item":q.row.item,"bag":bag,"original":q.row.reward.duplicate(true),"hero_divisor":int(catalog.policy.hero_xp_divisor),"silver_divisor":int(catalog.policy.silver_divisor),"hero":0,"silver":0,"receipt":""}
+		if q.row.has("reviewed"):
+			var variant="field" if q.row.kind=="field" else "heart" if q.row.reviewed.heart else "alt"
+			v["extra"]={"variant":variant,"tool":q.row.reviewed.tool,"done":{},"heart_units":int(catalog.policy.heart_units) if variant=="heart" else 0}
+	elif q.action=="field":
+		var n=q.target
+		if q.phase!=1 or not v.has("extra") or v.extra.variant!="field" or v.extra.done.has(n.item) or v.bag.has(n.item):return fail("本次实地任务点已完成或原工具账不符。")
+		v.extra.done[n.item]=Review.point_uid(v.uid,n.item);v.bag[n.item]=1
 	else:
 		if q.phase!=1 or not Compare.same_data(v.original,q.row.reward):return fail("来源或任务物已变；未交付")
 		var silver=floori(float(v.original.gold)/v.silver_divisor)
@@ -224,9 +291,20 @@ func confirm(p:Dictionary,w,id:String,writer:Callable)->Dictionary:
 		var xp=XP.apply_hero(c,floori(float(v.original.hero)/v.hero_divisor),step,300)
 		if not xp.ok:return xp
 		c.gold=int(c.gold)+silver;v.hero=int(xp.accepted);v.silver=silver;v.phase=2;v.bag={};v.receipt=receipt(v)
+		award_heart=v.has("extra") and v.extra.variant=="heart"
 	l.records[id]=v;c[KEY]=l
 	if ledger(c).is_empty():return fail("候选独立任务账未通过。")
+	if award_heart:
+		var heart=load("res://game/school_heart_ledger.gd")
+		if heart==null or not heart.stage_bulk_heart_reward(p,c,id):return fail("原蛋宠之心共享钱包和任务签发UID未通过；不发任何奖，保留任务。")
 	var saved=writer.call(c)
 	if not saved is Dictionary or saved.get("ok")!=true:return fail("写档失败，原角色、材料及奖励保持不变。")
 	p.assign(c);cancel()
-	return {"ok":true,"phase":v.phase,"message":("仅实际受领；原物品放独立本机任务袋，非原取得脚本。" if v.kind=="handoff" else "本人已实际受领；随后到原终点再次F。") if v.phase==1 else "已一次实际交付；本机经验%d / 银两%d。原元婴经验只展示、不发。"%[v.hero,v.silver]}
+	var text="本人已实际受领；随后到原终点再次F。"
+	if q.action=="field":text="本人现场完成原任务点："+q.target.item_name+"，独立任务袋一次。没有发奖。"
+	elif v.phase==1 and v.kind=="field":text="本人已受领；到原格实际探查/持铲挖掘。未完成点没有物品。"
+	elif v.phase==1 and v.kind=="handoff":text="仅实际受领；原物品放独立本机任务袋，非原取得脚本。"
+	elif v.phase==2:
+		text="已一次实际交付；本机经验%d / 银两%d。原元婴经验只展示、不发。"%[v.hero,v.silver]
+		if award_heart:text+=" 蛋宠之心×%d（明确本机数量，同一原任务UID签发）。"%v.extra.heart_units
+	return {"ok":true,"phase":v.phase,"message":text}

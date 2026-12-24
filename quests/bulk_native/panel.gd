@@ -5,6 +5,7 @@ const K=preload("res://quests/bulk_native/contract.gd")
 const Disk=preload("res://app/persistence.gd")
 const Compare=preload("res://quests/bamboo_trial/trial.gd")
 const Policy=preload("res://app/interaction_policy.gd")
+const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
 const Native=preload("res://world/native_gate.gd")
 var journal
 var app
@@ -65,15 +66,16 @@ func create():
 	var pad=MarginContainer.new();win.add_child(pad);pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for x in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+x,10)
 	var col=VBoxContainer.new();pad.add_child(col)
-	label(col,"原任务 Type6 / 31 · 单机现场对话与原任务物交付。表中有记录不等于已接。")
+	label(col,"原任务 Type6 / 31 · 现场对话、交物及已核墓地实地行动。目录≠已接。")
 	var policy_row=HBoxContainer.new();col.add_child(policy_row)
 	for z in [["allow_auto16_manual","手工Auto16"],["allow_closed_root_manual","原关闭任务手接"],["local_task_satchel","本机任务袋"]]:
 		var b=CheckButton.new();b.text=z[1];policy_row.add_child(b);opts[z[0]]=b
 	apply_btn=button(policy_row,"BulkApplyPolicy","应用选项",apply_options)
 	var preset=HBoxContainer.new();col.add_child(preset)
+	var cemetery=CheckButton.new();cemetery.text="墓地补完";cemetery.tooltip_text="默认关闭：原固定实地行动、10078现场手动及两条原心奖（本机数量）。";preset.add_child(cemetery);opts["reviewed_cemetery"]=cemetery
 	enable_btn=button(preset,"BulkEnableManual","启用明确单机补完",preset_.bind(true))
 	strict_btn=button(preset,"BulkStrict","恢复严格",preset_.bind(false))
-	label(preset,"仅切规则，不传送、不接任务、不发物。")
+	label(preset,"仅切规则，不发奖。")
 	var line=HBoxContainer.new();col.add_child(line)
 	search=LineEdit.new();search.placeholder_text="搜索原任务号、名称、地图";line.add_child(search);search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;search.text_changed.connect(func(_t):populate())
 	all_rows=CheckButton.new();all_rows.text="含待核/既有专线";line.add_child(all_rows);all_rows.toggled.connect(func(_b):populate())
@@ -185,6 +187,16 @@ func refresh():
 	if r.auto=="16":text_+="本机手工Auto16替代（未执行原服务器触发）。\n"
 	if r.previous=="0" and r.canaccept=="0":text_+="本机独立首接；原自动触发资格未知。\n"
 	if r.kind=="handoff":text_+="原交物 %s #%s ×1；明确单机独立任务袋，不进入普通背包或售卖。\n"%[r.item_name,r.item]
+	if r.has("reviewed"):
+		text_+=Review.detail(r.id)+"\n"
+		var rec=K.ledger(app.profile).get("records",{}).get(r.id,{})
+		if r.kind=="field":
+			var done=rec.get("extra",{}).get("done",{})
+			if r.reviewed.tool!="":text_+="原旋风铲 #%s；仅本机任务专用，三点共用。\n"%r.reviewed.tool
+			for f in r.reviewed.goals:
+				text_+="%s %s %s → %s #%s\n"%[("已实地" if done.has(f.item) else "待实地"),f.name,str(f.cell),f.item_name,f.item]
+		elif r.reviewed.heart:
+			text_+="原心奖#2011659；本机数量%d（原数量字段未证，接任务冻结）。\n"%int(rec.get("extra",{}).get("heart_units",catalog.policy.heart_units))
 	if not r.reward.is_empty():text_+="原经验%d / 金币%d / 元婴经验%d（元婴只显示）；本机经验除数%d / 银两除数%d，领取时冻结。\n"%[r.reward.hero,r.reward.gold,r.reward.yuan,catalog.policy.hero_xp_divisor,catalog.policy.silver_divisor]
 	if not r.blocked.is_empty():text_+="原/本机未放行："+ "；".join(r.blocked)
 	elif not q.ok or q.blocked!="":
@@ -198,13 +210,18 @@ func refresh():
 			var n=real.target
 			var here_=rules.actual(world,n)
 			go.disabled=not here_ and not local_map_allowed(n)
-			go.text="走向当前原NPC" if here_ else "前往本机原图并寻路"
+			go.text=("走向当前原地点" if real.action=="field" else "走向当前原NPC") if here_ else "前往本机原图并寻路"
 			if go.disabled:
 				text_+="共享物理图须既有可靠原域入口，不能从普通图名赋域。\n"
 				if n.domain=="2120":text_+="可用下方墓地行旅：原2110→2120，选用独立本机路径、双原图真实验证。\n"
-			act.disabled=rules.witness.get("id")!=selected or not rules.here(world,n)
-			act.text="当面接取" if real.phase==0 else "当面交付一次"
-			text_+="实际原图就绪；本人到真实原NPC格F后才能确认。"
+			if real.action=="field":
+				act.disabled=not rules.here_field(world,n)
+				act.text="使用旋风铲" if r.reviewed.tool!="" else "本人实地探查"
+				text_+="实际走到原格后重开任务窗口，明确点击一次。未到格或重复点击不发物。"
+			else:
+				act.disabled=rules.witness.get("id")!=selected or not rules.here(world,n)
+				act.text="当面接取" if real.phase==0 else "当面交付一次"
+				text_+="实际原图就绪；本人到真实原NPC格F后才能确认。"
 		else:text_+=str(real.get("blocked","须核实际图"))
 	detail.text=text_
 func walk():
@@ -215,17 +232,20 @@ func walk():
 		if not local_map_allowed(n) or world.state().map==n.physical:return
 		if not app.select_world_map(n.physical):message="本机正常选图入口拒绝。";refresh();return
 	if rules.route(app.profile,world,id):
-		routed=id;win.hide();app.tell("实际走向原NPC。到场后本人按F；未接取/发奖。")
+		routed=id if q.action!="field" else "";win.hide();app.tell("实际走向原地点；到格后重开任务窗口，点击本人实地行动。不自动取物。" if q.action=="field" else "实际走向原NPC。到场后本人按F；未接取/发奖。")
 	else:message="原地图域或路径变化，未移动。";refresh()
 func pending_at()->bool:
 	if routed=="" or busy!="" or not alive() or rules==null:return false
 	var q=rules.status(app.profile,routed)
-	return q.ok and q.blocked=="" and rules.here(world,q.target)
+	return q.ok and q.blocked=="" and q.action!="field" and rules.here(world,q.target)
 func from_here(dom:String,npc:String,cell:Vector2i)->bool:
 	if not pending_at() or not rules.contact(app.profile,world,routed,dom,npc,cell):return false
 	selected=routed;routed="";message="真实原NPC现场F；点击一次明确受领/交付。";show_();populate();return true
 func preview():
 	if act.disabled or not alive() or rules==null:return
+	var q=rules.status(app.profile,selected)
+	if not q.ok or q.blocked!="":refresh();return
+	if q.action=="field" and not rules.contact_field(app.profile,world,selected):message="本人不在原准确脚格。";refresh();return
 	intent={"id":selected}
 	var review=Policy.review("none",0,["claim"])
 	if review.confirm:confirm.dialog_text="明确本机任务受领/交付。 "+review.reason;confirm.popup_centered(Vector2i(450,170))

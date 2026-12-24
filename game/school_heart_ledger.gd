@@ -22,16 +22,32 @@ static func count(p:Dictionary,id:String,exact:int)->bool:return p.get("inventor
 static func set_count(p:Dictionary,id:String,amount:int)->void:
 	if amount==0:p.inventory.erase(id)
 	else:p.inventory[id]=amount
+static func bulk_earned(p:Dictionary)->Dictionary:
+	# Dynamic dependency avoids a preload cycle; receipt validation does not
+	# depend on this wallet. New story sources do not impersonate school packs.
+	if not p.has("native_bulk_quest_v1"):return {"total":0,"claims":{}}
+	var b=load("res://quests/bulk_native/contract.gd")
+	return {} if b==null else b.heart_earned(p)
+static func stage_bulk_heart_reward(before:Dictionary,candidate:Dictionary,id:String)->bool:
+	var old=inspect(before);var a=bulk_earned(before);var b=bulk_earned(candidate)
+	if old.is_empty() or a.is_empty() or b.is_empty() or a.claims.has(id) or not b.claims.has(id) or b.claims.size()!=a.claims.size()+1 or b.total!=a.total+b.claims[id].units:return false
+	for prior in a.claims:
+		if a.claims[prior]!=b.claims.get(prior,{}):return false
+	if not count(candidate,HEART,old.hearts) or not count(candidate,PACK,old.packs) or candidate.get(KEY)!=before.get(KEY) or candidate.get("inventory")!=before.get("inventory"):return false
+	set_count(candidate,HEART,int(old.hearts)+int(b.claims[id].units))
+	var q=inspect(candidate)
+	return not q.is_empty() and q.hearts==old.hearts+b.claims[id].units
 static func inspect(p:Dictionary,bindings=null,starts=null)->Dictionary:
 	if Owner.owner(p)=="" or not FIRST.has(school(p)) or not p.get("inventory") is Dictionary:return {}
+	var earned=bulk_earned(p);if earned.is_empty():return {}
 	var d=p.get(KEY,blank(p));var s=school(p)
 	if not d is Dictionary or d.size()!=8 or not int_(d.get("v"),1,1) or d.get("owner")!=Owner.owner(p) or not int_(d.get("school"),s,s) or not int_(d.get("phase"),0,4) or not d.get("grants") is Dictionary or not d.get("trades") is Dictionary:return {}
 	var phase=int(d.phase)
 	if phase==0:
-		if p.has(KEY) or d.get("uid")!="" or d.get("map_stamp")!="" or not d.grants.is_empty() or not d.trades.is_empty() or not count(p,PACK,0) or not count(p,HEART,0):return {}
+		if p.has(KEY) or d.get("uid")!="" or d.get("map_stamp")!="" or not d.grants.is_empty() or not d.trades.is_empty() or not count(p,PACK,0) or not count(p,HEART,earned.total):return {}
 		for box in BOXES:
 			if not count(p,box,0):return {}
-		return {"record":d,"packs":0,"hearts":0,"counts":{},"started_by_egg":{},"serials":{},"boxes":{},"opened":0}
+		return {"record":d,"packs":0,"hearts":earned.total,"counts":{},"started_by_egg":{},"serials":{},"boxes":{},"opened":0}
 	if not hex(d.get("uid")) or not hex(d.get("map_stamp")) or d.grants.size()!=(0 if phase==1 else (2 if phase==4 else 1)) or d.trades.size()>10:return {}
 	if s==5 and phase==4:return {}
 	var opened_packs=0;var held_packs=0
@@ -65,7 +81,7 @@ static func inspect(p:Dictionary,bindings=null,starts=null)->Dictionary:
 	if phase<3 and not d.trades.is_empty():return {}
 	if phase>=3 and d.trades.is_empty():return {}
 	if phase==4 and not d.trades.values().any(func(r):return r.opened):return {}
-	var hearts=opened_packs*5-spent
+	var hearts=opened_packs*5+int(earned.total)-spent
 	if hearts<0 or not count(p,PACK,held_packs) or not count(p,HEART,hearts):return {}
 	for box in BOXES:
 		if int(held_boxes.get(box,0))>1 or not count(p,box,int(held_boxes.get(box,0))):return {}

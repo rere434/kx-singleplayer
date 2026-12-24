@@ -8,7 +8,7 @@ import csv
 import gzip
 import json
 from collections import Counter, defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fx_group_cache import canonical, linked, path_guard, scan_sources, filehash
 from plain_config import choose
@@ -80,10 +80,10 @@ def audit_source(root,selected=None):
     magic,mp_dup,mp_bad=_tsv(root,'ini/sdb_tsv/MagicType.tsv','idType',roots,'uLevel')
     status,st_dup,st_bad=_tsv(root,'ini/sdb_tsv/SkillStatus.tsv','dwSkillID',roots)
     ex,ex_bad=_explain(root,roots)
-    matched={};missing={};skills={};groups=set();statuses={}
+    matched={};missing={};skills={};groups=set();statuses={};adds={};blocked={}
     for sid in sorted(roots):
         p=spec[sid];bad=sid in mp_bad|st_bad|ex_bad
-        if p['status_group']==p['event_group']=='NULL' and any(k.startswith(sid+':') for k in (*status,*st_dup)):bad=True
+        if p['status_group']==p['event_group']==p.get('add_group','NULL')=='NULL' and any(k.startswith(sid+':') for k in (*status,*st_dup)):bad=True
         cut=''
         for n in range(1,10):
             k=f'{sid}:{n}';proof=p['ranks'][str(n)];r=magic.get(k);s=status.get(k)
@@ -94,22 +94,26 @@ def audit_source(root,selected=None):
             elif not cut and canonical([ex.get(sid,{}).get('Name'),ex.get(sid,{}).get('Explain'+str(n))])!=proof['explain_sha256']:cut='explain_source_missing_or_changed'
             if cut:
                 missing[k]=cut;continue
-            matched[k]={'scope':'independent_pet_source_candidate','mp':int(r['dwCostMp']),'motion':p['source_motion'],'target_motion':p['target_motion']}
+            matched[k]={'scope':'independent_pet_source_candidate','cohort':p['cohort'],'mp':int(r['dwCostMp']),'motion':p['source_motion'],'target_motion':p['target_motion']}
             for g in p['active_groups']:groups.add(g['name'])
             status_refs=[q for q in (p['status_group'],p['event_group']) if q!='NULL']
             if status_refs:
                 statuses[sid if n==1 else k]=status_refs
                 groups.update(status_refs)
-        skills[sid]={k:p[k] for k in ('species','source_motion','target_motion','name_group','active_groups','inactive_groups','status_group','event_group')}
+            if p.get('add_group','NULL')!='NULL':
+                adds[sid if n==1 else k]=[p['add_group']]
+                groups.add(p['add_group'])
+            blocked.update(p.get('binding_unresolved',{}))
+        skills[sid]={k:p[k] for k in ('cohort','species','source_motion','target_motion','name_group','active_groups','inactive_groups','status_group','event_group','add_group','binding_unresolved')}
         skills[sid]['matched_grades']=[int(k.split(':')[1]) for k in matched if k.startswith(sid+':')]
     active=sorted({g['name'] for sid,p in skills.items() if p['matched_grades'] for g in p['active_groups']})
-    return {'schema':SCHEMA,'scope':'independent_pet_source_candidates_only','skills':skills,'matched':matched,'missing_or_changed':missing,'active_groups':active,'required_groups':sorted(groups),'status_dependencies':statuses}
+    return {'schema':SCHEMA,'scope':'independent_pet_source_candidates_only','skills':skills,'matched':matched,'cohorts':dict(Counter(v['cohort'] for v in matched.values())),'missing_or_changed':missing,'active_groups':active,'required_groups':sorted(groups),'status_dependencies':statuses,'add_dependencies':adds,'binding_unresolved':blocked}
 
 def audit_or_empty(root,selected=None):
     try:return audit_source(root,selected)
     except (OSError,UnicodeError,ValueError,KeyError) as err:
         # Source failures close only these independent candidates.
-        return {'schema':SCHEMA,'scope':'independent_pet_source_candidates_only','skills':{},'matched':{},'missing_or_changed':{},'active_groups':[],'required_groups':[],'status_dependencies':{},'source_error':type(err).__name__}
+        return {'schema':SCHEMA,'scope':'independent_pet_source_candidates_only','skills':{},'matched':{},'missing_or_changed':{},'active_groups':[],'required_groups':[],'status_dependencies':{},'add_dependencies':{},'binding_unresolved':{},'cohorts':{},'source_error':type(err).__name__}
 
 def exact_path(root,rel):
     cur=root
@@ -151,7 +155,7 @@ def preflight(root,audit,extra_fx=None,dirs=None,prepared=None):
     """Inventory only; ready/partial material decode comes exclusively from the
     actual baker receipts, not a filename or an assumed numeric texture."""
     root=Path(root)
-    names={g for p in audit['skills'].values() if p['matched_grades'] for g in ([x['name'] for x in p['active_groups']+p['inactive_groups']]+[p['name_group'],p['status_group'],p['event_group']]) if g!='NULL'}
+    names={g for p in audit['skills'].values() if p['matched_grades'] for g in ([x['name'] for x in p['active_groups']+p['inactive_groups']]+[p['name_group'],p['status_group'],p['event_group'],p['add_group']]) if g!='NULL'}
     body_ids={b for p in audit['skills'].values() if p['matched_grades'] for b in p['species'].values()}
     target=target_files(root,names,body_ids)
     sources=[p for p in [exact_path(root,'c3/effect'),Path(extra_fx) if extra_fx is not None else None] if p is not None and p.is_dir()]
@@ -172,7 +176,8 @@ def preflight(root,audit,extra_fx=None,dirs=None,prepared=None):
         # missing) remain an explicit separate diagnostic.
         if not choices:
             if texture_only.get(name):st='source_texture_only_no_c3'
-        row={'state':st,'source_c3':facts['.c3'],'source_local_dds':facts['.dds'],'expected_files':sorted(declared)}
+        row={'state':st,'source_c3':facts['.c3'],'source_local_dds':facts['.dds'],'expected_files':sorted(declared),'target_group_directories':sorted({str(PurePosixPath(q).parent) for q in declared})}
+        if name in audit['binding_unresolved']:row['binding_state']='unresolved_original_parent_paths';row['binding_reason']=audit['binding_unresolved'][name]
         if prepared is not None and name in prepared:
             g=prepared[name]
             row['baker_state']=g.get('status','unreported')
@@ -190,7 +195,7 @@ def preflight(root,audit,extra_fx=None,dirs=None,prepared=None):
             for leaf in required:
                 path=exact_path(root,f'c3/monster/{look}/{leaf}')
                 (found if path is not None and path.is_file() else missing).append(leaf)
-            bodies[species]={'skill':sid,'look':look,'required_cast_action':p['source_motion'],'present_files_not_decoded':found,'missing_files':missing,'target_listed_cast_action':motion in target['bodies'].get(look,[]) if target['status']=='historical_target_not_current_files' else None,'state':'candidates_present_not_decoded' if not missing else 'source_files_missing'}
+            bodies[species]={'skill':sid,'look':look,'required_cast_action':p['source_motion'],'present_files_not_decoded':found,'missing_files':missing,'target_listed_cast_action':motion in target['bodies'].get(look,[]) if target['status']=='historical_target_not_current_files' else None,'target_missing_default_binding_files':[k for k in required if k not in target['bodies'].get(look,[])] if target['status']=='historical_target_not_current_files' else None,'state':'candidates_present_not_decoded' if not missing else 'source_files_missing'}
     return {**audit,'inventory_only':True,'source_target_manifest':target['status'],'media':media,'body_candidates':bodies}
 
 
@@ -201,6 +206,8 @@ def prepared_proofs(audit,groups,verified,sources,strict,staging):
     for key in audit['required_groups']:
         g=groups.get(key,{});row={'status':g.get('status','source_group_missing'),'source_bound':False}
         proof=verified.get(key)
+        if key in audit.get('binding_unresolved',{}):
+            row['binding_reason']=audit['binding_unresolved'][key];out[key]=row;continue
         if proof and g.get('src'):
             si,folder,files=proof
             row.update(source_scope='root' if si==0 else 'extra_fx',source_group_path=folder.relative_to(sources[si]).as_posix(),source_files=files)
@@ -212,6 +219,6 @@ def prepared_proofs(audit,groups,verified,sources,strict,staging):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,required=True);p.add_argument('--extra-fx',type=Path);p.add_argument('--skills',nargs='+')
     args=p.parse_args();root=args.root.resolve()
-    print(json.dumps(preflight(root,audit_source(root,args.skills),args.extra_fx),ensure_ascii=False,indent=2))
+    print(json.dumps(preflight(root,audit_or_empty(root,args.skills),args.extra_fx),ensure_ascii=False,indent=2))
 
 if __name__=='__main__':main()

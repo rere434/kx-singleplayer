@@ -1,5 +1,5 @@
 extends RefCounted
-## Actual second-weapon command. Only two distinct, evidence-checked, owned white weapons.
+## Actual second-weapon command. Two distinct evidence-checked owned original simple weapons, including higher grades/levels.
 const ID="change_weapon"
 const W=preload("res://game/second_weapon_slot.gd")
 const Iron=preload("res://game/iron_weapon.gd")
@@ -41,8 +41,8 @@ static func enable(s,p:Dictionary,root:String)->void:
 	if not opts.get("enabled",false):s.weapon_note="本机未启用或未核换兵器按键/规则。";return
 	if not W.valid(p):s.weapon_note="第二位的本人、实物、仓储或数量记录不一致；保留旧数据，不擅自补发。";return
 	var main=Iron.hand(p);var second=str(p[W.KEY].item)
-	var prim=W.piece(p,main)
-	if prim.is_empty() or main==second:s.weapon_note="当前主手不是另一件可核实物，不能切换。";return
+	var prim=W.piece(p,main);var alternate=W.piece(p,second)
+	if prim.is_empty() or alternate.is_empty() or main==second or (int(prim.uid)>0 and int(prim.uid)==int(alternate.uid)):s.weapon_note="当前主手不是另一件可核实物，不能切换。";return
 	var svc
 	if School.eligible(p):
 		svc=School.new()
@@ -56,7 +56,7 @@ static func enable(s,p:Dictionary,root:String)->void:
 	for id in [main,second]:
 		var q=p.duplicate(true);q[W.HAND]=id
 		var f=svc.facts_for(id)
-		if f.is_empty() or not svc.equipped_state(q,true).ok or not W.A.usable(q,id,f) or Iron.mode(q,f)!=id:s.weapon_note="武器条件或实际原表不齐；不强行只换名字。";return
+		if f.is_empty() or not svc.equipped_state(q,true).ok or not W.A.usable(q,id,f) or Iron.mode(q,f)!=id or not W.effect_ready(p,id,s.book.addition_source,root):s.weapon_note="武器条件、已有效果或实际原表不齐；不强行只换名字。";return
 		var row={"item":id,"name":str(f.name),"uid":int(W.piece(p,id).uid),"attack":Iron.attack(s.weapon_base_attack,q,f,s.book.addition_source),"visual":Iron.actor_visual(q,f,str(hero.source_appearance)),"melee":known_melee and id.left(3) not in ["500","431"],"verified_range":known_melee}
 		if hero.has(Counter.Power.KEY) and not ps.is_empty():
 			# Existing strength display is an entry snapshot including pet offices; change its weapon basis, not other participants.

@@ -99,7 +99,8 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	if include_bleed and u.has("pet_venom_dot_v1") and not load("res://game/pet_venom_art.gd").state(u).is_empty():out.append("6101362")
 	if not Mechanism.state(u,"300067").is_empty():out.append("300067")
 	if not preload("res://game/shura_ghost_curse.gd").state(u).is_empty():out.append("300012")
-	if not load("res://game/pet_batch_art_effects.gd").state(u,"6101358").is_empty():out.append("6101358")
+	for id in preload("res://game/pet_batch_art_contract.gd").NEGATIVE:
+		if (include_bleed or id not in preload("res://game/pet_batch_art_contract.gd").DOT) and not load("res://game/pet_batch_art_effects.gd").state(u,id).is_empty():out.append(id)
 	for id in Accuracy.NEGATIVE:
 		if not Accuracy.state(u,id).is_empty():out.append(id)
 	if not Dual.state(u).is_empty():out.append(Dual.ID)
@@ -112,7 +113,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
 	var extras={"pet_stun":["pet_stun_proof"],"weak":[],"huabing":["huabing_pct","huabing_proof"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
-		if k=="6101358":
+		if k in preload("res://game/pet_batch_art_contract.gd").NEGATIVE:
 			if not load("res://game/pet_batch_art_effects.gd").remove(u,k):failed.append(k)
 			continue
 		if k in ["6100178","6200178"]:

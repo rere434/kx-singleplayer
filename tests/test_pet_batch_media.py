@@ -14,7 +14,8 @@ import pet_batch_media as media
 from plain_config import choose
 
 def run(root,extra):
-    good=media.audit_source(root)
+    original=['6101365','6101361','6101354','6101359','6101380','6101358']
+    good=media.audit_source(root,original)
     assert len(good['matched'])==54 and not good['missing_or_changed']
     assert len(good['active_groups'])==14 and len(good['required_groups'])==16
     assert 'pet_fire' not in good['required_groups'] and 'null' not in good['required_groups']
@@ -36,7 +37,7 @@ def run(root,extra):
         # Exact source with no bodies or effects may prepare source candidates;
         # no source resource readiness is invented.
         (source/'c3/effect').mkdir(parents=True)
-        empty=media.preflight(source,media.audit_source(source))
+        empty=media.preflight(source,media.audit_source(source,original))
         assert len(empty['matched'])==54 and all(m['state']=='source_group_missing' for m in empty['media'].values())
         assert all(v['state']=='source_files_missing' for v in empty['body_candidates'].values())
         # Plain overlay with one altered rank cuts only that root at that rank.
@@ -50,7 +51,7 @@ def run(root,extra):
                 if row['idType']=='6101365' and row['uLevel']=='4':
                     row={**row,'dwCostMp':'801'}
                 w.writerow(row)
-        weak=media.audit_source(source)
+        weak=media.audit_source(source,original)
         assert weak['skills']['6101365']['matched_grades']==[1,2,3] and len(weak['matched'])==48
         dst.unlink()
         # Unexpected status on originally stateless root must not be accepted.
@@ -60,7 +61,7 @@ def run(root,extra):
         first=next(row for row in sr if row['dwSkillID']=='610135901')
         with (source/rels[1]).open('w',encoding='utf-8',newline='') as f:
             w=csv.DictWriter(f,delimiter='\t',fieldnames=head);w.writeheader();w.writerows(sr);w.writerow({**first,'dwSkillID':'610136101'})
-        weak=media.audit_source(source)
+        weak=media.audit_source(source,original)
         assert len(weak['matched'])==45 and weak['skills']['6101361']['matched_grades']==[]
         (source/rels[1]).write_bytes(saved)
         # Actual prepare path, source root isolated, all C3/DDS absent.
@@ -78,7 +79,7 @@ def run(root,extra):
         p=subprocess.run([sys.executable,str(PROJECT/'tools/fx_prepare.py'),'--root',str(source),'--cache',str(temp/'admitted'),'--portable','--admitted-only'],cwd=PROJECT,capture_output=True,text=True,timeout=120)
         assert p.returncode==0,p.stderr[-1500:]
         admitted=json.loads((temp/'admitted/effects.json').read_text());selection=json.loads((PROJECT/'tools/fx_admitted_rows.json').read_text())['rows']
-        assert len(admitted['petBatchMediaCandidates']['matched'])==54
+        assert admitted['petBatchMediaCandidates']['cohorts']=={'m106':54,'m107':63} and len(admitted['petBatchMediaCandidates']['matched'])==117
         assert admitted['admission']['baseline_ordinary_ranks']==sum(v['scope']=='ordinary_school' for v in selection.values())
         assert admitted['admission']['baseline_training_ranks']==sum(v['scope']=='independent_training' for v in selection.values())
         assert all(admitted['petBatchMediaCandidates']['prepared_group_states'][k]=='source_group_missing' for k in good['required_groups'])
