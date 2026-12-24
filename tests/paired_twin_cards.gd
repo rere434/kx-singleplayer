@@ -34,7 +34,7 @@ func run():
 	bad=p.duplicate(true);bad[Pair.KEY].pieces["6"].mark.socket.gem="8001001"
 	ck(Pair.inspect(bad).is_empty(),"unreviewed secondary gem cannot silently change into mana")
 	bad=p.duplicate(true);bad[Pair.KEY].pieces["6"].mark.rank=13
-	ck(Pair.inspect(bad).is_empty(),"unsupported +13 high promotion cannot be mistaken for normal +9/+12")
+	ck(Pair.inspect(bad).is_empty(),"a bare +13 with no actual promotion receipt cannot be mistaken for an endorsed high promotion")
 	bad=p.duplicate(true);bad[Pair.KEY].pieces["6"].mark.wear=21
 	ck(Pair.inspect(bad).is_empty(),"ledger wear and transferred actual wear cannot diverge")
 	ck(FileAccess.get_sha256(dir.path_join("slot-01.json"))==price,"comparing cards is read-only; it does not rewrite archived save")

@@ -1,1 +1,1 @@
-{"schema":"kx.trio-ranks/1","enabled":true,"pricing":{"300005":[22,10],"400028":[20,10]}}
+{"schema":"kx.trio-ranks/1","enabled":true,"pricing":{"300005":[22,10],"400028":[20,10]},"disarm_duration_mode":"guide_text"}

@@ -65,3 +65,11 @@ py -3 tools/quest_coverage.py --asset-root "D:\开心原资源" --supplement-roo
 逐文件优先现有 ini_明文、缺项才读 ini；报告 source_table_origins 指明实际选择。原服装店老板3使用确切原域1000及(334,279)、MapFlagNPC「可购买服装」、NpcID「林天衣」三方证据，修正旧历史碰到功能提示不等于任务名的误报；其余不按别名猜原任务NPC。
 
 本机可直接执行 Prepare-Local.cmd --quest-coverage --asset-root D:\KX --out-dir D:\QA\任务总览 （路径自行替换，不写入原目录）；可加 --godot 指向实际Godot4.6及 --supplement-root。相关源码/边界见 [原交接](reviewed-npc-dispatch.md)、[原两循环](original-multi-hunt.md)、[师门采购候选](school-procurement.md)。4套作者测试均通过。
+
+### 本机剧情优先原地图（已有完整解包时）
+
+当前七条实装条件入口直接要求 `newdesert.dmap`（3551、3552、3558、3559、3561、3604、3605），另有相应续段与前序收据。它被原逻辑域2080与11321共用，不能把普通选图/图集路标当作原剧情域入口。原源确切出现三处已接目的格：金镶玉75,66、洞外仙103,166、西栖潭174,148。当前云样本缺实体图，本机先核它，不用逐个尝试锁定任务。
+
+    Prepare-Local.cmd --quest-coverage --asset-root "D:\KX\资源" --focus-map newdesert --godot "D:\Godot\Godot_v4.6-stable_win64_console.exe" --out-dir "D:\QA\新沙漠"
+
+也可去掉 `--godot` 只做文件/源表检查（不会宣称地形可走）。重复 `--focus-map` 可针对多个已在 GameMap 原映射的实体 ID，仍输出完整任务元数据清单、但实际地图探测与 SHA 仅针对所选图，包含缺失目标。JSON 的 `focused_story_maps` 有原实体路径、文件SHA、全部域、每条既有剧情的原目标格及是否由探测出生点沿真实格网可达。地表通过也 **不证明正式原域入口、原NPC身份、符合等级/前序、已接或完成任务**；游览模式不是正式剧情入口，实际任务仍按原合同核查，读表不写存档、不移动人物、不发物或奖励。未知物理ID拒绝，不扫其他资源目录。

@@ -102,7 +102,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 	var removed=removable(u,include_bleed);var failed=[]
-	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
+	var extras={"pet_stun":[],"weak":[],"huabing":["huabing_pct","huabing_proof"],"shura_sleep":["shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof"],"hg_turns":["hg_pct"],"bleed":["bleed_power","bleed_from"]}
 	for k in removed:
 		if k in ["501224","501225"]:
 			u.erase("trap_frozen" if k=="501224" else "trap_burning");continue
@@ -136,7 +136,7 @@ static func clear_on_revive(u:Dictionary):
 	# Loss of battle-only statuses is a configurable local revive rule,
 	# never loses equipment, body identity, bound XP history, mana or skills.
 	u.guard=false;u.formation=0;u.sleep=0;u.bind=0;u.weak=0;u.bleed=0;u.bleed_power=0
-	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"school_control_status","pet_stun","huabing","huabing_pct","shura_sleep","shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof","hg_turns","hg_pct","bleed_from"]:u.erase(k)
+	for k in ["fatigue_phase","fatigue_pct","formation_rate","penglai_guardians","penglai_guardians_pct","tianlei_charge",Mechanism.SKEY,"school_control_status","pet_stun","huabing","huabing_pct","huabing_proof","shura_sleep","shura_escape_pct","shura_wake_on_damage","shura_sleep_id","shura_sleep_proof","hg_turns","hg_pct","bleed_from"]:u.erase(k)
 static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 	match id:
 		"200032":

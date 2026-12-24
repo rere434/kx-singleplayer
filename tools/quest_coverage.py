@@ -116,7 +116,7 @@ def map_probes(godot, src, supplement, req, limit):
         lines=[s.removeprefix("QUEST_MAP_PROBE ") for s in r.stdout.splitlines() if s.startswith("QUEST_MAP_PROBE ")]
         if r.returncode or len(lines)!=1:raise RuntimeError(f"Godot map probe failed ({r.returncode}); no successful map proof")
         return json.loads(lines[0]),{"mode":"godot_source_terrain_reader","engine_version":version,"count":len(request),"requested":len(req),"unprobed":sorted(set(req)-set(request))}
-def audit(src, extra=None, godot=None, limit=64):
+def audit(src, extra=None, godot=None, limit=64, focus=None):
     sha={};warnings=[];rows=[]
     for book in BOOKS:
         try:text,digest=src.read(book);sha[book]=digest
@@ -132,6 +132,8 @@ def audit(src, extra=None, godot=None, limit=64):
     for r in rows:by[r["id"]].append(r)
     successors=collections.defaultdict(list);needed=set();req={}
     physical_path={k:physical(v.get("file","")) for k,v in maps.items()}
+    focus=list(dict.fromkeys(focus or []))
+    if len(focus)>limit or any(not x or x not in physical_path.values() for x in focus):raise ValueError("指定地图必须是GameMap.dat中实际物理ID，且不超过探测上限")
     def locate_map(stem):
         rel=f"map/map/{stem}.dmap"
         return (src.locate(rel) or (extra.locate(rel) if extra else None)) if stem else None
@@ -168,7 +170,28 @@ def audit(src, extra=None, godot=None, limit=64):
         items,iw,stamp=parse_items(src,needed);warnings+=iw
         if stamp:sha["ini/sdb_tsv/ItemType.tsv"]=stamp
     except UnicodeError:warnings.append("ItemType.tsv编码无法可靠解析");items={}
-    probe,probe_meta=map_probes(godot,src,extra.root if extra else None,req,limit)
+    # A named missing original map can be diagnosed even when the normal
+    # all-map probe list skips missing files. Limit actual focus points to
+    # reviewed, implemented quest adapters, and preserve exact raw domains.
+    focused={stem:{"points":{},"quest_ids":set(),"mapped_domains":sorted((dom for dom,v in physical_path.items() if v==stem),key=int)} for stem in focus}
+    def add_focus(qid,n,kind):
+        stem=n.get("physical","")
+        cell=n.get("cell",[])
+        if stem not in focused or len(cell)!=2 or not all(isinstance(v,int) and 0<=v<=8191 for v in cell):return
+        fp=focused[stem];fp["quest_ids"].add(qid)
+        k=tuple(cell);old=fp["points"].setdefault(k,[])
+        evidence={"quest":qid,"kind":kind,"domain":n.get("domain",""),"name":n.get("name",n.get("target",""))}
+        if evidence not in old:old.append(evidence)
+    for r in rows:
+        qid=r["id"]
+        if qid not in PAID and qid not in CONDITIONAL and qid not in BEGINNER:continue
+        for k in ("start","end"):add_focus(qid,r[k],k)
+        for token in r["tokens"]:
+            if token["kind"]=="map":add_focus(qid,token,"objective_map")
+            elif token["kind"]=="npc":add_focus(qid,token["endpoint"],"objective_npc")
+    request={stem:[list(x) for x in sorted(focused[stem]["points"])] for stem in focus} if focus else req
+    focused_stamps={stem:file_sha(p) if (p:=locate_map(stem)) else None for stem in focus}
+    probe,probe_meta=map_probes(godot,src,extra.root if extra else None,request,limit)
     def point_proof(n):
         if not n.get("valid"):return
         t=probe.get(n.get("physical"),{})
@@ -215,12 +238,29 @@ def audit(src, extra=None, godot=None, limit=64):
         r["gaps"]=gaps;summary[r["implementation"]]+=1;blocking.update(gaps)
         if count:near.append({"id":id,"name":r["name"],"book":r["book"],"start":a,"end":z,"predecessor":r["predecessor"],"successors":r["successors"],"implementation":r["implementation"],"gaps":gaps})
     domains={dom:stem for dom,stem in physical_path.items() if stem in req}
-    return {"schema":"kx.quest-coverage/1","read_only":True,"source_table_sha256":sha,"source_table_origins":{n:src.locate(n).relative_to(src.root).as_posix() for n in sha if src.locate(n)},"warnings":warnings,"book_counts":dict(collections.Counter(r["book"] for r in rows)),"rows":len(rows),"unique_ids":len(by),"duplicate_ids":sorted(k for k,v in by.items() if len(v)>1),"summary":dict(summary),"task_types":dict(types),"blocker_counts_nonexclusive":dict(blocking),"physical_dmaps_with_mapping":sorted(req),"logical_domains_with_dmap":domains,"physical_dmap_sha256":{stem:file_sha(locate_map(stem)) for stem in req},"terrain_probe":probe_meta,"terrain":probe,"near_existing_maps":near,"records":rows,"caution":"实现分类是源码已有入口，非当前人物可接/通过率；原表奖励/命令只读；地图逻辑域不可用同物理图替代，探测路径不证明正式跨图入口。"}
+    focus_report={}
+    for stem,f in focused.items():
+        p=locate_map(stem);t=probe.get(stem,{})
+        points=[]
+        for xy,e in sorted(f["points"].items()):
+            reachable=t.get("point_checks",{}).get(",".join(map(str,xy)),None)
+            points.append({"cell":list(xy),"requirements":e,"reachable_from_probe_spawn":reachable if t.get("phase")=="ready" else None})
+        now_sha=file_sha(p) if p else None
+        if now_sha!=focused_stamps[stem]:
+            status="source_changed_during_probe"
+            for x in points:x["reachable_from_probe_spawn"]=None
+        elif not p:status="missing_original_dmap"
+        elif not t:status="terrain_not_requested"
+        elif t["phase"]=="ready" and not points:status="terrain_ready_no_reviewed_points"
+        elif t["phase"]=="ready" and all(x["reachable_from_probe_spawn"] is True for x in points):status="terrain_and_reviewed_cells_verified"
+        else:status="terrain_or_reviewed_cells_unverified"
+        focus_report[stem]={"status":status,"relative_original_map_path":"map/map/"+stem+".dmap","physical_exists":bool(p),"sha256":now_sha,"mapped_domains":f["mapped_domains"],"logical_domain_ambiguous":len(f["mapped_domains"])!=1,"reviewed_quest_ids":sorted(f["quest_ids"],key=int),"required_points":points,"terrain":t.get("phase","unprobed"),"terrain_reason":t.get("reason",""),"references":t.get("references"),"present":t.get("present"),"formal_entry":"not_proved_by_readonly_map_test","quest_completion":False}
+    return {"schema":"kx.quest-coverage/1","read_only":True,"source_table_sha256":sha,"source_table_origins":{n:src.locate(n).relative_to(src.root).as_posix() for n in sha if src.locate(n)},"warnings":warnings,"book_counts":dict(collections.Counter(r["book"] for r in rows)),"rows":len(rows),"unique_ids":len(by),"duplicate_ids":sorted(k for k,v in by.items() if len(v)>1),"summary":dict(summary),"task_types":dict(types),"blocker_counts_nonexclusive":dict(blocking),"physical_dmaps_with_mapping":sorted(req),"logical_domains_with_dmap":domains,"physical_dmap_sha256":{stem:file_sha(locate_map(stem)) for stem in req if not focus or stem in focus},"physical_hash_scope":"focused_maps" if focus else "all_present_maps","terrain_probe":probe_meta,"terrain":probe,"focused_story_maps":focus_report,"near_existing_maps":near,"records":rows,"caution":"实现分类是源码已有入口，非当前人物可接/通过率；原表奖励/命令只读；地图逻辑域不可用同物理图替代，探测路径不证明正式跨图入口。"}
 def plain(x):
     if isinstance(x,(dict,list)):return json.dumps(x,ensure_ascii=False,separators=(",",":"))
     x=str(x or "");return "'"+x if x.startswith(("=","+","-","@","\t","\r")) else x
 def main(argv=None):
-    cli=argparse.ArgumentParser(description=__doc__);cli.add_argument("--asset-root",required=True);cli.add_argument("--supplement-root");cli.add_argument("--out-dir",required=True,type=Path);cli.add_argument("--godot",type=Path);cli.add_argument("--max-map-probes",type=int,default=64);a=cli.parse_args(argv)
+    cli=argparse.ArgumentParser(description=__doc__);cli.add_argument("--asset-root",required=True);cli.add_argument("--supplement-root");cli.add_argument("--out-dir",required=True,type=Path);cli.add_argument("--godot",type=Path);cli.add_argument("--max-map-probes",type=int,default=64);cli.add_argument("--focus-map",action="append",help="仅解码指定原物理图及当前已接剧情目标格（可重复）");a=cli.parse_args(argv)
     if not 1<=a.max_map_probes<=128:cli.error("max-map-probes需1–128")
     src=Loose(a.asset_root);extra=Loose(a.supplement_root) if a.supplement_root else None
     dest=a.out_dir.resolve()
@@ -228,7 +268,7 @@ def main(argv=None):
         if dest==root or root in dest.parents:cli.error("输出必须在原资源目录外")
     if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):cli.error("仅写新建/空输出目录，不覆盖")
     if a.godot:a.godot=a.godot.resolve(strict=True)
-    result=audit(src,extra,a.godot,a.max_map_probes)
+    result=audit(src,extra,a.godot,a.max_map_probes,a.focus_map)
     dest.mkdir(parents=True,exist_ok=True)
     (dest/"quest-coverage.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf8")
     cols=["id","book","line","name","type","level","predecessor","predecessor_evidence","successors","start","end","objective_count","objectives","other_source_fields","item_references","original_reward","implementation","implementation_detail","has_no_reward_rehearsal","gaps","duplicates","unparsed_lines"]

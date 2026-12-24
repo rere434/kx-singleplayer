@@ -164,6 +164,12 @@ static func active_set(p:Dictionary,b)->Dictionary:
 		used[int(piece.uid)]=true
 		for n in counts:
 			if rank>=n:counts[n]+=1
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,b.catalog.items):
+		var v=pair[0];var id=v.id;var piece=v.get("mark",{});var rank=int(piece.get("rank",0))
+		if rank<13 or used.has(int(v.uid)) or not b.high_add_source.piece_ok(id,piece) or not b.addition_source.supports_piece(id,piece):continue
+		used[int(v.uid)]=true
+		for n in counts:
+			if rank>=n:counts[n]+=1
 	for n in counts:
 		var k=str(n)+"/"+str(counts[n]);var row=b.high_add_source.sets.get(k,{})
 		if row.is_empty():continue

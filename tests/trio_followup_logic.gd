@@ -29,7 +29,7 @@ func go():
 	if not ck(b.load_school_training(src).ok,"verified sources"):finish();return
 	var g=Growth.new().setup(b);var role=Role.new();role.load_local(src)
 	var shura=b.combat_school_advanced[3];var chan=b.combat_school_advanced[4]
-	if not ck(shura.visible_ids()==["300005","300526","300054"] and chan.visible_ids()==["400028","400027","400020"],"both actual source follow-ups load: "+shura.followup.error+" / "+chan.followup.error):finish();return
+	if not ck(shura.visible_ids().slice(0,3)==["300005","300526","300054"] and chan.visible_ids().slice(0,3)==["400028","400027","400020"],"both actual source follow-ups load: "+shura.followup.error+" / "+chan.followup.error):finish();return
 	var p=role.candidate(g,3,0,"修罗研习").profile;p.level=13;p.gold=72
 	var q=role.candidate(g,4,0,"禅宗研习").profile;q.level=33;q.gold=72
 	ck(not shura.quote(p,"300054").ok and not chan.quote(q,"400020").ok,"both actual preceding skills required")
@@ -38,7 +38,7 @@ func go():
 	ck(not chan.quote(low,"400020").ok and not chan.quote(p,"400020").ok,"real source Lv33 and own faction")
 	var prev=q.duplicate(true);var offer=chan.quote(q,"400020")
 	if not ck(offer.ok and not chan.commit(q,offer.token,func(_x):return {"ok":false}).ok and q==prev and learn(chan,q,"400020"),"charge skill transaction atomic"):finish();return
-	ck(not chan.quote(q,"400020").ok and not chan.quote(q,"300054").ok,"no fictitious new rank or foreign skill")
+	ck(not chan.quote(q,"400020").ok and not chan.quote(q,"300054").ok,"II requires level 43 and is refused at 33; foreign skill still refused")
 	var s=Sim.new().setup(b);s.start(p,83);focus(s,"hero1")
 	var a=s.units.enemy1;var z=s.units.enemy2;var actor=s.units.hero1;var mp=actor.mp;var state=s.rng.state
 	var expected=[roundi(s._damage(actor,z,1.)*.45),roundi(s._damage(actor,a,1.)*.45)];s.rng.state=state
@@ -105,6 +105,6 @@ func go():
 		ck(s.yuan_active=="yuan" and s.order.slice(s.pos+1)[0]=="enemy1" and not Follow.pending(s.units.hero1) and not Follow.pending(s.yuan_reserve),"automatic death switch reorders only pending actors, no inherited speed/charge")
 	f=FileAccess.open(Follow.FollowOverride,FileAccess.WRITE);f.store_string('{"enabled":false}');f.close()
 	chan=School.new().setup_school(4)
-	ck(chan.load_source(src).ok and chan.visible_ids()==["400028","400027"] and chan.granted(q)==["400028","400027"] and q.martial_lessons.known.has("400020"),"optional follow-up disabled without corrupting old skills or learned record")
+	ck(chan.load_source(src).ok and "400028" in chan.visible_ids() and "400027" in chan.visible_ids() and "400020" not in chan.visible_ids() and chan.granted(q)==["400028","400027"] and q.martial_lessons.known.has("400020"),"optional follow-up disabled without corrupting old skills or learned record")
 	finish()
 func xbody(b:Dictionary)->Dictionary:return b.duplicate(true)

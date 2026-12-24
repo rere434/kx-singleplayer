@@ -34,6 +34,15 @@ var appraisal_window
 var active_idx=-1
 var painted_at=0
 var visible_records={}
+# Window-local identity; never a saved purchase, permanent marker, or roster key shortcut.
+var pinned={}
+var compare_service
+var ref_icon:TextureRect
+var ref_line:Label
+var hover_note:Label
+var clear_ref:Button
+var hovered=-1
+const AXES=[["hp","生命"],["mp","法力"],["atk","攻击"],["def","防御"],["agi","敏捷"],["luck","幸运"]]
 var control
 func label(parent:Node,t:String,n:int=14)->Label:
 	var l=Label.new();l.text=t;l.add_theme_font_size_override("font_size",n);l.add_theme_color_override("font_color",Base.INK);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
@@ -55,6 +64,10 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 		var f=Service.E.Categories[i];var tab=button(line,f,show_family.bind(f));tab.add_theme_stylebox_override("normal",Base.box(TONES[i]));tabs[f]=tab
 	var info=HBoxContainer.new();base.add_child(info)
 	var left=VBoxContainer.new();left.custom_minimum_size.x=184;info.add_child(left)
+	var compare_bar=HBoxContainer.new();left.add_child(compare_bar)
+	ref_icon=TextureRect.new();ref_icon.custom_minimum_size=Vector2(34,34);ref_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;ref_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ref_icon.visible=false;compare_bar.add_child(ref_icon)
+	ref_line=label(compare_bar,"尚未指定已鉴定对比幻兽。",13);ref_line.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	clear_ref=button(left,"清除对比",clear_reference);clear_ref.visible=false
 	label(left,"同系幻兽 · 选择兑换",17)
 	entry=OptionButton.new();entry.name="FamilyHatchSpecies";entry.add_theme_color_override("font_color",Base.INK);entry.add_theme_stylebox_override("normal",Base.box(Color("#fff1cd")));left.add_child(entry)
 	entry.item_selected.connect(func(_i):cancel_offer();refresh())
@@ -73,7 +86,9 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	var grid=GridContainer.new();grid.columns=5;grid.name="FamilySlots";right.add_child(grid)
 	for i in Service.SLOTS:
 		var cell=button(grid,"空位",pick_cell.bind(i));cell.name="FamilyCell"+str(i+1);cell.custom_minimum_size=Vector2(64,58);cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;cell.add_theme_constant_override("icon_max_width",24);cell.expand_icon=false;cells.append(cell)
+		cell.mouse_entered.connect(hover_cell.bind(i));cell.mouse_exited.connect(leave_cell.bind(i));cell.focus_entered.connect(hover_cell.bind(i));cell.focus_exited.connect(leave_cell.bind(i))
 	detail=label(right,"点一格查看个体与剩余时间。");detail.custom_minimum_size.y=55
+	hover_note=label(right,"",13);hover_note.name="FamilyGridFusionPreview";hover_note.visible=false
 	var bay_actions=HBoxContainer.new();right.add_child(bay_actions)
 	claim=button(bay_actions,"领取选中成蛋",take);claim.name="FamilyClaim"
 	button(bay_actions,"成蛋鉴定（无需对比宠）",open_mature_appraiser).name="FamilyDirectAppraiser"
@@ -91,7 +106,7 @@ func select_egg()->String:
 	return "" if entry.selected<0 else str(entry.get_item_metadata(entry.selected))
 func show_family(f:String):
 	if f not in Service.E.Categories:return
-	family=f;active_idx=-1;cancel_offer();entry.clear()
+	family=f;active_idx=-1;end_hover();cancel_offer();entry.clear()
 	var es=hub.families.by_egg.keys();es.sort()
 	for egg in es:
 		if hub.eligible_family(egg)!=f or (not model.direct_rows.has(egg) and int(profile.inventory.get(egg,0))<1):continue
@@ -142,7 +157,54 @@ func _process(_dt):
 	# Only redraw countdowns on a new wall-clock second. Do not reread local
 	# source/purchase ledgers from the queue merely to paint a wait timer.
 	if t!=painted_at:paint_cells(visible_records,t)
-func pick_cell(i:int):active_idx=i;cancel_offer();refresh()
+func clear_reference():
+	pinned={};compare_service=null
+	if ref_line:ref_line.text="尚未指定已鉴定对比幻兽。";ref_line.tooltip_text=""
+	if clear_ref:clear_ref.visible=false
+	if ref_icon:ref_icon.texture=null;ref_icon.visible=false
+	end_hover()
+func end_hover():
+	hovered=-1
+	if hover_note:hover_note.text="";hover_note.visible=false
+func leave_cell(i:int):
+	if hovered==i:end_hover()
+func pin_reference(verifier,uid:String)->bool:
+	if verifier==null or verifier.hub!=hub or not verifier.current():return false
+	var choice=verifier.subjects(profile).get(uid,{})
+	if choice.is_empty() or choice.where not in ["roster","home"] or not verifier.known(verifier.record(profile),choice):return false
+	pinned={"uid":uid,"where":choice.where,"key":choice.key,"type":choice.type,"birth":choice.birth}
+	compare_service=verifier;end_hover()
+	ref_line.text="对比：%s · %s/%s"%[choice.name,"身上" if choice.where=="roster" else "仓库",choice.key];ref_line.tooltip_text=uid
+	var bank=profile.pets if choice.where=="roster" else profile.get("singleplayer_home",{}).get("pets",{})
+	var individual=bank.get(choice.key,{})
+	var egg=str(individual.get("birth6",{}).get("acquired",{}).get("egg_item_id",""))
+	# Exact private art only: no reusing an unrelated pet face for native/non-egg records.
+	ref_icon.texture=true_face(egg) if individual.get("birth6",{}).get("uid")==uid and egg!="" else null
+	ref_icon.visible=ref_icon.texture!=null
+	clear_ref.visible=true;return true
+func hover_cell(i:int):
+	end_hover()
+	if pinned.is_empty() or compare_service==null or i<0 or i>=Service.SLOTS:return
+	var slots=hub.state(profile).get("slots",{});var j=slots.get(family+":"+str(i),{})
+	if j.is_empty():return
+	var r=compare_service.subjects(profile).get(pinned.uid,{})
+	for k in ["where","key","type","birth"]:
+		if r.get(k)!=pinned[k]:clear_reference();return
+	if not compare_service.current() or not compare_service.known(compare_service.record(profile),r):clear_reference();return
+	hovered=i
+	if hub.now()<int(j.due) or j.pet.type_id!=r.type:return
+	var result=compare_service.compare(profile,r.uid,j.pet.birth6.uid,fusion_values)
+	hover_note.visible=true
+	if not result.ok:
+		hover_note.text="不能显示对比："+result.message;return
+	var projected=result.absorption
+	if not projected.ok:
+		hover_note.text="已鉴定；当前规则不能估算幻化，不显示推测值。";return
+	var parts=[]
+	for axis in AXES:parts.append("%s +%d"%[axis[1],projected.gains[axis[0]]])
+	hover_note.text="第%d格 · %s｜%s\n本机单副宠预估；需满足正式幻化条件，不是原服评分。"%[i+1,j.pet.name,"　".join(parts)]
+func pick_cell(i:int):
+	active_idx=i;cancel_offer();refresh();hover_cell(i)
 func prepare(route:String):
 	cancel_offer()
 	var q=hub.quote(profile,family,select_egg(),int(quantity.value),route);msg.text=q.message
@@ -151,7 +213,7 @@ func persist(r:Dictionary)->bool:
 	if not r.ok:msg.text=r.message;return false
 	var written=writer.call(r.profile.duplicate(true)) if writer.is_valid() else null
 	if not written is Dictionary or written.get("ok")!=true:msg.text="保存失败；本次整笔未生效，原余额、持蛋与格子不变。";return false
-	profile.clear();profile.merge(r.profile,true);changed.emit(r.message);return true
+	profile.clear();profile.merge(r.profile,true);end_hover();changed.emit(r.message);return true
 func apply():
 	if quote.is_empty():return
 	var r=hub.place(profile,quote)

@@ -3,6 +3,7 @@ extends RefCounted
 ## Settings are separate from the user's rate and from the local implementation of attribute absorption.
 const LocalStar=preload("res://game/local_star_assessment.gd")
 const Grass=preload("res://game/fusion_grass.gd")
+const Home=preload("res://game/local_home.gd")
 const PATH := "res://rules/fusion_policy.json"
 const OVERRIDE_PATH := "user://fusion_policy.local.json"
 const RANGES := {
@@ -100,12 +101,51 @@ func _reject(result: Dictionary, code: String, msg: String) -> Dictionary:
 	result.ok = false; result.code = code; result.message = msg
 	return result
 
+## Safety applies to the offline donor, not an eligibility claim about the original server.
+## Compare roster keys and immutable UIDs, never visible names, art or species alone.
+static func donor_guard(profile:Dictionary,key:String,pet:Dictionary)->Dictionary:
+	if pet.get("deployed",true)!=false or pet.get("field_slot","")!="":return {"code":"deployed","message":"出阵伙伴受保护，不能作为副宠。"}
+	var roster=profile.get("pets")
+	if not roster is Dictionary or not roster.has(key) or roster[key]!=pet:return {"code":"identity","message":"副宠的名册个体已变，未消耗。"}
+	var born=pet.get("birth6",{})
+	if not born is Dictionary:return {"code":"identity","message":"副宠个体记录不完整，未消耗。"}
+	var uid=born.get("uid","")
+	if pet.has("birth6") and (not uid is String or uid.is_empty()):return {"code":"identity","message":"副宠缺少可核实的 UID，未消耗。"}
+	if pet.has("relief_deputy"):return {"code":"reserve","message":"这只幻兽是已登记的副将，先到「出征」手动撤下该个体。"}
+	if pet.has("relief_first_echelon"):return {"code":"reserve","message":"这只幻兽已登记第一梯队，先到「出征」手动撤下该个体。"}
+	if uid!="":
+		for k in roster:
+			if k==key:continue
+			var v=roster[k]
+			if v is Dictionary and v.get("birth6") is Dictionary and v.birth6.get("uid")==uid:return {"code":"identity","message":"随身名册存在相同 UID，未消耗任何幻兽。"}
+	# Verify the complete office ledger once before labeling this exact record.
+	# A mismatched old assignment is an error, not a claim that another sibling serves.
+	if Home.office_move_reason(profile,key,false)!="":
+		return {"code":"office_record","message":"官职与个体归属未能核实，未消耗任何幻兽。"}
+	if assigned_donor(profile,key,pet):
+		return {"code":"assigned","message":"该幻兽正在任职，先到幻兽官职手动卸任，不能直接消耗。"}
+	return {}
+## Old saves have no immutable UID. Compare the full old record in memory while the
+## confirmation is open instead of assigning a new identity or writing a migration.
+static func confirmation_ids(profile:Dictionary,main:String,items:Array)->Dictionary:
+	var p=profile.get("pets");var out={}
+	if not p is Dictionary or items.is_empty():return {}
+	for k in [main]+items:
+		if not k is String or not p.get(k) is Dictionary or out.has(k):return {}
+		var v=p[k];var b=v.get("birth6",{})
+		if not b is Dictionary:return {}
+		if v.has("birth6"):
+			var uid=b.get("uid","")
+			if not uid is String or uid.is_empty() or uid in out.values():return {}
+			out[k]=uid
+		else:out[k]={"legacy":v.duplicate(true)}
+	return out
 static func assigned_donor(profile:Dictionary,key:String,pet:Dictionary)->bool:
 	var q=profile.get("local_pet_offices",{})
 	if not q is Dictionary or not q.get("roles",{}) is Dictionary:return false
 	var rec=pet.get("birth6",{});var uid=str(rec.get("uid","")) if rec is Dictionary else ""
 	for a in q.get("roles",{}).values():
-		if a is Dictionary and (a.get("key")==key or (uid!="" and a.get("uid")==uid)):return true
+		if uid!="" and a is Dictionary and a.get("key")==key and a.get("uid")==uid and a.get("type")==pet.get("type_id"):return true
 	return false
 func qualify(profile: Dictionary, main_id: String, selection: Variant, day: String = "", source:String="") -> Dictionary:
 	var pets = profile.get("pets", {})
@@ -161,8 +201,8 @@ func qualify(profile: Dictionary, main_id: String, selection: Variant, day: Stri
 		picked[id] = true
 		if not pets.has(id) or not pets[id] is Dictionary: return _reject(r,"aux_missing","所选副宠不在背包。")
 		var sub: Dictionary=pets[id]
-		if sub.get("deployed",true): return _reject(r,"deployed","出阵伙伴受保护，不能作为副宠。")
-		if strict and assigned_donor(profile,id,sub):return _reject(r,"assigned","任职幻兽受保护；先解除原官职才可作为副宠。")
+		var guard=donor_guard(profile,id,sub)
+		if not guard.is_empty():return _reject(r,guard.code,guard.message)
 		if strict:
 			var kind := str(main.get("type_id",""))
 			if kind.is_empty() or str(sub.get("type_id",""))!=kind:

@@ -71,6 +71,24 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(rows["records"][0]["start"]["npc_label_evidence"],"exact_reviewed_alias")
         self.put("ini/NpcID.dat","[3]\nNickname=Other\n")
         self.assertFalse(coverage.audit(coverage.Loose(self.root))["records"][0]["start"]["npc_flag_match"])
+    def test_focused_map_missing_domain_and_exact_points(self):
+        self.put("ini/GameMap.dat","[101]\nFile=map/map/a.dmap\n[102]\nFile=map/map/b.dmap\n[104]\nFile=map/map/b.dmap\n")
+        self.put("ini/Questinfo.dat",self.row("3558"))
+        self.put("ini/QuestInfo2.dat",self.row("902"))
+        r=coverage.audit(coverage.Loose(self.root),focus=["b"]);f=r["focused_story_maps"]["b"]
+        self.assertEqual(f["status"],"missing_original_dmap")
+        self.assertEqual(f["mapped_domains"],["102","104"]);self.assertTrue(f["logical_domain_ambiguous"])
+        self.assertEqual(f["reviewed_quest_ids"],["3558"])
+        self.assertEqual([x["cell"] for x in f["required_points"]],[[3,4],[6,7]])
+        self.assertTrue(all(x["reachable_from_probe_spawn"] is None for x in f["required_points"]))
+        self.assertEqual(f["formal_entry"],"not_proved_by_readonly_map_test")
+        self.assertFalse(f["quest_completion"]);self.assertEqual(r["physical_dmaps_with_mapping"],["a"])
+        self.assertEqual(r["physical_dmap_sha256"],{})
+        self.put("map/map/b.dmap","fixture file only")
+        f=coverage.audit(coverage.Loose(self.root),focus=["b"])["focused_story_maps"]["b"]
+        self.assertEqual(f["status"],"terrain_not_requested");self.assertFalse(f["quest_completion"])
+        with self.assertRaises(ValueError):coverage.audit(coverage.Loose(self.root),focus=["unknown"])
+        with self.assertRaises(ValueError):coverage.audit(coverage.Loose(self.root),limit=1,focus=["a","b"])
     def test_safe_csv_and_placeholders(self):
         self.assertEqual(coverage.plain("=SUM(1,2)"),"'=SUM(1,2)")
         self.assertFalse(coverage.endpoint("[xxx 0 0 0 0]")["valid"])

@@ -3,6 +3,7 @@ const A=preload("res://game/hatch_appraisal.gd")
 const Base=preload("res://app/egg_direct_window.gd")
 const N={"hp":"初始生命","mp":"初始法力","atk":"初始攻击","def":"初始防御","agi":"初始敏捷","luck":"幸运"}
 var service=A.new();var parent_view;var guide;var picker:OptionButton;var lookup:LineEdit;var cells:ItemList;var line:Label;var notice:Label;var result:Label
+var pin_btn:Button
 var forecast:Label
 var fee_btn:Button;var batch_btn:Button;var ok_btn:Button;var cancel_btn:Button;var compare_btn:Button;var area="roster";var quote={};var chosen="";var cell_id="";var projected={}
 func text(n,t:String)->Label:
@@ -16,6 +17,7 @@ func open(parent_):
 	var bar=HBoxContainer.new();pane.add_child(bar);text(bar,"选择对比幻兽").size_flags_horizontal=Control.SIZE_EXPAND_FILL;guide.button(bar,"返回孵化所",queue_free)
 	var sources=HBoxContainer.new();pane.add_child(sources);guide.button(sources,"身上",set_area.bind("roster"));guide.button(sources,"仓库",set_area.bind("home"));picker=OptionButton.new();picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sources.add_child(picker)
 	picker.item_selected.connect(func(i):chosen=picker.get_item_metadata(i);quote={};refresh(false))
+	pin_btn=guide.button(sources,"设作主格对比",pin_choice);pin_btn.name="PinHatchComparison"
 	var uidrow=HBoxContainer.new();pane.add_child(uidrow);lookup=LineEdit.new();lookup.placeholder_text="本机个体UID（非原身份牌）";lookup.size_flags_horizontal=Control.SIZE_EXPAND_FILL;uidrow.add_child(lookup);guide.button(uidrow,"查找",find_uid)
 	line=text(pane,"");cells=ItemList.new();cells.name="HatchMatureCompareList";cells.custom_minimum_size.y=110;cells.add_theme_color_override("font_color",Base.INK);cells.add_theme_stylebox_override("panel",Base.box(Color("#fff0d4")));pane.add_child(cells)
 	cells.item_selected.connect(func(i):cell_id=cells.get_item_metadata(i);quote={};refresh(false))
@@ -27,6 +29,11 @@ func open(parent_):
 	refresh(true);popup_centered()
 func _exit_tree():
 	if is_instance_valid(guide):guide.free()
+func pin_choice():
+	if parent_view.pin_reference(service,chosen):
+		queue_free()
+	else:
+		notice.text="这只个体未鉴定、位置有变或身份未核；未选取，也不会自动扣费。"
 func set_area(loc:String):
 	area=loc;chosen="";cell_id="";quote={};refresh(true)
 func find_uid():
@@ -57,6 +64,7 @@ func refresh(rebuild:bool):
 	if eligible.is_empty():cell_id=""
 	elif cells.get_selected_items().is_empty():cells.select(0);cell_id=cells.get_item_metadata(0)
 	line.text=("身上" if area=="roster" else "仓库")+"｜"+(selected.name+"　UID: "+chosen if chosen!="" else "无可核实个体")+"\n孵化格仅列成熟的同种个体，共"+str(eligible.size())+"只。"
+	pin_btn.disabled=selected.is_empty() or not service.known(d,selected) or not service.current()
 	if not service.current():line.text+="\n缺原鉴定提示，无法收费或比较。"
 	ok_btn.visible=not quote.is_empty();cancel_btn.visible=not quote.is_empty();compare_btn.disabled=chosen=="" or cell_id==""
 	fee_btn.disabled=compare_btn.disabled or not service.current();batch_btn.disabled=fee_btn.disabled

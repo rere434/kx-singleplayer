@@ -1420,6 +1420,10 @@
           "type": "bool",
           "label": "开放已核对原表的禅宗、修罗进阶"
         },
+        "disarm_duration_mode": {
+          "type": "enum", "choices": ["guide_text", "client_table", "strict"],
+          "label": "化兵咒IV/V持续：官网文字2回合／客户端3回合／严格止III"
+        },
         "pricing.300005": {
           "type": "int_pair",
           "label": "化兵咒进修 [二阶售价、每阶增价]",
@@ -2508,6 +2512,13 @@
         "blood_basis":{"type":"enum","choices":["cast_max_hp","actual_loss"],"label":"血毒后续基数","source":"官网总生命10%；单机可改实际初伤"},
         "fees.300072":{"type":"int","min":0,"max":1000000,"label":"群魔袭本机传习银"},
         "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
+      }
+    },
+    "zen_thunder_charge_ranks": {
+      "base":"zen_thunder_charge_ranks.json","file":"zen_thunder_charge_ranks.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放天雷返II至XII阶原课"},
+        "pricing":{"type":"int_pair","min":0,"max":50000,"label":"天雷返II阶银两/每阶加价"}
       }
     },
     "shura_control_ranks": {

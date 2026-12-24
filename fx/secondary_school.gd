@@ -62,7 +62,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -165,7 +165,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const CONTROL_GRADE_TURNS=[2,2,2,3,3,3,4,4,4,4,4,4]
 const SINGLE_CONTROL_TURNS=[3,3,3,4,4,4,5,5,5,5,5,5]
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
@@ -173,6 +173,9 @@ const ARROW_TURNS=[2,2,2,2,2,2,3,3,3,3,3,3]
 const Native=preload("res://fx/native_pet_presentation.gd")
 static func state_rank(u:Dictionary,id:String)->int:
 	if not GRADED_STATUS.has(id):return 1
+	if id in ["300005","400020"]:
+		var p=u.get("huabing_proof" if id=="300005" else "tianlei_charge",{})
+		return Native.rank(p) if p is Dictionary and p.has("rank") else 1
 	if CONTROL_KINDS.has(id):
 		var st=control_record(u,id)
 		return Native.rank(st) if not st.is_empty() else 1
@@ -184,7 +187,7 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		var turns=CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072"] else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
+		var turns=0 if id=="400020" else CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072"] else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
 		return [id+"%02d"%grade,raw[0],raw[1],str(turns)]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
@@ -430,8 +433,58 @@ static func shura_curse_result(e:Dictionary)->bool:
 	if not e.has("rank"):return true # old I result only
 	return Native.rank(e)>=1 and Native.rank(e)<=12 and e.get("source_id")==e.get("actor") and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and str(e.get("target_body",""))!="" and e.get("source_status_group")=="buff507" and e.get("source_event_group")=="NULL"
 
+static func strict_disarm_cast(c:Dictionary)->bool:
+	return c.get("skill")=="300005" and (Native.rank(c)>1 or c.has("source_body") or c.has("disarm_targets"))
+
+static func disarm_cast_bound(c:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	if not c.has("rank") or Native.rank(c)<1 or Native.rank(c)>12 or not c.has("source_route") or not c.get("disarm_targets") is Array or c.get("source_id")!=c.get("actor") or str(c.get("source_body","")).is_empty() or c.get("source_appearance")!=c.get("source_body") or str(c.get("target_body","")).is_empty():return false
+	var picks=c.disarm_targets;var cap=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(c)-1]
+	if picks.is_empty() or picks.size()!=int(c.get("target_count",0)) or picks.size()>cap or picks[0]!=c.get("target") or picks.any(func(v):return not v is String or picks.count(v)!=1):return false
+	if not looks.is_empty() and (looks.get(c.actor)!=c.source_body or looks.get(c.target)!=c.target_body):return false
+	for dst in picks:
+		if not snap.is_empty() and not snap.get("units",[]).any(func(u):return u.get("id")==dst and u.get("side")=="enemy" and int(u.get("hp",0))>0 and (looks.is_empty() or looks.get(dst)==u.get("source_appearance"))):return false
+	return true
+
+static func disarm_result(e:Dictionary)->bool:
+	if e.get("kind")!="debuff" or e.get("skill")!="300005" or e.get("stat")!="outgoing_damage" or int(e.get("amount",0))<=0 or int(e.get("percent",0))<=0:return false
+	if not e.has("attempt_rank"):return Native.rank(e)==1
+	return e.has("rank") and Native.rank(e)>=1 and Native.rank(e)<=12 and str(e.get("source_id",""))!="" and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and str(e.get("target_body",""))!="" and e.get("source_status_group")=="magic505_2" and e.get("source_event_group")=="NULL"
+
+static func disarm_bound_result(c:Dictionary,e:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	if not disarm_result(e) or int(e.get("attempt_rank",0))!=Native.rank(c) or e.get("target") not in c.disarm_targets or e.get("actor")!=c.get("actor"):return false
+	if not looks.is_empty() and e.target_body!=looks.get(e.target):return false
+	if e.get("refreshed",false):return Native.rank(e)==Native.rank(c) and e.get("source_id")==c.get("source_id") and e.get("source_body")==c.get("source_body")
+	for u in snap.get("units",[]):
+		if u.get("id")!=e.target or int(u.get("huabing",0))<=0:continue
+		var r=u.get("huabing_proof",{})
+		if not r is Dictionary or not r.has("rank") or not shura_state_bound("300005",u,r):return false
+		return Native.rank(r)==Native.rank(e) and ["source_id","source_body","source_appearance","source_pet_key","source_pet_uid","target_body"].all(func(k):return r.get(k)==e.get(k))
+	return false
+
+static func strict_charge_cast(c:Dictionary)->bool:
+	return c.get("skill")=="400020" and (Native.rank(c)>1 or c.has("source_body"))
+
+static func charge_state_bound(u:Dictionary)->bool:
+	var r=u.get("tianlei_charge",{})
+	return r is Dictionary and r.has("rank") and int(r.get("ready",0))>0 and r.get("source_id")==u.get("id") and r.get("source_body")==u.get("source_appearance") and shura_state_bound("400020",u,r)
+
+static func charge_cast_bound(c:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	if not c.has("rank") or Native.rank(c)<1 or Native.rank(c)>12 or c.get("source_id")!=c.get("actor") or str(c.get("source_body","")).is_empty() or c.get("source_appearance")!=c.get("source_body") or str(c.get("target_body","")).is_empty():return false
+	if not looks.is_empty() and (looks.get(c.actor)!=c.source_body or looks.get(c.target)!=c.target_body):return false
+	if c.get("phase")=="charge":return c.has("source_route") and c.get("target")==c.get("actor") and c.get("target_body")==c.get("source_body")
+	if c.get("phase")!="release" or c.get("target")==c.get("actor") or int(c.get("charge_rank",0))!=Native.rank(c):return false
+	if not snap.get("units",[]).any(func(u):return u.get("id")==c.target and u.get("side")=="enemy" and int(u.get("hp",0))>0 and u.get("source_appearance")==c.target_body):return false
+	return snap.get("units",[]).any(func(u):return u.get("id")==c.actor and charge_state_bound(u) and Native.rank(u.tianlei_charge)==Native.rank(c) and int(u.tianlei_charge.ready)==int(snap.get("round",u.tianlei_charge.ready)))
+
+static func charge_result(e:Dictionary)->bool:
+	return e.get("kind")=="charge" and e.get("phase")=="charge" and e.get("skill")=="400020" and e.get("target")==e.get("actor") and e.has("rank") and Native.rank(e)>=1 and Native.rank(e)<=12 and e.get("source_id")==e.get("actor") and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and e.get("target_body")==e.get("source_body") and int(e.get("amount",0))>0 and int(e.get("percent",0))>0 and e.get("source_status_group")=="magic400020_statuslast" and e.get("source_event_group")=="NULL"
+
 static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
+	if int(u.get("hp",0))>0:
+		var disarm=u.get("huabing_proof",{})
+		if int(u.get("huabing",0))>0 and int(u.get("huabing_pct",0))>0 and disarm is Dictionary and disarm.has("rank") and shura_state_bound("300005",u,disarm):out["300005"]=int(u.huabing)
+		if charge_state_bound(u):out["400020"]=1
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
 	for id in PERIODIC.keys()+DOT_STATUS.keys()+ADVANCED_DOT+["200007",GRADED_CURSE]:
@@ -456,6 +509,8 @@ static func lasting_result(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
 	if id==GRADED_CURSE:return shura_curse_result(e) and bool(e.get("refreshed",true))
 	if id in GRADED_POISONS:return dot_status(e) and bool(e.get("refreshed",true))
+	if id=="300005":return e.has("attempt_rank") and disarm_result(e) and bool(e.get("refreshed",false))
+	if id=="400020":return charge_result(e)
 	if CONTROL_KINDS.has(id) and e.has("attempt_rank"):return control_result(e) and bool(e.get("refreshed",false))
 	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill",""))) or ATTR_SIGN.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
@@ -517,10 +572,15 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	if id in NEW_CONTROL and (not cast.has("rank") or not cast.has("source_route")):return {}
 	var strict_control=strict_control_cast(cast)
 	if strict_control and not control_cast_bound(cast,appearances,snapshot):return {}
+	var strict_disarm=strict_disarm_cast(cast)
+	if strict_disarm and not disarm_cast_bound(cast,appearances,snapshot):return {}
+	var strict_charge=strict_charge_cast(cast)
+	if strict_charge and not charge_cast_bound(cast,appearances,snapshot):return {}
 	if CONDITIONAL.has(id) and (not cast.has("rank") or not cast.has("source_route") or (conditional_exact(cast) and not conditional_cast_bound(cast,appearances,snapshot))):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006","400027","400001"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
 	if id in ["400032","200640","400027","400001"] and (not cast.has("rank") or not cast.has("source_route")):return {}
 	if strict_control:limit=cast.control_targets.size()
+	if strict_disarm:limit=cast.disarm_targets.size()
 	if id=="300054":
 		var cap=2 if Native.rank(cast)<=3 else 3
 		if Native.rank(cast)>1:
@@ -582,7 +642,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if not strict_control and requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
+		if not strict_control and not strict_disarm and requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
 		if strict_control:
 			if not control_bound_result(cast,e,appearances,snapshot):continue
@@ -590,6 +650,13 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 				if not got.has(dst) and not retained.has(dst):retained[dst]=i
 				continue
 			if retained.has(dst):continue
+		if strict_disarm:
+			if not disarm_bound_result(cast,e,appearances,snapshot):continue
+			if not e.get("refreshed",false):
+				if not got.has(dst) and not retained.has(dst):retained[dst]=i
+				continue
+			if retained.has(dst):continue
+		if strict_charge and (not charge_result(e) or Native.rank(e)!=Native.rank(cast) or e.get("source_body")!=cast.get("source_body") or e.get("target_body")!=cast.get("target_body")):continue
 		if conditional_exact(cast) and (not conditional_bound_result(cast,e) or (e.get("kind")=="defeat" and not got.has(dst))):continue
 		if strict_shura:
 			var kind=str(e.get("kind",""))
@@ -645,7 +712,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if SUPPORT_KINDS.has(id):
 				if not support_result(id,e):continue
 			elif id=="300005":
-				if e.get("kind")!="debuff" or e.get("stat")!="outgoing_damage" or int(e.get("percent",0))<=0 or int(e.get("amount",0))<=0:continue
+				if not disarm_result(e):continue
 			elif CONTROL.has(id) or SLEEP_STATUS.has(id):
 				if not control_result(e) or (id in NEW_CONTROL and dst!=str(cast.get("target",""))):continue
 			elif CONDITIONAL.has(id):
@@ -670,17 +737,20 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		pulses.append({"contacts":entries,"ground":mid/maxi(1,entries.size())})
 	return {"motions":timeline,"pulses":pulses,"effect_time":result,"first_impact":t,"retained_indices":retained.values()}
 
-static func release_effect_time(events:Array,idx:int)->Dictionary:
+static func release_effect_time(events:Array,idx:int,appearances:Dictionary={},snapshot:Dictionary={})->Dictionary:
 	# No release route is recovered. Use local result-label timing ONLY, not the
 	# source charge timing, sound, actor movement, or caster/target groups.
 	if idx<0 or idx>=events.size():return {}
 	var cast:Dictionary=events[idx]
 	if cast.get("kind")!="cast" or str(cast.get("skill"))!="400020" or cast.get("phase")!="release" or cast.get("actor")==cast.get("target"):return {}
+	var exact=strict_charge_cast(cast)
+	if exact and not charge_cast_bound(cast,appearances,snapshot):return {}
 	var result={}
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i]
 		if e.get("kind")=="cast":break
 		if e.get("kind")=="damage" and str(e.get("skill"))=="400020" and e.get("actor")==cast.get("actor") and e.get("target")==cast.get("target") and int(e.get("amount",0))>0:
+			if exact and (e.get("phase")!="release" or not e.has("rank") or Native.rank(e)!=Native.rank(cast) or int(e.get("charge_rank",0))!=Native.rank(cast) or e.get("source_id")!=cast.get("source_id") or e.get("source_body")!=cast.get("source_body") or e.get("source_appearance")!=cast.get("source_body") or e.get("target_body")!=cast.get("target_body")):continue
 			result[i]=.15
 			break
 	return result

@@ -29,6 +29,13 @@ def main():
   assert len(accepted)==34 and '300067:4' not in accepted and '300072:12' not in accepted
   put([row.replace('30004212\tbuff_542\tNULL','30004212\tbuff_542\tbeat_301') for row in all_ranks])
   assert len(status_dependencies(root,set(families)))==35 and '300042:12' not in status_dependencies(root,set(families))
+  charge_curse=[f'300005{i:02d}\tmagic505_2\tNULL\t{n}\n' for i,n in enumerate([2,2,2,3,3,4,4,5,5,5,5,5],1)]+[f'400020{i:02d}\tMagic400020_StatusLast\tNULL\t0\n' for i in range(1,13)]
+  put(charge_curse+['40002089\tMagic400020_StatusLast\tNULL\t0\n'])
+  accepted=status_dependencies(root,{'300005','400020'})
+  assert len(accepted)==24 and '400020:89' not in accepted and all(accepted['400020' if i==1 else f'400020:{i}']==['magic400020_statuslast'] for i in range(1,13))
+  put([r.replace('40002012\tMagic400020_StatusLast\tNULL\t0','40002012\tMagic400020_StatusLast\tNULL\t1').replace('30000504\tmagic505_2\tNULL\t3','30000504\tmagic505_2\tNULL\t2') for r in charge_curse]+[charge_curse[0]])
+  accepted=status_dependencies(root,{'300005','400020'})
+  assert len(accepted)==21 and not {'400020:12','300005:4','300005'}.intersection(accepted)
   put(ROWS+['20008301\tbuff_624\tmagic_200024\t2\n'])
   assert status_dependencies(root,{'200024','200083'})=={'200024':['buff_624','magic_200024'],'200083':['buff_624','magic_200024']}
   caps=['20000001\tmagic600_2\tNULL\t2\n','20000101\tmagic601_2\tNULL\t2\n','30000001\tmagic500_2\tNULL\t2\n','30000101\tmagic501_2\tNULL\t2\n']

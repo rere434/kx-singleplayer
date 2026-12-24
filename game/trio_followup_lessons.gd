@@ -63,39 +63,59 @@ func load_followup(m)->Dictionary:
 		count+=1
 	if count!=1:return fail("蓄气原状态行不唯一。")
 	status_files.append(path);status_stamps.append(m.stamp(path))
-	row.merge({"source_status":"Magic400020_StatusLast","charge_speed_pct":30,"charge_flat":130,"charge_mode":p.thunder_damage_mode,"charge_cancel_on_control":p.thunder_cancel_on_control})
+	row.merge({"source_status":"Magic400020_StatusLast","status_group":"Magic400020_StatusLast","tick_group":"NULL","charge_speed_pct":30,"charge_flat":130,"charge_total_pct":0,"charge_mode":p.thunder_damage_mode,"charge_cancel_on_control":p.thunder_cancel_on_control})
 	row.description+=" 本机采用%s；换身/改用其他行动取消蓄气。"%("普攻+130额外点" if p.thunder_damage_mode=="extra" else "130点基础合计")
 	return row
 
 static func pending(u:Dictionary)->bool:
-	return u.get(CHARGE,{}) is Dictionary and not u.get(CHARGE,{}).is_empty()
+	var q=u.get(CHARGE,{})
+	return q is Dictionary and not q.is_empty() and str(q.get("source_body",""))==str(u.get("source_appearance","")) and str(q.get("source_id",""))==str(u.get("id",""))
 static func ready_release(u:Dictionary,round_:int)->bool:
 	return pending(u) and int(u[CHARGE].get("ready",-1))==round_
 static func variant(row:Dictionary,u:Dictionary,r:int)->Dictionary:
 	var q=row.duplicate(true)
 	if ready_release(u,r):
-		q.erase("route_proof");q.erase("source_fx");q.erase("source_audio");q.rank=1;q.phase="release";q.name="天雷返·释放";q.cost=0;q.target_kind="enemy"
-		q.description="释放已蓄气的一击，选择活敌。此释放原演出尚未核实，仅真实本机结算。"
+		q.erase("route_proof");q.erase("source_fx");q.erase("source_audio");q.erase("presentation_rank")
+		q.rank=int(u[CHARGE].rank);q.phase="release";q.name="天雷返·释放";q.cost=0;q.target_kind="enemy"
+		q.description="释放本体真正已蓄气的第%d阶一击，选择活敌；无已核原释放演出。"%q.rank
 	else:q.phase="charge"
 	return q
-
+static func cast_meta(e:Dictionary,u:Dictionary,v:Dictionary,sk:Dictionary):
+	e.merge(control_actor_proof(u,int(sk.get("rank",1))),true)
+	e.merge({"phase":sk.phase,"target_body":str(v.get("source_appearance",""))},true)
 static func begin(sim,e:Array,u:Dictionary,sk:Dictionary):
-	u[CHARGE]={"ready":sim.round_no+1,"speed_pct":int(sk.charge_speed_pct),"flat":int(sk.charge_flat),"mode":sk.charge_mode,"cancel_on_control":bool(sk.charge_cancel_on_control)}
-	sim._ev(e,"charge",u.id,u.id,"400020",1);e[-1].percent=int(sk.charge_speed_pct)
+	var p=control_state_proof(u,u,"400020",sk)
+	p.merge({"ready":sim.round_no+1,"speed_pct":int(sk.charge_speed_pct),"flat":int(sk.charge_flat),"total_pct":int(sk.get("charge_total_pct",0)),"mode":sk.charge_mode,"cancel_on_control":bool(sk.charge_cancel_on_control)},true)
+	u[CHARGE]=p
+	sim._ev(e,"charge",u.id,u.id,"400020",1)
+	e[-1].merge(p,true);e[-1].merge({"phase":"charge","percent":p.speed_pct,"source_status_group":p.status_group,"source_event_group":p.tick_group},true)
 static func release(sim,e:Array,u:Dictionary,v:Dictionary):
-	var q=u[CHARGE].duplicate();u.erase(CHARGE)
+	var q=u[CHARGE].duplicate(true);u.erase(CHARGE)
+	if not e.is_empty():
+		e[-1].merge({"charge_rank":int(q.rank),"charge_mode":q.mode,"charge_total_pct":int(q.total_pct),"charge_flat":int(q.flat)},true)
 	var flat=int(q.flat)
 	if v.get("guard",false):flat=roundi(flat*float(sim._v.guard_factor))
-	var hit=flat if q.mode=="total" else sim._damage(u,v,1.)+flat
+	# Retain the existing flat modes for I–IV. From V+, the original
+	# percentage already includes base damage; no repeated damage or +100 twice.
+	var hit=flat if q.mode=="total" else maxi(1,roundi(sim._damage(u,v,1.)*float(q.total_pct)*.01)) if q.mode=="percent_total" else sim._damage(u,v,1.)+flat
+	var first=e.size()
 	sim._apply(e,u,v,"400020",maxi(1,hit))
+	for i in range(first,e.size()):
+		var z=e[i]
+		if z.get("actor")==u.id and z.get("target")==v.id and (z.get("skill")=="400020" or z.get("incoming_skill")=="400020"):
+			z.merge(control_actor_proof(u,int(q.rank)),true)
+			z.merge({"phase":"release","target_body":str(v.get("source_appearance","")),"charge_rank":int(q.rank),"charge_mode":q.mode,"charge_total_pct":int(q.total_pct),"charge_flat":int(q.flat)},true)
 static func cancel(u:Dictionary)->bool:
-	if not pending(u):return false
+	if not u.has(CHARGE):return false
 	u.erase(CHARGE);return true
 static func abandon(sim,e:Array,u:Dictionary,why:String):
+	var prev=u.get(CHARGE,{})
+	var q=prev.duplicate(true) if prev is Dictionary else {}
 	if cancel(u):
 		sim._ev(e,"charge_cancel",u.id,u.id,"400020",0);e[-1].reason=why
+		e[-1].merge(control_actor_proof(u,int(q.get("rank",1))),true);e[-1].phase="charge_cancel"
 static func expire(u:Dictionary,round_:int):
-	if pending(u) and int(u[CHARGE].ready)<=round_:u.erase(CHARGE)
+	if u.has(CHARGE) and (not pending(u) or int(u[CHARGE].ready)<=round_):u.erase(CHARGE)
 static func on_control(sim,e:Array,u:Dictionary):
 	if not ready_release(u,sim.round_no):return
 	if u[CHARGE].cancel_on_control:abandon(sim,e,u,"受控制，蓄气取消")

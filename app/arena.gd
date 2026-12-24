@@ -199,7 +199,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
@@ -925,7 +925,7 @@ func play_events(events:Array)->void:
 				var phase_=str(e.get("phase",""))
 				toast="天雷返 · 释放（原释放演出缺证）" if phase_=="release" else "天雷返 · 未证实的施法阶段（不播放原素材）"
 				title_time=1.15
-				effect_time.merge(SecondarySchool.release_effect_time(events,event_i),true)
+				effect_time.merge(SecondarySchool.release_effect_time(events,event_i,actor_sources,source_state),true)
 				elapsed=.15
 				continue
 			var source_motion=-1;var more_motions:Array=[];var basic_notes:Array=[]
@@ -989,7 +989,7 @@ func play_events(events:Array)->void:
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
-					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e) or SecondarySchool.strict_control_cast(e)) and p.is_empty():missing_rank=true;fx_rank=-1
+					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e) or SecondarySchool.strict_control_cast(e) or SecondarySchool.strict_disarm_cast(e) or SecondarySchool.strict_charge_cast(e)) and p.is_empty():missing_rank=true;fx_rank=-1
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -1003,7 +1003,7 @@ func play_events(events:Array)->void:
 							basic_notes.append("主将自身攻击动作（本机同步）")
 						else:basic_notes.append("缺主将自身动作401")
 				effect_time.merge(p.get("effect_time",{}),true)
-				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
+				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.strict_disarm_cast(e) or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):
@@ -1091,6 +1091,7 @@ func play_events(events:Array)->void:
 				label="先发 −%d"%amount
 			if s==GhostRevivalCues.ID and k=="revive":label="复起 +%d"%amount
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
+			if s=="300005" and e.get("kind")=="debuff" and e.has("attempt_rank") and not e.get("refreshed",false):label="输出 −%d%% · 余%d回合"%[int(e.get("percent",0)),amount]
 			if SecondarySchool.dot_status(e):label=str(SecondarySchool.DOT_NAMES[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),("刷新 · " if bool(e.get("refreshed",false)) else "") if s in SecondarySchool.ADVANCED_DOT else ("余" if not bool(e.get("refreshed",true)) else ""),amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s]:label=PartyCast.core_active_label(s,e)
@@ -1105,7 +1106,7 @@ func play_events(events:Array)->void:
 				if k=="charge":label="蓄力 · 下回合敏捷+%d%%"%int(e.get("percent",0))
 				elif k=="charge_cancel" and not str(e.get("reason","")).is_empty():label="蓄力解除 · "+str(e.reason)
 			var c:Color=Color("#91cfff") if k=="mana_recover" else Color("#dbbaff") if k in ["heal","buff","guard","revive","cleanse"] else (Color("#ffde59") if k in ["damage","bleed"] else Color("#ded0ff"))
-			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var exact_thunder=s==ImmortalThunder.ID;var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
+			var target_id:String=dst;var kk:String=k;var control_hit=int(control_cues.get(event_i,0));var exact_thunder=s==ImmortalThunder.ID or s=="400020";var result_delay=float(effect_time.get(event_i,elapsed+n*.15))
 			if SecondarySchool.lasting_result(e):
 				var state_id=SecondarySchool.control_active_id(e) if SecondarySchool.control_result(e) else s
 				_stage_control_result(state_id,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(state_id) else 1)

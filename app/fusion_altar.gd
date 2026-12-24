@@ -19,6 +19,7 @@ var auxiliaries:Array=[]
 var focus:String=""
 var chosen:Array=[]
 var armed:=false
+var armed_individuals:Dictionary={}
 var note:String=""
 var visual:Dictionary={}
 var faces:Dictionary={}
@@ -209,7 +210,7 @@ func rebuild():
 	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(r.get("grass_available",0))],13)
 	if not host.training and not pet.is_empty() and host.profile.get("fusion_mode","guide")=="guide":
 		star_controls(lead,pet,r)
-	var btn=act(side,"幻化",func():armed=true;note="";rebuild(),true);btn.disabled=not r.get("ok",false)
+	var btn=act(side,"幻化",func():armed_individuals=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen);armed=not armed_individuals.is_empty();note="" if armed else "个体身份未能核实，请重新选择。";rebuild(),true);btn.disabled=not r.get("ok",false)
 	if armed and r.get("ok",false):
 		txt(side,"将消耗 "+str(chosen.size())+" 只副幻兽，主宠保留。",14,ROSE)
 		confirmation=act(side,"确认消耗副宠并幻化",perform,true);act(side,"取消",func():armed=false;rebuild())
@@ -234,7 +235,9 @@ func rebuild():
 			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if LocalStar.effective(pet)>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
 			q.tooltip_text+=" · 同物种副宠需Lv.%d"%floor_lv
 			if host.profile.pets[k].level<floor_lv:q.disabled=true
-			if host.growth.fusion_policy.assigned_donor(host.profile,k,host.profile.pets[k]):q.disabled=true;q.tooltip_text+=" · 任职中，先解除"
+		var guard=host.growth.fusion_policy.donor_guard(host.profile,k,host.profile.pets[k])
+		if not guard.is_empty():
+			q.disabled=true;q.tooltip_text+=" · "+str(guard.message)
 	if shown==0:
 		txt(strip,"暂无同种储备副宠；同种出征宠可在出征页召回，或继续捕/孵。" if adventure else "未出阵的副幻兽为空。",15)
 	var inv=pad(panel(col),true,5);var stock=preload("res://game/fusion_grass.gd").count(host.profile,host.growth.initials.root_path)
@@ -262,6 +265,10 @@ func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
 func perform():
 	if not armed:return
 	armed=false
+	var actual=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen)
+	if actual.is_empty() or actual!=armed_individuals:
+		armed_individuals={};note="主宠或副宠个体已变。请重新选择和确认，未消耗。";rebuild();return
+	armed_individuals={}
 	var candidate=host.profile.duplicate(true)
 	var result=host.growth.fuse(candidate,focus,chosen,"",star_opt)
 	if result.get("ok",false):

@@ -1,11 +1,11 @@
 extends RefCounted
 ## Adaptor for original physical marks. No second store may silently discard a legacy field to make an item fit.
-## Up to +12, binding, source-eligible normal accessory gems and original attach/soul.
+## Up to original +14 with exact promotion receipt, binding, original eligible stones, refine and soul.
 ## A valid-looking ID alone is not the per-slot original material proof.
 const Add=preload("res://game/addition_state.gd")
-const KEYS=["uid","rank","points","wear","binding","socket","soul","soul_offer","nimbus","refine","dragon"]
+const KEYS=["uid","rank","points","wear","binding","socket","soul","soul_offer","nimbus","refine","dragon","advanced_add"]
 static func shape(mark)->bool:
-	if not mark is Dictionary or not Add.number(mark.get("uid"),1,999999999) or not Add.number(mark.get("rank"),0,12) or not Add.number(mark.get("points"),0,71999):return false
+	if not mark is Dictionary or not Add.number(mark.get("uid"),1,999999999) or not Add.number(mark.get("rank"),0,Add.HIGH_MAX) or not Add.number(mark.get("points"),0,71999):return false
 	for key in mark:
 		if key not in KEYS:return false
 	if mark.has("socket"):
@@ -42,6 +42,9 @@ static func native_issue(p:Dictionary,b,id:String,mark:Dictionary,deep:bool)->St
 	if mark.has("soul"):
 		var service=load("res://game/equipment_attach_smith.gd")
 		if not service.ensure_source(b,b.wear_source.root,deep) or not b.attach_source.piece_ok(mark.soul) or (mark.has("soul_offer") and not b.attach_source.piece_ok(mark.soul_offer)):return "未能验证本件原附灵记录或未确认候选。"
+	if mark.has("advanced_add"):
+		var service=load("res://game/equipment_high_add_smith.gd")
+		if not service.ensure_source(b,b.addition_source.root,deep) or not b.high_add_source.piece_ok(id,mark) or not b.addition_source.supports_piece(id,mark):return "副槽高追加/祈祷的原物品、原套装或消耗记录未经核实。"
 	if mark.has("refine"):
 		var service=load("res://game/equipment_refine_smith.gd")
 		if not service.ensure_source(b,b.wear_source.root,deep) or not b.refine_source.piece_ok(id,mark.refine):return "未核实该实物的原精炼阶、星数或属性列。"

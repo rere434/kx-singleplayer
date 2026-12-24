@@ -34,6 +34,17 @@ static func inspect(p:Dictionary)->Dictionary:
 		if not key is String or not key.is_valid_int() or key!=str(int(key)) or not Add.number(int(key),1,int(a.next)-1) or used.has(key) or not v is Dictionary or v.size()!=(4 if v.has("mark") else 3) or (Marks.kind(str(v.get("id","")))=="" if v.has("mark") else not TYPE.has(v.get("id"))) or not Add.number(v.get("uid"),int(key),int(key)) or not Add.number(v.get("wear"),0,100000):return {}
 		if v.has("mark") and (not Marks.shape(v.mark) or int(v.mark.uid)!=int(v.uid) or int(v.mark.get("wear",0))!=int(v.wear) or Marks.project(p,v.id,v.mark).is_empty()):return {}
 		used[key]=true
+	# A consumed donor is history and cannot also be an extant physical UID, even in a stored, unequipped slot.
+	# Distinct active promotion receipts must not claim the same consumed donor.
+	var donor_claims={};var all=a.pieces.values()
+	for saved in x.pieces.values():
+		if saved.has("mark"):all.append(saved.mark)
+	for record in all:
+		var promotion=record.get("advanced_add",{}).get("promotion",{})
+		if promotion.is_empty():continue
+		var donor=str(int(promotion.donor_uid))
+		if used.has(donor) or donor_claims.has(donor):return {}
+		donor_claims[donor]=true
 	for where in x.slots:
 		var key=x.slots[where]
 		if where not in ["ring","ear"] or not key is String or not x.pieces.has(key) or Marks.kind(x.pieces[key].id)!=where:return {}

@@ -19,6 +19,7 @@ const CounterLessons=preload("res://game/school_counter_passives.gd")
 const ResistBridge=preload("res://game/control_resistance_bridge.gd")
 const TrioBranch=preload("res://game/trio_branch_lessons.gd")
 const Followup=preload("res://game/trio_followup_lessons.gd")
+const Disarm=preload("res://game/shura_disarm_state.gd")
 const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
 const ControlFollowups=preload("res://game/school_control_followups.gd")
@@ -324,7 +325,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v)
+	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -334,7 +335,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
 	# before the existing defender reductions and hit segmentation.
 	if total>0 and u.get("side")!=v.get("side"):total+=int(u.get("socket_weapon_damage",0))
-	if int(u.get("huabing",0))>0:total=roundi(total*(1.-.01*int(u.get("huabing_pct",10))))
+	total=Disarm.outgoing(u,total)
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	total=Family.outgoing(u,total)
 	if int(v.get("fatigue_pct",0))>0:total=roundi(total*(1.+float(v.fatigue_pct)/100.))
@@ -528,7 +529,7 @@ func _age(u):
 	CapLayer.age(u)
 	Accuracy.age(u)
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
-	if int(u.get("huabing",0))>0:u.huabing-=1
+	Disarm.age(u)
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
 	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
@@ -566,7 +567,7 @@ func act(id:String,target:String)->Dictionary:
 		e[-1].target_count=mini(int(sk.targets),legal.size())
 	if id==GhostRev.ID:e[-1].merge({"source_body":u.source_appearance,"target_body":v.source_appearance,"target_type":v.source_type,"target_pet_uid":v.assist_uid,"source_pet_id":v.source_pet_id})
 	if id in ["200000","200001","200115","300000","300001"]:e[-1].source_body=u.source_appearance;e[-1].target_body=v.source_appearance
-	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
+	if id=="400020":Followup.cast_meta(e[-1],u,v,sk)
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
 		if sk.get("kind") in ["core_heal","core_revive_active","core_cleanse"]:e[-1].core_source_type=u.source_type;e[-1].core_actor_appearance=u.source_appearance
@@ -629,7 +630,8 @@ func act(id:String,target:String)->Dictionary:
 			var raw=_damage(u,v,1.);var start_hit=e.size()
 			_apply(e,u,v,id,maxi(1,roundi(raw*int(sk.percent)*.01)))
 			if id=="400027":RowSkills.annotate(e,start_hit,u,v,id,sk)
-		"100701","600005","400028","501001","300005","300054":
+		"300005":Disarm.cast(self,e,u,target,legal,sk)
+		"100701","600005","400028","501001","300054":
 			var picks=[target]
 			for uid in legal:
 				if uid!=target and picks.size()<int(sk.get("targets",2)):picks.append(uid)
@@ -638,16 +640,10 @@ func act(id:String,target:String)->Dictionary:
 				e[-1].merge({"wind_targets":picks.duplicate(),"target_count":picks.size()},true)
 			for uid in picks:
 				var foe:Dictionary=units[uid]
-				if id=="300005":
-					if ResistBridge.school_negative(self,e,u,foe,id):continue
-					if sk.get("refresh_curse",true) or int(foe.get("huabing",0))==0:
-						foe.huabing=int(sk.get("turns",2));foe.huabing_pct=int(sk.get("percent",10))
-					_ev(e,"debuff",u.id,uid,id,foe.huabing);e[-1].stat="outgoing_damage";e[-1].percent=int(foe.get("huabing_pct",10))
-				else:
-					var ratio=.01*int(sk.percent) if sk.has("percent") else (.55 if id=="400028" else .50)
-					var from=e.size()
-					_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))
-					if id=="300054":RowSkills.annotate(e,from,u,foe,id,sk)
+				var ratio=.01*int(sk.percent) if sk.has("percent") else (.55 if id=="400028" else .50)
+				var from=e.size()
+				_apply(e,u,foe,id,maxi(1,roundi(ratio*_damage(u,foe,1.))))
+				if id=="300054":RowSkills.annotate(e,from,u,foe,id,sk)
 		"600008":
 			var lost=life_cost(u,sk);u.hp-=lost;_ev(e,"self_cost",u.id,u.id,id,lost)
 			for i in 3:
@@ -743,7 +739,7 @@ func auto_step()->Dictionary:
 		# Persistent scarce GP is not auto-spent by the generic policy.
 		# A user may intentionally select it in AutoOrders or manual action.
 	elif actor=="hero1" and ("300005" in _school_rows or "300526" in _school_rows or "300054" in _school_rows):
-		var fresh=targets("300005").any(func(x):return int(units[x].get("huabing",0))==0)
+		var fresh=targets("300005").any(func(x):return not Disarm.active(units[x]))
 		var sleep_fresh=targets("300526").any(func(x):return int(units[x].get("shura_sleep",0))==0)
 		priority=[]
 		if fresh:priority.append("300005")

@@ -7,6 +7,7 @@ func go():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--asset-root="):source=a.trim_prefix("--asset-root=")
 		if a.begins_with("--fx-cache="):cache=a.trim_prefix("--fx-cache=")
+	var strict=FileAccess.open(Up.OVERRIDE,FileAccess.WRITE);strict.store_string('{"disarm_duration_mode":"strict"}');strict.close()
 	var fx=JSON.parse_string(FileAccess.get_file_as_string(cache.path_join("effects.json")))
 	var b=Book.new();b.setup();var g=Growth.new().setup(b);var role=Role.new();role.load_local(source)
 	if not ck(fx is Dictionary and b.load_school_training(source).ok,"read user-owned original cache and three original source tables"):finish();return

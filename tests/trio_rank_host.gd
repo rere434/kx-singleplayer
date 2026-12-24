@@ -8,6 +8,7 @@ func run():
 	var home=OS.get_environment("HOME").simplify_path()
 	if not ck(sid in [3,4] and home.get_file().begins_with("kx-trio-rank-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(home+"/") and not D.slot_artifacts(SLOT),"isolated empty real-character slot"):done();return
 	var curse=sid==3;var sect="修罗" if curse else "禅宗";var name_=sect+"行者";var id="300005" if curse else "400028";var skill="化兵咒" if curse else "横扫千军";var goal=25 if curse else 21
+	var strict=FileAccess.open("user://trio_ranks.local.json",FileAccess.WRITE);strict.store_string('{"disarm_duration_mode":"strict"}');strict.close()
 	root.size=Vector2i(1280,800)
 	if not ck(await fresh_home() and click("创建人物 · 选择原生幻兽") and click(sect) and click("男修 · 0003"),"actual creation route for "+sect):done();return
 	var form=scan_view(ui.body,"creation_page");form.name_input.text=name_;form.name_input.text_changed.emit(name_)

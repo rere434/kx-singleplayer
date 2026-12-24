@@ -1415,6 +1415,21 @@
    "scope": "ordinary_school",
    "source_route_sha256": "f367601abd225ef9b6ffed47006398a985373a4009e51317fedf6ead92c1f8a6"
   },
+  "300005:10": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "549a03f8feafc38714b26fc8fa28a920244b848159c1137459301127196753df"
+  },
+  "300005:11": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "549a03f8feafc38714b26fc8fa28a920244b848159c1137459301127196753df"
+  },
+  "300005:12": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "549a03f8feafc38714b26fc8fa28a920244b848159c1137459301127196753df"
+  },
   "300005:2": {
    "passive": false,
    "scope": "ordinary_school",
@@ -1424,6 +1439,36 @@
    "passive": false,
    "scope": "ordinary_school",
    "source_route_sha256": "d338ba58f9b22f59e904192c202f3eb9769c57d8f5564cbd8280b95f5bdf985c"
+  },
+  "300005:4": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "d338ba58f9b22f59e904192c202f3eb9769c57d8f5564cbd8280b95f5bdf985c"
+  },
+  "300005:5": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "540f75894cbd2cf73710f057f42446c2fea103a0181ccc89f6d190247746ba2d"
+  },
+  "300005:6": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "540f75894cbd2cf73710f057f42446c2fea103a0181ccc89f6d190247746ba2d"
+  },
+  "300005:7": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0edf75a31a63e9215477f2e2676065cf818bd9375224c1f0b98b2dc4354d39d7"
+  },
+  "300005:8": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0edf75a31a63e9215477f2e2676065cf818bd9375224c1f0b98b2dc4354d39d7"
+  },
+  "300005:9": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "549a03f8feafc38714b26fc8fa28a920244b848159c1137459301127196753df"
   },
   "300009:1": {
    "passive": false,
@@ -2434,6 +2479,61 @@
    "passive": false,
    "scope": "ordinary_school",
    "source_route_sha256": "a90ede5300b9868e65f78af67e453c7d73f0e957fc64b89a9c09e1ff4a91f179"
+  },
+  "400020:10": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "8e7c7c98df48b7c05eb5db639f160cb9394b8232cfdf8f08dceaaac5556680ae"
+  },
+  "400020:11": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "8e7c7c98df48b7c05eb5db639f160cb9394b8232cfdf8f08dceaaac5556680ae"
+  },
+  "400020:12": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "8e7c7c98df48b7c05eb5db639f160cb9394b8232cfdf8f08dceaaac5556680ae"
+  },
+  "400020:2": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "a90ede5300b9868e65f78af67e453c7d73f0e957fc64b89a9c09e1ff4a91f179"
+  },
+  "400020:3": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "7224756eb52812a94f38aa7057419c7a9b645a0fbcf6e703ba05be33a266ea96"
+  },
+  "400020:4": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "7224756eb52812a94f38aa7057419c7a9b645a0fbcf6e703ba05be33a266ea96"
+  },
+  "400020:5": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "169382484e8110f913e9e20bdf0b997a094a24d6da93160b195d282b5f027e89"
+  },
+  "400020:6": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "169382484e8110f913e9e20bdf0b997a094a24d6da93160b195d282b5f027e89"
+  },
+  "400020:7": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0071f7ccee94710f86b475190f72c13b522e9b8d52012ffd4126c69d393d49f1"
+  },
+  "400020:8": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "0071f7ccee94710f86b475190f72c13b522e9b8d52012ffd4126c69d393d49f1"
+  },
+  "400020:9": {
+   "passive": false,
+   "scope": "ordinary_school",
+   "source_route_sha256": "8e7c7c98df48b7c05eb5db639f160cb9394b8232cfdf8f08dceaaac5556680ae"
   },
   "400027:1": {
    "passive": false,
@@ -3608,5 +3708,5 @@
  },
  "schema": "kx.fx-admitted-selection/1",
  "source_version": "5670",
- "verified_commit": "a322c3f7e8a8db36f3a97690dcaac34a63ae9fae"
+ "verified_commit": "9e60b67667cf13b434a6f0838136c29fffbc1a65"
 }
