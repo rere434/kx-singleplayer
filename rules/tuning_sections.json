@@ -1,7 +1,9 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
-    "pet_book_study": {"base":"pet_book_study.json","file":"pet_book_study.local.json","fields":{"enabled":{"type":"bool","label":"启用原兽诀实体学习"},"book_slots":{"type":"int","min":1,"max":6,"label":"本机学习兽诀栏数（原图6个空格，不占用自带内丹）"},"rounding":{"type":"enum","choices":["nearest","floor"],"label":"入战属性加成取整（本机口径）"}}},
+    "active_practice": {"base":"active_practice.json","file":"active_practice.local.json","fields":{"enabled":{"type":"bool","label":"启用独立正式主动历练"},"allow_local":{"type":"bool","label":"允许缺原地图时明确本机等价入口（严格默认关）"},"higher_heaven_catchup":{"type":"bool","label":"允许真实金仙旧档追补天仙50–100（官网高阶资格未明，默认关）"},"day_offset_minutes":{"type":"int","min":-720,"max":840,"label":"本机日界UTC偏移分钟（首次实际历练后冻结，默认+480非官服重置保证）"}}},
+    "pet_skill_achievements": {"base":"pet_skill_achievements.json","file":"pet_skill_achievements.local.json","fields":{"enabled":{"type":"bool","label":"允许原幻兽技能成就储备点","source":"5670幻兽成就66、67；仅本宠实际达到100级且有同UID学书凭据。"}}},
+    "pet_book_study": {"base":"pet_book_study.json","file":"pet_book_study.local.json","fields":{"enabled":{"type":"bool","label":"启用原兽诀实体学习"},"mana_entry":{"type":"enum","choices":["keep_current","fill_only_when_full"],"label":"法力书入战（本机）：保当前值，或只在原已满时随上限；不回复欠量"},"book_slots":{"type":"int","min":1,"max":6,"label":"本机学习兽诀栏数（原图6个空格，不占用自带内丹）"},"rounding":{"type":"enum","choices":["nearest","floor"],"label":"入战属性加成取整（本机口径）"}}},
     "altar_spirit_grass": {"base":"altar_spirit_grass.json","file":"altar_spirit_grass.local.json","fields":{"enabled":{"type":"bool","label":"允许祭坛在无草时用10普通灵石完成一次原幻化","source":"5670原StrRes及官网幻化步骤8；不兑换库存，不动仙元、功德或赠灵石。"}}},
     "pet_nickname": {"base":"pet_nickname.json","file":"pet_nickname.local.json","fields":{"enabled":{"type":"bool","label":"允许本人真实幻兽改昵称","source":"历史手册；只作用出生UID"},"max_characters":{"type":"int","min":1,"max":32,"label":"本机昵称字数上限","source":"单机文字策略，非原服校验"},"ordinary_fee":{"type":"int","min":0,"max":1000000,"label":"本机改名或恢复原名费用／普通币","source":"原价格未证，默认0；仅确认并保存时扣"}}},
     "stone_xp_exchange": {"base":"stone_xp_exchange.json","file":"stone_xp_exchange.local.json","fields":{"enabled":{"type":"bool","label":"启用原易灵君易气服务"},"guide_mode":{"type":"bool","label":"采用官网人物／元婴规则","source":"关闭：仅两版共有的血脂换人物、每天一次。开启：官网血脂每日两次，白碧每月一次，人物与元婴共用额度。"},"blood_step_bp":{"type":"int","min":1,"max":10000,"label":"血脂：每次占目标当前一级经验的万分比","source":"本机补全，原表仅写巨额经验，无精确收益。"},"white_step_bp":{"type":"int","min":1,"max":10000,"label":"白碧：每次占目标当前一级经验的万分比","source":"本机补全，不宣称原公式。"}}},
@@ -251,6 +253,7 @@
       }
     },
     "gather_interruption":{"base":"gather_interruption.json","file":"gather_interruption.local.json","fields":{"enabled":{"type":"bool","label":"采矿/伐木过程中有机会进入普通斗法","source":"官网记载采集时会遭遇战；本机桥默认关闭，仅已知普通遭遇的完整原地图。"},"chance_percent":{"type":"int","min":0,"max":100,"label":"每次工作遭遇概率（%）","source":"单机补完，未知原概率；一次工作最多一次，不额外发奖励。"},"trigger_progress_percent":{"type":"int","min":10,"max":90,"label":"触发时已完成工时（%）","source":"本机进度节点；实际胜利已写普通结算后可选择继续剩余工时。"}}},
+    "harvest_profession":{"base":"harvest_profession.json","file":"harvest_profession.local.json","fields":{"enabled":{"type":"bool","label":"记录矿工与木工真实新采集职业成长","source":"原3001木工、4001矿工各十级。旧档不回补；实际人物30级后首次真正工作取得1级资格。"},"strict_tool_level":{"type":"bool","label":"严格按矿/木职业等级要求使用/升级镐斧","source":"原工具要求是职业等级。默认兼容已有工具；严格防唯一工具被提升到无法使用，可关闭后养成。"},"xp_per_unit":{"type":"int","min":1,"max":10000,"label":"之后每单位真实原料的本机职业经验","source":"原单位经验未证，不发额外物料或人物经验。"},"threshold_divisor":{"type":"int","min":1,"max":100000,"label":"职业源经验阈值本机除数","source":"默认1保留源数值，压缩曲线属于本机设置。"},"threshold_mode":{"type":"enum","choices":["cumulative","incremental"],"label":"职业源下一阶经验解释","source":"原字段服务器解释未证，默认累计；可选逐级求和。已赚经验及等级不因改参自动重算。"}}},
     "production_travel":{"base":"production_travel.json","file":"production_travel.local.json","fields":{"enabled":{"type":"bool","label":"开放本机专用生产行旅","source":"单机补完，默认关闭。仅真实原仙隐1000与采集区10481，真实双地表/同域安全站位；非原NPC/原门。"},"allow_loaded_return":{"type":"bool","label":"允许确切采集区真车载返仙隐","source":"单机明确例外，默认关闭，真UID车辆/货物相同且仅10481→1000专用路线。去采集仍须空货。"},"station_radius":{"type":"int","min":1,"max":20,"label":"本机站位核验搜索半径","source":"单机补完，不是原落点；要求可达可见及返程。"}}},
     "cargo_loss":{"base":"cargo_loss.json","file":"cargo_loss.local.json","fields":{"enabled":{"type":"bool","label":"真实运输死亡时登记落货","source":"官网运输途中死亡会掉落车载。仅原普通实战本人确死、完整实际地图和真实货车，失败写档保留货。"},"allow_self_recovery":{"type":"bool","label":"允许在原地面手动拾回自己的落货","source":"单机补完。默认允许；关闭仅保留地面记录，不自动回收/销毁，不发新资源。"}}},
     "cargo_movement": {
@@ -1173,6 +1176,7 @@
       "base": "grocery_shop_policy.json",
       "file": "grocery_shop.local.json",
       "fields": {
+        "production_price_divisor": {"type":"int","min":1,"max":10000,"label":"原杂货四件生产工具的价格除数","source":"默认1为原金币标价；调大是明确本机折算。不会改变矿木加工点的旧独立价格。"},
         "local_price_percent": {
           "type": "int",
           "min": 1,

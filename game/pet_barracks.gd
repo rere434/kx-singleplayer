@@ -183,6 +183,8 @@ func return_quote(p:Dictionary,key:String)->Dictionary:
 		var room=cap.carry_room(p)
 		if not room.ok:return no(str(room.message)+"；原个体继续留营。")
 	else:
+		var pact=preload("res://game/pet_soul_pact.gd").protection(p,a.pet)
+		if pact!="":return no(pact)
 		h=_home(p)
 		if h.is_empty() or int(h.buildings.get("400",0))<1 or h.pets.size()>=Home.PET_SLOTS[int(h.buildings["400"])]:return no("原房屋宠仓已满或不可读；此幻兽继续留营。")
 	return {"ok":true,"key":key,"ledger":d,"item":a,"home":h}

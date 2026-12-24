@@ -16,7 +16,7 @@ func _initialize():
 		elif a.begins_with("--seed="):seed=a.trim_prefix("--seed=")
 	if not ck(FileAccess.file_exists(seed) and path.is_absolute_path(),"actual source+genuine seed required"):done();return
 	var p=JSON.parse_string(FileAccess.get_file_as_string(seed)).profile;var start=p.duplicate(true);var src=B.source(path)
-	if not ck(src!=null and src.facts.size()==2,"two source joins: exact shelf/item/book/rank/status/percent"):done();return
+	if not ck(src!=null and src.facts.size()==5,"five source joins: exact shelf/item/book/rank/status/percent"):done();return
 	var l=Birth.new();l.open(path);var key="starter";var u=B.N.subject(p,key,l);var gold=int(p.gold)
 	if not ck(u.ok and Mall.ledger(p).get("balance",-1)>=50,"real native individual + earned wallet"):print(u);done();return
 	var traits=preload("res://game/native_pet_traits.gd").new();traits.root_path=path;traits.c.root_path=path;traits.c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))

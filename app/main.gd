@@ -251,7 +251,31 @@ func _scan_joined(result:Variant)->void:
 	else:tell("当前目录未能用作原资源根；请看左侧「下一步」。没有改动存档。")
 	home()
 	if play_pending:_resolve_play_entry()
+var pact_poll=0.0
+var pact_seen_events:Variant=null
+var pact_seen_n=-1
+var pact_due=0
+func _pact_clock()->void:
+	var pact=preload("res://game/pet_soul_pact.gd")
+	var record=profile.get(pact.KEY)
+	if not record is Dictionary or not record.get("events") is Array:return
+	var events=record.events
+	if not is_same(events,pact_seen_events) or events.size()!=pact_seen_n:
+		pact_seen_events=events;pact_seen_n=events.size();pact_due=pact.next_due(profile)
+	if pact_due<=0 or int(Time.get_unix_time_from_system())<pact_due:return
+	if screen=="world":
+		if not is_instance_valid(world_view):return
+		var loc=world_view.state()
+		if not loc.get("external",false) or loc.get("tour",true) or loc.get("engaged",true) or loc.get("sword_flying",true) or int(loc.get("steps_left",-1))!=0:return
+		capture_world()
+	# The schedule is only a wake hint. On actual expiry, settle replays and CAS-checks the full ledger.
+	if pact.settle(profile,_commit_mode_candidate.bind(screen,source)):
+		pact_seen_events=null;pact_seen_n=-1
 func _process(_dt:float)->void:
+	if profile.has("local_pet_soul_pact_v1") and not training and not block_save and scan_result.get("ok",false) and screen in ["world","pets","equipment","grocery"] and sparring_backup.is_empty() and hunt_session.is_empty():
+		pact_poll+=_dt
+		if pact_poll>=2.0:
+			pact_poll=0.;_pact_clock()
 	practice_clock.tick(self)
 	immortal_clock.tick(self)
 	if screen=="world" and is_instance_valid(world_view) and not training:
@@ -379,6 +403,7 @@ func home()->void:
 		side.add_child(btn("飞升 · 本机九阵晋升",formal_ascension_page))
 		var earth=preload("res://game/ascension_authority.gd").effective_status(profile,source)
 		if earth.ok and earth.rank>=19:side.add_child(btn("天仙 · 本机晋升",heaven_ascension_page))
+		if earth.ok and earth.rank>=11:side.add_child(btn("主动历练 · 特殊属性",active_practice_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -925,6 +950,17 @@ func _start_heaven_later(view)->void:
 	if not r.ok:view.status.text=r.message;tell(r.message);return
 	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"heaven_formal":true,"heaven_later":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
 	_show_disaster_wave(r)
+var active_practice_logic
+func active_practice_page()->void:
+	if screen not in ["home","active_practice"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	shell("active_practice");header_tag.text="OFFLINE / 主动历练"
+	var L=preload("res://game/active_practice.gd")
+	if active_practice_logic==null or active_practice_logic.root!=source or not active_practice_logic.current(false):
+		active_practice_logic=L.new();var pre=active_practice_logic.prepare(source)
+		if not pre.ok:
+			var box=vbox(margin(panel(body),8),4);box.add_child(btn("返回资源台",home));tell(pre.message);return
+	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/active_practice_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(home);view.refresh_requested.connect(active_practice_page);view.setup(active_practice_logic,profile,_commit_mode_candidate.bind("active_practice",source))
 var golden_logic
 func golden_ascension_page()->void:
 	if screen not in ["heaven_ascension","golden_ascension","battle","home"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
@@ -1131,6 +1167,8 @@ func _points_valid_for_battle()->bool:
 		tell("天仙独立累计次数账异常；不静默修改。");return false
 	if not training and profile.has("local_golden_attributes_v1") and not preload("res://game/golden_points.gd").status(profile,source).ok:
 		tell("金仙独立累计次数账异常；不静默修改。");return false
+	if not training and profile.has("local_active_practice_v1") and not preload("res://game/active_practice_record.gd").status(profile).ok:
+		tell("独立真实主动历练点或日账异常；不静默覆盖/出战。");return false
 	if not training and profile.has("local_immortal_attributes_v1") and not preload("res://game/immortal_points.gd").status(profile,source).ok:
 		tell("独立仙阶分配记录异常，原档不变。");return false
 	var additions=preload("res://game/addition_state.gd")

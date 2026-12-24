@@ -7,6 +7,7 @@ const CFG="res://rules/hero_training_policy.json"
 const FIELDS=["hp","mp","atk","def","spd"]
 const KEY="hero_training"
 const Draught=preload("res://game/attribute_draught_facts.gd")
+const Practice=preload("res://game/active_practice_record.gd")
 var rules:Dictionary={}
 var schools:Array=[]
 var group:Dictionary={}
@@ -164,13 +165,18 @@ func _read(p:Dictionary,optional_school:int=1)->Dictionary:
 	s.achievement_points=int(prior)
 	var taken=Draught.read(s,Draught.owner(p),"hero")
 	if not taken.ok:return taken
-	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]+int(prior)+taken.used.size():return fail("总点数与等级、成就及永久丹收据不一致；原档保留。")
+	var practice_prior=s.get("practice_points",0);var practice_verified=Practice.free_total(p)
+	if not _uint(practice_prior,9) or practice_verified<0 or int(practice_prior)>practice_verified:return fail("真实主动历练自由点收据异常；保留原投入。")
+	if s.has("practice_points") or int(practice_prior)>0:s.practice_points=int(practice_prior)
+	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]+int(prior)+taken.used.size()+int(practice_prior):return fail("总点数与等级、成就、永久丹及已真历练自由点收据不一致；原档保留。")
 	return {"ok":true,"s":s,"enabled":true}
-func _project(s:Dictionary,level:int,achievement_points:int=0)->void:
+func _project(s:Dictionary,level:int,achievement_points:int=0,practice_points:int=0)->void:
 	level=mini(level,int(rules.highest_verified_level))
 	var more=achievement_points-int(s.get("achievement_points",0))
-	if level<=s.settled and more<=0:return
-	var earned=int(total[level])-int(total[s.settled])+maxi(0,more);s.settled=level;s.achievement_points=achievement_points
+	var newly_practiced=practice_points-int(s.get("practice_points",0))
+	if level<=s.settled and more<=0 and newly_practiced<=0:return
+	var earned=int(total[level])-int(total[s.settled])+maxi(0,more)+maxi(0,newly_practiced);s.settled=level;s.achievement_points=achievement_points
+	if practice_points>0 or s.has("practice_points"):s.practice_points=practice_points
 	if s.mode=="manual":s.reserve+=earned
 	else:
 		var spent=_sum(s.alloc);var upto=_split(spent+earned,group[s.school].weights);var prior=_split(spent,group[s.school].weights);var added=[]
@@ -181,12 +187,14 @@ func _view(s:Dictionary,enabled:bool,actual_level:int)->Dictionary:
 	var fixed=_split((level-int(s.anchor))*int(rules.fixed_points_per_level),rules.fixed_weights)
 	var coeff=group[s.school].rates[level];var bonus=[]
 	for j in 5:bonus.append(int((int(s.alloc[j])+fixed[j])*int(coeff[j])/int(rules.growth_divisor)))
-	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor]+int(s.get("achievement_points",0))+s.get(Draught.KEY,{}).get("used",[]).size(),"achievement_points":int(s.get("achievement_points",0)),"draught_points":s.get(Draught.KEY,{}).get("used",[]).size(),"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
+	return {"ok":true,"enabled":enabled,"level":actual_level,"verified_through":level,"anchor":s.anchor,"school":s.school,"mode":s.mode,"reserve":s.reserve,"earned":total[level]-total[s.anchor]+int(s.get("achievement_points",0))+s.get(Draught.KEY,{}).get("used",[]).size()+int(s.get("practice_points",0)),"practice_points":int(s.get("practice_points",0)),"achievement_points":int(s.get("achievement_points",0)),"draught_points":s.get(Draught.KEY,{}).get("used",[]).size(),"alloc":s.alloc.duplicate(),"fixed":fixed,"bonus":bonus,"schools":schools.duplicate(true),"reset_today":s.reset_day==_day() and int(s.reset_count)>0,"message":("超过已核实的%d级，只保留已核实等级的成长，不耽误战斗。"%level) if actual_level>level else "只改变第一主角的基础面板，不更换门派、职业技能或宠物。"}
 func status(p:Dictionary,optional_school:int=1)->Dictionary:
 	var r=_read(p,optional_school);if not r.ok:return r
 	var s=r.s;var achieved=Achievement.points(p)
 	if achieved<0:return fail("成就点收据无效。")
-	_project(s,int(p.level),achieved);var v=_view(s,r.enabled,int(p.level))
+	var practiced=Practice.free_total(p)
+	if practiced<0:return fail("真实历练自由点收据无效。")
+	_project(s,int(p.level),achieved,practiced);var v=_view(s,r.enabled,int(p.level))
 	var role=Birth.get_role(p);v.school_locked=not role.is_empty()
 	v.legacy_template=v.school_locked and int(role.school_id)!=int(s.school)
 	return v
@@ -195,12 +203,14 @@ func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
 	var r=_read(p,int(option));if not r.ok:return r
 	var s:Dictionary=r.s;var level=int(p.level);var mode=details.get("mode","manual");var achieved=Achievement.points(p)
 	if achieved<0:return fail("成就点收据无效。")
+	var practiced=Practice.free_total(p)
+	if practiced<0:return fail("真实历练自由点收据无效。")
 	if op=="enable":
 		if (not role.is_empty() and int(option)!=int(role.school_id)) or r.enabled or not group.has(int(option)) or mode not in ["auto","manual"]:return fail("当前不可重新启用配点。")
-		s.mode=mode;_project(s,level,achieved)
+		s.mode=mode;_project(s,level,achieved,practiced)
 	else:
 		if not r.enabled:return fail("先为第一主角选择配点模板。")
-		_project(s,level,achieved)
+		_project(s,level,achieved,practiced)
 		match op:
 			"mode":
 				if mode not in ["auto","manual"] or mode==s.mode:return fail("配点模式没有变化。")
@@ -235,7 +245,9 @@ func permanent_draught(p:Dictionary,id:String)->Dictionary:
 	if not r.enabled or Draught.owner(p).is_empty():return fail("先启用正式人物的原配点模板。")
 	var achieved=Achievement.points(p)
 	if achieved<0:return fail("成就点收据无效。")
-	var s=r.s;_project(s,int(p.level),achieved)
+	var practiced=Practice.free_total(p)
+	if practiced<0:return fail("真实历练自由点收据无效。")
+	var s=r.s;_project(s,int(p.level),achieved,practiced)
 	var granted=Draught.grant(s,Draught.owner(p),"hero",id)
 	if not granted.ok:return granted
 	var next=granted.record;next.reserve+=1

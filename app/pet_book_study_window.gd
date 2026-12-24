@@ -4,18 +4,18 @@ const B=preload("res://game/pet_book_study.gd")
 const N=preload("res://game/pet_nickname.gd")
 const Reader=preload("res://world/source_reader.gd")
 var p={};var key="";var ledger;var root_path="";var writer:Callable;var api=B.new();var source;var reader=Reader.new()
-var native_core;var gear={};var imgs={};var picked="";var ticket=0;var header:Label;var info:Label;var result:Label;var study:Button;var row:HBoxContainer;var opts={};var own_slots:Label
+var native_core;var gear={};var imgs={};var picked="";var ticket=0;var header:Label;var info:Label;var result:Label;var study:Button;var row:GridContainer;var opts={};var own_slots:Label
 func new_label(t:String,parent)->Label:
 	var n=Label.new();n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;n.text=t;parent.add_child(n);return n
 func close():
 	api.cancel();hide();queue_free()
 func open(profile:Dictionary,id:String,birth,path:String,save:Callable,core=null):
 	native_core=core;p=profile;key=id;ledger=birth;root_path=path;writer=save;source=B.source(path)
-	title="学习技能 · 幻兽兽诀";exclusive=true;transient=true;size=Vector2i(548,375)
+	title="学习技能 · 幻兽兽诀";exclusive=true;transient=true;size=Vector2i(575,440)
 	var m=MarginContainer.new();add_child(m);m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]:m.add_theme_constant_override("margin_"+edge,12)
 	var v=VBoxContainer.new();m.add_child(v);header=new_label("",v);own_slots=new_label("",v)
-	new_label("可学兽诀（一级）",v);row=HBoxContainer.new();v.add_child(row);info=new_label("",v);info.custom_minimum_size.y=70;result=new_label("装备、星级和内丹不因浏览本窗改变。",v);result.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	new_label("可学兽诀（一级）",v);row=GridContainer.new();row.columns=3;v.add_child(row);info=new_label("",v);info.custom_minimum_size.y=70;result=new_label("装备、星级和内丹不因浏览本窗改变。",v);result.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var bar=HBoxContainer.new();v.add_child(bar);study=Button.new();study.name="ConfirmPetBook";bar.add_child(study);study.pressed.connect(confirm)
 	var close_=Button.new();close_.text="关闭";bar.add_child(close_);close_.pressed.connect(close);close_requested.connect(close)
 	if source!=null:

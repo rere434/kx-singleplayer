@@ -6,6 +6,8 @@ const Reader=preload("res://world/source_reader.gd")
 const Db=preload("res://runtime/content_db.gd")
 const Refine=preload("res://game/mineral_refining.gd")
 const Production=preload("res://game/production_tools.gd")
+const Profession=preload("res://game/harvest_profession.gd")
+const Compare=preload("res://quests/bamboo_trial/trial.gd")
 const KEY="singleplayer_raw_collection"
 const CFG="res://rules/raw_collection.json"
 const LOCAL="user://raw_collection.local.json"
@@ -31,6 +33,8 @@ var settings={}
 var seals={}
 var production=Production.new()
 var production_ready=false
+var profession=Profession.new()
+var profession_ready=false
 static func config()->Dictionary:
 	var b=JSON.parse_string(FileAccess.get_file_as_string(CFG))
 	if not b is Dictionary or b.get("schema")!="kx.raw-collection/1":return {}
@@ -61,7 +65,7 @@ func _source_text(path:String,max_bytes:int=16777216)->String:
 	seals[path]=FileAccess.get_sha256(f)
 	return codec._decode(a,codec._utf8_probe(a)).trim_prefix("\uFEFF")
 func prepare(root:String,inspect_only:bool=false)->bool:
-	production=Production.new();production_ready=false
+	production=Production.new();production_ready=false;profession=Profession.new();profession_ready=false
 	source=root;reader.open(root);codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));settings=config();seals.clear();raw={};tools={};items={};pet_types={};zone="";domain="";signature=""
 	if settings.is_empty() or (not settings.enabled and not inspect_only):return bad("采集规则未启用或调参有错。")
 	var t=_source_text("ini/RawMaterialsInfo.dat")
@@ -149,6 +153,7 @@ func prepare(root:String,inspect_only:bool=false)->bool:
 	# Extra native variants are separately signed; existing base materials
 	# keep their original source signature and old slot compatibility.
 	production_ready=production.prepare(root)
+	profession_ready=profession.prepare(root,signature)
 	reason="七原资源、三原工具、七原成品和建造令已核对。"
 	return true
 func fresh()->bool:
@@ -187,14 +192,54 @@ func tool_for(k:String,p:Dictionary={})->String:
 	return held if production_ready and production.rows.has(held) else Production.BASE_IDS[kind]
 func tool_info(id:String)->Dictionary:
 	return production.rows[id] if production_ready and production.rows.has(id) else tools.get(id,{})
+func profession_snapshot(p:Dictionary)->Dictionary:
+	return {"source":profession.sig,"policy":profession.policy.duplicate(true),"receipt":p.get(Profession.KEY,{}).duplicate(true)}
+func profession_display(p:Dictionary)->String:
+	if profession.policy.is_empty() or profession.policy!=Profession.config():return "采集职业参数无效/已变；请重开工作窗口。"
+	if not profession_ready:return "原双采集职业资料未齐；兼容工作不记假职业。"
+	var d=profession.inspect(p)
+	if d.is_empty():return "原职业来源或成长账未核；未给予新等级。"
+	var text=[]
+	for c in ["4001","3001"]:
+		var s=profession.status(p,c,d)
+		var name=Profession.NAMES[c]
+		if int(s.rank)==0:text.append(name+" 未取资格（原人物Lv30，首次实际工作）")
+		elif int(s.rank)==10:text.append(name+" Lv10；本机累计%d"%int(s.xp))
+		else:text.append("%s Lv%d · 职业经验%d/%d（下档人物Lv%d）"%[name,int(s.rank),int(s.xp),int(s.next),int(s.hero)])
+		if int(s.effective)<int(s.rank):text[-1]+="；现在有效Lv%d"%int(s.effective)
+	var budget=profession.record_budget(d.stats,d.ledger.events.size(),int(settings.batch_units))
+	text.append("成长流水 %d/%d（余%d；已达10级后只采材料，不新增流水）"%[budget.used,Profession.MAX_EVENTS,budget.remaining])
+	if profession.policy.enabled:
+		if budget.insufficient:text.append("警告：按单次最大批量及现XP，双职业至Lv10至少仍需%d条，现容量不足。可调整本机XP/阈值；人物仍需到120级，少量采集可能需更多条。不追补旧经验。"%budget.needed)
+		if budget.near:text.append("流水接近或已满：未满级严格模式无法再记新成长，兼容模式可继续只采材料；不会清除旧记录。")
+	return ("严格职业门槛" if profession.policy.strict_tool_level else "本机兼容旧工具")+"　"+("成长已关闭" if not profession.policy.enabled else "新工作记职业") +"\n"+"\n".join(text)
+func profession_tool(p:Dictionary,kind:String,req:int)->Dictionary:
+	var c=Profession.family_prof(kind)
+	if c=="":return {"ok":true,"notice":""}
+	if profession_ready and not profession.fresh(false):return no("原职业资料发生变化，请重开工具窗口。")
+	return profession.upgrade_notice(p,c,req)
+func profession_uid(p:Dictionary,tool:String)->String:
+	var f=Production.family(tool)
+	var rec=p.get(Production.KEY,{}).get("families",{}).get(f,{})
+	if rec.has("uid"):return str(rec.uid)
+	return "legacy_"+tool if tool in ["811010","812010"] else ""
 func upgrade_quote(p:Dictionary,kind:String,op:String)->Dictionary:
 	var s=ledger(p)
 	if s.is_empty() or not production_ready:return no("原生产工具升级谱/保管未核定。")
-	return production.quote(p,kind,op,int(settings.price_divisor),cargo_total(s))
+	var q=production.quote(p,kind,op,int(settings.price_divisor),cargo_total(s))
+	if not q.ok or kind=="840":return q
+	var check=profession_tool(p,kind,int(q.target_tool.req))
+	if not check.ok:return no(check.message+"　严格选项不会让唯一工具不可逆升到暂不能使用的等级。")
+	q.profession=check
+	return q
 func upgrade(p:Dictionary,q:Dictionary,now:int)->Dictionary:
 	var s=ledger(p)
 	if s.is_empty() or not production_ready or not fresh():return no("原采集源或实际货物变更，未升级。")
-	return production.apply(p,q,cargo_total(s),now)
+	var current=upgrade_quote(p,str(q.get("kind","")),str(q.get("op","")))
+	if not current.ok or not Compare.same_data(q,current):return no("职业条件、旧工具、费用或档已变，未升级。")
+	if q.get("kind")!="840" and profession_ready and not profession.fresh():return no("职业原资料已变，旧工具保留。")
+	var offer=q.duplicate(true);offer.erase("profession")
+	return production.apply(p,offer,cargo_total(s),now)
 func fee(k:String)->int:return ceili(float(tools[k].price)/settings.price_divisor) if tools.has(k) else -1
 func cargo_total(state:Dictionary)->int:
 	var n=0
@@ -218,7 +263,12 @@ func eligibility(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 	var st=ledger(p)
 	if st.is_empty() or not raw.has(k) or site.is_empty() or now<int(st.get("last",0)):return no("资料、存档或本机时间不正确。")
 	var tool=tool_for(k,p)
-	if p.inventory.get(tool,0)!=1 or p.level<tool_info(tool).req:return no("请先持有对应原铁镐/铁斧。")
+	# Existing one-tool local practice preserves its old basic hero floor in
+	# compatibility mode. The actual profession requirement is checked by the
+	# explicit strict option, never inferred from hero level.
+	if p.inventory.get(tool,0)!=1 or p.level<tool_info(tool).req:return no("请先持有对应原铁镐/铁斧（旧兼容工作最低条件）。")
+	var gate=profession.work_rule(p,Profession.MATERIAL[k],int(tool_info(tool).req),false)
+	if not gate.ok:return no(gate.message)
 	if int(st.until.get(site,0))>now:return no("此本机资源点仍在恢复。")
 	var free=capacity(p)-cargo_total(st)
 	if free<1:return no("原料装载已满。先运到加工点。")
@@ -227,12 +277,19 @@ func gather(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 	var st=ledger(p);var e=eligibility(p,k,site,now)
 	if not e.ok:return e
 	if not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("原资源/工具/调参在工作期间变化；不发物。")
+	if profession_ready and not profession.fresh():return no("工作期间原双职业来源或调参已改变，未发本次工作物料。")
 	var n=p.duplicate(true)
 	# Retain only still-effective cooldowns; elapsed old records cannot grant a second receipt.
 	for x in st.until.keys():
 		if int(st.until[x])<=now:st.until.erase(x)
 	st.cargo[k]=int(st.cargo.get(k,0))+e.units;st.until[site]=now+settings.respawn_seconds;st.last=now;n[KEY]=st
-	return {"ok":true,"profile":n,"message":"已装入 %s %d单位原料；去另一处本机加工点。"%[raw[k].name,e.units]}
+	var info="原双职业资料未齐；此次本机兼容工作不记假职业。"
+	if profession_ready:
+		var id=tool_for(k,p)
+		var record=profession.stage(p,n,k,site,e.units,now,id,profession_uid(p,id))
+		if not record.ok and profession.policy.strict_tool_level:return no(record.message+" 未发本次工作物料。")
+		info=str(record.message)
+	return {"ok":true,"profile":n,"message":"已装入 %s %d单位原料；去另一处加工。%s"%[raw[k].name,e.units,(" "+info if info!="" else "")]}
 func process_cargo(p:Dictionary,now:int,kind:int=0)->Dictionary:
 	var st=ledger(p)
 	if kind not in [0,1,2] or st.is_empty() or st.cargo.is_empty() or now<int(st.last) or not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("未装原料、时间异常或来源已变。")

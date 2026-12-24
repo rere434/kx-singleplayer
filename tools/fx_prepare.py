@@ -77,6 +77,13 @@ for grade in range(1,10):
  key='6101385' if grade==1 else f'6101385:{grade}'
  STATUS_SPECS[key]=(f'6101385{grade:02d}','eud_skill_62101901_persist_3','NULL','0')
 
+# Fortitude V raw status says 2, unlike the independent description.
+# The source media exact check uses the raw status duration, not the local
+# selected gameplay policy. No original icon/card is claimed.
+for grade, turns in enumerate((2,2,2,2,2,3,3,3,3),1):
+ key='6101363' if grade==1 else f'6101363:{grade}'
+ STATUS_SPECS[key]=(f'6101363{grade:02d}','magic600_2','NULL',str(turns))
+
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
  path=choose(root,'ini/sdb_tsv/SkillStatus.tsv')
@@ -251,7 +258,7 @@ def main():
   formation=formation_media_audit(root,a.extra_fx,dirs=dirs) if a.formation_media_only else {}
  except (OSError,ValueError,UnicodeError) as err:p.error(str(err))
  audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
- routes={};spring_source={};spring_seen=set();spring_duplicate=False;venom_source={};venom_seen=set();venom_duplicate=False;idset=set(FORMATION_ROOTS) if a.formation_media_only else set(a.skills or []);needed=set()
+ routes={};spring_source={};spring_seen=set();spring_duplicate=False;venom_source={};venom_seen=set();venom_duplicate=False;fortitude_source={};fortitude_seen=set();fortitude_duplicate=False;idset=set(FORMATION_ROOTS) if a.formation_media_only else set(a.skills or []);needed=set()
  magic=choose(root,'ini/sdb_tsv/MagicType.tsv')
  if magic is None:p.error('no previously prepared MagicType.tsv in selected resource root')
  with magic.open(encoding='utf-8-sig') as f:
@@ -268,6 +275,9 @@ def main():
    if sid=="6101362":
     if lv in venom_seen:venom_duplicate=True
     venom_seen.add(lv);venom_source[lv]=r
+   if sid=="6101363":
+    if lv in fortitude_seen:fortitude_duplicate=True
+    fortitude_seen.add(lv);fortitude_source[lv]=r
 
  if not a.formation_media_only and idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
  # Static selection is frozen from the actual Godot source admission (not a
@@ -308,7 +318,19 @@ def main():
    if any(source_row.get(k)!=v for k,v in expected_fields.items()) or recipe['actions']!=expected_venom_actions or recipe['sounds']!={'attack':'sound/skill-xds.wav'} or len(recipe['groups'])!=4 or {(g['field'],g['name'],g['phase'],g['anchor']) for g in recipe['groups']}!=expected_venom_groups:
     break
    venom_keys.add(key)
+ # Independent fortitude source candidate; not a human school rank.
+ fortitude_keys=set()
+ fortitude_status=status_dependencies(root,{'6101363'})
+ if not fortitude_duplicate and set(fortitude_source)=={str(n) for n in range(1,10)} and len(fortitude_status)==9:
+  expected_fortitude_actions={'bHasIntone':'0','uIntoneAction':'401','uIntoneDelay':'0','bHasAtk':'1','uAtkAction':'950','uAtkDelay':'0','bHasFly':'0','uFlyIndex':'0','bHasHit':'1','uHitAction':'0','uHitCount':'1','uHitInterval':'0','bHasBack':'0','uBackAction':'0','uTimeDelayBeforeStart':'0','uNextDelay':'1000'}
+  expected_fortitude_groups={('strAtkEffect','be_reduceestate','attack','caster'),('strHitEffect','eccboppofft_4','hit','target')}
+  for n in range(1,10):
+   row=fortitude_source[str(n)];key=f'6101363:{n}';recipe=routes[key]
+   expected={'dwCostMp':str(800+100*n),'dwCostHp':'0','dwCostGp':'0','uTarget':'10','uArea':'0','uSort':'1002','strUsrOrPet':'E','nUsingType':'1','strNameEffect':'MagicName_6101363'}
+   if any(row.get(k)!=v for k,v in expected.items()) or recipe['actions']!=expected_fortitude_actions or recipe['sounds'] or len(recipe['groups'])!=2 or {(g['field'],g['name'],g['phase'],g['anchor']) for g in recipe['groups']}!=expected_fortitude_groups:break
+   fortitude_keys.add(key)
  if a.admitted_only:
+  for k in fortitude_keys: needed.update(x['name'] for x in routes[k]['groups'])
   for k in venom_keys: needed.update(x['name'] for x in routes[k]['groups'])
   for k in spring_keys: needed.update(x['name'] for x in routes[k]['groups'])
   idset={k.partition(':')[0] for k in active_keys}
@@ -316,7 +338,7 @@ def main():
  else:
   for k,r in routes.items():
    if not idset or k.partition(':')[0] in idset:needed.update(x['name'] for x in r['groups'])
- admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'independent_owned_pet_heal_source_ranks':len(spring_keys) if a.admitted_only else 0,'independent_owned_pet_venom_source_ranks':len(venom_keys) if a.admitted_only else 0,'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
+ admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'independent_owned_pet_heal_source_ranks':len(spring_keys) if a.admitted_only else 0,'independent_owned_pet_venom_source_ranks':len(venom_keys) if a.admitted_only else 0,'independent_owned_pet_fortitude_source_ranks':len(fortitude_keys) if a.admitted_only else 0,'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
 
  # Exact source model/action 401 associations for Bamboo Trial and verified
  # local tribulation replacement bodies (not a reconstructed original roster).
@@ -339,6 +361,7 @@ def main():
   # Independent native pet passive is not a school admission statistic.
   # Runtime separately validates species, rank, payment and original body.
   status.update(status_dependencies(root,{'6101385'}))
+  status.update({k:v for k,v in fortitude_status.items() if (k if ':' in k else k+':1') in fortitude_keys})
  for refs in status.values():needed.update(refs)
  selected_routes=(r for key,r in routes.items() if key in active_keys) if a.admitted_only else (r for key,r in routes.items() if not idset or key.partition(':')[0] in idset)
  indices={r['actions']['uFlyIndex'] for r in selected_routes if r['actions']['bHasFly']=='1' and r['actions']['uFlyIndex'].isdecimal() and int(r['actions']['uFlyIndex'])>0}

@@ -104,6 +104,8 @@ func _reject(result: Dictionary, code: String, msg: String) -> Dictionary:
 ## Safety applies to the offline donor, not an eligibility claim about the original server.
 ## Compare roster keys and immutable UIDs, never visible names, art or species alone.
 static func donor_guard(profile:Dictionary,key:String,pet:Dictionary)->Dictionary:
+	var pact=preload("res://game/pet_soul_pact.gd").protection(profile,pet)
+	if pact!="":return {"code":"blood_pact","message":pact}
 	if pet.get("deployed",true)!=false or pet.get("field_slot","")!="":return {"code":"deployed","message":"出阵伙伴受保护，不能作为副宠。"}
 	var roster=profile.get("pets")
 	if not roster is Dictionary or not roster.has(key) or roster[key]!=pet:return {"code":"identity","message":"副宠的名册个体已变，未消耗。"}

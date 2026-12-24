@@ -1,0 +1,10 @@
+extends SceneTree
+const Facts=preload("res://game/active_practice_facts.gd")
+const Rec=preload("res://game/active_practice_record.gd")
+const Model=preload("res://game/active_practice.gd")
+const Hero=preload("res://game/hero_growth.gd")
+const Cook=preload("res://game/cooking.gd")
+const CookHost=preload("res://world/cooking_host.gd")
+const PointsPage=preload("res://app/hero_points_page.gd")
+const Page=preload("res://app/active_practice_page.gd")
+const Main=preload("res://app/main.gd")

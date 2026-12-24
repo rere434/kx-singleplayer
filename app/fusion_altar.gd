@@ -168,6 +168,15 @@ func rebuild():
 			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
 	txt(lead,"%s　Lv.%s　★ %s"%[preload("res://game/pet_nickname.gd").display(pet,str(pet.get("name","未选"))),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
+	if host.profile.has("local_pet_soul_pact_v1") and pet.get("birth6") is Dictionary:
+		var pact=preload("res://game/pet_soul_pact.gd").ledger(host.profile)
+		var actual=pact.get("states",{}).get(pet.birth6.get("uid",""),{})
+		if actual.get("state","free")!="free":
+			var pending=actual.state=="pending";var line=pad(lead,true,4)
+			var mark=preload("res://app/breeder_art.gd").frame(host.source,"PetAnima_UnchainIcon" if pending else "PetAnima_lockedIcon",0,"data/interface/petanima/"+("unchainiconnormal.dds" if pending else "lockediconnormal.dds"))
+			if mark:
+				var icon=TextureRect.new();icon.texture=mark;icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.custom_minimum_size=Vector2(12,12);line.add_child(icon)
+			var badge=txt(line,("血契待解 · "+Time.get_datetime_string_from_unix_time(int(actual.due),true)+" UTC") if pending else "已签订血契 · 不能作为副宠",13,ROSE);badge.name="VerifiedPetPactStatus"
 	var recorded=LocalStar.saved(pet)
 	if not recorded.is_empty():
 		txt(lead,"已确认本机初值 %d分 / %d★；本机门槛 %d★"%[recorded.score,recorded.stars,LocalStar.effective(pet)],13,BLUE)

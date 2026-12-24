@@ -34,6 +34,7 @@ class Ring extends Control:
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
 var pet_core
+var achieve_win:Window;var achieve_btn:Button
 var book_window:Window
 var book_button:Button
 var rename_button:Button
@@ -274,6 +275,7 @@ func build_roster():
 	pet_picker=make_picker(listbox,3);pet_picker.size_flags_vertical=SIZE_EXPAND_FILL;pet_picker.fixed_column_width=72;pet_picker.fixed_icon_size=Vector2i(44,44);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
 	rename_button=button("幻兽改名",_rename_individual,listbox);rename_button.name="RenameOwnedPet"
 	book_button=button("兽诀技能",_open_book,listbox);book_button.name="OpenPetBookStudy"
+	achieve_btn=button("幻兽成就",_pet_skill_achievements,listbox);achieve_btn.name="OpenOwnedSkillAchievements"
 
 	deputy_button=button("登记为候补副将",_deputy,listbox);first_button=button("登记第一梯队",_first.bind(0),listbox)
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
@@ -626,6 +628,7 @@ func render_details():
 	first_button.tooltip_text="可手动召唤替换主战位；不自动接替阵亡主将。不占两个常驻席。先撤下副将或常驻出阵。"
 	deputy_button.text="撤下第%d副将"%(picked_vice+1) if picked_vice>=0 else "登记为候补副将"
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
+	if achieve_btn!=null:achieve_btn.disabled=p.is_empty() or not persist_profile.is_valid() or not preload("res://game/pet_skill_achievements.gd").on()
 	if book_button!=null:book_button.disabled=p.is_empty() or not persist_profile.is_valid() or not preload("res://game/pet_book_study.gd").settings().get("enabled",false)
 	if rename_button!=null:rename_button.disabled=p.is_empty() or not persist_profile.is_valid() or not preload("res://game/pet_nickname.gd").settings().get("enabled",false)
 	care_button.disabled=p.is_empty() or not persist_profile.is_valid()
@@ -653,6 +656,11 @@ func render_details():
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
 
+func _pet_skill_achievements()->void:
+	if not attached or not persist_profile.is_valid() or tab_idx!=2 or not user_profile.pets.has(picked_pet) or is_instance_valid(achieve_win):return
+	achieve_win=preload("res://app/pet_skill_achievements_window.gd").new();add_child(achieve_win)
+	achieve_win.changed.connect(func(msg):refresh();status.text=msg)
+	achieve_win.open(user_profile,picked_pet,birth_ledger,root_path,persist_profile)
 func _open_book()->void:
 	if not attached or not persist_profile.is_valid() or tab_idx!=2 or not user_profile.pets.has(picked_pet) or is_instance_valid(book_window):return
 	book_window=preload("res://app/pet_book_study_window.gd").new();add_child(book_window)

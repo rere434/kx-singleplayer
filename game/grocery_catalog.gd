@@ -2,6 +2,7 @@ extends RefCounted
 ## Reads two owner-provided plaintext tables. Never loads an item script or substitutes a similar ID.
 const Incense=preload("res://game/avoid_incense.gd")
 const ReturnScroll=preload("res://game/return_scroll.gd")
+const Tool=preload("res://game/production_tools.gd")
 const DB=preload("res://runtime/content_db.gd")
 const STOCK=["1000000","1000010","1000020","1001000","1001010","1001020","2010014","8003040","8003041","2001381","8000022","8000023","811010","811020","812010","812020"]
 const POTIONS={"1000000":["跌打药","hp",600,10],"1000010":["金创药","hp",1500,5],"1000020":["续命露","hp",3000,5],"1001000":["回灵药","mp",300,5],"1001010":["还灵水","mp",800,5],"1001020":["凝神露","mp",1500,5]}
@@ -54,13 +55,24 @@ func read(path:String)->bool:
 		if rows.has(id) or a.size()!=header.size() or a[col.szName].is_empty():return fail("货位物品记录不完整、重复或无名："+id)
 		var is_potion=POTIONS.has(id)
 		var row={"id":id,"name":a[col.szName],"category":a[col.strTypeDesc],"reason":"仅陈列：原用途或交易条件未在本机实现。","uPrice":0,"usRequiredLevel":0}
-		if is_potion:
+		if Tool.SHOP0.has(id):
+			var t=Tool.SHOP0[id]
+			var good=STOCK[int(t[5])]==id and a[col.szName]==t[0] and a[col.strTypeDesc]=="物品说明" and a[col.uPrice]==str(t[1]) and a[col.usRequiredLevel]==str(t[2]) and a[col.unAttrValueAdd_5]==str(t[3]) and a[col.uAmountLimit]==str(t[4]) and a[col.ucPackNumLimit]=="0" and a[col.ucUseRule]=="0" and a[col.unMonopoly]=="0" and a[col.uIDAction]=="0"
+			for k in PRICE_FIELDS:good=good and a[col[k]]=="0"
+			if good:row.merge({"kind":"production_tool","stack":1,"uPrice":t[1],"reason":"","profession_req":t[2],"effect":t[3]},true)
+			else:row.reason="原货位或工具规格与用途不符；仅陈列。"
+		elif is_potion:
 			var fact=POTIONS[id];var good=a[col.szName]==fact[0] and a[col.strTypeDesc]=="药品" and a[col.ucUseRule]=="2" and a[col.uAmountLimit]=="1" and a[col.ucPackNumLimit]==str(fact[3])
 			for k in ZERO+PRICE_FIELDS:good=good and a[col[k]]=="0"
 			var hp=a[col.unAttrValueAdd_0];var mp=a[col.unAttrValueAdd_1];var silver=a[col.uPrice]
 			good=good and hp==str(fact[2] if fact[1]=="hp" else 0) and mp==str(fact[2] if fact[1]=="mp" else 0) and silver.is_valid_int() and silver==str(int(silver)) and int(silver)>0 and int(silver)<=1000000
 			if good:row.merge({"stat":fact[1],"amount":fact[2],"stack":fact[3],"uPrice":int(silver),"reason":""},true)
 			else:row.reason="本机版本的名称、药效、限制或价格未通过校验；不买也不用。"
+		elif preload("res://game/pet_soul_pact.gd").NAMES.has(id):
+			var record={}
+			for k in col:record[k]=a[col[k]]
+			if preload("res://game/pet_soul_pact.gd").table_row(record,id) and preload("res://game/pet_soul_pact.gd").source_sig(root)!="":row.merge({"kind":"pet_pact","stack":1,"uPrice":300000,"reason":""},true)
+			else:row.reason="本机血契资料不符，仅陈列。"
 		elif BIND_SYMBOLS.has(id):
 			var fact=BIND_SYMBOLS[id];var good=a[col.szName]==fact[0] and a[col.strTypeDesc]==fact[1] and a[col.strDesc].contains(fact[2]) and a[col.ucUseRule]=="0" and a[col.uAmountLimit]=="1" and a[col.ucPackNumLimit]=="0" and a[col.unMonopoly]=="96" and a[col.uPrice]=="1"
 			for k in ZERO+PRICE_FIELDS:

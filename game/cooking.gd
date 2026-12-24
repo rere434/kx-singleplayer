@@ -6,6 +6,7 @@ const Pantry=preload("res://game/personal_depot_tabs.gd")
 const Role=preload("res://game/role_creation.gd")
 const GradeSource=preload("res://game/cooking_levels.gd")
 const ChefOfficer=preload("res://game/cooking_office.gd")
+const Practice=preload("res://game/active_practice_record.gd")
 const BUN="2008338"
 const BUN_XP=10000
 const CAP=1000000000
@@ -163,9 +164,12 @@ func ledger(p:Dictionary)->Dictionary:
 	for key in v.learned:
 		var row=v.learned[key]
 		if not key is String or not integer(key,1,999999) or not row is Dictionary or row.size()!=2 or not Role._exact_int(row.get("level"),1,10) or not Role._exact_int(row.get("xp"),0,100000000):return {}
-	var qty={}
+	var qty={};var actual_practice_score=-2
 	for plate in v.plates:
-		if not plate is Dictionary or plate.size()!=2 or not plate.get("item") is String or not integer(plate.item,4250000,4259999) or not Role._exact_int(plate.get("expires"),1,4102444800):return {}
+		if not plate is Dictionary or plate.size() not in [2,3] or not plate.get("item") is String or not integer(plate.item,4250000,4259999) or not Role._exact_int(plate.get("expires"),1,4102444800):return {}
+		if plate.size()==3:
+			if actual_practice_score==-2:actual_practice_score=Practice.cooking_score(p)
+			if actual_practice_score<1 or not Role._exact_int(plate.get("practice_score_bonus"),1,mini(50,actual_practice_score)):return {}
 		qty[plate.item]=int(qty.get(plate.item,0))+1
 	for k in qty:
 		if not Role._exact_int(p.inventory.get(k),qty[k],999999):return {}
@@ -283,16 +287,24 @@ func finish(p:Dictionary,site:String,offices=null)->Dictionary:
 	var snap=j.get("chef_office",{})
 	var applied=snap if settings.allow_office_chef and ChefOfficer.verify(p,offices,snap) else {}
 	var extra_prof=ChefOfficer.extra(int(r.profession),applied);var extra_skill=ChefOfficer.extra(int(r.skill),applied)
+	var score_bonus=0
 	if items[r.product].dish:
 		if l.plates.size()>=64:return no("菜肴太多，先处理背包内的成菜。")
-		l.plates.append({"item":r.product,"expires":int(j.fresh_until)+int(applied.get("fresh_seconds",0))})
+		score_bonus=Practice.cooking_score(p)
+		if score_bonus<0:return no("真实特殊属性历练收据异常；原订单保留，不发伪评分。")
+		var plate={"item":r.product,"expires":int(j.fresh_until)+int(applied.get("fresh_seconds",0))}
+		# The actual 5670 wording gives +1 per allocated point among five
+		# exact IDs. Total original dish score is not known: record only this
+		# verified additive component, separate from XP/price/expiry.
+		if score_bonus>0:plate.practice_score_bonus=score_bonus
+		l.plates.append(plate)
 	l.job={};var earned=mini(CAP-int(l.profession_xp),int(r.profession)+extra_prof);l.profession_xp+=earned;l.cuisine_xp[str(r.cuisine)]+=earned
 	var skill=l.learned[j.id]
 	skill.xp=mini(100000000,int(skill.xp)+r.skill+extra_skill)
 	# Source's threshold is interpreted as progress at the current recipe level; never jump a missing level.
 	if skill.level<10 and r.next_xp>0 and skill.xp>=r.next_xp and recipes[j.id].has(int(skill.level)+1):
 		skill.xp-=r.next_xp;skill.level=int(skill.level)+1
-	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，%s厨师经验+%d。"%( [r.name,r.skill+extra_skill,CUISINES[r.cuisine],earned] )+ChefOfficer.benefit_text(applied)+(" 任命原源或同一宠不再有效，本次只发原基础经验。" if not snap.is_empty() and applied.is_empty() else ""))
+	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，%s厨师经验+%d。"%( [r.name,r.skill+extra_skill,CUISINES[r.cuisine],earned] )+ChefOfficer.benefit_text(applied)+( " 特殊属性评分增量+%d（未推断原总分）。"%score_bonus if score_bonus>0 else "")+(" 任命原源或同一宠不再有效，本次只发原基础经验。" if not snap.is_empty() and applied.is_empty() else ""))
 	out.profile.inventory[r.product]=int(p.inventory.get(r.product,0))+1
 	return out
 func eat(p:Dictionary,index:int,level_xp:int,discard:bool=false)->Dictionary:

@@ -24,6 +24,8 @@ var feed_row:Dictionary={}
 var ball_row:Dictionary={}
 var body_ball_popup:Window
 var raw_facts:Dictionary={}
+const Pact=preload("res://game/pet_soul_pact.gd")
+var pact_window
 var binding_rows:Dictionary={}
 const Gear=preload("res://game/accessory_catalog.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -407,6 +409,7 @@ func _held_egg_name(id:String)->String:
 	if not purchased is Dictionary or not purchased.values().any(func(r):return r is Dictionary and r.get("id")==id):return ""
 	return str(EggPacks.source(source,growth.initials).facts.get(id,{}).get("name",""))
 func _name(id:String)->String:
+	if Pact.NAMES.has(id):return Pact.NAMES[id]
 	if preload("res://game/city_fish_source.gd").EXPECTED.has(id):return preload("res://game/city_fish_source.gd").EXPECTED[id][0]
 	if id==preload("res://game/distilled_crystal.gd").ITEM and not preload("res://game/distilled_crystal.gd").inspect(profile).get("pieces",{}).is_empty():return "圣兽魔晶（提炼记录见幻兽喂食）"
 	if id==Immortal.GRASS:return "幻化幸运草"
@@ -498,7 +501,13 @@ func open_egg_package()->void:
 	var popup=preload("res://app/egg_package_window.gd").new();egg_popup=popup;add_child(popup)
 	popup.opened.connect(func(msg,id):show_purchase(id);state_note.text=msg)
 	popup.open(profile,source,growth.initials,selected,iron_save)
+func open_pact():
+	if not Pact.NAMES.has(selected) or not iron_save.is_valid() or is_instance_valid(pact_window) or growth.initials==null or not Pact.ledger(profile).get("held",{}).get(selected,0) or Pact.source_sig(source)=="":return
+	var w=preload("res://app/pet_soul_pact_window.gd").new();pact_window=w;add_child(w)
+	w.updated.connect(func(msg):receipt_item="";refresh();state_note.text=msg)
+	w.open(profile,source,growth.initials,selected,iron_save)
 func apply_wear()->void:
+	if Pact.NAMES.has(selected):open_pact();return
 	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
@@ -566,7 +575,7 @@ func refresh()->void:
 	for i in PER_PAGE:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
-		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if preload("res://game/city_fish_source.gd").EXPECTED.has(id) or growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or iron.entries.has(id) else "?")
+		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if preload("res://game/city_fish_source.gd").EXPECTED.has(id) or growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or Pact.NAMES.has(id) or iron.entries.has(id) else "?")
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
@@ -633,7 +642,9 @@ func refresh()->void:
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected in [Immortal.BOTTLE,Immortal.COOK_BUN] else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if selected==Immortal.GRASS:
+	if Pact.NAMES.has(selected):
+		wear.text="使用";wear.disabled=not iron_save.is_valid() or not Pact.ledger(profile).get("held",{}).get(selected,0);wear.tooltip_text="右键或使用：选择真实出生个体，确认后只消费一份原物。";clear_wear.disabled=true;detail.text="%s · 不改变幻兽属性。待解约为5天，重新签订需再使用一份原血契。"%Pact.NAMES[selected]
+	elif selected==Immortal.GRASS:
 		wear.disabled=true;clear_wear.disabled=true;detail.text="幻化幸运草 ×%d · 只在真实确认额外幻化时消耗，不直接加经验或次数。"%int(profile.inventory.get(selected,0))
 	elif ExperienceDraught.FACTS.has(selected):
 		var mode=experience_model.cfg.get("mode","guide");wear.disabled=not iron_save.is_valid() or not experience_model.available_item(selected);wear.tooltip_text="战外选择该经验丹实际拥有的个体。";clear_wear.disabled=true
@@ -751,6 +762,7 @@ func refresh()->void:
 		if selected.left(3) in ["811","812","840"]:
 			var tool=raw_facts[selected]
 			tip="原生产工具；探索→地图→挖矿与伐木，在本机加工点升级。不能作战斗装备佩戴。"
+			if selected.left(3) in ["811","812"] and tool.has("req"):tip+="\n原使用需求：%s职业等级%d（非人物等级）。"%["矿工" if selected.begins_with("811") else "伐木",int(tool.req)]
 			if tool.has("quality"):tip+="\nLv%d，%s，%s"%[int(tool.level),preload("res://game/production_tools.gd").QUALITY[int(tool.quality)],("载重%d"%int(tool.capacity)) if selected.begins_with("840") else ("采集效果%d"%int(tool.effect))]
 		elif selected=="2013562":tip="原闲庭小居建造令；探索→地图→本机房屋管理可登记。原房屋实体尚未核验，不冒称已建房。"
 		detail.text="%s　×%d\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),tip]

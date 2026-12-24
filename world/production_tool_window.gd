@@ -35,6 +35,9 @@ func rebuild():
 			txt("未持有 "+{"811":"铁镐","812":"铁斧","840":"运输车"}[kind]);continue
 		var r=m.rows[held]
 		txt("%s　Lv%d　%s　%s"%[r.name,int(r.level),P.QUALITY[int(r.quality)],("原载重%d"%int(r.capacity)) if kind=="840" else ("原采集效果%d"%int(r.effect))],18)
+		if kind!="840":
+			var info=host.model.profession_tool(p,kind,int(r.req))
+			txt(str(info.get("notice",info.get("message","原工具职业条件待核。"))),13)
 		var buttons=HBoxContainer.new();body.add_child(buttons)
 		for op in ["level","quality"]:
 			var to=m.edge(held,op);var btn=Button.new();btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -56,6 +59,7 @@ func request(kind:String,op:String):
 	if not pending.get("ok",false):host.message=str(pending.message);pending={};rebuild();return
 	var q=pending
 	confirm.dialog_text="原%s（%s Lv%d）→ %s（%s Lv%d）；%s。真实消耗%s，保留同时唯一的生产工具UID，不进入人物装备槽。确认继续？"%[q.source_tool.name,P.QUALITY[int(q.source_tool.quality)],int(q.source_tool.level),q.target_tool.name,P.QUALITY[int(q.target_tool.quality)],int(q.target_tool.level),("载重%d→%d"%[int(q.source_tool.capacity),int(q.target_tool.capacity)]) if kind=="840" else ("采集效果%d→%d"%[int(q.source_tool.effect),int(q.target_tool.effect)]),("白碧石1" if q.stone==1 else "%d单机银"%int(q.fee))]
+	if q.has("profession"):confirm.dialog_text+="\n"+str(q.profession.notice)
 	if q.old.is_empty():confirm.dialog_text+=" 旧基础工具首次登记独立本机UID，不另发工具。"
 	confirm.popup_centered(Vector2i(520,225))
 func commit():

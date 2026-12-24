@@ -202,6 +202,7 @@ func open_counter(visit:int)->void:
 	else:
 		page.site_note="已当面拜访%s（原图点 %d,%d）；普通商店与本机行囊的交易为离线适配。"%[r.nickname,r.cell[0],r.cell[1]]
 		if k=="forge_depot":page.system.witness=_still.bind(visit,false)
+		if k=="grocery":page.system.tool_site=_still.bind(visit,false)
 		page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
 		var result=page.setup(profile,source)
 		if not result.get("ok",false):

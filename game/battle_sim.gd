@@ -56,6 +56,7 @@ const PetArt=preload("res://game/pet_arts.gd")
 const PetThorns=preload("res://game/pet_thorns_art.gd")
 const PetSpring=preload("res://game/pet_spring_heal_art.gd")
 const PetVenom=preload("res://game/pet_venom_art.gd")
+const PetFortitude=preload("res://game/pet_fortitude_art.gd")
 var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -249,10 +250,12 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if _school_rows.has(GhostCurse.ID):GhostCurse.mark_source(u,active,_school_rows[GhostCurse.ID])
 			for family_id in Family.FAMILY_IDS:
 				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
+			if PetFortitude.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetFortitude.ID)
 			if PetVenom.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetVenom.ID)
 			if PetSpring.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetSpring.ID) # never inherit the unrelated sample heal or an unearned divine grade
 			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
+			if art.is_empty():art=book.pet_arts.fortitude.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
@@ -388,6 +391,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==PetFortitude.ID and (not PetFortitude.stamp_ok(u,sk) or not CapLayer.set_status(u.duplicate(true),id,int(sk.turns),int(sk.percent),sk.policy.refresh=="replace",PetFortitude.identity_proof(u,sk)).get("ok",false)):return "本宠刚毅之躯实际原本阶、个体或上限账不符。"
 	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal" and not PetSpring.stamp_ok(u,sk):return "本宠春风拂体身份或原本阶不符。"
 	if id==HeavenCut.ID:
@@ -654,11 +658,11 @@ func _advance(e:Array):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
-func _age(u,fresh_array:int=0,fresh_demon:bool=false):
+func _age(u,fresh_array:int=0,fresh_demon:bool=false,fresh_fortitude:bool=false):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
 	Support.age(u)
-	CapLayer.age(u)
+	CapLayer.age(u,PetFortitude.ID if fresh_fortitude else "")
 	Accuracy.age(u)
 	Dual.age(u)
 	ImmortalDemon.age(u,fresh_demon)
@@ -715,7 +719,7 @@ func act(id:String,target:String)->Dictionary:
 		active_order=ActiveProtect.intercept(self,e,u,v)
 		if not active_order.is_empty():v=active_order.by
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false;var fresh_fortitude=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if not active_order.is_empty():e[-1].intended_target=intended.id;e[-1].actual_target=v.id
@@ -740,6 +744,7 @@ func act(id:String,target:String)->Dictionary:
 		"6197191","6197196":Core.cast_recovery(self,e,u,v,sk)
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
 		"6101362":PetVenom.cast(self,e,u,target,sk)
+		"6101363":fresh_fortitude=PetFortitude.cast(self,e,u,sk)
 		"protect":ActiveProtect.install(self,e,u,v)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
@@ -873,7 +878,7 @@ func act(id:String,target:String)->Dictionary:
 			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
-	_age(u,fresh_array,fresh_demon)
+	_age(u,fresh_array,fresh_demon,fresh_fortitude)
 	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))

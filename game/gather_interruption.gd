@@ -26,7 +26,7 @@ static func config()->Dictionary:
 	return c
 static func tool_snapshot(raw,p:Dictionary,k:String)->Dictionary:
 	var id=raw.tool_for(k,p)
-	return {"id":id,"capacity":raw.capacity(p),"receipt":p.get(Raw.Production.KEY,{}).duplicate(true)}
+	return {"id":id,"capacity":raw.capacity(p),"receipt":p.get(Raw.Production.KEY,{}).duplicate(true),"profession":raw.profession_snapshot(p)}
 static func prepare(p:Dictionary,w,raw,root:String,extra:String,slot:String,k:String,site:String,total_ms:int,roll:int)->Dictionary:
 	var c=config()
 	if c.is_empty() or not c.enabled or not Role._exact_int(roll,0,99) or roll>=int(c.chance_percent) or not Role._exact_int(total_ms,2,3600000):return {}

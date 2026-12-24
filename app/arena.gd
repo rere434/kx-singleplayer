@@ -28,6 +28,7 @@ const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
 const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
+const FortitudePresentation=preload("res://fx/pet_fortitude_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
@@ -485,6 +486,10 @@ func _sync_control_layers()->void:
 			if meta.get("status")=="ready" and not meta.get("extra",{}).get("inferMaterialLayers"):
 				var key=uid+":"+native.STATUS+":"+str(_seat_generation.get(uid,0))
 				_trap_layer(key,native.ID,{"name":native.STATUS,"field":"SkillStatus.strStatusEffect","anchor":"target"},_chest(uid),wanted)
+		var fortitude_ref=FortitudePresentation.status_ref(self,u)
+		if not fortitude_ref.is_empty():
+			var key=uid+":"+str(fortitude_ref.name)+":"+str(_seat_generation.get(uid,0))
+			_trap_layer(key,"6101363",fortitude_ref,_chest(uid),wanted)
 		for id in SecondarySchool.lasting_states(u):
 			var rank_=SecondarySchool.state_rank(u,id)
 			var ref=_exact_status_ref(id,rank_)
@@ -1174,6 +1179,9 @@ func play_events(events:Array)->void:
 				if not ref.is_empty():sk_fx._push_layer(tick_skill,ref,_chest(tick_target))
 				_pop(tick_target,text,Color("#dbbaff"),float(slot%3)*13.),[tick_target])
 			continue
+		if s=="6101363":
+			if k=="cast":FortitudePresentation.present(self,events,event_i)
+			continue
 		if s=="6101362" and (e.get("art_scope")=="owned_divine_venom" or VenomPresentation.owned_context(source_state,a)):
 			if k=="cast":VenomPresentation.present(self,events,event_i)
 			elif e.get("phase")=="venom_tick" and VenomPresentation.tick_ok(source_state,actor_sources,e) and actors.has(dst):
@@ -1587,6 +1595,8 @@ func paint(c:Node2D,front:bool):
 		if native_art_label!="":state_labels.append(native_art_label)
 		var venom_label=preload("res://game/pet_venom_art.gd").label(u)
 		if venom_label!="":state_labels.append(venom_label)
+		var fortitude_label=preload("res://game/pet_fortitude_art.gd").label(u)
+		if fortitude_label!="":state_labels.append(fortitude_label)
 		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
 		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))

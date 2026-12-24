@@ -308,6 +308,9 @@ func pet_transfer(p:Dictionary,id:String,inward:bool,now:int,birth)->Dictionary:
 	var src=n.pets if inward else d.pets;var dst=d.pets if inward else n.pets
 	if not src.has(id) or dst.has(id) or cages.has(id):return no("个体不在相应位置或重复编号。")
 	var q=src[id]
+	if inward:
+		var pact=preload("res://game/pet_soul_pact.gd").protection(p,q)
+		if pact!="":return no(pact)
 	if not q is Dictionary or q.get("deployed")!=false or q.has("relief_deputy") or q.has("relief_first_echelon") or q.has("field_slot") or q.get("origin","")=="local_native_starter" or id in ["feed1","pet1","pet2","starter"]:return no("保护开局原生、示范宠、所有主将/出阵/候补位；仅收存经核实的独立储备个体。")
 	var held=office_move_reason(p,id,inward)
 	if held!="":return no(held)

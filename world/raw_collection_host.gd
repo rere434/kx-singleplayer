@@ -35,6 +35,7 @@ var work_btn:Button
 var process_btn:Button
 var permit_btn:Button
 var status:Label
+var profession_line:Label
 var inventory:Label
 var cargo_notice:Label
 var icon:TextureRect
@@ -87,6 +88,7 @@ func setup(hud,world,host):
 	var scroll=ScrollContainer.new();scroll.name="RawWorkScroll";scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;outer.add_child(scroll)
 	var root=VBoxContainer.new();root.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(root)
 	note=text_("读取原资料…",13);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;note.custom_minimum_size=Vector2(470,45);root.add_child(note)
+	profession_line=text_("双采集职业原资料待核",13);profession_line.name="HarvestProfessionStatus";profession_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;profession_line.custom_minimum_size=Vector2(470,52);root.add_child(profession_line)
 	var row=HBoxContainer.new();root.add_child(row)
 	chooser=OptionButton.new();chooser.name="RawType";chooser.size_flags_horizontal=SIZE_EXPAND_FILL;chooser.item_selected.connect(_select);row.add_child(chooser)
 	go=btn("RawWalk","走到资源点",_walk.bind(false));row.add_child(go)
@@ -255,13 +257,19 @@ func _refresh():
 	refine_btn.visible=refine_enabled
 	for b in [buy_pick,buy_axe,buy_cart,tool_upgrade,work_btn,process_btn,permit_btn,refine_btn]: b.disabled=true
 	if not ok:
-		status.text="未开放。";inventory.text="尚无源/地面凭据。";cargo_notice.text="";cargo_notice.hide();return
+		status.text="未开放。";inventory.text="尚无源/地面凭据。";profession_line.text="双采集职业原资料待核";cargo_notice.text="";cargo_notice.hide();return
 	var p=app.profile;var l=model.ledger(p);var now=int(Time.get_unix_time_from_system())
+	profession_line.text=model.profession_display(p)
 	if l.is_empty():status.text="源材料或旧存档不匹配；不进行交易。";cargo_notice.text=preload("res://game/cargo_movement.gd").reason(p);cargo_notice.visible=cargo_notice.text!="";return
 	var node=model.raw[selected];var at_shop=_at(shop);var working=task!="" or pending
 	var cargo=model.cargo_total(l)
 	var left=maxi(0,int(l.until.get(_site(),0))-now)
 	var desc="%s · %d生命 · 单人%dms · 原工具效果%d · 本机预计%.1fs"%[node.name,node.hp,model.cooldown,model.tool_info(model.tool_for(selected,p)).effect,model.duration(selected,p)]
+	var needed=int(model.tool_info(model.tool_for(selected,p)).req)
+	desc+=" · 原%s职业需求Lv%d"%[("矿工" if node.kind==1 else "木工"),needed]
+	var qual=model.profession_tool(p,"811" if node.kind==1 else "812",needed)
+	if not qual.ok:desc+="\n"+str(qual.get("message","职业条件未核"))
+	elif str(qual.get("notice","")).contains("暂无法装备"):desc+="\n"+str(qual.notice)
 	if left>0:desc+=" · 恢复%d秒"%left
 	if pending:desc+="\n原普通战已胜且结算，继续原工作或放弃；未续不发物。"
 	elif working:desc+="\n"+("采集中" if task=="gather" else "加工中")
@@ -274,6 +282,7 @@ func _refresh():
 	tool_upgrade.disabled=working or not at_shop or not model.production_ready or cargo>0
 	refine_btn.disabled=working or not at_shop or cargo>0 or not refine_btn.visible
 	var e=model.eligibility(p,selected,_site(),now)
+	work_btn.tooltip_text=str(e.get("message","")) if not e.ok else ""
 	work_btn.disabled=working or not _at(worker) or not e.ok;process_btn.disabled=working or not at_shop or cargo==0
 	var q=int(model.settings.permit_units);var ore=int(p.inventory.get(model.raw["121"].product,0));var wood=int(p.inventory.get(model.raw["200"].product,0))
 	permit_btn.disabled=working or not at_shop or ore<q or wood<q or p.level<model.settings.permit_level or l.permit or p.inventory.get(model.PERMIT,0)!=0

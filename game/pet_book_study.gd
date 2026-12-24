@@ -12,7 +12,7 @@ var pending={};var serial=0;var bound={}
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func settings()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not p is Dictionary or p.size()!=4 or p.get("schema")!="kx.native-pet-book/1":return {}
+	if not p is Dictionary or p.size()!=5 or p.get("schema")!="kx.native-pet-book/1":return {}
 	p.erase("schema")
 	if FileAccess.file_exists(LOCAL):
 		var f=FileAccess.open(LOCAL,FileAccess.READ);if f==null or f.get_length()>2048:return {}
@@ -20,7 +20,7 @@ static func settings()->Dictionary:
 		for k in d:
 			if not p.has(k):return {}
 			p[k]=d[k]
-	return p if p.enabled is bool and Role._exact_int(p.book_slots,1,6) and p.rounding in ["nearest","floor"] else {}
+	return p if p.enabled is bool and Role._exact_int(p.book_slots,1,6) and p.rounding in ["nearest","floor"] and p.mana_entry in ["keep_current","fill_only_when_full"] else {}
 static func source(root:String):
 	if cached==null or cached.root!=root or not cached.current():
 		var c=S.new()
@@ -107,9 +107,15 @@ static func apply_entry(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledg
 	for bid in eligible.rows:
 		var r=eligible.rows[bid]
 		if u.get("native_shared_passives",{}).has(r.skill):continue # one actual spell, two provenance records, one application
-		var stat=str(r.attr);var start=int(u[stat]);var exact=float(start)*int(r.percent)/100.
+		var stat=str(r.attr)
+		if not Role._exact_int(u.get(stat),0,1000000000):continue
+		if stat=="max_mp" and not Role._exact_int(u.get("mp"),0,int(u[stat])):continue
+		var start=int(u[stat]);var exact=float(start)*int(r.percent)/100.
 		var delta=floori(exact) if cfg.rounding=="floor" else roundi(exact)
 		u[stat]=start+delta
 		if stat=="max_hp":u.hp=mini(int(u.max_hp),int(u.hp)+delta)
+		# Increasing capacity is not a mana potion. Optionally scale ONLY an originally full pool.
+		if stat=="max_mp" and cfg.mana_entry=="fill_only_when_full" and start>0 and int(u.mp)==start:u.mp=u.max_mp
 		proof[r.skill]={"uid":who.uid,"book":bid,"before":start,"after":int(u[stat]),"percent":r.percent,"rank":1}
+		if stat=="max_mp":proof[r.skill].current_mp=int(u.mp);proof[r.skill].policy=cfg.mana_entry
 	if not proof.is_empty():u.book_passives=proof

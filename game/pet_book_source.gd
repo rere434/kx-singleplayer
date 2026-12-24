@@ -3,8 +3,13 @@ extends RefCounted
 ## active status must agree; never qualify an inner core by its similar localized title.
 const DB=preload("res://runtime/content_db.gd")
 const Helper=preload("res://game/native_pet_traits.gd")
-const FILES=["version.dat","ini/EmoneyShop.dat","ini/sdb_tsv/ItemType.tsv","ini/sdb_tsv/MagicType.tsv","ini/MagicExplain.ini","ini/sdb_tsv/SkillStatus.tsv"]
-const REF={"2000017":["6100083","强化生命","HP上限","max_hp",10,"使幻兽自身生命上限提高10%。","可使宠物如沐春风,可使幻兽自身HP上限提高10%"],"2000019":["6100087","强化敏捷","敏捷","spd",5,"使幻兽自身敏捷属性提升5%。","可使幻兽自身敏捷属性提升5%"]}
+const FILES=["version.dat","ini/EmoneyShop.dat","ini/sdb_tsv/ItemType.tsv","ini/sdb_tsv/MagicType.tsv","ini/MagicExplain.ini","ini/sdb_tsv/SkillStatus.tsv","ini/PetSkillSuggest.ini"]
+const REF={
+	"2000017":["6100083","强化生命","HP上限","max_hp",10,"使幻兽自身生命上限提高10%。","可使宠物如沐春风,可使幻兽自身HP上限提高10%",25,"3000128"],
+	"2000019":["6100087","强化敏捷","敏捷","spd",5,"使幻兽自身敏捷属性提升5%。","可使幻兽自身敏捷属性提升5%",25,"3000130"],
+	"2000079":["6101084","强化法力","法力上限","max_mp",5,"使幻兽自身法力上限提高5%。","宠物如沐春风，顿感绵延之活力，可使幻兽自身MP值上限提5%",25,"9200000"],
+	"2000071":["6100085","强化攻击","攻击属性","atk",10,"使幻兽自身攻击属性提升10%。","可以增加幻兽自身攻击属性10%",70,"3000217"],
+	"2000072":["6100086","强化防御","防御属性","def",10,"使幻兽自身防御属性提升10%。","可使自身防御属性增加10%",70,"3000218"]}
 var root="";var db=DB.new();var marks=[];var facts={};var why=""
 func fail(s:String)->bool:why=s;facts={};marks=[];return false
 func current(deep:bool=false)->bool:
@@ -35,7 +40,7 @@ func prepare(base:String)->bool:
 	if not base.is_absolute_path():return fail("未指定本机5670原资料。")
 	for i in FILES.size():
 		var f=db._safe_file(Array(FILES[i].split("/")));var sz=FileAccess.get_size(f) if f!="" else -1
-		if sz<1 or sz>[64,2097152,67108864,33554432,8388608,16777216][i]:return fail("缺失或错误的原表："+FILES[i])
+		if sz<1 or sz>[64,2097152,67108864,33554432,8388608,16777216,262144][i]:return fail("缺失或错误的原表："+FILES[i])
 		marks.append({"path":f,"time":FileAccess.get_modified_time(f),"bytes":sz,"sha":FileAccess.get_sha256(f)})
 	if FileAccess.get_file_as_string(marks[0].path).strip_edges()!="5670":return fail("暂仅核准5670。")
 	var sku={};var sec="";var cat=false
@@ -47,6 +52,14 @@ func prepare(base:String)->bool:
 		if sec=="[Item]" and w.size()==5 and w[0] in REF and w[1]=="305":
 			if w[2]!="16" or w[3]!="0" or w[4]!="null":sku[w[0]]=-100000;continue
 			sku[w[0]]=int(sku.get(w[0],0))+1
+	var can_learn={};var subgroup="";var headers=0
+	for line in FileAccess.get_file_as_bytes(marks[6].path).get_string_from_ascii().split("\n",false):
+		var trimmed=str(line).strip_edges()
+		if trimmed.begins_with("["):subgroup=trimmed
+		elif subgroup=="[CanLearn]" and trimmed.is_valid_int():
+			can_learn[trimmed]=int(can_learn.get(trimmed,0))+1
+		if trimmed=="[CanLearn]":headers+=1
+	if headers!=1:return fail("缺幻兽原可学习标志。")
 	var ids=REF.keys();var spell=[];var sts=[];var wanted={}
 	for bid in ids:
 		var sid=REF[bid][0];spell.append(sid);sts.append(sid+"01");wanted[sid]=true
@@ -56,8 +69,8 @@ func prepare(base:String)->bool:
 	var h=Helper.new();h.c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));var ex=h.sections(FileAccess.get_file_as_bytes(marks[4].path),wanted)
 	for bid in ids:
 		var r=REF[bid];var sid=r[0];var item=items.get(bid,{});var sk=magic.get(sid,{});var st=states.get(sid+"01",{});var exp_=ex.get(sid,{})
-		if not cat or sku.get(bid,0)!=1 or item.get("szName")!="兽诀·"+r[1] or item.get("strTypeDesc")!="技能书" or item.get("uEmoneyPrice")!="25" or not str(item.get("strDesc","")).contains(r[2]) or item.get("uAmountLimit")!="1" or item.get("ucPackNumLimit")!="0" or item.get("uIDAction")!=("3000128" if bid=="2000017" else "3000130") or item.get("ucUseRule")!="4":continue
+		if not cat or can_learn.get(sid,0)!=1 or sku.get(bid,0)!=1 or item.get("szName")!="兽诀·"+r[1] or item.get("strTypeDesc")!="技能书" or item.get("uEmoneyPrice")!=str(r[7]) or not str(item.get("strDesc","")).contains(r[2]) or item.get("uAmountLimit")!="1" or item.get("ucPackNumLimit")!="0" or item.get("uIDAction")!=r[8] or item.get("ucUseRule")!="4":continue
 		if sk!={"uLevel":"1","idBookItem":bid,"strUsrOrPet":"E","dwCostMp":"0","nUsingType":"2","uBatTypeLimit":"1","uSort":"1001"} or exp_.get("Name")!="1级"+r[1] or exp_.get("Explain1")!=r[5] or st.get("strStatusName")!=r[1] or st.get("strStatusDesc")!=r[6]:continue
-		facts[bid]={"id":bid,"name":item.szName,"price":25,"skill":sid,"title":r[1],"attr":r[3],"percent":r[4],"desc":r[5],"sig":(bid+":"+sid+":"+item.szName+":"+str(exp_.Explain1)+":"+st.strStatusDesc).sha256_text()}
+		facts[bid]={"id":bid,"name":item.szName,"price":r[7],"skill":sid,"title":r[1],"attr":r[3],"percent":r[4],"desc":r[5],"sig":(bid+":"+sid+":"+item.szName+":"+str(exp_.Explain1)+":"+st.strStatusDesc).sha256_text()}
 	if facts.is_empty():return fail("没有原货架、物品、技能书外键和原效果均匹配的兽诀。")
 	return current(true)

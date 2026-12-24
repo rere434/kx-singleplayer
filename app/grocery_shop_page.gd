@@ -3,7 +3,7 @@ extends "res://app/jewelry_shop_page.gd"
 const GroceryShop=preload("res://game/grocery_shop.gd")
 func _init():system=GroceryShop.new()
 func repair_counter_name()->String:return "杂货商"
-func vendor_text()->Dictionary:return {"policy":"user://grocery_shop.local.json","title":"杂货商","note":"原普通商店货架 · 本机从人物背包进入，不是站在原商人身旁。","help":"左边是原16件货物；选已核药品、回城卷或原绑定符并二次确认，银两才会换成一件原物。右边是实际行囊。左下“修理”可为尚有剩余耐久的已磨损装备付费维修。","status":"战斗补给：选货架里的药品、回城卷或原绑定符看用途和价格；缺真实仙隐城图时不出售卷；绑定符右键使用。","caption":"依据官网普通杂货商实图重排；未核原用途的货格只陈列。","shop_tip":"本机杂货商说明"}
+func vendor_text()->Dictionary:return {"policy":"user://grocery_shop.local.json","title":"杂货商","note":"原普通商店货架 · 本机从人物背包进入，不是站在原商人身旁。","help":"左边是原16件货物；选已核药品、回城卷或原绑定符或幻兽血契用品并二次确认，银两才会换成一件原物。右边是实际行囊。左下“修理”可为尚有剩余耐久的已磨损装备付费维修。","status":"战斗补给：选货架里的药品、回城卷、绑定符或幻兽血契用品看用途和价格；原四件镐/斧在仙隐城原柜台当面购买；缺真实仙隐城图时不出售卷；绑定符右键使用。","caption":"依据官网普通杂货商实图重排；未核原用途的货格只陈列。","shop_tip":"本机杂货商说明"}
 func refresh():
 	bag_ids=[]
 	if profile.get("inventory") is Dictionary:

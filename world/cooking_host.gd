@@ -180,7 +180,7 @@ func _foods():
 	var l=logic.ledger(host.profile)
 	for i in l.get("plates",[]).size():
 		var row=l.plates[i];var expired=int(row.expires)<=int(Time.get_unix_time_from_system())
-		food.add_item(str(logic.items.get(row.item,{}).get("name",row.item))+("（过期）" if expired else "（新鲜）"));food.set_item_metadata(food.item_count-1,i)
+		food.add_item(str(logic.items.get(row.item,{}).get("name",row.item))+("（过期）" if expired else "（新鲜）")+(" 评分增量+%d"%int(row.practice_score_bonus) if row.has("practice_score_bonus") else ""));food.set_item_metadata(food.item_count-1,i)
 	if food.item_count:food.select(0)
 func _buttons():
 	var ready=loaded and context();var at=ready and _arrived()

@@ -248,6 +248,7 @@ func unequip(p:Dictionary,slot:String)->Dictionary:
 func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null,spirit:=false)->Dictionary:
 	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day,initials.root_path)
 	if spirit:
+		if not r.ok and r.code=="blood_pact":return r # payment never overrides individual custody
 		var quoted=AltarFee.quote(p,main_id,r,initials)
 		if not quoted.ok:r.ok=false;r.code="altar_fee";r.message=quoted.message;return r
 		r.ok=true;r.code="eligible";r.altar_spirit=quoted

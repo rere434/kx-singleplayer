@@ -262,12 +262,16 @@ func prepare(path:String,ledger)->bool:
 	for id in source_defs:
 		if bad.has(id) or not rows.has(id):continue
 		var r=rows[id];var f=source_defs[id];var sid=f.type;var look=expected_look(sid);var initial=births.rows.get(sid,{})
-		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice==str(f.get("raw_silver","0")) and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" else "0")
+		# One reviewed additional original flag=1, not a global relaxation
+		# or an inferred per-account purchase rule.
+		var princess=id=="10413500" and sid=="413500" and f.name=="蒙玛公主" and explicit.get(id)==["413500","6","150","10413500"] and listing.get(id)==["蒙玛公主","10413500","2"]
+		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice==str(f.get("raw_silver","0")) and r.uEmoneyPrice==str(f.get("raw_emoney","2")) and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" or princess else "0")
 		for k in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
 		if not ok or initial.is_empty() or dup.has(sid) or not found.has(sid):continue
 		if not EGGS.has(id) and initial.local_bounds.get("hp",[0,0])[1]<=0:continue
 		var raw=found[sid];var t=raw.row
 		if not EGGS.has(id) and t.size()>=81 and Links.digits(t[79],4) and t[79]==t[80]:look=t[79]
+		if princess and look!="589":continue
 		if look=="" or raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
 		var rel=face_path(faces,look);if rel=="":continue
 		var face=read(batch,rel,1024*1024);var img=Image.new()

@@ -13,6 +13,8 @@ const LOCAL="user://production_tools.local.json"
 const STONE="8003013"
 const FAMILIES={"811":10,"812":10,"840":2}
 const BASE_IDS={"811":"811010","812":"812010","840":"840010"}
+# Shop0 positions 12–15 only. This is NOT the local workshop's starter/upgrade provenance.
+const SHOP0={"811010":["铁镐",500,1,100,22500,12],"811020":["沉铁镐",1000,2,115,27000,13],"812010":["铁斧",500,1,100,22500,14],"812020":["沉铁斧",1000,2,115,27000,15]}
 const QUALITY=["白品","良品","上品","精品","仙品"]
 const EFFECT=[[100,105,110,130,169],[115,121,127,150,195],[130,137,143,169,220],[145,153,160,189,246],[160,168,176,200,271],[180,189,198,234,305],[200,210,220,260,338],[225,237,248,293,381],[250,263,275,320,423],[400,420,440,520,676]]
 const CAPACITY=[[10000,12000,14000,16000,20000],[12500,15000,17500,20000,25000]]
@@ -161,14 +163,18 @@ func state(p:Dictionary)->Dictionary:
 			if held!="" and held!=BASE_IDS[kind]:return {}
 			continue
 		var a=d.families[kind]
-		if not a is Dictionary or a.size()!=4 or not digest(a.get("uid")) or seen.has(a.uid) or a.get("origin") not in ["legacy_base","actual_purchase"] or a.get("current")!=held or not a.get("steps") is Array or a.steps.is_empty() or a.steps.size()>LIMIT:return {}
-		var at=0;var from="" if a.origin=="actual_purchase" else BASE_IDS[kind]
+		if not a is Dictionary or a.size()!=4 or not digest(a.get("uid")) or seen.has(a.uid) or a.get("origin") not in ["legacy_base","actual_purchase","shop0"] or a.get("current")!=held or not a.get("steps") is Array or a.steps.is_empty() or a.steps.size()>LIMIT:return {}
+		var at=0;var from=BASE_IDS[kind] if a.origin=="legacy_base" else ""
 		for i in a.steps.size():
 			var q=a.steps[i]
-			if not q is Dictionary or q.size()!=11 or q.get("uid")!=a.uid or q.get("from")!=from or q.get("op") not in ["base","level","quality"] or not rows.has(q.get("to")) or family(q.to)!=kind or not Role._exact_int(q.get("at"),maxi(1,at),Rest.MAX_TIME) or not Role._exact_int(q.get("pct"),1,100) or not Role._exact_int(q.get("div"),1,10000):return {}
-			var target=BASE_IDS[kind] if q.op=="base" and i==0 and a.origin=="actual_purchase" else edge(from,q.op)
+			if not q is Dictionary or q.size()!=11 or q.get("uid")!=a.uid or q.get("from")!=from or q.get("op") not in ["shop0","base","level","quality"] or not rows.has(q.get("to")) or family(q.to)!=kind or not Role._exact_int(q.get("at"),maxi(1,at),Rest.MAX_TIME) or not Role._exact_int(q.get("pct"),1,100) or not Role._exact_int(q.get("div"),1,10000):return {}
+			var target=""
+			if q.op=="shop0" and i==0 and a.origin=="shop0" and SHOP0.has(q.to) and int(q.pct)==100:
+				target=q.to
+			elif q.op=="base" and i==0 and a.origin=="actual_purchase":target=BASE_IDS[kind]
+			elif q.op in ["quality","level"] and rows.has(from):target=edge(from,q.op)
 			if target=="" or q.to!=target:return {}
-			var cost=ceili(float(rows[target].price)/float(q.div)) if q.op=="base" else (fee(rows[from].price,rows[target].price,int(q.pct),int(q.div)) if q.op=="level" else 0)
+			var cost=ceili(float(rows[target].price)/float(q.div)) if q.op in ["base","shop0"] else (fee(rows[from].price,rows[target].price,int(q.pct),int(q.div)) if q.op=="level" else 0)
 			if not Role._exact_int(q.get("fee"),cost,cost) or not Role._exact_int(q.get("stone"),int(q.op=="quality"),int(q.op=="quality")) or q.get("proof")!=proof(from,target,q.op) or q.get("seal")!=seal(q):return {}
 			from=target;at=int(q.at)
 		if a.current!=from or not rows.has(from):return {}
@@ -194,6 +200,18 @@ func note_purchase(before:Dictionary,after:Dictionary,id:String,cost:int,div:int
 	var uid=Crypto.new().generate_random_bytes(32).hex_encode()
 	d.families[kind]={"uid":uid,"origin":"actual_purchase","current":id,"steps":[make_step(uid,"",id,"base",cost,settings.level_fee_pct,div,now)]}
 	after[KEY]=d;return not state(after).is_empty()
+func can_receive_shop0(p:Dictionary,id:String)->bool:
+	if not SHOP0.has(id) or not rows.has(id) or not settings.get("enabled",false):return false
+	var f=SHOP0[id];var r=rows[id];var k=family(id);var d=state(p)
+	return not d.is_empty() and not d.families.has(k) and hold(p,k)=="" and r.name==f[0] and int(r.price)==f[1] and int(r.req)==f[2] and int(r.effect)==f[3]
+func buy_shop0(p:Dictionary,id:String,div:int,now:int)->Dictionary:
+	if not Role._exact_int(div,1,10000) or not Role._exact_int(now,1,Rest.MAX_TIME) or not fresh() or not can_receive_shop0(p,id):return no("原生产谱/持有状态发生变化；不替换旧件。")
+	var cost=ceili(float(rows[id].price)/div)
+	if not Role._exact_int(p.get("gold"),cost,1000000000):return no("余额不足。")
+	var x=p.duplicate(true);x.gold=int(x.gold)-cost;x.inventory[id]=1
+	var d=state(p);var uid=Crypto.new().generate_random_bytes(32).hex_encode()
+	d.families[family(id)]={"uid":uid,"origin":"shop0","current":id,"steps":[make_step(uid,"",id,"shop0",cost,100,div,now)]}
+	x[KEY]=d;return {"ok":true,"profile":x,"fee":cost} if not state(x).is_empty() else no("原货位签收失败。")
 func quote(p:Dictionary,kind:String,op:String,div:int,cargo:int)->Dictionary:
 	var d=state(p)
 	if d.is_empty() or not FAMILIES.has(kind) or not Role._exact_int(div,1,10000) or not Role._exact_int(cargo,0,25000) or not settings.enabled or config()!=settings:return no("原工具谱/保管/配置未核定。")
