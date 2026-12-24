@@ -39,6 +39,10 @@ func run():
 	var wrong=wn.duplicate(true);wrong.known_travel_domain="10429";ck(not q.at_npc(wrong),"logical sibling cannot use same cave")
 	ck(not q.talk(p,wn,"offer",no).ok and not p.has(q.KEY),"failed accept no in-memory receipt")
 	q.rules.entry_policy="strict";p.level=94;ck(not q.talk(p,wn,"offer",ok).ok,"strict denies missing 3605 even at legal level")
+	var wrong_prior=p.duplicate(true);wrong_prior.native_handoff_v1={"3600":{"phase":2}}
+	ck(not q._strict_previous(wrong_prior,true) and not q.talk(wrong_prior,wn,"offer",ok).ok,"3600 or a different paid task cannot replace 3605")
+	wrong_prior.native_handoff_v1={"3605":{"phase":2}}
+	ck(not q._strict_previous(wrong_prior,true) and not q.talk(wrong_prior,wn,"offer",ok).ok,"raw phase or missing desert source is not a verified 3605 predecessor")
 	q.rules.entry_policy="local_demo";p.level=1
 	ck(not q2.talk(p,wn,"offer",ok).ok,"second cannot skip first")
 	ck(q.talk(p,wn,"offer",ok).ok and not q.talk(p,wn,"offer",ok).ok,"accept once")

@@ -18,6 +18,17 @@ def main():
   assert len(status_dependencies(root,set()))==4
   put(ROWS+['30007201\teud_skill_sy_2\tNULL\t3\n','30004201\tbuff_542\tNULL\t3\n'])
   assert status_dependencies(root,{'300072','300042'})=={'300072':['eud_skill_sy_2'],'300042':['buff_542']}
+  families={'300067':('buff507',[2]*7+[3]*5),'300042':('buff_542',[3]*3+[4]*3+[5]*6),'300072':('Eud_Skill_sy_2',[3]*12)}
+  all_ranks=[f'{sid}{i:02d}\t{group}\tNULL\t{turn}\n' for sid,(group,seq) in families.items() for i,turn in enumerate(seq,1)]
+  put(all_ranks+['30004281\tbuff_542\tNULL\t5\n'])
+  accepted=status_dependencies(root,set(families))
+  assert len(accepted)==36 and not any('81' in key for key in accepted)
+  assert all(accepted[sid if i==1 else sid+':'+str(i)]==[group.lower()] for sid,(group,seq) in families.items() for i in range(1,13))
+  put([row.replace('30006704\tbuff507\tNULL\t2','30006704\tbuff507\tNULL\t3') for row in all_ranks]+[all_ranks[-1]])
+  accepted=status_dependencies(root,set(families))
+  assert len(accepted)==34 and '300067:4' not in accepted and '300072:12' not in accepted
+  put([row.replace('30004212\tbuff_542\tNULL','30004212\tbuff_542\tbeat_301') for row in all_ranks])
+  assert len(status_dependencies(root,set(families)))==35 and '300042:12' not in status_dependencies(root,set(families))
   put(ROWS+['20008301\tbuff_624\tmagic_200024\t2\n'])
   assert status_dependencies(root,{'200024','200083'})=={'200024':['buff_624','magic_200024'],'200083':['buff_624','magic_200024']}
   caps=['20000001\tmagic600_2\tNULL\t2\n','20000101\tmagic601_2\tNULL\t2\n','30000001\tmagic500_2\tNULL\t2\n','30000101\tmagic501_2\tNULL\t2\n']

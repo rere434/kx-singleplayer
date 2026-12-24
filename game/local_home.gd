@@ -5,6 +5,7 @@ const Role=preload("res://game/role_creation.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Db=preload("res://runtime/content_db.gd")
 const Capture=preload("res://game/capture_system.gd")
+const Office=preload("res://game/pet_offices.gd")
 const KEY="singleplayer_home"
 const CFG="res://rules/local_home.json"
 const LOCAL="user://local_home.local.json"
@@ -286,6 +287,22 @@ func claim_refine(p:Dictionary,now:int,birth)->Dictionary:
 	if int(d.refine.get(uid,0))+points>MONEY_CAP:return no("独立修为记录已达上限。")
 	d.refine[uid]=int(d.refine.get(uid,0))+points;d.claims["100"]=day(now)
 	return _save(p.duplicate(true),d,now,"主将 "+str(lead.name)+" 待领取原修为 +%d（到本人内丹修为窗口一并领取，不直接改面板）。"%points)
+# Custody protection is identity-based, not a claim about historical server storage.
+# A matching appointment left in the house by older builds can safely be withdrawn.
+static func office_move_reason(p:Dictionary,id:String,inward:bool)->String:
+	if not p.has(Office.KEY):return ""
+	var records=Office.records(p);var roster=p.get("pets");var home=p.get(KEY,{})
+	var stored=home.get("pets",{}) if home is Dictionary else null
+	if records.is_empty() or not roster is Dictionary or not stored is Dictionary:return "官职或名册记录不完整，暂不移动幻兽；原记录保留。"
+	var keys={}
+	for r in records.roles.values():
+		var k=r.key;var source_count=int(roster.has(k))+int(stored.has(k))
+		if keys.has(k) or source_count!=1:return "官职所指个体缺失或重复，暂不移动幻兽；原记录保留。"
+		keys[k]=true
+		var q=roster.get(k,stored.get(k))
+		if not q is Dictionary or q.get("type_id")!=r.type or not q.get("birth6") is Dictionary or q.birth6.get("uid")!=r.uid:return "官职与个体 UID 或物种不符，暂不移动幻兽；原记录保留。"
+	if inward and keys.has(id):return "该幻兽正在任职，请先到幻兽官职手动卸任，再存入仓库。"
+	return ""
 func pet_transfer(p:Dictionary,id:String,inward:bool,now:int,birth)->Dictionary:
 	var d=_current(p,now)
 	if d.is_empty() or int(d.buildings.get("400",0))<1 or birth==null or not p.get("pets") is Dictionary or not p.get("capture",{}).get("cages",{}) is Dictionary:return no("无已完成的幻兽仓库或原个体目录。")
@@ -294,6 +311,8 @@ func pet_transfer(p:Dictionary,id:String,inward:bool,now:int,birth)->Dictionary:
 	if not src.has(id) or dst.has(id) or cages.has(id):return no("个体不在相应位置或重复编号。")
 	var q=src[id]
 	if not q is Dictionary or q.get("deployed")!=false or q.has("relief_deputy") or q.has("relief_first_echelon") or q.has("field_slot") or q.get("origin","")=="local_native_starter" or id in ["feed1","pet1","pet2","starter"]:return no("保护开局原生、示范宠、所有主将/出阵/候补位；仅收存经核实的独立储备个体。")
+	var held=office_move_reason(p,id,inward)
+	if held!="":return no(held)
 	var checked=birth.inspect(q)
 	if not checked.get("ok",false):return no("缺该个体原出生依据。")
 	var uid=str(checked.uid);var seen=0

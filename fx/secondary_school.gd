@@ -6,7 +6,9 @@ const PET_CONTRIBUTION=["100007","500052","300072","400032"]
 const DOT_KINDS={"400001":"internal_injury","300072":"group_injury","300042":"blood_poison","300043":"area_poison","500006":"arrow_burn"}
 const DOT_NAMES={"400001":"内伤","300072":"群魔","300042":"血毒","300043":"嗜血","500006":"火雨"}
 const ADVANCED_DOT=["300043","500006"]
-const GRADED_WOUNDS=["300043","500006","400001"]
+const GRADED_POISONS=["300042","300072"]
+const GRADED_WOUNDS=["300043","500006","400001","300042","300072"]
+const GRADED_CURSE="300067"
 const Formation=preload("res://game/local_battle_formation.gd")
 static func selected_row(snap:Dictionary,target:String)->Array:
 	var count_=snap.get("units",[]).filter(func(u):return u.get("side")=="enemy").size()
@@ -60,7 +62,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052","300054"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -163,7 +165,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
 const ARROW_TURNS=[2,2,2,2,2,2,3,3,3,3,3,3]
 const Native=preload("res://fx/native_pet_presentation.gd")
@@ -177,7 +179,8 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		return [id+"%02d"%grade,raw[0],raw[1],str(3 if id=="400001" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1])]
+		var turns=3 if id in ["400001","300072"] else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
+		return [id+"%02d"%grade,raw[0],raw[1],str(turns)]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
 		if table.has(id):return table[id]
@@ -340,13 +343,28 @@ static func conditional_label(e:Dictionary)->String:
 
 # The same verified native persistent layer lifecycle can serve both
 # independently recorded periodical support/injury and control.
+static func strict_shura_cast(id:String,c:Dictionary)->bool:
+	return (id==GRADED_CURSE or id in GRADED_POISONS) and (Native.rank(c)>1 or c.has("source_body") or c.has("curse_targets") or c.has("poison_targets"))
+
+static func shura_state_bound(id:String,u:Dictionary,r:Dictionary)->bool:
+	if not r.has("rank"):return true # historical rank-I fixture; high ranks never arrive without proof
+	if Native.rank(r)<1 or Native.rank(r)>12 or str(r.get("source_id","")).is_empty() or str(r.get("source_body","")).is_empty() or r.get("source_appearance")!=r.get("source_body") or str(r.get("target_body","")).is_empty() or r.get("target_body")!=u.get("source_appearance") or r.get("target_seat")!=u.get("id"):return false
+	return r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")=="NULL"
+
+static func shura_curse_result(e:Dictionary)->bool:
+	if e.get("skill")!=GRADED_CURSE or not support_result(GRADED_CURSE,e):return false
+	if not e.has("rank"):return true # old I result only
+	return Native.rank(e)>=1 and Native.rank(e)<=12 and e.get("source_id")==e.get("actor") and str(e.get("source_body",""))!="" and e.get("source_appearance")==e.get("source_body") and str(e.get("target_body",""))!="" and e.get("source_status_group")=="buff507" and e.get("source_event_group")=="NULL"
+
 static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
 	var values=u.get("school_support_status",{})
 	if int(u.get("hp",0))<=0 or not values is Dictionary:return out
-	for id in PERIODIC.keys()+DOT_STATUS.keys()+ADVANCED_DOT+["200007"]:
+	for id in PERIODIC.keys()+DOT_STATUS.keys()+ADVANCED_DOT+["200007",GRADED_CURSE]:
 		var r=values.get(id,{})
-		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0 and (id not in GRADED_WOUNDS or (id=="400001" and not r.has("rank")) or (r.has("rank") and Native.rank(r)>=1 and Native.rank(r)<=12 and r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")==GRADED_STATUS[id][1] and not str(r.get("source_body","")).is_empty())):out[id]=int(r.turns)
+		if r is Dictionary and int(r.get("turns",0))>0 and int(r.get("percent",0))>0 and (id not in GRADED_WOUNDS or ((id=="400001" or id in GRADED_POISONS) and not r.has("rank")) or (r.has("rank") and Native.rank(r)>=1 and Native.rank(r)<=12 and r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")==GRADED_STATUS[id][1] and not str(r.get("source_body","")).is_empty())):
+			if (id==GRADED_CURSE or id in GRADED_POISONS) and not shura_state_bound(id,u,r):continue
+			out[id]=int(r.turns)
 	for id in CAP_STATUS:
 		var r=values.get(id,{})
 		if not r is Dictionary or not _capacity_value_ok(id,r):continue
@@ -361,6 +379,9 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
+	var id=str(e.get("skill",""))
+	if id==GRADED_CURSE:return shura_curse_result(e) and bool(e.get("refreshed",true))
+	if id in GRADED_POISONS:return dot_status(e) and bool(e.get("refreshed",true))
 	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill",""))) or ATTR_SIGN.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
 # A real forced action is accompanied by the simulator's actual attack
@@ -390,7 +411,7 @@ static func same_applied_dot(e:Dictionary,r:Dictionary,prior_event:bool=false)->
 	if r.is_empty() or not advanced_dot_source(e):return false
 	for k in ["rank","source_id","source_body","source_appearance","source_pet_key","source_pet_uid"]:
 		if e.get(k)!=r.get(k):return false
-	return (r.get("source_status_group") if prior_event else r.get("status_group"))==e.source_status_group and (r.get("source_event_group") if prior_event else r.get("tick_group"))==e.source_event_group and int(r.get("amount" if prior_event else "turns",0))>0
+	return (str(e.get("skill","")) not in GRADED_POISONS or (r.get("target_body")==e.get("target_body") and (r.get("target") if prior_event else r.get("target_seat"))==e.get("target"))) and (r.get("source_status_group") if prior_event else r.get("status_group"))==e.source_status_group and (r.get("source_event_group") if prior_event else r.get("tick_group"))==e.source_event_group and int(r.get("amount" if prior_event else "turns",0))>0
 static func advanced_tick_receipt(snapshot:Dictionary,looks:Dictionary,events:Array,i:int)->bool:
 	var e=events[i];var dst=str(e.get("target",""));var id=str(e.get("skill",""))
 	if not dot_tick(e) or not advanced_dot_source(e) or looks.get(dst)!=e.target_body:return false
@@ -404,10 +425,10 @@ static func advanced_tick_receipt(snapshot:Dictionary,looks:Dictionary,events:Ar
 			return same_applied_dot(e,u.get("school_support_status",{}).get(id,{}))
 	return false
 static func dot_tick(e:Dictionary)->bool:
-	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0 and (str(e.get("skill")) not in GRADED_WOUNDS or (str(e.get("skill"))=="400001" and not e.has("rank")) or advanced_dot_source(e))
+	return e.get("kind")=="damage" and DOT_KINDS.has(str(e.get("skill",""))) and e.get("phase")=="tick" and int(e.get("amount",-1))>=0 and (str(e.get("skill")) not in GRADED_WOUNDS or ((str(e.get("skill"))=="400001" or str(e.get("skill")) in GRADED_POISONS) and not e.has("rank")) or advanced_dot_source(e))
 static func dot_status(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
-	return DOT_KINDS.has(id) and e.get("kind")=="debuff" and e.get("stat")==DOT_KINDS[id] and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0 and (id not in GRADED_WOUNDS or (id=="400001" and not e.has("rank")) or advanced_dot_source(e))
+	return DOT_KINDS.has(id) and e.get("kind")=="debuff" and e.get("stat")==DOT_KINDS[id] and int(e.get("damage_per_turn",-1))>=0 and int(e.get("amount",0))>0 and (id not in GRADED_WOUNDS or ((id=="400001" or id in GRADED_POISONS) and not e.has("rank")) or advanced_dot_source(e))
 static func injury_tick(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_tick(e)
 static func injury_status(e:Dictionary)->bool:return str(e.get("skill",""))=="400001" and dot_status(e)
 static func drain_result(e:Dictionary)->bool:
@@ -453,6 +474,19 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if cast.get("main_pet_id")!="pet1" or who!="hero1":return {}
 		limit=clampi(int(cast.get("target_count",0)),0,3 if id=="300072" else 5 if id=="400032" else 7)
 		if id in PET_CONTRIBUTION:result_actor="pet1"
+	var strict_shura=strict_shura_cast(id,cast)
+	var picks_shura:Array=[]
+	if strict_shura:
+		var max_picks=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1] if id==GRADED_CURSE else 1 if id=="300042" else (3 if int(cast.get("main_pet_stars",-1))>=20 else 2)
+		var key="curse_targets" if id==GRADED_CURSE else "poison_targets"
+		if not cast.get(key) is Array or not cast.has("rank") or not cast.has("source_route") or cast.get("source_id")!=who or str(cast.get("source_body","")).is_empty() or cast.get("source_appearance")!=cast.get("source_body"):return {}
+		picks_shura=cast[key]
+		if picks_shura.is_empty() or picks_shura.size()!=int(cast.get("target_count",0)) or picks_shura.size()>max_picks or picks_shura[0]!=cast.get("target") or picks_shura.any(func(v):return not v is String or picks_shura.count(v)!=1):return {}
+		if not appearances.is_empty() and cast.source_body!=appearances.get(who):return {}
+		if id=="300072" and not star_owner(snapshot,appearances,cast):return {}
+		for pick in picks_shura:
+			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==pick and v.get("side")=="enemy" and int(v.get("hp",0))>0):return {}
+		limit=picks_shura.size()
 	# 400020's verified original row is self-target charge only, not release.
 	if id=="400020" and (cast.get("phase","")!="charge" or cast.get("target","")!=who):return {}
 	var beats:=clampi(int(actions.get("uHitCount",0)),0,32) if int(actions.get("bHasHit",0)) else 0
@@ -471,6 +505,19 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
 		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if strict_shura:
+			var kind=str(e.get("kind",""))
+			var body=cast.get("main_pet_appearance") if id=="300072" else cast.get("source_body")
+			if dst not in picks_shura or not e.has("rank") or Native.rank(e)!=Native.rank(cast) or e.get("source_id")!=result_actor or e.get("source_body")!=body or e.get("source_appearance")!=body or str(e.get("target_body","")).is_empty():continue
+			if not appearances.is_empty() and e.target_body!=appearances.get(dst):continue
+			if id=="300072" and (e.get("source_pet_key")!=cast.get("main_pet_key") or e.get("source_pet_uid")!=cast.get("main_pet_uid")):continue
+			if id==GRADED_CURSE:
+				if kind!="debuff" or not shura_curse_result(e) or not e.get("refreshed",false) or int(e.get("attempt_rank",0))!=Native.rank(cast):continue
+			elif kind in ["damage","defeat"]:
+				if e.get("phase")!="initial" or (kind=="defeat" and not got.has(dst)):continue
+			elif kind=="debuff":
+				if not dot_status(e) or not e.get("refreshed",false) or int(e.get("attempt_rank",0))!=Native.rank(cast):continue
+			else:continue
 		if CAP_STATUS.has(id) and e.get("kind")==SUPPORT_KINDS[id] and (Native.rank(cast)>1 or e.has("source_body")):
 			if not e.has("rank") or e.get("rank")!=cast.get("rank") or not appearances.is_empty() and (e.get("source_body")!=appearances.get(who) or e.get("target_body")!=appearances.get(dst)):continue
 			var recipient_side="ally" if CAP_SIGN[id]>0 else "enemy"

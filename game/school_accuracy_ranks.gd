@@ -88,7 +88,7 @@ static func texts(raw:String,id:String,mode:String)->Dictionary:
 			fields.dream_duplicate_verified=true
 		else:return {}
 	return fields
-func table(path:String,ids:Array,status:bool)->Dictionary:
+func table(path:String,ids:Array,status:bool,extra_tiers:Dictionary={})->Dictionary:
 	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
 	if not f or f.get_length()>8*1024*1024:return {}
 	var cols=f.get_line().trim_prefix("\uFEFF").strip_edges().split("\t")
@@ -111,7 +111,7 @@ func table(path:String,ids:Array,status:bool)->Dictionary:
 		for i in cols.size():raw[cols[i]]=a[i]
 		var id=ident.left(6) if status else ident
 		var tier=ident.right(2) if status else str(raw.uLevel)
-		if not tier.is_valid_int() or int(tier)<1 or int(tier)>12:return {}
+		if not tier.is_valid_int() or (int(tier) not in range(1,13) and int(tier) not in extra_tiers.get(id,[])):return {}
 		var key=id+"%02d"%int(tier)
 		if out.has(key):return {}
 		out[key]={"raw":raw,"route":{} if status else provenance(cols,a)}

@@ -86,39 +86,52 @@ static func _remove(v:Dictionary,id:String)->void:
 		states.erase(id)
 		if states.is_empty():v.erase(Support.SKEY)
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary)->void:
-	var who=u;var picks=[target]
+	var who=u;var picks=[target];var rank_=int(sk.get("rank",1))
 	if id==GROUP:
 		who=Aid.main_pet(sim)
 		if who.is_empty():return
 		for uid in legal:
 			if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 		e[-1].merge({"main_pet_id":who.id,"main_pet_key":who.source_pet_id,"main_pet_uid":str(who.get("assist_uid","")),"main_pet_appearance":str(who.source_appearance),"main_pet_stars":int(who.assist_stars),"target_count":picks.size(),"assist_actor":who.id})
+	e[-1].merge(Support.actor_proof(u,rank_),true)
+	e[-1].merge({"poison_targets":picks.duplicate(),"target_count":picks.size(),"target_body":str(sim.units[target].get("source_appearance",""))},true)
 	for uid in picks:
 		var v:Dictionary=sim.units[uid]
 		var raw=maxi(1,rounded(sim._damage(who,v,1.)*.01*int(sk.percent),sk.rounding)) if id==GROUP else clampi(rounded(float(v.max_hp)*.01*int(sk.percent),sk.rounding),1,int(sk.cap))
 		var first=e.size();sim._apply(e,who,v,id,raw)
 		var actual=0;var died=false
+		var proof=Support.actor_proof(who,rank_)
+		proof.merge({"target_body":str(v.get("source_appearance","")),"phase":"initial"},true)
 		for evt in e.slice(first):
-			if evt.get("skill")!=id or evt.get("target")!=uid:continue
-			if evt.kind=="damage" and evt.actor==who.id:actual+=int(evt.amount)
-			if evt.kind=="defeat":died=true
+			if evt.get("target")!=uid or evt.get("actor")!=who.id:continue
+			if evt.get("skill")!=id and evt.get("incoming_skill")!=id:continue
+			if evt.kind in ["damage","defeat","evade"]:evt.merge(proof,true)
+			if evt.kind=="damage" and evt.get("skill")==id:actual+=int(evt.amount)
+			if evt.kind=="defeat" and evt.get("skill")==id:died=true
 		# No status survives a defeat/automatic revival or a different replacement.
 		if died or v.hp<=0 or not is_same(v,sim.units.get(uid,{})):_remove(v,id);continue
 		if actual<=0:continue
 		var prev=Support.state(v,id);var updated=prev.is_empty() or sk.refresh
-		if updated and ((preload("res://game/control_resistance_bridge.gd").resists_poison(sim,e,who,v,id)) if id==BLOOD else preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,who,v,id)):continue
+		if updated and ((preload("res://game/control_resistance_bridge.gd").resists_poison(sim,e,who,v,id)) if id==BLOOD else preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,who,v,id)):
+			e[-1].merge(proof,true);e[-1].attempt_rank=rank_
+			continue
 		var power=rounded(float(actual)*.01*int(sk.secondary_pct),sk.rounding) if id==GROUP else raw if sk.blood_basis=="cast_max_hp" else actual
 		if updated:
 			if id==BLOOD and sim.advanced_dot_config.get("poison_overlap")=="replace":_remove(v,"300043")
 			if not v.has(Support.SKEY):v[Support.SKEY]={}
-			v[Support.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":power,"initial_damage":actual,"source_id":str(who.id),"source_body":str(who.get("source_appearance","")),"source_pet_key":str(who.get("source_pet_id","")),"source_pet_uid":str(who.get("assist_uid",""))}
+			v[Support.SKEY][id]={"turns":int(sk.turns),"percent":int(sk.secondary_pct),"scope":"personal_turn","cap":int(sk.cap),"power":power,"initial_damage":actual,"status_group":str(sk.get("status_group",EXPECT[id].strStatusEffect)).to_lower(),"tick_group":"NULL","target_body":str(v.get("source_appearance","")),"target_seat":uid}
+			v[Support.SKEY][id].merge(Support.actor_proof(who,rank_),true)
 		var state=Support.state(v,id)
 		sim._ev(e,"debuff",str(who.id),uid,id,int(state.turns));e[-1].stat="group_injury" if id==GROUP else "blood_poison";e[-1].damage_per_turn=int(state.power);e[-1].refreshed=updated
+		e[-1].merge(Support.stored_proof(state),true)
+		e[-1].merge({"target_body":str(state.get("target_body",v.get("source_appearance",""))),"attempt_rank":rank_,"source_status_group":str(state.get("status_group",EXPECT[id].strStatusEffect)).to_lower(),"source_event_group":"NULL"},true)
 static func tick(sim,e:Array,v:Dictionary)->bool:
 	if v.hp<=0:return false
 	for id in POISON_IDS:
 		var r=Support.state(v,id)
 		if r.is_empty():continue
+		if r.has("rank") and (r.get("target_body")!=str(v.get("source_appearance","")) or r.get("target_seat")!=v.id):
+			_remove(v,id);continue
 		var raw=int(r.power)
 		# One centralized personal mitigation applies both family and Dao. Never
 		# multiply the already-derived outgoing wound or apply sea reduction twice.
@@ -126,6 +139,9 @@ static func tick(sim,e:Array,v:Dictionary)->bool:
 		var loss=mini(int(v.hp),after);v.hp-=loss
 		sim._ev(e,"damage",str(r.source_id),str(v.id),id,loss)
 		var meta={"phase":"tick","source_body":str(r.source_body),"source_pet_key":str(r.source_pet_key),"source_pet_uid":str(r.source_pet_uid)}
+		if r.has("rank"):
+			meta.merge(Support.stored_proof(r),true)
+			meta.merge({"target_body":str(r.target_body),"source_status_group":str(r.status_group),"source_event_group":str(r.tick_group)},true)
 		e[-1].merge(meta)
 		r.turns=int(r.turns)-1
 		if v.hp<=0:

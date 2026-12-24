@@ -961,6 +961,9 @@ func _points_valid_for_battle()->bool:
 				var id=raw.get(slot,"")
 				if id is String and id.length()==6 and id.right(1) in ["1","2","3","4"] and (book.armor.worn(profile,slot)!=id or not book.armor.catalog(id).row_current(id,true)):
 					tell("防具品质佩戴记录缺原身份，不静默降品出战。");return false
+	if not training and profile.has(preload("res://game/paired_reserve.gd").KEY):
+		var pair_issue=preload("res://game/paired_reserve.gd").battle_issue(profile,book)
+		if pair_issue!="":tell(pair_issue);return false
 	if not training and profile.has(additions.KEY):
 		var state=additions.inspect(profile)
 		if state.is_empty():tell("追加个体账本异常，未改档或入战。");return false

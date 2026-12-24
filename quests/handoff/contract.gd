@@ -13,6 +13,7 @@ const SQ=preload("res://game/source_quest.gd")
 const BASE="res://rules/quest_handoff.json"
 const LOCAL="user://quest_handoff.local.json"
 const KEY="native_handoff_v1"
+const OWNER_KEY="native_handoff_owner_uid_v1"
 var src=Source.new()
 var facts={}
 var gaps=[]
@@ -29,6 +30,7 @@ var _admitted:Dictionary={}
 var _definition_path=BASE
 var _policy_path=LOCAL
 var runtime_mounted=false
+var _receipt_only=false
 func _err(m:String)->Dictionary:return {"ok":false,"message":m}
 func _num(x,lo:int,hi:int)->bool:return (x is int or x is float) and is_finite(float(x)) and x==floor(x) and x>=lo and x<=hi
 func _gap(s:String):if s not in gaps:gaps.append(s)
@@ -98,7 +100,7 @@ func _map(n:Dictionary,r,side:String)->Dictionary:
 	if path!="map/map/"+id+".dmap" or not r.valid_stem(id):
 		_gap("原逻辑域 "+n.map+" 没有唯一物理图映射");return info
 	info.normal_entry=_admitted.get(n.map,"")==id
-	if not info.normal_entry:_gap("原域 "+n.map+" / "+id+" 尚无已验证的正式地图入口（游览模式不算）")
+	if not info.normal_entry and not _receipt_only:_gap("原域 "+n.map+" / "+id+" 尚无已验证的正式地图入口（游览模式不算）")
 	var flag=src._section("ini/MapFlagNPC.ini",n.id,8*1024*1024)
 	var same_label=flag.get("tips")==n.name
 	if plan.has(side+"_flag"):
@@ -108,7 +110,12 @@ func _map(n:Dictionary,r,side:String)->Dictionary:
 	if not info.flag:_gap("原NPC "+n.id+" "+n.name+" 旗标缺失或身份/位置不符")
 	var physical=src._files.locate(path)
 	if physical=="":_gap("缺原物理地图 "+path);return info
+	var map_file=FileAccess.open(physical,FileAccess.READ)
+	if not map_file or map_file.get_length()<1 or map_file.get_length()>256*1024*1024:_gap("原地图源不可读或超限");return info
+	map_file.close()
 	if not src._remember(path,FileAccess.get_sha256(physical)):_gap("原地图文件不能取得签名");return info
+	if _receipt_only:
+		info.terrain="source_identity_only_for_existing_receipt";return info
 	if not checks.has(id):
 		var audit=Terrain.new();audit.begin(r,id)
 		while audit.phase=="checking":audit.step(256,100000)
@@ -118,13 +125,13 @@ func _map(n:Dictionary,r,side:String)->Dictionary:
 	info.reachable=not Travel.path(t.raw,t.start,Vector2i(int(n.cell[0]),int(n.cell[1]))).is_empty()
 	if not info.reachable:_gap("从真实探测出生无法核到原NPC脚格："+n.id)
 	return info
-func load_local(path:String,extra:String,id:String,admitted:Dictionary,xp_step:int=100,definition:String=BASE,overlay:String=LOCAL)->bool:
+func load_local(path:String,extra:String,id:String,admitted:Dictionary,xp_step:int=100,definition:String=BASE,overlay:String=LOCAL,receipt_only:bool=false)->bool:
 	facts.clear();gaps.clear();policy.clear();plan.clear();checks.clear();_settings_stamps.clear();_contact.clear();_receipt_stamp="";_admitted=admitted.duplicate(true)
-	root_path=path;extra_path=extra;level_step=xp_step;_definition_path=definition;_policy_path=overlay
+	root_path=path;extra_path=extra;level_step=xp_step;_definition_path=definition;_policy_path=overlay;_receipt_only=receipt_only
 	src=Source.new();src.contract={"id":id,"legacy":false};src.root=path;src._files.open(path)
 	src._codec.root_path=path;src._codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if not _num(level_step,1,1000000) or not _rules(id,definition,overlay):_gap("有限交接定义或本机规则无效");return false
-	if not policy.enabled:_gap("默认关闭：尚未允许本机交接")
+	if not policy.enabled and not _receipt_only:_gap("默认关闭：尚未允许本机交接")
 	if not plan.reviewed:_gap("来源与实际玩法未审核放行")
 	if plan.supply=="unresolved":_gap("原任务道具取得方式尚无唯一证据")
 	var primary=plan.book;var q=src._section("ini/"+primary,"quest_id:"+id,8*1024*1024)
@@ -154,7 +161,28 @@ func load_local(path:String,extra:String,id:String,admitted:Dictionary,xp_step:i
 	if not src.is_current():_gap("原数据文件在核对期间变化")
 	_receipt_stamp=JSON.stringify([id,q.beginnpcid,q.finishnpcid,q.intention0,q.content,q.prequest,q.lv_min,q.lv_max,q.prize,plan.item,plan.supply,from.path,to.path,src.fingerprints.get(from.path,""),src.fingerprints.get(to.path,"")]).sha256_text()
 	return gaps.is_empty()
-func readiness()->Dictionary:return {"ok":not facts.is_empty() and gaps.is_empty(),"gaps":gaps.duplicate(),"facts":facts.duplicate(true),"runtime_mounted":runtime_mounted}
+func readiness()->Dictionary:return {"ok":not _receipt_only and not facts.is_empty() and gaps.is_empty(),"gaps":gaps.duplicate(),"facts":facts.duplicate(true),"runtime_mounted":runtime_mounted and not _receipt_only,"receipt_identity_ready":_receipt_only and not facts.is_empty() and gaps.is_empty()}
+func _hex_uid(s)->bool:
+	if not s is String or s.length()!=64:return false
+	for c in s:
+		if c not in "0123456789abcdef":return false
+	return true
+func _owner_marker(p:Dictionary)->Dictionary:
+	if not p.has(OWNER_KEY):return {}
+	var m=p[OWNER_KEY];var owner=Yuan.owner(p)
+	return m if m is Dictionary and m.size()==3 and m.get("v")==1 and _hex_uid(m.get("uid")) and not owner.is_empty() and Yuan.owner_matches(m.get("owner"),owner) else {}
+func paid_predecessor(p:Dictionary,check_current:bool=true)->bool:
+	# This object has NO runtime admission, only a source-identity proof of a
+	# previously paid, owner-bound receipt in the caller's current slot.
+	if not readiness().receipt_identity_ready or not policy.owner_bound or Role.opening_mode(p)!="adventure":return false
+	var a=_phase(p)
+	if a.is_empty() or a.phase!=2:return false
+	if not check_current:return true
+	if not src.is_current():return false
+	for path in _settings_stamps:
+		var sig=FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+		if sig!=_settings_stamps[path]:return false
+	return true
 func fresh()->bool:
 	if not readiness().ok or not src.is_current():return false
 	for path in _settings_stamps:
@@ -166,6 +194,8 @@ func fresh()->bool:
 func _phase(p:Dictionary)->Dictionary:
 	var all=p.get(KEY,{})
 	if not all is Dictionary or all.size()>512:return {}
+	var marker=_owner_marker(p) if policy.owner_bound else {}
+	if policy.owner_bound and p.has(OWNER_KEY) and marker.is_empty():return {}
 	if not all.has(plan.id):
 		var out={"v":1,"id":plan.id,"phase":0,"bag":{},"xp":0,"stamp":_receipt_stamp}
 		if policy.owner_bound:out.owner=Yuan.owner(p)
@@ -174,7 +204,11 @@ func _phase(p:Dictionary)->Dictionary:
 	if not s is Dictionary or s.get("v")!=1 or s.get("id")!=plan.id or s.get("stamp")!=_receipt_stamp or not _num(s.get("phase"),1,2) or not s.get("bag") is Dictionary or not _num(s.get("xp"),0,99999999) or (int(s.phase)==1 and s.xp!=0):return {}
 	# JSON reads integer quantities as exact whole floats. Validate by value;
 	# never require a representation-specific Dictionary equality.
-	if policy.owner_bound and (s.size()!=7 or Yuan.owner(p).is_empty() or not Yuan.owner_matches(s.get("owner"),Yuan.owner(p))):return {}
+	if policy.owner_bound:
+		if s.size()!=(8 if s.has("owner_uid") else 7) or Yuan.owner(p).is_empty() or not Yuan.owner_matches(s.get("owner"),Yuan.owner(p)):return {}
+		# M65 completed/active owner-signed receipts remain valid. Never invent a
+		# historical UID for an existing receipt. New actions always use the ledger UID.
+		if s.has("owner_uid") and (marker.is_empty() or s.owner_uid!=marker.uid):return {}
 	if plan.kind=="transfer" and int(s.phase)==1:
 		if s.bag.size()!=1 or not _num(s.bag.get(plan.item),1,1):return {}
 	elif not s.bag.is_empty():return {}
@@ -221,6 +255,14 @@ func confirm(p:Dictionary,world,expected:int,previous:Callable,writer:Callable)-
 	if not s.get("ok",false):return s
 	if s.done or s.has("blocked") or s.phase!=expected or _contact.get("phase",-1)!=expected or not _here(world,s.target) or _contact.get("world",0)!=world.get_instance_id() or not writer.is_valid() or not fresh():return _err("须实际前往正确原NPC、完成前置且当面F确认。")
 	var candidate=p.duplicate(true);var a=_phase(candidate).duplicate(true);a.phase=expected+1
+	if policy.owner_bound:
+		var ledger=_owner_marker(candidate)
+		if ledger.is_empty():
+			if candidate.has(OWNER_KEY):return _err("本机任务账角色UID异常，旧收据保留。")
+			ledger={"v":1,"owner":Yuan.owner(candidate),"uid":Crypto.new().generate_random_bytes(32).hex_encode()}
+			if not _hex_uid(ledger.uid):return _err("无法建立本机任务账唯一UID。")
+			candidate[OWNER_KEY]=ledger
+		a.owner_uid=ledger.uid
 	var award=int(facts.award) if expected==1 else 0
 	a.bag={plan.item:1} if expected==0 and plan.kind=="transfer" else {};a.xp=award
 	if candidate.has(XPProgress.KEY):

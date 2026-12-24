@@ -42,7 +42,7 @@ func setup_fixture()->Dictionary:
 	put("ini/Questinfo.dat",text);put("ini/QuestInfo2.dat",entry_("99"))
 	put("ini/sdb_tsv/ItemType.tsv","uID\tszName\tstrTypeDesc\n930010\tFixtureToken\t任务物品\n")
 	var plan={"id":ID,"book":"Questinfo.dat","start":start,"end":finish_,"kind":"transfer","objective":objective,"previous":PRE,"item":"930010","item_name":"FixtureToken","supply":"npc_grant","reviewed":true,"content_sha":content.sha256_text(),"note":"Entirely authored example; not KX original."}
-	var config={"schema":"kx.source-handoff/1","enabled":false,"hero_xp_divisor":100,"plans":[plan]}
+	var config={"schema":"kx.source-handoff/1","enabled":false,"hero_xp_divisor":100,"owner_bound":true,"plans":[plan]}
 	put("definition.json",JSON.stringify(config));put("overlay.json",JSON.stringify({"enabled":true}))
 	return {"raw":text,"config":config,"admitted":{"70001":"fixturea","70002":"fixtureb"}}
 func run():
@@ -63,7 +63,7 @@ func run():
 	var real=H.new();check(not real.load_local(sample,supplement,"3551",{"10089":"5topure05-01","2080":"newdesert"},100,H.BASE,base+"/allow-only.json") and not real.readiness().ok,"toggle + claimed map mapping cannot manufacture missing full original map or supply evidence")
 	DirAccess.remove_absolute(base+"/allow-only.json")
 	# Distinct authored fixture. Both original-named logical regions belong solely to this synthetic data.
-	var f=setup_fixture();gate=H.new();p={"version":1,"level":13,"xp":0,"gold":0,"pets":{},"inventory":{},"claimed":[]}
+	var f=setup_fixture();gate=H.new();p={"version":1,"level":13,"xp":0,"gold":0,"pets":{},"inventory":{},"claimed":[],"created_role":{"version":1,"leader":0,"school_id":4,"name":"FixtureHero","avatar":"player_0001","starter_type":"402500","opening_mode":"adventure"}}
 	var before=p.duplicate(true)
 	check(not gate.load_local(base,"",ID,f.admitted,100,def,""),"fixture valid source still off until explicit opt-in")
 	check(not gate.load_local(base,"",ID,{"70001":"fixturea"},100,def,local),"both maps must have actual normal-travel binding")
@@ -84,6 +84,7 @@ func run():
 	check(not gate.confirm(p,world,0,_previous,write_result).ok and p==before and not FileAccess.file_exists(slot),"actual lock blocks pickup, no free test item")
 	DirAccess.remove_absolute(slot+".writing")
 	if not must(gate.confirm(p,world,0,_previous,write_result).ok and p[H.KEY][ID].bag.size()==1 and p[H.KEY][ID].bag.get("930010")==1 and p.inventory.is_empty() and p.xp==0 and FileAccess.file_exists(slot),"only private task bag from first explicit NPC and one write"):done();return
+	check(gate._hex_uid(p[H.OWNER_KEY].uid) and p[H.KEY][ID].owner_uid==p[H.OWNER_KEY].uid,"unique task ledger UID generated only at actual successful acceptance")
 	var raw=FileAccess.get_file_as_bytes(slot)
 	check(not gate.confirm(p,world,1,_previous,write_result).ok and not gate.route(p,world,_previous) and world.state().map=="fixturea" and FileAccess.get_file_as_bytes(slot)==raw,"cross-map contract cannot magically move player to next NPC or pay remotely")
 	# Emulate an authorized host map selection with real KXWorld map install.
@@ -113,5 +114,18 @@ func run():
 	var paid=FileAccess.get_file_as_bytes(slot);var ended=Disk.unpack_slot(Disk.read_json(slot).value).profile
 	check(gate.status(ended,_previous).get("done",false) and not gate.confirm(ended,world,1,_previous,write_result).ok and FileAccess.get_file_as_bytes(slot)==paid,"cold receipt blocks duplicate")
 	check(not gate.route(ended,world,_previous),"completed contract no route")
+	var proof=H.new()
+	check(proof.load_local(base,"",ID,{},100,def,"",true) and proof.paid_predecessor(ended) and proof.checks.is_empty() and proof.readiness().receipt_identity_ready and not proof.readiness().ok,"readonly paid predecessor source identity and actual UID, no map-action admission")
+	check(not proof.status(ended,_previous).ok and not proof.route(ended,world,_previous) and not proof.confirm(ended,world,1,_previous,write_result).ok,"proof-only object cannot interact or pay")
+	var foreign=ended.duplicate(true);foreign.created_role.name="OtherFixture"
+	check(not proof.paid_predecessor(foreign),"other role cannot use earned receipt")
+	var mismatch=ended.duplicate(true);mismatch[H.OWNER_KEY].uid="0".repeat(64)
+	check(not proof.paid_predecessor(mismatch),"same role name but different local task ledger UID cannot use receipt")
+	var legacy=ended.duplicate(true);legacy.erase(H.OWNER_KEY);legacy[H.KEY][ID].erase("owner_uid")
+	check(proof.paid_predecessor(legacy) and not legacy.has(H.OWNER_KEY),"M65 legacy owner-signed receipt remains readable, no invented old UID")
+	put("ini/Questinfo.dat",f.raw+"\n; changed proof test")
+	check(not proof.paid_predecessor(ended) and FileAccess.get_file_as_bytes(slot)==paid,"source change invalidates existing strict previous proof, no side effects")
+	put("ini/Questinfo.dat",f.raw)
+
 	evidence.append({"authored_fixture_only":true,"actual_original_task_claim":false,"phase":ended[H.KEY][ID].phase,"paid_local_xp":123,"normal_world_scene_switch":"fixturea→fixtureb"})
 	done()

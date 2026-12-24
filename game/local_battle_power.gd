@@ -9,7 +9,7 @@ const Aid=preload("res://game/school_assistance.gd")
 const KEY="local_battle_power"
 static func natural(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func part(id:String,level,quality,rank,source_power,settings:Dictionary)->Dictionary:
-	if not natural(level,0,9999) or not natural(quality,0,4) or not natural(rank,0,3) or not natural(source_power,0,1000000):return {}
+	if not natural(level,0,9999) or not natural(quality,0,4) or not natural(rank,0,Add.HIGH_MAX) or not natural(source_power,0,1000000):return {}
 	return {"id":id,"level":int(level),"quality":int(quality),"addition":int(rank),"raw_power":int(source_power),"points":floori(float(level)/float(settings.gear_level_divisor))+int(quality)*int(settings.quality_points)+int(rank)*int(settings.addition_points)+int(source_power)}
 static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictionary:
 	if settings.is_empty() or not settings.enabled or Role.get_role(p).is_empty() or not natural(p.get("level"),1,9999) or not p.get("inventory") is Dictionary or Add.inspect(p).is_empty():return {}
@@ -23,7 +23,7 @@ static func read(p:Dictionary,book,units:Dictionary,settings:Dictionary)->Dictio
 		var a=part(id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),int(Add.record(p,id).get("rank",0)),int(r.unAddBat),settings)
 		if not a.is_empty():seen[id]=true;eq.append(a)
 	for pair in preload("res://game/paired_reserve.gd").pairs(p,book.catalog.items):
-		var v=pair[0];var r=pair[1];var a=part(v.id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),0,int(r.get("unAddBat",0)),settings)
+		var v=pair[0];var r=pair[1];var a=part(v.id,int(r.usRequiredLevel),int(r.get("quality_rank",0)),int(v.get("mark",{}).get("rank",0)),int(r.get("unAddBat",0)),settings)
 		if not a.is_empty():
 			a.uid=int(v.uid);a.slot=str(r.slot)+"_2";eq.append(a)
 	for slot in book.armor.LABEL:

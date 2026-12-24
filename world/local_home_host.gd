@@ -158,6 +158,14 @@ func _refresh_disabled():
 	var has_pets=enabled and int(d.buildings.get("400",0))>0
 	pet_in.disabled=not has_pets or _id(pet_in_select)=="" or d.get("pets",{}).size()>=H.PET_SLOTS[int(d.buildings["400"])]
 	pet_out.disabled=not has_pets or _id(pet_out_select)==""
+	var in_reason=H.office_move_reason(p,_id(pet_in_select),true) if has_pets and _id(pet_in_select)!="" else ""
+	var out_reason=H.office_move_reason(p,_id(pet_out_select),false) if has_pets and _id(pet_out_select)!="" else ""
+	pet_in.disabled=pet_in.disabled or in_reason!="";pet_out.disabled=pet_out.disabled or out_reason!=""
+	pet_in.tooltip_text=in_reason;pet_out.tooltip_text=out_reason
+	if has_pets:
+		pet_note.text="已存 %d/%d 个体；在任幻兽须先卸任，不能直接寄存。"%[d.pets.size(),H.PET_SLOTS[int(d.buildings["400"])]]
+		if in_reason!="" or out_reason!="":pet_note.text+="\n"+(in_reason if in_reason!="" else out_reason)
+
 func _refresh(full:bool=false):
 	var d=_state();var now=int(Time.get_unix_time_from_system())
 	var ok=not d.is_empty() and stationary() and now>=int(d.last)

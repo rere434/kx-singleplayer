@@ -199,7 +199,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
-	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true})
+	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
 	source_skills.merge(SecondarySchool.CAP_STATUS)
 	source_skills.merge(SecondarySchool.ATTR_SIGN)
@@ -833,7 +833,7 @@ func play_events(events:Array)->void:
 				var same:String=dst;_after(maxf(.15,float(effect_time.get(event_i,elapsed))),func():_pop(same,"闪避",JADE),[same])
 			continue
 		if SecondarySchool.dot_tick(e):
-			if not actors.has(dst) or ((s in SecondarySchool.ADVANCED_DOT or (s=="400001" and e.has("rank"))) and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
+			if not actors.has(dst) or ((s in SecondarySchool.ADVANCED_DOT or ((s=="400001" or s in SecondarySchool.GRADED_POISONS) and e.has("rank"))) and not SecondarySchool.advanced_tick_receipt(source_state,actor_sources,events,event_i)):continue
 			var victim:String=dst;var note=str(SecondarySchool.DOT_NAMES[s])+" −%d"%amount;var event_ref=_exact_status_ref(s,NativePetPresentation.rank(e),true) if s=="400001" else {};var t=maxf(.15,float(damage_delays.get(dst,0.))+.12);damage_delays[dst]=t
 			# This periodic effect belongs only to the actual victim, not to
 			# the possibly removed/dead caster or its current replacement.
@@ -987,6 +987,7 @@ func play_events(events:Array)->void:
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
+					if SecondarySchool.strict_shura_cast(s,e) and p.is_empty():missing_rank=true;fx_rank=-1
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -1004,6 +1005,12 @@ func play_events(events:Array)->void:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
 						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
+				if (s==SecondarySchool.GRADED_CURSE or s in SecondarySchool.GRADED_POISONS) and not missing_rank:
+					var src_hit=int(r.get("actions",{}).get("uHitAction",0))
+					if src_hit>0:
+						for ri in p.get("effect_time",{}):
+							var rk=str(events[int(ri)].get("kind",""))
+							if (s==SecondarySchool.GRADED_CURSE and rk=="debuff") or (s in SecondarySchool.GRADED_POISONS and rk=="damage"):control_cues[ri]=src_hit
 				if formal_sword and p.is_empty():missing_rank=true
 				if not missing_rank:sk_fx.play_skill(int(s),_chest(a),_chest(dst),fx_rank,p.get("pulses",[]))
 				if not r.is_empty():
@@ -1051,9 +1058,7 @@ func play_events(events:Array)->void:
 					if s in SecondarySchool.ADVANCED_DOT:
 						if not _exact_status_ref(s,fx_rank).is_empty():details.append("原周期事件组空；仅实际损血")
 						if s=="500006":details.append("原三拍 · 单次初伤；本机持续附于实际受者")
-					if s in ["300072","300042"]:
-						if not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
-						details.append("原周期事件组空；仅实际损血")
+					if s in SecondarySchool.GRADED_POISONS:details.append("原周期事件组空；仅实际损血")
 					if s=="400001":
 						var exact_injury=_exact_status_ref(s,fx_rank,true)
 						if exact_injury.is_empty() or not sk_fx.groups.get(exact_injury.get("name",""),{}).has("src"):details.append("原内伤周期组缺；周期只显示实际结果")

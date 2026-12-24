@@ -21,12 +21,12 @@ func setup(person:Dictionary,b,write:Callable,slot:String)->void:
 	result=Label.new();wrap.add_child(result);result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	check=ConfirmationDialog.new();add_child(check);check.title="确认移动这一件？";check.confirmed.connect(commit);check.canceled.connect(func():pending={};system.cancel())
 	confirmed.connect(queue_free);canceled.connect(queue_free);render()
-func action(key:String,text:String,op:String,id:String,uid:String)->void:
-	var bb=Button.new();list.add_child(bb);bb.text=text;actions[key]=bb
+func action(key:String,text:String,op:String,id:String,uid:String,tip:String="")->void:
+	var bb=Button.new();list.add_child(bb);bb.text=text;bb.tooltip_text=tip.strip_edges();actions[key]=bb
 	bb.pressed.connect(func():
 		pending=system.quote(p,book,op,id,uid)
 		if not pending.ok:result.text=pending.message;pending={};return
-		check.dialog_text=pending.message;check.popup_centered()
+		check.dialog_text=pending.message+("\n"+tip.strip_edges() if not tip.is_empty() else "");check.popup_centered()
 	)
 func render()->void:
 	for child in list.get_children():list.remove_child(child);child.queue_free()
@@ -35,13 +35,20 @@ func render()->void:
 	for id in Pair.TYPE:
 		if Pair.TYPE[id]!=kind or not p.inventory.has(id) or not book.catalog.items.has(id):continue
 		var r=book.catalog.items[id];action("take:"+id,"戴入背包实物 · "+str(r.szName)+"（普通库存 "+str(int(p.inventory[id]))+"）","take",id,"")
+	var ledger=Pair.Add.inspect(p)
+	for id in ledger.get("pieces",{}):
+		var mark=ledger.pieces[id]
+		if Pair.Marks.kind(id)!=kind or not Pair.Marks.shape(mark) or not book.catalog.items.has(id) or p.get("equipment_slots",{}).get(kind,"")==id:continue
+		action("marked:"+id,"按原实物号戴入 · "+str(book.catalog.items[id].szName)+" #"+str(int(mark.uid))+" · +"+str(int(mark.rank)),"take_mark",id,"",Pair.details({"id":id,"uid":mark.uid,"wear":mark.get("wear",0),"mark":mark}))
 	for uid in x.pieces:
 		var v=x.pieces[uid]
-		if Pair.TYPE[v.id]!=kind:continue
-		var r=book.catalog.items.get(v.id,{});var label=str(r.get("szName",v.id))+" #"+uid
-		if int(v.wear)>0:action("repair:"+uid,"修理 "+label+"（已耗 "+str(int(v.wear)/10.0)+" 耐久）","repair","",uid)
-		if x.slots.get(kind,"")==uid:action("rest:"+uid,"已戴 · "+label+" · 卸回独立格","rest","",uid)
-		else:action("wear:"+uid,"独立格 · "+label+" · 再次佩戴","wear","",uid);action("return:"+uid,"同一号转回普通背包 · "+label,"return","",uid)
+		if Pair.Marks.kind(v.id)!=kind:continue
+		var r=book.catalog.items.get(v.id,{});var label=str(r.get("szName",v.id))+" #"+uid;var tip=Pair.details(v)
+		if int(v.wear)>0:action("repair:"+uid,"修理 "+label+"（已耗 "+str(int(v.wear)/10.0)+" 耐久）","repair","",uid,tip)
+		if x.slots.get(kind,"")==uid:action("rest:"+uid,"已戴 · "+label+" · 卸回独立格","rest","",uid,tip)
+		else:action("wear:"+uid,"独立格 · "+label+" · 再次佩戴","wear","",uid,tip);action("return:"+uid,"同一号转回普通背包 · "+label,"return","",uid,tip)
+		if x.slots.get(kind,"")!=uid and p.get("equipment_slots",{}).get(kind,"")!=v.id and ledger.get("pieces",{}).has(v.id):
+			var other=ledger.pieces[v.id];action("swap:"+uid,"与普通背包同款 #"+str(int(other.uid))+" 互换 · "+label,"swap","",uid,"独立格："+tip+"\n普通背包："+Pair.details({"id":v.id,"uid":other.uid,"wear":other.get("wear",0),"mark":other}))
 	if actions.is_empty():result.text="本角色没有适用实物。普通饰品铺可买松香戒指、龙魂耳坠、天云耳坠；不自动发放。"
 func commit()->void:
 	if pending.is_empty():return

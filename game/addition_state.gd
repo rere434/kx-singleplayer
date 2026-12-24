@@ -270,7 +270,9 @@ static func transfer_marker(p:Dictionary,src:String,dest:String)->bool:
 		var piece=a.pieces[src];a.pieces.erase(src);a.pieces[dest]=piece
 	return true
 static func display(p:Dictionary,id:String)->String:
-	var info=record(p,id)
+	return display_record(record(p,id))
+## Display exactly one physical record; callers must not look the sibling up by type ID.
+static func display_record(info:Dictionary)->String:
 	if info.is_empty():return ""
 	var extra=""
 	if info.has("wear"):extra+="，磨损%.1f"%(int(info.wear)/10.0)
@@ -288,7 +290,8 @@ static func display(p:Dictionary,id:String)->String:
 	if info.has("seal"):extra+="，封印："+str(info.seal.pet.name)+" "+str(info.seal.stars)+"★"
 	return "　追加+%d（标记件 #%d%s%s）"%[int(info.rank),int(info.uid),"，未满进度%d"%int(info.points) if info.points>0 else "",extra]
 static func bonus(p:Dictionary,id:String,row:Dictionary)->Array:
-	var x=record(p,id)
+	return bonus_for_piece(record(p,id),row)
+static func bonus_for_piece(x:Dictionary,row:Dictionary)->Array:
 	var extra=[0,0,0,0,0,0]
 	if x.is_empty():return extra
 	if int(x.rank)>0:

@@ -102,18 +102,26 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 			return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
 	for uid in ordered:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
+	var rank_=int(sk.get("rank",1))
+	if id=="300067":
+		e[-1].merge(actor_proof(u,rank_),true)
+		e[-1].merge({"curse_targets":picks.duplicate(),"target_count":picks.size(),"target_body":str(sim.units[target].get("source_appearance",""))},true)
 	var fresh_self=false
 	for uid in picks:
 		var v=sim.units[uid]
 		var old=state(v,id);var changed=old.is_empty() or sk.refresh
-		if id=="300067" and changed and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):continue
+		if id=="300067" and changed and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):
+			e[-1].merge(actor_proof(u,rank_),true);e[-1].target_body=str(v.get("source_appearance",""));e[-1].attempt_rank=rank_
+			continue
 		if changed:
 			if not v.has(SKEY):v[SKEY]={}
 			v[SKEY][id]={"turns":int(sk.turns),"percent":int(sk.percent),"scope":sk.scope}
-			v[SKEY][id].merge(actor_proof(u,int(sk.get("rank",1))))
+			v[SKEY][id].merge(actor_proof(u,rank_))
+			if id=="300067":v[SKEY][id].merge({"target_body":str(v.get("source_appearance","")),"target_seat":uid,"status_group":"buff507","tick_group":"NULL","source_turns":int(sk.get("source_turns",2)),"guide_turns":int(sk.get("guide_turns",2))},true)
 			if uid==u.id:fresh_self=true
 		var r=state(v,id);sim._ev(e,"buff" if id=="200007" else "debuff",u.id,uid,id,int(r.turns))
 		e[-1].stat="incoming_reduction" if id=="200007" else "incoming_damage";e[-1].percent=int(r.percent);e[-1].refreshed=changed;e[-1].scope=str(r.scope);e[-1].merge(stored_proof(r))
+		if id=="300067":e[-1].merge({"attempt_rank":rank_,"target_body":str(r.get("target_body",v.get("source_appearance",""))),"source_status_group":str(r.get("status_group","buff507")),"source_event_group":"NULL"},true)
 	return fresh_self
 static func incoming(v:Dictionary,id:String,n:int,conditional_physical:bool=true)->int:
 	# Existing independent original Firecloud vulnerability and new Shura

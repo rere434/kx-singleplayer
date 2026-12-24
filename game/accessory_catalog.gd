@@ -101,9 +101,9 @@ static func modifiers(p:Dictionary,db:Dictionary)->Array:
 		for i in 3:
 			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]);fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
-		var r:Dictionary=pair[1]
+		var r:Dictionary=pair[1];var extra=Addition.bonus_for_piece(pair[0].get("mark",{}),r)
 		for i in 3:
-			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0));fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))
+			pct[i]+=int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]);fixed[i]+=int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	return [pct,fixed]
 static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_round_once")->Array:
 	var totals:Array=base.duplicate()
@@ -114,8 +114,8 @@ static func apply_stats(p:Dictionary,db:Dictionary,base:Array,mode:String="sum_r
 			var extra=Addition.bonus(p,id,db[id])
 			for i in 3:totals[i]+=roundi(int(base[i])*(int(db[id].get("unAttrPercentAdd_"+str(i),0))+int(extra[i]))*.01)+int(db[id].get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 		for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
-			var r:Dictionary=pair[1]
-			for i in 3:totals[i]+=roundi(int(base[i])*int(r.get("unAttrPercentAdd_"+str(i),0))*.01)+int(r.get("unAttrValueAdd_"+str(i),0))
+			var r:Dictionary=pair[1];var extra=Addition.bonus_for_piece(pair[0].get("mark",{}),r)
+			for i in 3:totals[i]+=roundi(int(base[i])*(int(r.get("unAttrPercentAdd_"+str(i),0))+int(extra[i]))*.01)+int(r.get("unAttrValueAdd_"+str(i),0))+int(extra[i+3])
 	else:
 		var mod=modifiers(p,db)
 		for i in 3:totals[i]+=roundi(int(base[i])*int(mod[0][i])*.01)+int(mod[1][i])
@@ -128,15 +128,24 @@ static func socket_effects(p:Dictionary,db:Dictionary)->Dictionary:
 		var extra=Addition.gem_effects(Addition.record(p,id),db[id])
 		for k in ["mana","speed","reduction","experience","power"]:out[k]+=int(extra.get(k,0))
 		out.parts.append_array(extra.parts)
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
+		var extra=Addition.gem_effects(pair[0].get("mark",{}),pair[1])
+		for k in ["mana","speed","reduction","experience","power"]:out[k]+=int(extra.get(k,0))
+		out.parts.append_array(extra.parts)
 	return out
 ## An original ring with a historical label/stat mismatch. Feed its native
 ## pair exactly once into the same base-speed pool as armor; never stack
 ## multiplicatively with boots or put these points into the mana columns.
 static func speed_parts(p:Dictionary,db:Dictionary)->Array:
-	var id=worn(p,"ring")
-	var r=db.get(id,{})
-	if not owned(p,id) or r.get("paired_secondary","")!="spd" or int(p.get("level",0))<int(r.get("usRequiredLevel",100000)) or not Addition.usable(p,id,r):return [0,0]
-	var rank=int(Addition.record(p,id).get("rank",0));var bonus=r.get("addition_rows",{}).get(str(rank),[])
+	var out=[0,0];var id=worn(p,"ring");var r=db.get(id,{})
+	if owned(p,id) and r.get("paired_secondary","")=="spd" and int(p.get("level",0))>=int(r.get("usRequiredLevel",100000)) and Addition.usable(p,id,r):
+		var v=_native_speed(r,Addition.record(p,id));out[0]+=v[0];out[1]+=v[1]
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,db):
+		if pair[1].get("paired_secondary","")!="spd":continue
+		var v=_native_speed(pair[1],pair[0].get("mark",{}));out[0]+=v[0];out[1]+=v[1]
+	return out
+static func _native_speed(r:Dictionary,mark:Dictionary)->Array:
+	var rank=int(mark.get("rank",0));var bonus=r.get("addition_rows",{}).get(str(rank),[])
 	return [int(r.unAttrPercentAdd_4)+(int(bonus[0]) if bonus.size()==2 else 0),int(r.unAttrValueAdd_7)+(int(bonus[1]) if bonus.size()==2 else 0)]
 static func statline(row:Dictionary)->String:
 	var a=[]

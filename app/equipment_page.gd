@@ -558,16 +558,19 @@ func refresh()->void:
 		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
+	var created=preload("res://game/role_creation.gd").get_role(profile)
+	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
 	for slot in slots:
-		var id:=Gear.worn(profile,slot);var sb:Button=slots[slot]
+		var id:=Gear.worn(profile,slot) if main_hero else "";var sb:Button=slots[slot]
 		sb.icon=null if id.is_empty() else _icon(id);sb.text=Gear.SLOTS[slot].left(1) if sb.icon==null else ""
 		sb.tooltip_text="%s槽 · %s"%( [Gear.SLOTS[slot],("未佩戴" if id=="" else _name(id))] )
+		if id!="" and slot in ["ring","ear"]:
+			var mark=preload("res://game/addition_state.gd").record(profile,id)
+			if not mark.is_empty():sb.tooltip_text+="\n"+preload("res://game/paired_reserve.gd").details({"id":id,"uid":mark.uid,"wear":mark.get("wear",0),"mark":mark}).strip_edges()
 		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native)
 	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
 	var a_spirit=preload("res://game/local_spirit_shop.gd").ledger(profile)
 	spirit.text=str(a_spirit.get("balance","—"));spirit.tooltip_text="本机战斗获得的灵石；不使用真实货币或赠灵石。"
-	var created=preload("res://game/role_creation.gd").get_role(profile)
-	var main_hero=leader==(0 if created.is_empty() else int(created.leader))
 	for slot in armor_slots:
 		var id=growth.book.armor.worn(profile,slot) if main_hero else "";var b:Button=armor_slots[slot];b.disabled=id=="";b.icon=_icon(id) if id!="" else null
 		b.text=(growth.book.armor.LABEL[slot].left(1) if id!="" and b.icon==null else "");b.tooltip_text=growth.book.armor.LABEL[slot]+" · "+(_name(id) if id!="" else "未装备");_slot(b,id!="" and id==selected,equip_native)
@@ -576,7 +579,7 @@ func refresh()->void:
 		var kind=str(key).trim_suffix("_2");var uid=subledger.get("slots",{}).get(kind,"");var rec=subledger.get("pieces",{}).get(uid,{})
 		var b:Button=secondary_sites[key];b.disabled=not main_hero or not iron_save.is_valid() or subledger.is_empty()
 		b.icon=_icon(rec.id) if not rec.is_empty() and main_hero else null
-		b.tooltip_text=("指环2" if kind=="ring" else "耳环2")+" · "+((_name(rec.id)+" #"+str(uid)) if not rec.is_empty() else "空 · 选择实际拥有的单件")
+		b.tooltip_text=("指环2" if kind=="ring" else "耳环2")+" · "+((_name(rec.id)+"\n"+preload("res://game/paired_reserve.gd").details(rec).strip_edges()) if not rec.is_empty() and main_hero else ("空 · 选择实际拥有的单件" if main_hero else "未给同伴配本人的装备"))
 	# Keep actual worn icons/names and visual appearance explicitly separate.
 	var hand=Iron.actor_visual(profile,growth.book.iron_weapon_facts,"player_0001" if leader==0 else "player_0003")
 	appearance_note.text="示范造型（非实际穿戴）" if hand=="demo" else (("右手："+_name(Iron.hand(profile))+" · 原模型" if hand!="" else "右手：无已核实外观")+"\n衣、鞋、带、饰品目前仅属性")
@@ -593,6 +596,9 @@ func refresh()->void:
 	for slot in slots:
 		var worn_id=Gear.worn(profile,slot) if main_hero else ""
 		if worn_id!="":equipped_names.append(Gear.SLOTS[slot]+"："+_name(worn_id))
+	if main_hero:
+		for t in subledger.get("slots",{}):
+			var q=subledger.pieces[subledger.slots[t]];equipped_names.append(("指环2" if t=="ring" else "耳环2")+"："+_name(q.id)+" #"+str(int(q.uid)))
 	appearance_note.tooltip_text="；".join(equipped_names) if not equipped_names.is_empty() else "原皮肤与源动作保持。不能用相似装备模型代替。"
 	appearance_note.mouse_filter=MOUSE_FILTER_STOP
 	if is_instance_valid(iron_counter):iron_counter.visible=main_hero
