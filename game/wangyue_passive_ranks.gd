@@ -1,32 +1,41 @@
 extends "res://game/martial_ranks.gd"
-## Source I–IX match current official wording in both effect and cap.
-## X–XII conflict on target counts (orig local text star-based / current
-## website explicitly three). No guessing a higher rank on this branch.
+## Original grades I–XII have independent rows; strict mode still stops IX.
+## In X–XII the original client says star-scaled targets; the historical
+## guide states three and also keeps star growth. Explicit local choices,
+## never derive exact target count from MagicType area.
 const PASSIVE_ID="500011"
-const LAST=9
-const CAPS=[60,100,150,210,300,420,600,850,1200]
+const LAST=12
+const STRICT_LAST=9
+const CAPS=[60,100,150,210,300,420,600,850,1200,1300,1400,1500]
 const POLICY="res://rules/wangyue_passive_ranks_policy.json"
 const LOCAL_RANK="user://wangyue_passive_ranks.local.json"
 var gap={}
-func load_policy()->void:
-	price={}
+var frozen={}
+var status_path=""
+var status_stamp=[]
+static func settings()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(POLICY))
-	if not p is Dictionary or p.size()!=3 or p.get("schema")!="kx.wangyue-passive-ranks/1" or not p.get("pricing") is Array:return
+	if not p is Dictionary or p.size()!=4 or p.get("schema")!="kx.wangyue-passive-ranks/1" or not p.get("pricing") is Array:return {}
 	if FileAccess.file_exists(LOCAL_RANK):
 		var f=FileAccess.open(LOCAL_RANK,FileAccess.READ)
-		if not f or f.get_length()>4096:return
+		if not f or f.get_length()>4096:return {}
 		var q=JSON.parse_string(f.get_as_text())
-		if not q is Dictionary:return
+		if not q is Dictionary:return {}
 		for k in q:
-			if k not in ["enabled","pricing"]:return
+			if k not in ["enabled","pricing","target_mode"]:return {}
 			p[k]=q[k]
-	if not p.get("enabled") is bool or not p.enabled or not p.get("pricing") is Array or p.pricing.size()!=2:return
+	if not p.get("enabled") is bool or not p.get("pricing") is Array or p.pricing.size()!=2 or p.get("target_mode") not in ["strict","client_star","historical_base3"]:return {}
 	for n in p.pricing:
-		if not preload("res://game/school_training.gd").uint(n,50000):return
-	price[PASSIVE_ID]=p.pricing
-
+		if not preload("res://game/school_training.gd").uint(n,50000):return {}
+	return p
+func load_policy()->void:
+	price={};frozen=settings()
+	if not frozen.is_empty() and frozen.enabled:price[PASSIVE_ID]=frozen.pricing.duplicate()
+func unchanged(m)->bool:
+	return not frozen.is_empty() and settings()==frozen and status_path!="" and m.db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])==status_path and m.stamp(status_path)==status_stamp and m.opening.unchanged(m)
 func parse_passive(m)->void:
-	levels={PASSIVE_ID:{}};limit={PASSIVE_ID:1};gap={PASSIVE_ID:""};load_policy()
+	levels={PASSIVE_ID:{}};limit={PASSIVE_ID:1};gap={PASSIVE_ID:""};status_path="";status_stamp=[];load_policy()
+	if frozen.is_empty():gap[PASSIVE_ID]="本机开场进阶版本配置不符。";return
 	if not m.rows.has(PASSIVE_ID):return
 	var id=PASSIVE_ID;var ex=m.rows[id];var keys=[]
 	for n in range(1,LAST+1):keys.append(id+"%02d"%n)
@@ -49,7 +58,7 @@ func parse_passive(m)->void:
 	var base=raw.get("1",[])
 	if not desc.has(id) or base.size()!=cols.size():gap[id]="缺开场被动原一级来源";return
 	# True status remains passive at each grade, verified across all columns.
-	var path=m.db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"])
+	var path=m.db._safe_file(["ini","sdb_tsv","SkillStatus.tsv"]);status_path=path;status_stamp=m.stamp(path)
 	var sf=FileAccess.open(path,FileAccess.READ) if path!="" else null
 	if not sf or sf.get_length()>4*1024*1024:return
 	var hdr=sf.get_line().trim_prefix("\uFEFF").strip_edges().split("\t");var status={}
@@ -88,7 +97,10 @@ func parse_passive(m)->void:
 		var source=provenance(cols,r)
 		if not ok or source.is_empty() or not source.groups.is_empty() or not source.sounds.is_empty() or source.actions.get("uAtkAction")!="0" or source.actions.get("bHasHit")!="0":
 			gap[id]="第%d阶原被动状态、视觉或服务器字段有未解释变化。"%tier;break
+		if tier>STRICT_LAST and frozen.target_mode=="strict":
+			gap[id]="官网X–XII写3目标且仍随星级增长，而5670仅说明星级，严格模式停止IX。选择client_star或historical_base3才可用。";break
 		var n=ex.duplicate(true)
-		n.merge({"rank":tier,"level":30+10*(tier-1),"cost":0,"description":text_+" 本机按原生宠已核星级、可配命中数，开战一次不占行动。","opening_cap":CAPS[tier-1],"source_costs":costs},true)
+		n.merge({"rank":tier,"level":30+10*(tier-1),"cost":0,"description":text_+" 本机按原生宠已核星级、可配命中数，开战一次不占行动。","opening_cap":CAPS[tier-1],"opening_mode":frozen.target_mode if tier>STRICT_LAST else "client_star","source_costs":costs},true)
+		if tier>STRICT_LAST:n.description+=" 历史3为单机解释最低初始数，继续按已配置的星级增量而非固定三；当前："+str(frozen.target_mode)
 		levels[id][tier]=n;limit[id]=tier
-	if limit[id]==LAST:gap[id]="官网X–XII阶写3个敌人，但5670原说明仍按原生宠星级；后3阶暂锁定，不从格子数猜测目标数。"
+	if limit[id]==LAST:gap[id]=""

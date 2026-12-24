@@ -11,6 +11,7 @@ func choose_map(key:String)->bool:
 func step_target(id:String):
 	# Actual Control input hit-tests the on-screen unit in arena-local coordinates.
 	var me=InputEventMouseButton.new();me.button_index=MOUSE_BUTTON_LEFT;me.pressed=true;me.position=ui.stage._chest(id);ui.stage._gui_input(me)
+	me.pressed=false;ui.stage._gui_input(me)
 func roll(chance:int,success:bool)->int:
 	var rr=RandomNumberGenerator.new()
 	for i in 400:
@@ -19,9 +20,11 @@ func roll(chance:int,success:bool)->int:
 	return -1
 func auto_win()->bool:
 	if not click("自动 / 手动"):return false
-	for i in 400:
-		if ui.sim.result!="":break
-		ui.auto_t.timeout.emit();await process_frame
+	var deadline=Time.get_ticks_msec()+160000
+	while ui.sim.result=="" and Time.get_ticks_msec()<deadline:
+		if not ui.battle_presentation_blocked():ui.auto_t.timeout.emit()
+		await process_frame
+	if ui.sim.result!="win":printerr("AUTO_CATCH_REGRESSION ",JSON.stringify({"result":ui.sim.result,"actor":ui.sim.actor,"presentation":ui.battle_presentation_blocked()}))
 	return ui.sim.result=="win"
 func leave_seal_last()->bool:
 	var deadline=Time.get_ticks_msec()+50000

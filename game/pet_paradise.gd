@@ -5,6 +5,7 @@ const Reader=preload("res://world/source_reader.gd")
 const Role=preload("res://game/role_creation.gd")
 const Rank=preload("res://game/ascension_authority.gd")
 const Expedition=preload("res://game/pet_expedition.gd")
+const Forging=preload("res://game/pet_forging.gd")
 const Barracks=preload("res://game/pet_barracks.gd")
 const Classroom=preload("res://game/pet_classroom.gd")
 const Yuan=preload("res://game/yuan_ying.gd")
@@ -15,7 +16,7 @@ const LOCAL="user://local_pet_paradise.local.json"
 const SOURCE="ini/PetParadise.dat"
 const MONEY_CAP=1000000000
 const NAMES={"1":"远程幻化","2":"远程上课","3":"幻兽飞升台","5":"锻造台","6":"兵营","7":"秘境","8":"品质进阶"}
-const UNAVAILABLE={"3":"缺飞升石、原宠物飞升完整结算；不收取。","5":"未接入秘境乐园币与幻兽装备锻造；不收取。","8":"原按钮和原表存在，品质进阶实际语义未全部核实。"}
+const UNAVAILABLE={"3":"缺飞升石、原宠物飞升完整结算；不收取。","8":"原按钮和原表存在，品质进阶实际语义未全部核实。"}
 var root_path=""
 var rules={}
 var rows={}
@@ -23,6 +24,7 @@ var rank_row={}
 var class_source=null
 var camp_source=null
 var secret_source=null
+var forge_source=null
 var source_path=""
 var source_sha=""
 var signature=""
@@ -45,7 +47,7 @@ static func config()->Dictionary:
 	b.gold_divisor=int(b.gold_divisor);return b
 func _bad(s:String)->bool:error=s;rows={};signature="";return false
 func prepare(root:String)->bool:
-	root_path=root;rows={};source_sha="";signature="";rank_row={};error="";class_source=null;camp_source=null;secret_source=null
+	root_path=root;rows={};source_sha="";signature="";rank_row={};error="";class_source=null;camp_source=null;secret_source=null;forge_source=null
 	rules=config()
 	if rules.is_empty() or not rules.enabled:return _bad("本机乐园调参无效或关闭。")
 	var reader=Reader.new();reader.open(root);source_path=reader.locate(SOURCE)
@@ -95,7 +97,7 @@ func ledger(p:Dictionary)->Dictionary:
 	var used={}
 	for id in d.buildings:
 		var q=d.buildings[id]
-		if id not in ["1","2","6","7"] or not rows.has(id) or not q is Dictionary or q.size()!=7 or not Rank.valid_sha(q.get("uid")) or used.has(q.get("uid")) or q.get("raw_gold")!=rows[id].raw[0] or not Role._exact_int(q.get("silver"),1,MONEY_CAP) or not Role._exact_int(q.get("divisor"),1,1000000) or int(q.silver)!=maxi(1,ceili(float(q.raw_gold)/float(q.divisor))) or not Rank.valid_sha(q.get("rank_sha")) or not Role._exact_int(q.get("rank_finished_at"),1,99999999999) or not Role._exact_int(q.get("time"),int(q.rank_finished_at),99999999999):return {}
+		if id not in ["1","2","5","6","7"] or not rows.has(id) or not q is Dictionary or q.size()!=7 or not Rank.valid_sha(q.get("uid")) or used.has(q.get("uid")) or q.get("raw_gold")!=rows[id].raw[0] or not Role._exact_int(q.get("silver"),1,MONEY_CAP) or not Role._exact_int(q.get("divisor"),1,1000000) or int(q.silver)!=maxi(1,ceili(float(q.raw_gold)/float(q.divisor))) or not Rank.valid_sha(q.get("rank_sha")) or not Role._exact_int(q.get("rank_finished_at"),1,99999999999) or not Role._exact_int(q.get("time"),int(q.rank_finished_at),99999999999):return {}
 		used[q.uid]=true
 	return d.duplicate(true)
 func classroom_ready()->bool:
@@ -113,6 +115,15 @@ func expedition_ready()->bool:
 		secret_source=Expedition.new()
 		if not secret_source.prepare(root_path):return false
 	return secret_source.ready()
+func forging_ready()->bool:
+	# Existing receipts can be collected even with new forging disabled.
+	if secret_source==null or not secret_source.fresh():
+		secret_source=Expedition.new()
+		if not secret_source.prepare(root_path):return false
+	if forge_source==null or not forge_source.fresh():
+		forge_source=Forging.new()
+		if not forge_source.prepare(root_path,secret_source):return false
+	return true
 func expedition_coins(p:Dictionary)->String:
 	if not p.has(Expedition.KEY):return "0"
 	if secret_source==null or not secret_source.fresh():
@@ -124,13 +135,16 @@ func can_open(p:Dictionary,id:String)->Dictionary:
 	if not fresh():return no("原建筑表、飞升来源或本机配置已改变；请重开乐园。")
 	var d=ledger(p)
 	if d.is_empty():return no("乐园记录/本人资金状态异常；保留原档。")
-	if id not in ["1","2","6","7"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
+	if id not in ["1","2","5","6","7"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
 	if id=="2":
 		if not classroom_ready():return no("原五维课堂源或本机配置未通过；不能收费开通。")
 	if id=="6" and not barracks_ready():return no("原兵营分系资料或本机配置未通过；不能收费开通。")
 	if id=="7":
 		if not d.buildings.has("6"):return no("先建真实兵营并办理驻扎；本机不提前收费开通不可用秘境。")
 		if not expedition_ready():return no("原秘境任务/物品/石来源或本机参数未通过；不收费。")
+	if id=="5":
+		if not d.buildings.has("7"):return no("先建真实秘境取得乐园币；本机不提前收费。")
+		if not forging_ready():return no("原锻造价、480实际装备或真实币源未通过；不收费。")
 	var a=authority(p)
 	if not a.ok:return a
 	var q=d.buildings.get(id,{})
@@ -141,13 +155,17 @@ func quote(p:Dictionary,id:String)->Dictionary:
 	if not fresh():return no("原建筑表、飞升来源或本机配置已改变；请重开乐园。")
 	var d=ledger(p)
 	if d.is_empty():return no("乐园记录/本人资金状态异常；保留原档。")
-	if id not in ["1","2","6","7"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
+	if id not in ["1","2","5","6","7"]:return no(UNAVAILABLE.get(id,"尚未核实此设施。"))
 	if id=="2":
 		if not classroom_ready():return no("原五维课堂源或本机配置未通过；不能收费开通。")
 	if id=="6" and not barracks_ready():return no("原兵营分系资料或本机配置未通过；不能收费开通。")
 	if id=="7":
 		if not d.buildings.has("6"):return no("先建真实兵营并办理驻扎；本机不提前收费开通不可用秘境。")
 		if not expedition_ready():return no("原秘境任务/物品/石来源或本机参数未通过；不收费。")
+	if id=="5":
+		if not d.buildings.has("7"):return no("先建真实秘境取得乐园币；本机不提前收费。")
+		if not forging_ready():return no("原锻造价、480实际装备或真实币源未通过；不收费。")
+	if id=="5" and not forge_source.settings.enabled:return no("本机关闭新锻造；不能收费建造。")
 	if d.buildings.has(id):return no("此远程设施已建，不重复扣费。")
 	var a=authority(p)
 	if not a.ok:return a
@@ -155,7 +173,7 @@ func quote(p:Dictionary,id:String)->Dictionary:
 	if int(p.gold)<cost:return no("本机银两不足。")
 	return {"ok":true,"id":id,"ledger":d,"authority":a,"balance":int(p.gold),"raw_gold":rows[id].raw[0],"divisor":rules.gold_divisor,"silver":cost,"source_sha":source_sha}
 func apply(p:Dictionary,q:Dictionary,writer:Callable)->Dictionary:
-	if not q.get("ok",false) or q.get("id") not in ["1","2","6","7"] or not writer.is_valid():return no("需要本人有效确认和本机写档。")
+	if not q.get("ok",false) or q.get("id") not in ["1","2","5","6","7"] or not writer.is_valid():return no("需要本人有效确认和本机写档。")
 	var current=quote(p,str(q.id))
 	if current!=q or not current.ok:return no("报价已变化，没有扣费。")
 	var now=int(Time.get_unix_time_from_system())

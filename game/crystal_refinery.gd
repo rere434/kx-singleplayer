@@ -29,9 +29,11 @@ func marked_fields(p:Dictionary,id:String,uid:int,deep:bool)->Dictionary:
 	var home=p.get("singleplayer_home",{})
 	if not home is Dictionary or not home.get("items",{}) is Dictionary or home.get("items",{}).has(id):return {}
 	var rank=int(mark.rank);var cell=mark.get("socket",{});var holes=int(cell.get("holes",0))
-	if rank>7 or holes>1 or (rank==0 and holes==0) or cell.get("gem","")!="":return {}
+	if rank>7 or holes>2 or (rank==0 and holes==0) or cell.get("gem","")!="" or cell.get("gem2","")!="":return {}
 	if rank>0 and (book.addition_source==null or book.addition_source.root!=source.source or not book.addition_source.item_current(id,deep) or not book.addition_source.supports_piece(id,mark)):return {}
 	if holes>0 and (book.socket_source==null or book.socket_source.root!=source.source or not book.socket_source.current(deep) or not book.socket_source.item_current(id,deep) or not book.socket_source.piece_ok(id,mark)):return {}
+	# Only observed nonweapon drill provenance is supported for this added tier.
+	if holes==2 and (cell.get("method","")!="" or not book.socket_source.material_current(Add.DRILL,deep) or not book.socket_source.material_current(Add.DRILL2,deep)):return {}
 	return {"uid":uid,"rank":rank,"holes":holes}
 func preview(p:Dictionary,id:String,physical_uid:int=0)->Dictionary:
 	if source==null or not source.current() or batch.sha=="" or cfg.is_empty() or not cfg.get("enabled",false):return no("本机提炼来源或配置不可用。")
@@ -56,7 +58,7 @@ func preview(p:Dictionary,id:String,physical_uid:int=0)->Dictionary:
 	var q={"ok":true,"id":id,"grade":int(grade),"energy":energy,"uid":str(int(l.next)),"stock":int(p.inventory[id]),"crystals":int(p.inventory.get(Batch.ITEM,0)),"message":"永久消耗1件%s，提炼1颗%d能量圣兽魔晶；装备不返还，不收取银两。"%[source.label(id),energy]}
 	if not extra.is_empty():
 		q.enhancement=extra
-		q.message="永久销毁 %s 实物#%d！品级%d + 追加%d（+%d）+ 空孔%d（+%d）＝%d能量；装备和投入材料均不返还。"%[source.label(id),physical_uid,Batch.ENERGY[str(int(grade))],extra.rank,100*extra.rank,extra.holes,1200*extra.holes,energy]
+		q.message="永久销毁 %s 实物#%d！品级%d + 追加%d（+%d）+ 空孔%d（+%d）＝%d能量；装备和投入材料均不返还。"%[source.label(id),physical_uid,Batch.ENERGY[str(int(grade))],extra.rank,100*extra.rank,extra.holes,Batch.SOCKET_ENERGY[int(extra.holes)],energy]
 	return q
 func marked_candidates(p:Dictionary)->Array:
 	var out=[];var a=Add.inspect(p)

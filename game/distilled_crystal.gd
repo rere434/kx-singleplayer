@@ -50,10 +50,11 @@ func current()->bool:
 	var d=DB.new();d.root_path=src
 	var v=d._safe_file(["version.dat"])
 	return v!="" and FileAccess.get_size(v)<=128 and FileAccess.get_file_as_string(v).strip_edges()=="5670" and d._safe_file(["ini","sdb_tsv","ItemType.tsv"])==file and FileAccess.get_size(file)<=67108864 and FileAccess.get_sha256(file)==sha
-## Original grade and addition/socket energy. This implementation admits one EMPTY hole only.
+## A two-hole piece is worth 12000 for sockets TOTAL, not two first-hole awards.
+const SOCKET_ENERGY=[0,1200,12000]
 static func yield_for(grade:int,rank:int=0,holes:int=0)->int:
-	if not ENERGY.has(str(grade)) or rank<0 or rank>7 or holes<0 or holes>1:return 0
-	return int(ENERGY[str(grade)])+rank*100+holes*1200
+	if not ENERGY.has(str(grade)) or rank<0 or rank>7 or holes<0 or holes>=SOCKET_ENERGY.size():return 0
+	return int(ENERGY[str(grade)])+rank*100+int(SOCKET_ENERGY[holes])
 static func inspect(p:Dictionary)->Dictionary:
 	if not p.get("inventory") is Dictionary:return {}
 	var held=p.inventory.get(ITEM,0)
@@ -70,7 +71,7 @@ static func inspect(p:Dictionary)->Dictionary:
 		var rank=0;var holes=0
 		if r.has("enhancement"):
 			var e=r.enhancement
-			if not e is Dictionary or e.size()!=3 or not Check._exact_int(e.get("uid"),1,999999999) or not Check._exact_int(e.get("rank"),0,7) or not Check._exact_int(e.get("holes"),0,1):return {}
+			if not e is Dictionary or e.size()!=3 or not Check._exact_int(e.get("uid"),1,999999999) or not Check._exact_int(e.get("rank"),0,7) or not Check._exact_int(e.get("holes"),0,2):return {}
 			if next_gear==0:
 				var marks=preload("res://game/addition_state.gd").inspect(p);var twin=preload("res://game/paired_reserve.gd").inspect(p)
 				if marks.is_empty() or twin.is_empty():return {}

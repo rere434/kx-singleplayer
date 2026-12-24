@@ -5,6 +5,7 @@ var auto_attempts:=0
 var h;var hud;var sys;var armed=false;var quoted="";var response={}
 func setup(host,controls,backend):
 	h=host;hud=controls;sys=backend;name="OrdinaryCapture"
+	var tug=preload("res://app/capture_tug.gd").new();h.stage.add_child(tug);tug.setup(self,h.stage,h.source)
 func valid_scope()->bool:
 	return h.screen=="battle" and h.stage==hud.get_parent() and not h.training and h.sparring_backup.is_empty() and h.hunt_session.is_empty() and not h.field_previous.is_empty() and not h.field_previous.get("custom",false) and not h.journey.summary().battle_bound and h.sim==sys.sim and h.source==sys.source
 func valid()->bool:return valid_scope() and not h.automated
@@ -23,7 +24,9 @@ func available()->bool:return valid() and not sys.choices().is_empty()
 func choose():
 	if not available() or h.battle_presentation_blocked() or hud.cast_lock:return
 	hud.open_mode("catch");armed=true;quoted=sys.ticket();h.stage.show_legal_targets(sys.choices());h.stage.highlight_target("")
-	var message="本机收服：点亮圈中的野宠。失败只花本回合，不扣物品。"
+	var tug=h.stage.get_node_or_null("CaptureTug")
+	var message="点选亮圈野宠或在名单中选择。失败只花本回合，不扣物品。"
+	if tug!=null and tug.available():message="点选亮圈野宠，或按住它往右下拖，松开尝试。Esc或往别处拖可取消。"
 	h.tell(message)
 	for id in sys.choices():
 		var u:Dictionary=h.sim.units[id];hud.menu_button("%s  %s%%"%[u.name,str(float(sys.chance(u))/100.0)]+(" · 辅捕%.1f%%"%(float(sys.assist_bp())/100.) if sys.assist_bp()>0 else ""),aim.bind(id),"键盘备用，与点击场上同一目标相同")

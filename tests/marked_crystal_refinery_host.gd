@@ -49,7 +49,7 @@ func run():
 			"other_uid":probe+=1
 			"fractional":mark.points=1
 			"filled":mark.socket.gem="8001019"
-			"double":mark.socket.holes=2;mark.socket.spirit=24000;mark.socket.gem2=""
+			"double":mark.socket.holes=2;mark.socket.spirit=24000;mark.socket.gem2="8001019"
 			"locked":v.item_locks={ID:true}
 			"worn":mark.wear=10
 			"storage":v.singleplayer_home={"items":{ID:1}}

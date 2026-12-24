@@ -11,6 +11,8 @@ const Role=preload("res://game/role_creation.gd")
 const CONFIG="res://rules/wangyue_opening_policy.json"
 const LOCAL="user://wangyue_opening.local.json"
 const THRESHOLDS=["0","10","20","40","60","80"]
+var frozen_settings={}
+func unchanged(m)->bool:return not frozen_settings.is_empty() and settings()==frozen_settings and super.unchanged(m)
 static func settings()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(CONFIG))
 	if not p is Dictionary or p.get("schema")!="kx.wangyue-opening/1" or p.size()!=4 or not p.get("targets") is Dictionary:return {}
@@ -35,7 +37,7 @@ static func settings()->Dictionary:
 		prev=int(n)
 	return p
 func load_opening(m)->Dictionary:
-	error="";status_files=[];status_stamps=[]
+	error="";status_files=[];status_stamps=[];frozen_settings={}
 	if m.sid!=5:return {}
 	var p=settings()
 	if p.is_empty() or not p.enabled:return fail("开场被动本机参数错误或关闭；其他原课程仍可使用。")
@@ -62,6 +64,7 @@ func load_opening(m)->Dictionary:
 		count+=1
 	if count!=1:return fail("开场被动状态行不唯一。")
 	status_files.append(path);status_stamps.append(m.stamp(path))
+	frozen_settings=p.duplicate(true)
 	row.erase("route_proof");row.merge({"passive":true,"opening_cap":60,"opening_targets":p.targets.duplicate(),"source_target_count_unresolved":true})
 	return row
 
@@ -74,17 +77,22 @@ static func starter_stars(p:Dictionary)->int:
 	var native=pets.get("starter")
 	if not native is Dictionary or Role.unit_pet(native).is_empty() or native.get("type_id")!=role.starter_type:return -1
 	return LocalStar.effective(native)
-static func target_count(t:Dictionary,stars:int)->int:
+static func target_count(t:Dictionary,stars:int,mode:String="client_star")->int:
 	if stars<0:return 0
 	var n=0
 	for k in THRESHOLDS:
 		if stars>=int(k):n=int(t.get(k,0))
+	if mode=="historical_base3":
+		var base=int(t.get("0",0))
+		return mini(10,maxi(3,base)+maxi(0,n-base))
 	return n
 static func apply(sim,p:Dictionary,row:Dictionary,events:Array)->Dictionary:
-	if not row.get("passive",false) or not Role._exact_int(row.get("rank"),1,9) or not sim.units.has("hero1"):return {}
+	if not row.get("passive",false) or not Role._exact_int(row.get("rank"),1,12) or not sim.units.has("hero1"):return {}
 	var stars=starter_stars(p)
 	if stars<0:return {"stars":stars,"targets":0,"hits":[],"message":"含沙射影：原生宠记录未核实，本次不触发"}
-	var n=target_count(row.opening_targets,stars)
+	var mode=str(row.get("opening_mode","client_star"))
+	if int(row.rank)>=10 and (not row.has("opening_mode") or mode not in ["client_star","historical_base3"]):return {}
+	var n=target_count(row.opening_targets,stars,mode)
 	var u=sim.units.hero1
 	if n<2 or u.hp<=0:return {}
 	# Deterministic stable roster/grid order, not speed order; this is the
@@ -95,10 +103,14 @@ static func apply(sim,p:Dictionary,row:Dictionary,events:Array)->Dictionary:
 		if v.side=="enemy" and v.hp>0 and picks.size()<n:picks.append(id)
 	if picks.is_empty():return {}
 	sim._ev(events,"opening_passive",u.id,u.id,ID,0)
-	events[-1].stars=stars;events[-1].target_count=picks.size();events[-1].rank=int(row.rank)
+	events[-1].stars=stars;events[-1].target_count=picks.size();events[-1].rank=int(row.rank);events[-1].opening_mode=mode;events[-1].opening_cap=int(row.opening_cap);events[-1].source_body=str(u.source_appearance);events[-1].opening_targets=picks.duplicate()
 	var hits=[]
 	for id in picks:
 		var v=sim.units[id];var old=int(v.hp)
+		var first=events.size()
 		sim._apply(events,u,v,ID,mini(int(row.opening_cap),sim._damage(u,v,1.)))
+		for i in range(first,events.size()):
+			if events[i].get("skill")==ID and events[i].get("actor")==u.id and events[i].get("target")==v.id and events[i].get("kind") in ["damage","defeat","evade"]:
+				events[i].rank=int(row.rank);events[i].opening_mode=mode;events[i].source_body=str(u.source_appearance);events[i].target_body=str(v.source_appearance)
 		hits.append({"id":id,"hp_loss":old-int(v.hp)})
-	return {"rank":int(row.rank),"stars":stars,"targets":picks.size(),"hits":hits,"message":"含沙射影 %d阶 · 原生宠%d星 · 开场%d名敌人，总损血%d（本机）"%[int(row.rank),stars,hits.size(),hits.reduce(func(total,x):return total+int(x.hp_loss),0)]}
+	return {"rank":int(row.rank),"stars":stars,"targets":picks.size(),"mode":mode,"cap":int(row.opening_cap),"hits":hits,"message":"含沙射影 %d阶 · 原生宠%d星 · 开场%d名敌人，总损血%d（本机）"%[int(row.rank),stars,hits.size(),hits.reduce(func(total,x):return total+int(x.hp_loss),0)]}

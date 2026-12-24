@@ -141,6 +141,17 @@
         "abort_gold_divisor":{"type":"int","min":1,"max":1000000,"label":"原终止金币费用折算银两","source":"原终止金币保留，默认本机10000:1"}
       }
     },
+    "pet_forging": {
+      "base":"local_pet_forging.json","file":"local_pet_forging.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"本机幻兽锻造新交易","source":"关闭不删除既有原装备仓或待拾取件"},
+        "grade_base_cap":{"type":"int","min":1,"max":12,"label":"一级锻造台候选档上限","source":"原装备号段/命名可核，服务器抽取池缺，本机初始3"},
+        "grade_step":{"type":"int","min":1,"max":11,"label":"每升锻造台的候选档扩展","source":"官方仅证高级台更偏高级装，本机默认2"},
+        "next_tier_bp":{"type":"int","min":0,"max":10000,"label":"获得下一台一次机会的基点","source":"官方证有机会，原几率未知，本机默认20%"},
+        "result_slots":{"type":"int","min":1,"max":20,"label":"待拾取装备格","source":"历史截图20格；本机管理限制"},
+        "storage_slots":{"type":"int","min":1,"max":240,"label":"装备仓（含待拾）容量","source":"原建筑效果列20/30语义未确证，本机默认30"}
+      }
+    },
     "pet_paradise": {
       "base":"local_pet_paradise.json","file":"local_pet_paradise.local.json",
       "fields":{
@@ -1379,6 +1390,7 @@
         }
       }
     },
+    "capture_tug": {"base":"capture_tug.json","file":"capture_tug.local.json","fields":{"enabled":{"type":"bool","label":"允许战场右下拖动捕捉","source":"5670 reminder.dat r10和官网捕捉指南。"},"travel_permille":{"type":"int","min":25,"max":120,"label":"触发距离占视口短边千分比","source":"本机交互适配，不改捕捉概率。"},"axis_min_pct":{"type":"int","min":20,"max":70,"label":"横纵各占触发距离下限%","source":"本机容差，不冒称原版参数。"},"tap_slop_px":{"type":"int","min":2,"max":12,"label":"单击允许晃动像素","source":"本机输入适配。"}}},
     "ordinary_capture": {
       "file": "ordinary_capture.local.json",
       "base": "ordinary_capture.json",
@@ -2236,15 +2248,16 @@
       "fields": {
         "enabled": {
           "type": "bool",
-          "label": "开放含沙射影II–IX原始升阶（X–XII暂锁冲突）"
+          "label": "开放含沙射影进修；默认X–XII仅严格锁冲突"
         },
         "pricing": {
           "type": "int_pair",
           "min": 0,
           "max": 50000,
           "label": "含沙射影进修 [二阶售价、逐阶增价]",
-          "source": "单机设计，原始等级和单敌伤害上限仍按5670与官网相符部分"
-        }
+          "source": "单机设计，原始等级和单敌伤害上限以两源相符部分为准"
+        },
+        "target_mode":{"type":"enum","choices":["strict","client_star","historical_base3"],"label":"后三阶版本冲突模式","source":"严格默认至IX；本机客户端星级模式，或历史指南3作为最低人数并保留单机星级增长。不是原服准确阈值。"}
       }
     },
     "school_support": {

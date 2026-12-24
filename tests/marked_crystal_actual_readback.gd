@@ -29,7 +29,7 @@ func run():
 	ck(old.wins==35 and p.wins==35 and old.gold==9026 and p.gold==8418,"same real earned battles; actual costs 608")
 	ck(not z0.is_empty() and not z1.is_empty() and z1.pieces==z0.pieces and z1.next==z0.next+1 and p.local_paired_jewelry_v1==old.local_paired_jewelry_v1,"all original marks/twin UID preserved, destroyed one unique new mark")
 	ck(not l.is_empty() and l.pieces.is_empty() and l.next==2 and not p.inventory.has(Batch.ITEM) and not p.inventory.has("110013"),"one earned crystal consumed once, selected enhanced equipment gone")
-	ck(Batch.yield_for(3,3,1)==3300 and Batch.yield_for(3,3,2)==0,"original 3300 known combination; two holes not yet enabled")
+	ck(Batch.yield_for(3,3,1)==3300 and Batch.yield_for(3,3,2)==14100,"original 3300 still valid; two holes total 12000, not two times 1200")
 	var pet=p.pets.starter;var prior=old.pets.starter
 	ck(pet.birth6.uid==prior.birth6.uid and prior.level==18 and prior.xp==40 and pet.level==21 and pet.xp==20 and pet[Feed.KEY].crystals==1 and pet[Feed.KEY].total==1,"genuine same UID feeding and real earned progression")
 	for f in shas:ck(FileAccess.get_sha256(f)==shas[f],"read-only genuine input unchanged")

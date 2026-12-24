@@ -385,6 +385,9 @@ func _target_at(point:Vector2)->String:
 		if (dist<minf(h*.60,55.) or in_ring) and dist<near:near=dist;best=id
 	return best
 func _gui_input(ev:InputEvent):
+	# The first press must really land on the arena, never through the HUD or a modal.
+	var drag=get_node_or_null("CaptureTug")
+	if drag!=null and drag.arena_event(ev):accept_event();return
 	if ev is InputEventMouseMotion and not legal.is_empty() and _target_mode() in ["aim","catch"]:
 		var under:=_target_at(ev.position)
 		if under!=hover_target:

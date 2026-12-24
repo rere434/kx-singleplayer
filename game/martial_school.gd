@@ -380,7 +380,7 @@ func rank_row(id:String,rk:int)->Dictionary:
 	if SchoolControl.FACT.has(id) and not control.unchanged(self):return {}
 	if Injury.FACT.has(id) and not injury.unchanged(self):return {}
 	if Support.FACT.has(id) and not support.unchanged(self):return {}
-	if id==Opening.ID and not opening.unchanged(self):return {}
+	if id==Opening.ID and (not opening.unchanged(self) or (rk>1 and not passive_ranks.unchanged(self))):return {}
 	if Followup.FollowData.has(id) and not followup.unchanged(self):return {}
 	return rows.get(id,{}) if rk==1 else rank_for(id).levels.get(id,{}).get(rk,{})
 func current_row(p:Dictionary,id:String)->Dictionary:

@@ -10,6 +10,7 @@ signal fusion_requested
 signal classroom_requested
 signal barracks_requested
 signal expedition_requested
+signal forging_requested
 var persist_profile:Callable
 var logic=Paradise.new()
 var reader=Reader.new()
@@ -89,14 +90,15 @@ func _refresh()->void:
 	var r=logic.rows.get(selected,{})
 	var created=not d.is_empty() and d.buildings.has(selected)
 	for id in buttons:
-		buttons[id].tooltip_text=("已建" if not d.is_empty() and d.buildings.has(id) else ("可核门槛" if id in ["1","2","6","7"] else "未开放，不能收费"))
+		buttons[id].tooltip_text=("已建" if not d.is_empty() and d.buildings.has(id) else ("可核门槛" if id in ["1","2","5","6","7"] else "未开放，不能收费"))
 	info.text="本机余额：%s 银两\n%s\n原建筑价格：%s 金币\n单机折算：%d 银两\n原门槛：人物130级、已飞升\n原视觉实载：%d/8"%( [str(int(profile.get("gold",0))), "已建造" if created else "未建造",str(r.raw[0]) if not r.is_empty() else "未核",logic.fee(selected),raw_art_count] )
-	if selected not in ["1","2","6","7"]:info.text+="\n"+str(Paradise.UNAVAILABLE.get(selected,"缺已核真实功能。"))
+	if selected not in ["1","2","5","6","7"]:info.text+="\n"+str(Paradise.UNAVAILABLE.get(selected,"缺已核真实功能。"))
 	build_button.disabled=not q.ok or not persist_profile.is_valid()
 	enter_button.disabled=not opened.ok
 	note.text=("仅获得远程幻化入口；原幻化材料、门槛及免费旧入口不改。" if selected=="1" and (q.ok or opened.ok) else str(q.get("message","已核本机设施条件。")))
 	if selected=="2" and (q.ok or opened.ok):note.text="原五维课堂；学费仍按10普通灵石逐次扣。不是神技课堂。"
 	if selected=="6" and (q.ok or opened.ok):note.text="四系每种唯一实际驻扎/取回；仅现有随身与已建房仓。秘境奖励不在此收费。"
+	if selected=="5" and (q.ok or opened.ok):note.text="秘境实赚币锻造原幻兽装备；未知抽取时机与池为本机可配置规则，穿戴和追加未开放。"
 	if selected=="7" and (q.ok or opened.ok):note.text="真实计时、原表任务与独立币/石、成功原物品奖励仓；未知数值为可配本机规则。"
 	if logic.error!="":note.text=logic.error
 	if not a.ok and selected=="1" and not created:note.text=str(a.message) if logic.error=="" else logic.error
@@ -118,3 +120,4 @@ func _enter()->void:
 	elif selected=="2":classroom_requested.emit()
 	elif selected=="6":barracks_requested.emit()
 	elif selected=="7":expedition_requested.emit()
+	elif selected=="5":forging_requested.emit()
