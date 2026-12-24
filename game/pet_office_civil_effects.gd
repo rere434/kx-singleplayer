@@ -158,7 +158,7 @@ static func describe(e:Dictionary)->String:
 		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
 	if e.get("herb_quality",0)>0:s.append("本机采药品质%d"%int(e.herb_quality))
 	if e.get("alchemy_quality",0)>0:s.append("本机炼丹品质%d"%int(e.alchemy_quality))
-	if e.get("soul_cap",0)>0:s.append("魂魄上限%d，实际魂魄额外 +%.1f%%；回魂术效果未接"%[int(e.soul_cap),float(e.soul_bp)/100.])
+	if e.get("soul_cap",0)>0:s.append("魂魄上限%d，实际魂魄额外 +%.1f%%；回魂术20星起的额外比例由独立本机规则配置"%[int(e.soul_cap),float(e.soul_bp)/100.])
 	if e.get("raw_resist_bp",0)>0:s.append("本机联合抵抗%d%%"%int(e.resist_pct))
 	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
 static func direct_damage(u:Dictionary,v:Dictionary,amount:int,units:Dictionary={})->int:

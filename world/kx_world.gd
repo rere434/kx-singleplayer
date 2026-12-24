@@ -89,6 +89,7 @@ var _quest:=Vector2i(-1,-1)
 var _quest_note:=""
 var _direction_wait:=0.0
 var _reachable:=0
+var _cover_strips=preload("res://world/map_covers.gd").new()
 var _epoch:=0.0
 var _tile_water=preload("res://world/original_water.gd").new()
 func tile_water_status()->Dictionary:return _tile_water.status.duplicate(true)
@@ -532,15 +533,9 @@ func _rebuild_nodes()->void:
 	_demo_marker=null
 	# Original scenery follows character depth. Pivot interpretation, like
 	# projection, is an approximation until compared with the original client.
-	for data in _m.props:
-		var tex:Texture2D=_s.texture(data.path)
-		if not tex:continue
-		var spr:=Sprite2D.new()
-		spr.texture=tex
-		spr.centered=false
-		spr.position=_xy(data.at)
-		spr.offset=-Vector2(data.pivot)
-		_plane.add_child(spr)
+	_cover_strips.reset();_cover_strips.registration.start(_loaded_dmap)
+	for data in _m.props:_cover_strips.attach(_s,data,_plane,_xy(data.at),_m.layers[-1] if not _m.layers.is_empty() else {})
+	_cover_strips.registration.images.clear()
 	if _avatar_enabled and not _root.is_empty() and ResourceLoader.exists("res://units/unit_avatar.gd"):
 		var sc:Script=load("res://units/unit_avatar.gd")
 		if sc and sc.can_instantiate():
@@ -607,6 +602,7 @@ func _process(delta:float)->void:
 	if _merchant_open():return
 	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
 	_epoch+=delta
+	_cover_strips.step(_epoch)
 	_ghoststep_check_elapsed+=delta
 	if _ghoststep_check_elapsed>=1.:
 		_ghoststep_check_elapsed=0.;refresh_ghoststep()
@@ -911,7 +907,7 @@ func _draw_fixture()->void:
 	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"scene_objects_drawn":_cover_strips.audit.get("drawn",0),"scene_animated":_cover_strips.audit.get("animated",0),"source_effect_placements":_m.get("object_scan",{}).get("effects",[]).size(),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

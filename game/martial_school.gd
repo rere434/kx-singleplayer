@@ -23,6 +23,8 @@ const MoonRanks=preload("res://game/wangyue_ranks.gd")
 const GhostStep=preload("res://game/ghoststep.gd")
 const OriginalVitals=preload("res://game/original_vital_ranks.gd")
 var vital_ranks=OriginalVitals.new()
+const Spirit=preload("res://game/shura_ghost_revival.gd")
+var spirit=Spirit.new()
 const Immortal=preload("res://game/school_immortal_thunder.gd")
 const GodPower=preload("res://game/god_power.gd")
 const Credit=preload("res://game/equipment_seal_credit.gd")
@@ -31,7 +33,7 @@ const LOCAL_MARTIAL="user://martial_school.local.json"
 const LOCAL_TRIO="user://three_schools.local.json"
 const SCHOOL_NAMES={1:"蜀山",3:"修罗",4:"禅宗",5:"望月",6:"罗刹"}
 const TRIO_FEES=["300005","400028","501001"]
-const COURSES={1:["100001","100701","100708","100007","100003","100709"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032"],5:["501001","501003","500011","500052","501224","501225","500006","500021"],6:["600008","600005","600001","600007","600003","600002","400043","600006"]}
+const COURSES={1:["100001","100701","100708","100007","100003","100709"],3:["300005","300526","300054","300067","300027","300028","300053","300072","300042","300000","300001","300011","300010","300009","300026","300076","300075","300043","300078"],4:["400028","400027","400020","400001","400306","400304","400033","400039","400032"],5:["501001","501003","500011","500052","501224","501225","500006","500021"],6:["600008","600005","600001","600007","600003","600002","400043","600006"]}
 const BASE_COURSES={1:["100001","100701"],3:["300005"],4:["400028"],5:["501001"],6:["600008","600005"]}
 const SKILL={
 	"300005":{"name":"化兵咒","level":5,"mp":3,"page":2,"pos":16,"pre":"","t":"enemy","tokens":["2个目标的伤害降低10%","持续2回合"],"description":"让两名敌人造成的直接伤害减少10%，各持续两个行动回合。重复施放只刷新，不叠加。"},
@@ -72,6 +74,7 @@ func store_key()->String:return "martial_lessons"
 func course_ids()->Array:return COURSES.get(sid,[])
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func prerequisite(id:String)->String:
+	if id==Spirit.ID:return ""
 	if id==Immortal.ID:return "600007"
 	if id in RowLessons.IDS:return RowLessons.FACT[id].pre
 	if AdvancedLessons.FACT.has(id):return str(AdvancedLessons.FACT[id].pre)
@@ -92,6 +95,7 @@ func prerequisite(id:String)->String:
 	if Followup.FollowData.has(id):return str(Followup.FollowData[id].pre)
 	return str(Branches.DATA[id].pre) if Branches.DATA.has(id) else str(SKILL[id].pre)
 func skill_name(id:String)->String:
+	if id==Spirit.ID:return "回魂术"
 	if id==Immortal.ID:return "雷霆之刃"
 	if id in RowLessons.IDS:return RowLessons.FACT[id].name
 	if AdvancedLessons.FACT.has(id):return str(AdvancedLessons.FACT[id].name)
@@ -255,6 +259,8 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	reward_tiger.parse_ranks(self)
 	coop_ranks.parse_coop(self)
 	for original in vital_ranks.parse_all(self):rows[original.id]=original;cfg.fees[original.id]=original.branch_fee
+	spirit=Spirit.new();var rev=spirit.parse_course(self)
+	if not rev.is_empty():rows[rev.id]=rev;cfg.fees[rev.id]=rev.branch_fee
 	var thunder=immortal.parse_thunder(self)
 	if not thunder.is_empty():rows[thunder.id]=thunder;cfg.fees[thunder.id]=thunder.branch_fee
 	ghoststep=GhostStep.new()
@@ -271,6 +277,7 @@ func ready()->bool:
 	return true
 func supports_rank(id:String)->bool:
 	if id in RewardTiger.IDS:return RewardTiger.FACT[id].sid==sid
+	if id==Spirit.ID:return sid==3
 	if id in OriginalVitals.CURSES:return sid==3
 	if id==Immortal.ID:return sid==6
 	if id in RowLessons.IDS:return RowLessons.FACT[id].sid==sid
@@ -280,7 +287,7 @@ func supports_rank(id:String)->bool:
 	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return vital_ranks if id in OriginalVitals.CURSES else immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return spirit if id==Spirit.ID else vital_ranks if id in OriginalVitals.CURSES else immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -288,7 +295,7 @@ func read(p:Dictionary)->Dictionary:
 		known=p[store_key()].known
 		sample=p.duplicate(false);sample[store_key()]=p[store_key()].duplicate(false);sample[store_key()].known={}
 		for id in known:
-			if not uint(known[id],9 if id in TrapLessons.IDS else 12 if supports_rank(id) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
+			if not uint(known[id],9 if id in TrapLessons.IDS or id==Spirit.ID else 12 if supports_rank(id) else 1) or int(known[id])<1:return fail("未知等级或门派，不改档。")
 			sample[store_key()].known[id]=1
 	var v=super.read(sample)
 	if not v.ok:return v
@@ -297,6 +304,7 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if id==Spirit.ID:return spirit.levels.get(id,{}).get(rk,{}) if spirit.unchanged(self) else {}
 	if id in OriginalVitals.CURSES and (not vital_ranks.unchanged(self) or not vital_ranks.levels.get(id,{}).has(rk)):
 		# A previously learned guide-mode I remains readable if upper-rank admission is unavailable.
 		return rows.get(id,{}) if rk==1 and limits.unchanged(self) and rows.get(id,{}).get("mp_mode")=="guide_ordinary" else {}
@@ -330,6 +338,7 @@ func granted(p:Dictionary)->Array:
 		if not current_row(p,id).is_empty():out.append(id)
 	return out
 func check(p:Dictionary,id:String)->Dictionary:
+	if id==Spirit.ID and (Role.opening_mode(p)!="adventure" or not spirit.unchanged(self)):return fail("限修罗本人普通冒险且原资料一致的本机增设操练；不扣费。")
 	if id==Immortal.ID:
 		var st=read(p)
 		if not st.ok:return st

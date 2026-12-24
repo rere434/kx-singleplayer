@@ -261,31 +261,18 @@ func read_map(id:String) -> Dictionary:
 	var missing_prop_cells:Array=[]
 	var obj_total:=0
 	var obj_present:=0
-	# A type-4 record is 424 bytes (including type). Never assume following
-	# heterogeneous records have the same size. Find structured ANI references
-	# in the tail and verify preceding uint32/type, room and coordinates.
-	start=0
-	while start<tails.size():
-		var s:=tails.find(97,start) # ASCII a, usual filename prefix ani/
-		if s<0:break
-		start=s+1
-		if s<4 or s+420>tails.size() or tails.decode_u32(s-4)!=4:continue
-		var ref:=_str_at(tails,s,260)
-		if not ref.begins_with("ani/") or not ref.ends_with(".ani"):continue
-		var k:=_str_at(tails,s+260,128)
-		var ax:=tails.decode_s32(s+388)
-		var ay:=tails.decode_s32(s+392)
-		if k.is_empty() or ax<0 or ay<0 or ax>=w or ay>=h:continue
-		var off:=Vector2(tails.decode_s32(s+404),tails.decode_s32(s+408))
-		var value:String=_ani(ref).get(k,"")
-		var path:=locate(value) if not value.is_empty() else ""
+	var typed=preload("res://world/map_objects_data.gd").read(tails)
+	var cover_index=preload("res://world/map_covers.gd").new()
+	for item in typed.covers:
 		obj_total+=1
-		if not path.is_empty():
-			obj_present+=1
-			props.append({"path":path,"at":Vector2i(ax,ay),"pivot":off})
-		else:missing_prop_cells.append(Vector2i(ax,ay))
+		if item.at.x<0 or item.at.y<0 or item.at.x>=w or item.at.y>=h:continue
+		var def=cover_index.refs(self,item)
+		var path=locate(def.frames[0]) if not def.is_empty() else ""
+		if path!="":
+			obj_present+=1;item.path=path;item.source_frames=def.frames;props.append(item)
+		else:missing_prop_cells.append(item.at)
 	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,"missing_layers":missing_layers,
-		"ambient":preload("res://world/map_sound_objects.gd").read(tails),"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
+		"ambient":{"status":typed.status,"types":typed.types,"cues":typed.cues},"object_scan":typed,"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
 
 func _dim(w:int,h:int)->bool:return w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216
 func _be(b:PackedByteArray,i:int)->int:return (int(b[i])<<8)+int(b[i+1])

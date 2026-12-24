@@ -27,3 +27,11 @@ GODOT=/path/to/Godot4.6 sh tests/arrival_guide.sh --asset-root=/path/to/expanded
 ```
 
 无参数只跑**原创小格网夹具**的确定性跨图导航、实际NPC交谈、存档失败、重复和临时源文件改变等反例；并非原城实测。有参数另跑实际5670样本、正式新角色、普通首战及现场驯宠/放出/重启。两组都采用临时存档；不会覆盖常用档。Linux 4.6 实测不代表已经完成 Win11 真机验收。
+
+### 我电脑上的仙隐城现在能不能玩？
+在仓库根目录，用实际的 Godot 4.6 控制台版执行（Windows 示例）。无须上传本机资源、建新档或先点击每座城：
+```bat
+"C:\Tools\Godot_v4.6-stable_win64_console.exe" --headless --path . -s res://tools/map_readiness.gd -- "--source=D:\我的开心OL资源"
+```
+控制台末行 `MAP_READINESS` 给一份 JSON。看 `city.terrain.strict_terrain_ready`（DMAP及实际底图有无实解）、`source_flags` 与 `flags_reachable_from_spawn`（表内路标数与从实际出生区域可走到的路标数；未能验证时为 null，不算0个），再看 `visit_possible_without_reward`（3752可否走到引路仙子；不代打、不发奖）。`paired_gates` 独立逐方向给出两个原传送门的原脚格、图域别名、两端地表和落点条件。只齐一端不会通过；数据都齐也只是**文件与默认出生连通区预检**，不等于当前存档有资格或已经实际按 R 过门。
+5670当前样本：查得物理DMAP 4份、原逻辑图域2629条；仙隐城图域1000有62个符合基本条件的路标，任务3752引路仙子1744 (373,245) 与独立旗标吻合，但没有仙隐城DMAP，所以能走到几个仍未知。doa01、doa02双图均缺。完整本机在地图到手后运行上述命令即可得到自己的结果，不能以这份云样本数字代替。

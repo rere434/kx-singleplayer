@@ -20,6 +20,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var ids=model.visible_ids();pick=ids[0];var key="Skill_%d-%dBG"%[faction,model.rows[pick].page]
 	var page_keys=[]
 	for id in ids:
+		if id=="300078":continue
 		var page_key="Skill_%d-%dBG"%[faction,model.rows[id].page]
 		if not page_key in page_keys:page_keys.append(page_key)
 	for d in [["Control.Ani",page_keys],["Magic.Ani",ids]]:
@@ -34,6 +35,7 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	board=TextureRect.new();board.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board.stretch_mode=TextureRect.STRETCH_SCALE;board.size=frame.custom_minimum_size;board.texture=skin_for(key);board.mouse_filter=Control.MOUSE_FILTER_IGNORE;frame.add_child(board)
 	if faction in [1,3,4,5,6]:
 		for id in ids:
+			if id=="300078":continue
 			var page_key="Skill_%d-%dBG"%[faction,model.rows[id].page]
 			if skin_for(page_key)==null:continue
 			var q=tree_point(model.rows[id],page_key)
@@ -82,7 +84,8 @@ func refresh():
 	if pick=="400020":auxiliary_line.text="原蓄气证据；次回合%s，%s。"%["普攻+130额外点" if r.charge_mode=="extra" else "130基础合计","受控取消" if r.charge_cancel_on_control else "受控延至下一次行动"]
 	if pick=="300067":auxiliary_line.text="本机伤害范围：%s；与火云易伤取较高者，不相乘。"%("物理直接攻击" if r.scope=="physical" else "全直接攻击")
 	if pick=="300526":auxiliary_line.text="本机：每次行动前%d%%可挣脱；%s；%s。"%[r.sleep_escape_pct,"重施刷新" if r.sleep_refresh else "重施不刷新","有效直接受伤惊醒" if r.sleep_wake_on_damage else "受伤不立即惊醒"]
-	source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
+	if pick=="300078":source_line.text="本机增设独立操练，原练招动作有据，原学习条件未知；首次 %d 银。"%model.cfg.fees[pick];board.texture=null;board_caption.text="不伪造原术树槽位；从左边回魂术进入。"
+	else:source_line.text="传习费：本机银两 %d（非原价）。\n原树记录 Money %d / EMoney %d / NeedExp %d，不据此扣费。"%[model.cfg.fees[pick],r.source_costs[0],r.source_costs[1],r.source_costs[2]]
 	if model.supports_rank(pick) and known:
 		var tier=int(v.known[pick]);var now=model.rank_row(pick,tier);var nxt=model.rank_row(pick,tier+1)
 		title.text=r.name+"　当前%d阶"%tier
@@ -90,12 +93,14 @@ func refresh():
 		if not nxt.is_empty():
 			desc.text+="\n下一阶：人物%d级，耗法%d。%s"%[nxt.level,nxt.cost,nxt.description]
 			var fee=model.rank_for(pick).fee(pick,tier+1)
-			source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
+			if pick=="300078":source_line.text="下一阶本机独立操练费用 %d 银，非原树定价。"%fee
+			else:source_line.text="下一阶：%s；原树 Money %d / EMoney %d / NeedExp %d，不折算为银两。"%[("%d两本机传习银"%fee) if fee>=0 else "升级费用关闭",nxt.source_costs[0],nxt.source_costs[1],nxt.source_costs[2]]
 		else:
 			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
 			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001","600006"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
 		btn.text="预览升阶";yes.text="确认升阶"
 	else:btn.text="预览修习";yes.text="确认修习"
+	if pick=="300078":auxiliary_line.text="单机补充的学习等级与银价可调。原收魂将军20星起影响回魂，具体比例原表未给；本机另配，默认不加。不会消耗魂魄或复活第二个单位。"
 	if pick=="600006":
 		var GP=preload("res://game/god_power.gd");var Credit=preload("res://game/equipment_seal_credit.gd")
 		var cfg=GP.settings();var a=GP.authority(p,model.root_dir);var l=GP.ledger(p,a)

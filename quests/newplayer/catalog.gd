@@ -153,7 +153,7 @@ func _first(r:Dictionary,raw:Dictionary)->String:
 	if not m.complete:return m.issue
 	if not r.end_check.cellok or not source._linked(m.id,b.cell,b.cell):return "接引人脚格不是出生区域可达格"
 	return ""
-func scan(path:String)->Dictionary:
+func scan(path:String,only_first:bool=false)->Dictionary:
 	var t=Time.get_ticks_msec();source=Format.new();root=path;source.root=path;source.reader.open(path)
 	source.codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	records.clear();maps.clear();aliases=_names()
@@ -164,7 +164,7 @@ func scan(path:String)->Dictionary:
 		for id in q:
 			if found.has(id):found[id]._bad="两表重复编号";continue
 			found[id]=q[id]
-	for id in IDS:
+	for id in ([START] if only_first else IDS):
 		if not found.has(id):continue
 		var q:Dictionary=found[id];var a:Dictionary=source.endpoint(q.get("beginnpcid",""));var b:Dictionary=source.endpoint(q.get("finishnpcid",""))
 		if str(q.get("beginnpcid",""))=="[xxx 0 0 0 0]":a={}

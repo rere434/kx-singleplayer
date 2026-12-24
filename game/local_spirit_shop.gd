@@ -37,31 +37,35 @@ var pending={}
 static var cached_earn
 static func n(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
-static func config()->Dictionary:
+static func config_result()->Dictionary:
 	var p=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not p is Dictionary or p.get("schema")!="kx.local-spirit-shop/1":return {}
+	if not p is Dictionary or p.get("schema")!="kx.local-spirit-shop/1":return no("内置灵石规则文件格式不符。")
 	var d=DirAccess.open("user://")
-	if d==null or d.is_link(LOCAL.get_file()) or d.dir_exists(LOCAL.get_file()):return {}
+	if d==null or d.is_link(LOCAL.get_file()) or d.dir_exists(LOCAL.get_file()):return no("本机灵石参数路径不可读、为链接或不是文件。")
 	if FileAccess.file_exists(LOCAL):
 		var f=FileAccess.open(LOCAL,FileAccess.READ)
-		if f==null or f.get_length()>4096:return {}
+		if f==null or f.get_length()>4096:return no("本机灵石参数无法读取或超过4096字节。")
 		var patch=JSON.parse_string(f.get_as_text())
-		if not patch is Dictionary:return {}
+		if not patch is Dictionary:return no("本机灵石参数不是有效JSON对象。")
 		for k in patch:
-			if not p.has(k) or k=="schema":return {}
+			if not p.has(k) or k=="schema":return no("本机灵石参数含未支持字段："+str(k).left(36))
 			p[k]=patch[k]
-	if not p.enabled is bool:return {}
+	if not p.enabled is bool:return no("enabled必须为true或false。")
 	for limits in [["field_min_level",1,130],["chance_pct",0,100],["award",1,100000],["daily_cap",1,1000000],["unstacked_local_cap",1,999]]:
-		if not n(p.get(limits[0]),limits[1],limits[2]):return {}
+		if not n(p.get(limits[0]),limits[1],limits[2]):return no("%s 必须为 %d–%d 的整数。"%[limits[0],limits[1],limits[2]])
 		p[limits[0]]=int(p[limits[0]])
-	if p.award>p.daily_cap:return {}
-	return p
+	if p.award>p.daily_cap:return no("award（每次灵石）不能大于daily_cap（每日上限）。")
+	return {"ok":true,"values":p,"message":""}
+static func config()->Dictionary:
+	var result=config_result()
+	return result.get("values",{}) if result.ok else {}
 static func digit(s:String,lo:int,hi:int)->bool:return s.is_valid_int() and str(int(s))==s and n(int(s),lo,hi)
 func fail(msg:String)->bool:
 	why=msg;categories={};goods={};entries={};source_files=[];return false
 func prepare(path:String,consumers:bool=true,book=null)->bool:
-	root=path;reader.open(path);policy=config();categories={};goods={};entries={};source_files=[];cancel()
-	if policy.is_empty() or not policy.enabled:return fail("本机灵石商城规则关闭或格式错误。")
+	root=path;reader.open(path);var checked=config_result();policy=checked.get("values",{});categories={};goods={};entries={};source_files=[];cancel()
+	if not checked.ok:return fail(str(checked.message))
+	if not policy.enabled:return fail("本机灵石商城配置 enabled=false，已关闭（已有存档余额不改）。")
 	if not path.is_absolute_path():return fail("缺本机原资源。")
 	for j in FILES.size():
 		var f=reader.locate(FILES[j]);var fd=FileAccess.open(f,FileAccess.READ) if f!="" else null

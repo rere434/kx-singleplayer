@@ -1,4 +1,5 @@
 extends RefCounted
+const GhostRev=preload("res://game/shura_ghost_revival.gd")
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
 
@@ -190,6 +191,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 					if not code in u.skills:u.skills.append(code)
 			u.assist_stars=Assist.record_stars(active,u)
 			if u.assist_stars>=0:u.assist_uid=Assist.record_uid(active)
+			if _school_rows.has(GhostRev.ID):GhostRev.identify(u,active,_school_rows[GhostRev.ID])
 			for family_id in Family.FAMILY_IDS:
 				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
 			var art=book.pet_arts.pet_row(active)
@@ -290,6 +292,7 @@ func targets(id:String)->Array:
 	if cast_obstacle(id,units[actor],sk)!="":return []
 	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
+	if id==GhostRev.ID:return units.keys().filter(func(k):return GhostRev.eligible(units[k],sk)) if actor=="hero1" else []
 	if sk.target_kind=="dead_ally":return units.keys().filter(func(id_):return id_!=actor and (Core.dead_eligible(units[id_]) if id=="6197191" else Recovery.dead_eligible(units[id_]))) if units[actor].side=="ally" else []
 	var friendly:bool=sk.target_kind in ["ally","allies"]
 	var arr=[]
@@ -303,6 +306,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==GhostRev.ID and (u.id!="hero1" or not units.values().any(func(t):return GhostRev.eligible(t,sk))):return "没有在场已核野鬼个体遗体；不消耗法力。"
 	if GP.binds(id,sk):return GP.obstacle(self,u,sk)
 	if id in Traps.IDS and Traps.targets(self,u,sk).is_empty():return "没有可用空地格、已到本机陷阱上限或当前身体不可摆放。"
 	if (id in Assist.ACTIVE or id==Poison.GROUP or id==RowSkills.HURRICANE) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
@@ -558,6 +562,7 @@ func act(id:String,target:String)->Dictionary:
 	if GP.binds(id,sk):
 		if not GP.spend(self,e,u,sk):u.mp+=cost;return _err("本场实际神力或原术不符。")
 		e[-1].target_count=mini(int(sk.targets),legal.size())
+	if id==GhostRev.ID:e[-1].merge({"source_body":u.source_appearance,"target_body":v.source_appearance,"target_type":v.source_type,"target_pet_uid":v.assist_uid,"source_pet_id":v.source_pet_id})
 	if id in ["200000","200001","200115","300000","300001"]:e[-1].source_body=u.source_appearance;e[-1].target_body=v.source_appearance
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
@@ -602,6 +607,7 @@ func act(id:String,target:String)->Dictionary:
 		"300526","300026":TrioBranch.apply_sleep(self,e,u,sk,target,legal,id)
 		"300027","300028","300075","300076":SchoolControl.cast(self,e,u,id,target,legal,sk)
 		"200020","200007","300067":fresh_support=Support.cast(self,e,u,id,target,legal,sk)
+		"300078":GhostRev.cast(self,e,u,v,sk)
 		"200032","200024","200012","200083":Recovery.cast(self,e,u,v,id,sk)
 		"100007","600007","500052":Assist.cast(self,e,u,id,target,legal,sk)
 		"400032":RowSkills.hurricane(self,e,u,target,legal,sk)
@@ -762,6 +768,7 @@ func auto_step()->Dictionary:
 		priority=["200024"]+priority
 	if actor=="hero1" and "200012" in _school_rows and targets("200012").any(func(x):return not Recovery.removable(units[x],_school_rows["200012"].cleanse_bleed).is_empty()):
 		priority=["200012"]+priority
+	if actor=="hero1" and not targets(GhostRev.ID).is_empty():priority=[GhostRev.ID]+priority
 	if actor=="hero1" and not targets("200032").is_empty():priority=["200032"]+priority
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])

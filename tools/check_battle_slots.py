@@ -1,5 +1,6 @@
 """Offline field-only check. Never execute data or match actor identity from a similar ID."""
 import argparse, collections, json, math, os, pathlib, stat, sys
+import plain_config
 
 def load(root, rel, maximum):
     bits=pathlib.PurePosixPath(rel)
@@ -10,14 +11,20 @@ def load(root, rel, maximum):
     p=raw.absolute()
     link=lambda x: x.is_symlink() or bool(getattr(x,'is_junction',lambda:False)())
     if any(link(x) for x in [p,*p.parents]):raise ValueError('Asset root traverses a link')
-    for part in bits.parts:
-        if not p.is_dir():raise ValueError('Missing directory: '+rel)
-        choices=[]
-        for i,a in enumerate(p.iterdir()):
-            if i>=65536:raise ValueError('Too many entries in one directory')
-            if a.name.casefold()==part.casefold():choices.append(a)
-        if len(choices)!=1 or link(choices[0]):raise ValueError('Missing, symlink or ambiguous: '+rel)
-        p=choices[0]
+    if len(bits.parts)>1 and bits.parts[0].casefold()=='ini':
+        # Keep the physical root and exact per-file plaintext selection shared
+        # with local preparation; this also serves the dedicated egg auditor.
+        p=plain_config.choose(p,rel)
+        if p is None:raise ValueError('Missing logical config: '+rel)
+    else:
+        for part in bits.parts:
+            if not p.is_dir():raise ValueError('Missing directory: '+rel)
+            choices=[]
+            for i,a in enumerate(p.iterdir()):
+                if i>=65536:raise ValueError('Too many entries in one directory')
+                if a.name.casefold()==part.casefold():choices.append(a)
+            if len(choices)!=1 or link(choices[0]):raise ValueError('Missing, symlink or ambiguous: '+rel)
+            p=choices[0]
     with os.fdopen(os.open(p,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_BINARY',0)|getattr(os,'O_NONBLOCK',0)),'rb') as f:
         meta=os.fstat(f.fileno())
         if not stat.S_ISREG(meta.st_mode) or not 0<meta.st_size<=maximum:raise ValueError('Bad size or special file: '+rel)

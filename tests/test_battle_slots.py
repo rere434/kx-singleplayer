@@ -1,5 +1,7 @@
 """No owner data in these negative fixtures."""
 import importlib.util, pathlib, tempfile, unittest
+import sys
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"tools"))
 spec=importlib.util.spec_from_file_location('layout',pathlib.Path(__file__).resolve().parents[1]/'tools/check_battle_slots.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Guard(unittest.TestCase):

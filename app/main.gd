@@ -1576,6 +1576,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 传承",inherit_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 附灵",attach_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("高级追加 · 灰熊神工",high_add_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备兑换 · 鲁小班",convert_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备龙魂 · 镶嵌融合",dragon_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
@@ -1742,6 +1743,10 @@ func seal_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_seal");var pg=preload("res://app/equipment_seal_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("equipment_seal",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book,growth.initials)
+func convert_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("equipment_convert");var pg=preload("res://app/equipment_convert_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_convert",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func addition_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("addition");header_tag.text="装备追加"

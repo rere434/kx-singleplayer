@@ -15,6 +15,7 @@ const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
 const InitiativeCue=preload("res://fx/initiative_presentation.gd")
 const ImmortalSpring=preload("res://fx/immortal_spring_presentation.gd")
+const GhostRevivalCues=preload("res://fx/ghost_revival_presentation.gd")
 const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
@@ -661,6 +662,25 @@ func play_events(events:Array)->void:
 				toast+=" · 缺本阶精确原缓存，仅实际损血，不借低阶"
 			elapsed=.15;continue
 		if k=="damage" and s==ImmortalThunder.ID and not effect_time.has(event_i):continue
+		if s==GhostRevivalCues.ID:
+			if k=="cast":
+				toast=GhostRevivalCues.NAME;title_time=1.15
+				var result=GhostRevivalCues.plan(source_state,actor_sources,events,event_i,_chest,_foot)
+				if result.is_empty() or not actors.has(a) or not actors.has(dst) or not flags[dst].has("ko"):
+					toast+=" · 未核实同一阵亡野鬼的复起，不播放原演出";continue
+				var grade=int(e.rank);var route=sk_fx.describe(s,grade)
+				toast+=" · %d阶"%grade
+				effect_time.merge(result.effect_time,true);elapsed=result.first_impact
+				if not GhostRevivalCues.original(route,grade) or not preload("res://game/martial_ranks.gd").exact_route(e.source_route,route):
+					toast+=" · 缺准确本阶缓存，只显示实际复起；不借低阶";continue
+				flags[a].last_order=int(flags[a].get("last_order",0))+1
+				if not _secondary_motion(a,result.motions,int(flags[a].last_order)).is_empty():toast+=" · 缺本人动作612"
+				sk_fx.play_skill(s,_chest(a),_chest(dst),grade,result.pulses)
+				var note=sk_fx.material_notice(s,grade)
+				if not note.is_empty():toast+=" · "+note
+				if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺原音"
+				continue
+			if k!="revive" or not effect_time.has(event_i):continue
 		if k=="local_disaster_lightning":
 			if actors.has(dst) and s=="local_disaster_lightning" and amount>0:_pop(dst,"雷击 −%d"%amount,Color("#bdcbff"))
 			continue
@@ -1043,7 +1063,7 @@ func play_events(events:Array)->void:
 		elif k in ["self_cost","fatigue","damage","heal","mana_recover","bleed","buff","debuff","weaken","bind","sleep","guard","resist","skip","charge","charge_cancel","revive","cleanse","stone","confusion","sleep_resist_buff","control_resist_buff"]:
 			if not actors.has(dst):continue
 			if (k in ["stone","confusion"] or (k=="sleep" and SecondarySchool.SLEEP_STATUS.has(s))) and (not SecondarySchool.control_result(e) or not effect_time.has(event_i)):continue
-			if k=="revive" and (s not in ["200032","6197191"] or not flags[dst].has("ko")):continue
+			if k=="revive" and (s not in ["200032","6197191",GhostRevivalCues.ID] or not flags[dst].has("ko")):continue
 			if k=="cleanse" and s not in ["200012","6197196"]:continue
 			if k=="heal" and s in ["200024","200083"]:continue # periodic recovery uses only its verified status event group
 			if PartyCast.CORE_ACTIVE.has(s) and k==PartyCast.OUTCOME[s] and not core_results.has(event_i):continue
@@ -1061,6 +1081,7 @@ func play_events(events:Array)->void:
 			if s==InitiativeCue.ID and k=="damage":
 				if not initiative_results.has(event_i):continue
 				label="先发 −%d"%amount
+			if s==GhostRevivalCues.ID and k=="revive":label="复起 +%d"%amount
 			if s=="200022" and k=="heal" and amount==0:label="生命已满"
 			if SecondarySchool.dot_status(e):label=str(SecondarySchool.DOT_NAMES[s])+" · 每回合 −%d · %s%d回合"%[int(e.damage_per_turn),("刷新 · " if bool(e.get("refreshed",false)) else "") if s in SecondarySchool.ADVANCED_DOT else ("余" if not bool(e.get("refreshed",true)) else ""),amount]
 			if s=="600003" and SecondarySchool.drain_result(e):label="饮血 +%d"%amount
@@ -1092,6 +1113,7 @@ func play_events(events:Array)->void:
 	_repaint()
 func _skill_name(id:String)->String:
 	if id==ImmortalSpring.ID:return "春风回阳术"
+	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])

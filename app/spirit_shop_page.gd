@@ -105,6 +105,11 @@ func refresh()->void:
 	page=clampi(page,0,pages-1);page_label.text="%d/%d"%[page+1,pages];previous.disabled=page==0;next.disabled=page+1>=pages
 	status_label.text=model.why if model.goods.is_empty() else "原商品 %d 种 · 本机可购 %d 种 · 当前%d种"%( [model.goods.size(),count_live(),all.size()] )
 	listed=all.slice(page*15,page*15+15)
+	if model.goods.is_empty() and not model.why.is_empty():
+		var explanation=text_to(cards,"当前目录没有开放：\n"+model.why+"\n请核对资源台或本机参数 local_spirit_shop.local.json；修正后重新进入商城。\n既有余额和存档不会因无效配置自动修改。",78,150,550,220,18,Color("#7a1e30"))
+		explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;explanation.clip_text=false
+		explanation.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		return
 	for i in listed.size():
 		var id=str(listed[i]);var r=model.goods[id];var x=60+200*(i%3);var y=114+77*(i/3)
 		var img=model.reader.texture(model.reader.locate(str(icon_map.get("item"+id,""))))
