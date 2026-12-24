@@ -171,6 +171,8 @@ func rebuild():
 	if not recorded.is_empty():
 		txt(lead,"已确认本机初值 %d分 / %d★；本机门槛 %d★"%[recorded.score,recorded.stars,LocalStar.effective(pet)],13,BLUE)
 	else:txt(lead,"原存普通星见上　／　原版综合评分：未接入",13)
+	if not host.training and Role.opening_mode(host.profile)=="adventure" and not pet.is_empty():
+		var rating=act(lead,"本机培养评估（试行）",open_cultivation);rating.name="CultivationEntry"
 	if Role.opening_mode(host.profile)=="adventure" and not pet.is_empty():
 		var level_note=host.growth.adventure_pet_xp_status(host.profile,pet)
 		if level_note.get("valid",false):
@@ -290,3 +292,7 @@ func perform():
 	host.tell(str(result.message));host.pet_page()
 func show_bag():
 	host.equipment_page()
+
+func open_cultivation()->void:
+	if host.training or host.screen!="pets" or focus=="" or get_node_or_null("PetCultivationWindow")!=null:return
+	var w=preload("res://app/pet_cultivation_window.gd").new();add_child(w);w.setup(host,focus)

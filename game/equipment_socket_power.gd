@@ -6,7 +6,7 @@ const Gear=preload("res://game/accessory_catalog.gd")
 const Wear=preload("res://game/xp_gem_reward.gd")
 const POWER={"8001001":2,"8001002":4,"8001003":5}
 static func zero()->Dictionary:
-	return {"ok":true,"base_gems":0,"high_bonuses":0,"weapon_holes":0,"total":0,"rows":[]}
+	return {"ok":true,"base_gems":0,"high_bonuses":0,"weapon_holes":0,"other_holes":0,"all_holes":0,"help34":false,"total":0,"rows":[]}
 static func no(reason:String)->Dictionary:return {"ok":false,"message":reason}
 static func capture(p:Dictionary,book)->Dictionary:
 	var out=zero();var ledger=Add.inspect(p)
@@ -21,6 +21,9 @@ static func capture(p:Dictionary,book)->Dictionary:
 				var saved=joint.pieces[key]
 				holders.append({"slot":slot+"_2","id":saved.id,"held":Pair.mark_of(saved)})
 	var seen={};var checked=false;var source=book.socket_source
+	var review=false
+	if source!=null and holders.size()>0:review=source.power_terms.checked(source.root)
+	out.help34=review
 	for place in holders:
 		var id:String=place.id;var slot:String=place.slot;var mark:Dictionary=place.get("held",ledger.pieces.get(id,{}))
 		if not mark.has("socket"):continue
@@ -32,7 +35,7 @@ static func capture(p:Dictionary,book)->Dictionary:
 			var top=(int(stone)-8001001)%3==2
 			if POWER.has(stone) or top:gems.append({"hole":1 if field=="gem" else 2,"id":stone,"base":int(POWER.get(stone,0)),"high_bonus":1 if top else 0})
 		var blood=socket.get("method","")=="weapon_blood"
-		if gems.is_empty() and not blood:continue
+		if gems.is_empty() and not blood and not review:continue
 		if place.has("held"):
 			var record=book.catalog.items.get(id,{})
 			if record.get("slot","")+"_2"!=slot or not Add.number(p.get("level"),int(record.get("usRequiredLevel",100000)),100000):return no("副槽物件与部位/人物等级不符。")
@@ -44,6 +47,7 @@ static func capture(p:Dictionary,book)->Dictionary:
 			if not blood or not source.weapon_source.equipped(p,id):return no("主手真实来源、当前佩戴与孔型不符。")
 			holes=int(socket.holes)
 		elif blood:return no("非主手不能取得武器开洞战力。")
+		elif review:holes=int(socket.holes)
 		var row:Dictionary=source.row(id);var cap=Add.wear_cap(row);var wear=int(mark.get("wear",0))
 		if cap<1 or wear>cap:return no("原耐久无法确认。")
 		if wear==cap:continue
@@ -55,7 +59,9 @@ static func capture(p:Dictionary,book)->Dictionary:
 			if not spec.get("live",false) or not source.material_current(g.id) or int(spec.get("rank",0))!=(int(g.id)-8001001)%3+1:return no("该孔的原矿石/等级无证。")
 			if g.base>0 and (spec.get("kind")!="power" or int(spec.value)!=int(g.base)):return no("战力宝石本身的本机原值不符。")
 			base+=int(g.base);high+=int(g.high_bonus)
-		out.base_gems+=base;out.high_bonuses+=high;out.weapon_holes+=holes
-		out.rows.append({"slot":slot,"id":id,"uid":uid,"gems":gems,"weapon_holes":holes,"points":base+high+holes})
-	out.total=int(out.base_gems)+int(out.high_bonuses)+int(out.weapon_holes)
+		out.base_gems+=base;out.high_bonuses+=high;out.all_holes+=holes
+		if blood:out.weapon_holes+=holes
+		else:out.other_holes+=holes
+		out.rows.append({"slot":slot,"id":id,"uid":uid,"gems":gems,"weapon_holes":holes if blood else 0,"holes":holes,"points":base+high+holes})
+	out.total=int(out.base_gems)+int(out.high_bonuses)+int(out.all_holes)
 	return out

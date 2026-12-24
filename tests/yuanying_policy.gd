@@ -25,7 +25,7 @@ func run():
 	var q=Y.quote(p,source)
 	ck(q.ok and Y.commit(p,source,q,func(_d):return {"ok":true}).ok and Y.status(p).ok,"tested at simulated exact threshold, not natural leveling")
 	var rec=p[Y.KEY]
-	for data in [[70,1,"hero",80,30],[70,1,"yuan",10,100],[70,70,"hero",100,10],[70,70,"yuan",10,100],[1,70,"yuan",30,80],[130,1,"hero",0,100],[70,130,"yuan",100,0],[130,130,"hero",0,0]]:
+	for data in [[70,1,"hero",80,30],[70,1,"yuan",10,100],[70,70,"hero",100,10],[70,70,"yuan",10,100],[1,70,"yuan",30,80],[130,1,"hero",80,30],[70,130,"yuan",100,0],[130,130,"hero",100,0],[200,130,"hero",100,0],[250,1,"hero",0,100],[250,130,"hero",0,0]]:
 		p.level=data[0];rec.level=data[1]
 		var receipt={"record":Y.status(p).data,"hero_level":p.level,"active":data[2],"battle_id":"fixture","exclusive_breeder":false}
 		var snap={"yuanying":receipt,"battle_id":"fixture"}

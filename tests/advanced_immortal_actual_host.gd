@@ -80,7 +80,15 @@ func fight(label:String,kind:String,accept_loss:bool=false)->bool:
 		if not ck(click("返回地仙进阶") and await wait_page(),"actual loss returns for retry"):return false
 		return false
 	if not ck(won,"actual local "+kind+" battle won, enemies="+str(original_hp.size())):print("ADV_END ",ui.sim.result);return false
-	if not ck(click("保存本机真实战绩"),"actual special settlement button"):return false
+	# The actual result may precede retirement of an original opening visual.
+	# Wait for the real host button to become available; never bypass the
+	# presentation gate or mint a receipt from a detached sim result.
+	var until=Time.get_ticks_msec()+120000
+	while ui.battle_presentation_blocked() and Time.get_ticks_msec()<until:
+		await process_frame
+	ui.refresh_battle();await process_frame
+	if not ck(click("保存本机真实战绩"),"actual special settlement button"):
+		print("ADV_SETTLE_GATE ",JSON.stringify({"result":ui.sim.result,"blocked":ui.battle_presentation_blocked(),"screen":ui.screen,"settled":current.settled,"plan_kind":current.live.kind}));return false
 	await process_frame;await process_frame
 	var after=disk().profile
 	if not ck(int(after.wins)==int(before.wins) and after.gold==before.gold and after.get(GP.KEY)==before.get(GP.KEY) and not current.settle(after).ok,"actual alternate settlement gives no normal rewards or duplicate claim"):return false

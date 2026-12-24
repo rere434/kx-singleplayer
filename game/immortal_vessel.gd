@@ -426,7 +426,7 @@ func refine(p:Dictionary,t:int,target:String,growth)->Dictionary:
 		var a=y.data
 		gain=mini((Yuan.level_cap(p,root)-int(a.level))*int(a.basis)-int(a.xp),maxi(1,ceili(float(a.basis)*d.active.reward_permille/1000.)))
 		if gain<1:return no("元婴已满。")
-		Yuan.apply(c,{"hero":0,"yuan":gain,"bound":true},step,root)
+		if not Yuan.apply(c,{"hero":0,"yuan":gain,"bound":true},step,root):return no("独立人物或元婴经验记录未核。")
 		if c.level!=p.level or c.xp!=p.xp or not Yuan.status(c).ok:return no("元婴经验未核。")
 	else:return no("未知经验对象。")
 	if gain<1:return no("目标经验已满，不消耗瓶。")

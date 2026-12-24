@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "hero_growth_limit": {"base":"hero_growth_limit.json","file":"hero_growth_limit.local.json","fields":{"mode":{"type":"enum","choices":["source_table","historical_2011","custom"],"label":"人物独立等级上限口径","source":"原levexp.dat完整250级表；仅本机支持不声称官服250。2011官网明确人物曾开放202。与元婴下一原晋升条件独立。旧超过上限人物不降级、不删已有经验。"},"custom_cap":{"type":"int","min":1,"max":250,"label":"显式本机人物等级上限（custom）"}}},
     "roster_bath":{"base":"roster_bath.json","file":"roster_bath.local.json","fields":{"original_coins_per_local_coin":{"type":"int","min":1,"max":10000,"label":"陶莎莎：每1普通币折多少原金币（默认1）","source":"仅本机洗澡项目折算，原价始终10000金币。实扣向上取整；不动旧价/其他商店。"},"allow_offsite_test_counter":{"type":"bool","label":"允许陶莎莎异地代办（本机可选）","source":"默认关闭；本机样本缺仙隐城底图。原价一万金币，按本机普通币计，原柜台不受此开关影响。"}}},
     "pet_master_course": {"base":"pet_master_course.json","file":"pet_master_course.local.json","fields":{"allow_local_course":{"type":"bool","label":"寒云子小椰子熊本机照料试行","source":"五个原任务物品证照料状态，原完整就职脚本未证。默认关闭；不直接授职。"}}},
     "penglai_immortal_compound": {"base":"penglai_immortal_compound.json","file":"penglai_immortal_compound.local.json","fields":{"enabled":{"type":"bool","label":"启用原蓬莱风雷/天罡仙术"},"gate_mode":{"type":"enum","choices":["original_grade","first_ascension_local"],"label":"严格原地仙6阶，或显式本机初飞提前"},"source_mode":{"type":"enum","choices":["actual_5670","historical_guide","strict"],"label":"原实机/历史官网/严格冲突锁","source":"I费用、VII目标数与天罡X–XII比例有明确来源差异；严格从I即锁，原学习记录保留。"},"refresh":{"type":"bool","label":"同术重施刷新"},"hit_scale":{"type":"float","min":0,"max":5,"label":"命中闪避百分比本机折算百分点"},"hit_scope":{"type":"enum","choices":["all_direct","physical"],"label":"本机命中概率适用范围"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"攻击防御永久基数取整"}}},
@@ -503,6 +504,20 @@
           "label": "单机升一阶需要未用普通胜场",
           "source": "本机普通胜场凭据；不会扣除真实胜场计数，不以委托或演练替代。"
         }
+      }
+    },
+    "local_cultivation_rating": {
+      "base":"local_cultivation_rating.json","file":"local_cultivation_rating.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"启用独立本机培养评估","source":"默认关闭；只对显式登记的真实个体记录新融合消耗，不计原普通星。"},
+        "initial_per_stat":{"type":"int","min":200,"max":30000,"label":"五项每项本机分上限","source":"按个体真实上下界的独立配置。"},
+        "initial_power":{"type":"int","min":1,"max":3,"label":"本机初值曲线指数"},
+        "class_per_subject":{"type":"int","min":0,"max":20000,"label":"每项真实课堂毕业分上限"},
+        "battle_cap":{"type":"int","min":0,"max":100000,"label":"实战胜场/已赚经验合计分上限"},
+        "battle_target_wins":{"type":"int","min":10,"max":10000,"label":"同UID真实胜场目标"},
+        "battle_target_earned_xp":{"type":"int","min":1,"max":100000000,"label":"同UID实际胜利经验目标"},
+        "fusion_points":{"type":"int","min":1,"max":1000,"label":"每次新确认真实副宠消耗分"},
+        "fusion_target":{"type":"int","min":1,"max":200,"label":"登记后计分的最大确认次数"}
       }
     },
     "local_initial_star": {
@@ -2736,6 +2751,7 @@
       }
     }
   },
-    "shushan_arrays": {"base":"shushan_arrays.json","file":"shushan_arrays.local.json","fields":{"enabled":{"type":"bool","label":"启用真实护阵四阵"},"turns":{"type":"int","min":1,"max":12,"label":"四阵持续（每位实际行动）","source":"原状态0，无准确服务器时长；本机明确配置。"},"first_turn":{"type":"enum","choices":["remaining_monsters","off"],"label":"红莲对真实野怪首回合剩余顺序"},"row_mode":{"type":"enum","choices":["local_diagonal","off"],"label":"怒涛本机前后排解释"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"阵法敏捷量取整"},"first_fee":{"type":"int","min":0,"max":1000000,"label":"一级本机传习银"}}}
+    "shushan_arrays": {"base":"shushan_arrays.json","file":"shushan_arrays.local.json","fields":{"enabled":{"type":"bool","label":"启用真实护阵四阵"},"turns":{"type":"int","min":1,"max":12,"label":"四阵持续（每位实际行动）","source":"原状态0，无准确服务器时长；本机明确配置。"},"first_turn":{"type":"enum","choices":["remaining_monsters","off"],"label":"红莲对真实野怪首回合剩余顺序"},"row_mode":{"type":"enum","choices":["local_diagonal","off"],"label":"怒涛本机前后排解释"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"阵法敏捷量取整"},"first_fee":{"type":"int","min":0,"max":1000000,"label":"一级本机传习银"}}},
+    "immortal_damage": {"base":"immortal_damage.json","file":"immortal_damage.local.json","fields":{"enabled":{"type":"bool","label":"启用来源可核的新仙术"},"gate_mode":{"type":"enum","choices":["original_grade","first_ascension_local"],"label":"原仙阶严格或本机明确初飞提前"},"rainbow_mode":{"type":"enum","choices":["strict","official_direct"],"label":"长虹原版本冲突严格锁或官网+原说明直接三目标","source":"独立旧SkillStatus不同的五位燃烧，绝不混入；默认严格锁。"},"wound_basis":{"type":"enum","choices":["live_max","cast_max"],"label":"白虎持续伤害本机最大生命取值时点"},"wound_refresh":{"type":"bool","label":"白虎同术刷新不叠加"},"rounding":{"type":"enum","choices":["nearest","floor","ceil"],"label":"最大生命百分比取整"}}}
   }
 }

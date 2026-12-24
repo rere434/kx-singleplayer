@@ -75,7 +75,7 @@ func run():
 	if not ck(choose(pg,graded) and set_gem(pg,"8001021") and perform(pg,pg.gem_button) and perform(pg,pg.replace_button),"real earned high mana replacement"):finish();return
 	if not ck(click("返回人物背包") and click("返回探索") and click("进入斗法"),"new real high mana fight"):finish();return
 	var high=int(ui.sim.units.hero1.max_mp)-int(no_gems(graded).units.hero1.max_mp)
-	if not ck(high==500 and int(ui.sim.units.hero1.socket_recorded_power)==1 and await auto_win() and click("返回地图") and open_bag(),"high gem actual +500 mana and original extra power recorded only"):finish();return
+	if not ck(high==500 and int(ui.sim.units.hero1.socket_recorded_power)==3 and await auto_win() and click("返回地图") and open_bag(),"high gem actual +500 mana and original extra power recorded only"):finish();return
 	# Charm was acquired naturally as ordinary battle loot (not seeded); second stone family real damage reduction.
 	if not ck(select_bag(charm) and not bag().wear.disabled,"actual earned charm selected"):finish();return
 	bag().wear.pressed.emit()

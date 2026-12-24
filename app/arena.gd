@@ -21,6 +21,7 @@ const ImmortalDirect=preload("res://fx/immortal_direct_presentation.gd")
 const ImmortalCompound=preload("res://fx/immortal_compound_presentation.gd")
 const ImmortalAllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
+const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -215,6 +216,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(ImmortalCompound.NAMES)
 	source_skills.merge(ImmortalAllyCompound.NAMES)
 	source_skills.merge(GuardFormation.NAMES)
+	source_skills.merge(TigerRainbow.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -614,7 +616,8 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=ImmortalAllyCompound.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=TigerRainbow.gain_label(source_state,actor_sources,events,event_i)
+				if gp_note.is_empty():gp_note=ImmortalAllyCompound.gain_label(source_state,actor_sources,events,event_i)
 				if not gp_note.is_empty():
 					var same_gp:String=dst
 					_after(maxf(.15,elapsed+.12),func():_pop(same_gp,gp_note,Color("#badbff")),[same_gp])
@@ -648,6 +651,54 @@ func play_events(events:Array)->void:
 				_after(float(effect_time[event_i]),func():
 					if motion==320:_source_cast(who,motion)
 					_pop(who,caption,JADE),[a,who])
+			continue
+		if TigerRainbow.NAMES.has(s) or TigerRainbow.NAMES.has(str(e.get("incoming_skill",""))):
+			if k=="cast" and TigerRainbow.NAMES.has(s):
+				toast=TigerRainbow.NAMES[s];title_time=1.15
+				var ep=TigerRainbow.plan(source_state,actor_sources,events,event_i,_chest,_foot)
+				if ep.is_empty() or not actors.has(a) or not actors.has(dst):
+					toast+=" · 本阶神力/实际攻击收据未核，不播放";continue
+				var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+				var play_ok=TigerRainbow.original(s,grade,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route)
+				toast+=" · %d阶 · 神力−300"%grade
+				if play_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					var absent=_secondary_motion(a,ep.motions,int(flags[a].last_order))
+					for miss in absent:toast+=" · 缺本人动作%d"%miss
+					sk_fx.play_skill(s,_chest(a),_chest(dst),grade,ep.pulses)
+					var media_note=sk_fx.material_notice(s,grade)
+					if not media_note.is_empty():toast+=" · "+media_note
+					if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺所属原音"
+					if s==TigerRainbow.TIGER:
+						var raw=graded_status.get(s+":"+str(grade),{})
+						toast+=(" · 技能及持续原图声NULL" if raw.get("null_state",false) else " · 技能原图声NULL；状态行未核")+" · 动作附属另核"
+					else:toast+=" · 官网直伤口径 · 三原拍按实际不同敌，不重复补伤"
+					# The original 320 stubs are bound only to the corresponding
+					# true damage result. Never borrow a generic motion.
+					for pulse in ep.pulses:
+						for contact in pulse.contacts:
+							var who=str(contact.id)
+							if not actors.has(who):continue
+							if not loaded.get(who,false) or not actors[who].has_source_action(320):
+								toast+=" · "+who+"缺本人320";continue
+							_after(float(pulse.at),func():_source_cast(who,320),[a,who])
+				else:toast+=" · 缺本阶精确原路线，仅显示实际结果"
+				for j in ep.labels:
+					var item=events[j];var who=str(item.target);var caption=str(ep.labels[j])
+					if not actors.has(who):continue
+					var delay=maxf(.01,float(ep.effect_time[j])) if play_ok else .15
+					var is_damage=item.get("kind")=="damage"
+					if is_damage:damage_delays[who]=maxf(delay,float(damage_delays.get(who,0.)))
+					_after(delay,func():_pop(who,caption,Color("#ffde59") if is_damage else Color("#ded0ff")),[a,who])
+				elapsed=ep.last_impact if play_ok else .15
+			elif s==TigerRainbow.TIGER and k=="damage" and e.get("phase")=="tick" and actors.has(dst) and TigerRainbow.tick_valid(source_state,actor_sources,e):
+				var who=dst;var loss=amount
+				damage_delays[who]=maxf(.15,float(damage_delays.get(who,0.)))
+				# Native periodic media is NULL. Display the genuine HP loss
+				# without initiating a new attack, hit animation, or sound.
+				_after(.15,func():_pop(who,"星煞内伤 −%d"%loss,Color("#ffde59")),[who])
+			# All initial outcomes have already been attached to the exact
+			# original pulses above. No generic duplicate popup/animation.
 			continue
 		if GuardFormation.NAMES.has(s):
 			if k=="cast":
@@ -1258,6 +1309,7 @@ func _skill_name(id:String)->String:
 	if ImmortalCompound.NAMES.has(id):return ImmortalCompound.NAMES[id]
 	if ImmortalAllyCompound.NAMES.has(id):return ImmortalAllyCompound.NAMES[id]
 	if GuardFormation.NAMES.has(id):return GuardFormation.NAMES[id]
+	if TigerRainbow.NAMES.has(id):return TigerRainbow.NAMES[id]
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME

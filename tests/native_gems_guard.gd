@@ -62,7 +62,11 @@ func run():
 	ck(transaction(s,p,"buy_gem","",writer,"8001018") and transaction(s,p,"inlay",wrist,writer,"8001018",2),"actual high speed +100 on other hole")
 	var equipped=model(b,p)
 	ck(equipped.units.hero1.max_mp==initial.units.hero1.max_mp+400 and equipped.units.hero1.spd==initial.units.hero1.spd+100 and equipped.order.find("hero1")<=initial.order.find("hero1") and equipped.units.hero2.spd==initial.units.hero2.spd and equipped.units.hero2.max_mp==initial.units.hero2.max_mp,"two independent effects, earlier/unchanged best action order, other participant unaffected")
-	ck(int(equipped.units.hero1.socket_recorded_power)==1,"high gem original +1 power recorded, not fabricated attack")
+	ck(int(equipped.units.hero1.socket_recorded_power)==1 and not equipped.units.hero1.local_battle_power.socket_components.help34,"partial source: known high gem retained, unproved nonweapon hole points excluded")
+	var original_help=external.path_join("ini/Helptxt.ini");var local_help=src.path_join("ini/Helptxt.ini")
+	ck(DirAccess.copy_absolute(original_help,local_help)==OK,"attach original 5670 Help34 to otherwise identical fixture")
+	var verified=model(b,p).units.hero1
+	ck(int(verified.socket_recorded_power)==3 and verified.local_battle_power.socket_components.all_holes==2 and verified.atk==equipped.units.hero1.atk,"with verified sources: two actual worn holes plus one original high-gem point; no attack change")
 	ck(transaction(s,p,"buy_gem","",writer) and not s.quote(p,"replace",wrist,State.MANA_GEM,1).ok,"downgrade refused despite owned lower gem")
 	ck(transaction(s,p,"buy_gem","",writer,"8001021"),"actual high mana stone acquired")
 	var q=s.quote(p,"replace",wrist,"8001021",1);var before=p.duplicate(true)

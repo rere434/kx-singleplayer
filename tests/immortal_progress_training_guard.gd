@@ -28,9 +28,9 @@ func run():
 	ck(not Rank.effective_status(fake).ok and GP.authority(fake,source).is_empty(),"fake rank alone cannot promote")
 	var snap={"battle_id":"detached-test","yuanying":{"record":y.data,"hero_level":int(p.level),"battle_id":"detached-test","active":"hero","exclusive_breeder":false}}
 	var split=Yuan.split(c,snap,500,source)
-	ck(split.ok and split.hero==0 and split.yuan==500,"new source-supported ordinary XP destination")
+	ck(split.ok and split.hero==(0 if p.level>=250 else 400 if p.level>130 else 500) and split.yuan==(500 if p.level>=250 else 150 if p.level>130 else 50),"independent hero and Yuan ordinary XP destinations")
 	Yuan.apply(c,split,100,source)
-	ck(c.local_yuanying.level==135 and c.level==p.level and GP.ledger(c,GP.authority(c,source))==old and Rank.effective_status(c).rank==11,"detached controlled XP reaches next cap not promotion/GP")
+	ck(c.local_yuanying.level==135 and c.level==maxi(int(p.level),mini(250,int(p.level)+int((int(p.xp)+int(split.hero))/100))) and GP.ledger(c,GP.authority(c,source))==old and Rank.effective_status(c).rank==11,"detached controlled XP reaches next cap not promotion/GP")
 	Yuan.apply(c,{"hero":0,"yuan":10000,"bound":true},100,source)
 	ck(c.local_yuanying.level==135,"cannot climb beyond next stage")
 	var d=Points.empty_vector();d.atk=5

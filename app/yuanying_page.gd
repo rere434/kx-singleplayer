@@ -115,7 +115,10 @@ func refresh():
 		increments[i].disabled=true;decrements[i].disabled=true;points_labels[i].text="";stats_labels[i].text="—"
 	pay_points.disabled=true;remain.text=""
 	if st.ok and st.get("exists",false):
-		var r=st.data;status_label.text="人物%d级　元婴%d/%d级　经验%d/%d"%[int(profile.level),r.level,Yuan.level_cap(profile,source),r.xp,r.basis]
+		var r=st.data;var hero_cap=Yuan.HeroLimit.limit()
+		var hero_levels="%d/%d"%[int(profile.level),hero_cap] if hero_cap>0 else "%d（规则无效）"%int(profile.level)
+		status_label.text="人物%s级　元婴%d/%d级　经验%d/%d"%[hero_levels,r.level,Yuan.level_cap(profile,source),r.xp,r.basis]
+		status_label.tooltip_text=Yuan.HeroLimit.caption()+"；与元婴下一原仙阶成长界限独立。旧超限人物保留原等级。"
 		detail.text="辅助→元婴参战。点击装备槽转移饰品；已分配属性点不可洗回。"
 		if not ready:detail.text="本机规则或原件暂不可用；原记录保存。";return
 		var stat=Yuan.stats(r,cfg,facts);var projected=stat.duplicate()
@@ -138,7 +141,9 @@ func refresh():
 			remain.tooltip_text="永久属性丹自由点 +%d（自身一次性收据）"%gifts
 			pay_points.disabled=Dev.sum(points)<=0 or Dev.sum(points)>dv.remaining or Dev.settings().is_empty()
 	else:
-		status_label.text="人物%d级 ｜ 元婴尚未形成"%int(profile.level);detail.text=q.message
+		var cap=Yuan.HeroLimit.limit()
+		status_label.text="人物%d/%d级 ｜ 元婴尚未形成"%[int(profile.level),cap] if cap>0 else "人物%d级 ｜ 成长规则无效"%int(profile.level)
+		status_label.tooltip_text=Yuan.HeroLimit.caption();detail.text=q.message
 func change_point(k:String,amount:int):
 	var st=Yuan.status(profile)
 	if not st.ok or not st.get("exists",false) or not points.has(k):return

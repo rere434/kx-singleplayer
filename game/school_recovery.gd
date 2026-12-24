@@ -100,7 +100,7 @@ static func removable(u:Dictionary,include_bleed:bool)->Array:
 	if not Dual.state(u).is_empty():out.append(Dual.ID)
 	for id in CapLayer.NEGATIVE:
 		if not Mechanism.state(u,id).is_empty():out.append(id)
-	for id in ["400001","300072","300042","300043","500006"]:
+	for id in ["400001","400041","300072","300042","300043","500006"]:
 		if include_bleed and not Mechanism.state(u,id).is_empty():out.append(id)
 	return out
 static func cleanse(u:Dictionary,include_bleed:bool)->Array:
@@ -125,7 +125,7 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			u.school_control_status.erase(k)
 			if u.school_control_status.is_empty():u.erase("school_control_status")
 			continue
-		if k in ["300067","300012","400001","300072","300042","300043","500006"]:
+		if k in ["300067","300012","400001","400041","300072","300042","300043","500006"]:
 			u[Mechanism.SKEY].erase(k)
 			if u[Mechanism.SKEY].is_empty():u.erase(Mechanism.SKEY)
 			continue
@@ -154,7 +154,7 @@ static func cast(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):
 				ControlState.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);v.erase("trap_frozen");v.erase("trap_burning")
 				var wounds=v.get(Mechanism.SKEY,{})
 				if wounds is Dictionary:
-					for id_ in ["400001","300072","300042","300043","500006"]:wounds.erase(id_)
+					for id_ in ["400001","400041","300072","300042","300043","500006"]:wounds.erase(id_)
 					if wounds.is_empty():v.erase(Mechanism.SKEY)
 			var raw=mini(v.max_hp,maxi(1,roundi(float(v.max_hp)*.01*int(sk.percent))))
 			var hp=OfficeGen.heal_amount(u,v,raw,0,true)

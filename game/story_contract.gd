@@ -137,18 +137,15 @@ func advance(p:Dictionary,w:Dictionary,map_id:String,npc:String,cell:Vector2i,ex
 	var candidate=p.duplicate(true);var s:Dictionary=_state(candidate).duplicate(true);var r:Dictionary=now.row
 	if expected==0:s.bag[ITEM]=1
 	if expected==1:s.bag.erase(ITEM)
+	var awarded=0
 	if not now.accept:
 		var award=int(r.actual_xp)
-		if candidate.has(XPProgress.KEY):
-			var acc=XPProgress.apply_hero(candidate,award,level_step,250)
-			if not acc.ok:return acc
-			award=acc.accepted
-		else:
-			var add=int(candidate.xp)+award
-			candidate.level=int(candidate.level)+floori(float(add)/level_step);candidate.xp=add%level_step
+		var acc=XPProgress.apply_hero(candidate,award,level_step)
+		if not acc.ok:return acc
+		award=acc.accepted;awarded=award
 		s.receipts.append({"id":r.id,"xp":award,"yuanying":0})
 	s.stage=expected+1;candidate[KEY]=s
 	var out=persist.call(candidate)
 	if not out is Dictionary or out.get("ok")!=true:return {"ok":false,"message":"存档写入失败；本次未扣物品、未收取/领取奖励。"}
 	p[KEY]=s;p.level=candidate.level;p.xp=candidate.xp
-	return {"ok":true,"stage":s.stage,"message":("已受领："+str(r.name)+("，任务袋获得"+item_name+" ×1。" if expected==0 else "。")) if now.accept else ("已交付："+str(r.name)+"。人物经验 +%d；元婴经验未发。"%int(r.actual_xp))}
+	return {"ok":true,"stage":s.stage,"message":("已受领："+str(r.name)+("，任务袋获得"+item_name+" ×1。" if expected==0 else "。")) if now.accept else ("已交付："+str(r.name)+"。人物经验 +%d；元婴经验未发。"%awarded)}

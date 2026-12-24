@@ -188,13 +188,8 @@ func settle(p:Dictionary,now:int,level_xp:int)->Dictionary:
 	if d.is_empty() or d!=receipt or d.nonce!=nonce or d.state!="started" or now<started_wall or now<d.last or now>4102444800:return nope("轮次收据已更换或本机时钟异常。")
 	if not Role._exact_int(level_xp,1,100000000) or not Role._exact_int(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_xp)-1):return nope("人物经验值无效。")
 	var n=p.duplicate(true);var a=award();var gain=0
-	if n.has(XPProgress.KEY) and int(n.level)<int(settings.level_cap):
-		var result=XPProgress.apply_hero(n,int(a.xp),level_xp,int(settings.level_cap))
-		if not result.ok:return nope(result.message)
-		gain=result.accepted
-	elif int(n.level)<int(settings.level_cap):
-		var room=(int(settings.level_cap)-int(n.level))*level_xp-int(n.xp)
-		gain=mini(int(a.xp),maxi(0,room));var total=int(n.xp)+gain
-		n.level=mini(int(settings.level_cap),int(n.level)+int(total/level_xp));n.xp=total%level_xp
+	var result=XPProgress.apply_hero(n,int(a.xp),level_xp,int(settings.level_cap))
+	if not result.ok:return nope(result.message)
+	gain=result.accepted
 	d.state="finished";d.last=now;d.correct=correct;d.wrong=wrong;d.best=best;d.xp=gain;n[KEY]=d
 	return {"ok":true,"profile":n,"xp":gain,"award":a}

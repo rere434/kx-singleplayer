@@ -20,6 +20,7 @@ const State=preload("res://game/addition_state.gd")
 const FILES=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"]]
 var root=""
 var snapshots=[]
+var power_terms=preload("res://game/equipment_power_terms.gd").new()
 var quality=Quality.new()
 var items={}
 var advanced_accessory_items={}

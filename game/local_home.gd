@@ -268,12 +268,10 @@ func claim_xp(p:Dictionary,now:int,level_xp:int)->Dictionary:
 	if d.is_empty() or int(d.buildings.get("200",0))<1 or int(d.claims.get("200",-1))>=day(now) or not Role._exact_int(level_xp,1,100000000) or not Role._exact_int(p.get("xp"),0,XPProgress.threshold(p,"hero",int(p.level),level_xp)-1) or p.level>=settings.hero_level_cap:return no("无已建经验库、今日领过、人物已达本机上限或经验字段未核。")
 	var gain=int(XP_BALL_TENTHS[int(d.buildings["200"])]*int(settings.xp_per_ball)/10.)
 	if gain<=0:return no("未配置经验球本机折算。")
-	var n=p.duplicate(true);var total=int(n.xp)+gain
-	if n.has(XPProgress.KEY):
-		var acc=XPProgress.apply_hero(n,gain,level_xp,int(settings.hero_level_cap))
-		if not acc.ok or acc.accepted<=0:return no("人物源曲线经验未核或到达上限；未领取。")
-		gain=acc.accepted
-	else:n.level=mini(int(settings.hero_level_cap),int(n.level)+int(total/level_xp));n.xp=total%level_xp if n.level<settings.hero_level_cap else 0
+	var n=p.duplicate(true)
+	var acc=XPProgress.apply_hero(n,gain,level_xp,int(settings.hero_level_cap))
+	if not acc.ok or acc.accepted<=0:return no("人物经验未核或到达当前独立上限；未领取。")
+	gain=acc.accepted
 	d.claims["200"]=day(now)
 	return _save(n,d,now,"经验库已领原球份额；本机折算人物经验 +%d。"%gain)
 func claim_refine(p:Dictionary,now:int,birth)->Dictionary:

@@ -50,11 +50,11 @@ func run():
 	if not ck(q.ok and m.commit(p,q.token,save).ok and not m.commit(p,q.token,save).ok and p[Body.KEY].human==1 and p[Body.KEY].breeder==1 and p[Body.KEY].yuan==0 and p[B.KEY].level==2 and p.level==before.level and p[Yuan.KEY]==before[Yuan.KEY] and p.pets==before.pets,"actual guard-only calculation one breeder ball, body and pet quota isolated"):finish();return
 	var bad=p.duplicate(true);bad[Body.KEY].owner.name="另一人"
 	ck(not m.check(bad,"person","use").ok and not m.check(bad,"yuan","use").ok,"wrong saved owner ledger refused")
-	bad=p.duplicate(true);bad[B.KEY].active=false;bad.level=130;bad.xp=0;bad[Yuan.KEY].level=130;bad[Yuan.KEY].xp=0
-	ck(not m.check(bad,"person","use").ok and not m.check(bad,"yuan","use").ok,"full body cap does not waste physical balls")
-	bad=p.duplicate(true);bad[B.KEY].active=false;bad.level=129;bad.xp=30
+	bad=p.duplicate(true);bad[B.KEY].active=false;bad.level=250;bad.xp=0;bad[Yuan.KEY].level=130;bad[Yuan.KEY].xp=0
+	ck(not m.check(bad,"person","use").ok and not m.check(bad,"yuan","use").ok,"each independent full body cap does not waste physical balls")
+	bad=p.duplicate(true);bad[B.KEY].active=false;bad.level=249;bad.xp=30
 	var g=m.check(bad,"person","use")
-	ck(g.ok and g.added==10 and g.after.level==130 and g.after.xp==0,"near130 preview actual capped usable amount, not nominal80")
+	ck(g.ok and g.added==10 and g.after.level==250 and g.after.xp==0,"near250 preview actual capped usable amount, not nominal80")
 	store(Body.LOCAL,'{"human_limit":3,"breeder_limit":1}')
 	ck(m.setup(src,v,func():return day) and not m.check(p,"person","use").ok and m.check(p,"yuan","use").ok,"local stricter breeder limit still shares human")
 	store(Body.LOCAL,'{"human_limit":11}')

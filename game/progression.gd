@@ -11,6 +11,7 @@ const Wear=preload("res://game/durability_smith.gd")
 const Instance=preload("res://game/addition_state.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
 const Grass=preload("res://game/fusion_grass.gd")
+const Cultivation=preload("res://game/local_cultivation_rating.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
 var birth_codex="user://kx_codex/catalog.json"
@@ -144,21 +145,27 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		master_split=Master.share(p,initials.root_path,mini(int(base_route.hero),int(xp_route.hero)),eligible_actual,usual,initials,v,Master.verified_participants(res))
 		if not master_split.ok:return master_split
 		xp_route.hero-=int(master_split.sum)
-	if p.has(XPProgress.KEY) and not training_award.diverted:
-		var xp_preview=XPProgress.preview(p,"hero",int(p.level),int(p.xp),int(xp_route.hero),int(v.level_xp),maxi(Yuan.level_cap(p,initials.root_path),int(p.level)) if xp_route.bound else 250)
+	var body_plan={}
+	if not training_award.diverted:
+		var xp_preview=XPProgress.hero_preview(p,int(xp_route.hero),int(v.level_xp))
 		if not xp_preview.ok:return xp_preview
 		xp_route.hero=int(xp_preview.accepted)
+		body_plan={"level":xp_preview.level,"xp":xp_preview.xp}
+		if xp_route.bound:
+			var candidate=p.duplicate(true)
+			if not Yuan.apply(candidate,xp_route,int(v.level_xp),initials.root_path):return {"ok":false,"message":"独立人物、元婴经验目标未核；未发奖励。"}
+			body_plan={"level":candidate.level,"xp":candidate.xp,"yuan":candidate[Yuan.KEY]}
+			var previously=Yuan.status(p).data
+			var reached=candidate[Yuan.KEY]
+			xp_route.yuan=(int(reached.level)-int(previously.level))*int(previously.basis)+int(reached.xp)-int(previously.xp)
 	if draught.has("ledger"):p[XpDraught.KEY]=draught.ledger
 	if soul.added>0:p[Soul.KEY]=soul.ledger
 	if mastering:p[Master.KEY]=master_gain.state
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
-	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp),initials.root_path)
-	elif training_award.diverted:p[Breeder.KEY]=training_award.state
+	if training_award.diverted:p[Breeder.KEY]=training_award.state
 	else:
-		if p.has(XPProgress.KEY):XPProgress.apply_hero(p,int(xp_route.hero),int(v.level_xp),250)
-		else:
-			p.xp+=int(xp_route.hero)
-			while p.xp>=v.level_xp:p.xp-=v.level_xp;p.level+=1
+		p.level=body_plan.level;p.xp=body_plan.xp
+		if xp_route.bound:p[Yuan.KEY]=body_plan.yuan
 	var journal_awards={};var pet_draught_awards={}
 	var potion_participants=actual_pet_ids(p,res) if int(potion.pet_pct)>0 else []
 	for key in p.pets:
@@ -301,6 +308,8 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 	if r.mode=="guide":
 		g=Grass.plan(p,initials.root_path,int(r.grass_cost),main_id,r.day,int(r.daily_used)+1,initials if r.get("basis")=="individual6" else null)
 		if not g.ok:r.ok=false;r.code="grass";r.message=g.message;return r
+	var c=Cultivation.stage_fusion(p,main_id,r,g,initials)
+	if not c.ok:r.ok=false;r.code="local_cultivation";r.message=c.message;return r
 	var pet:Dictionary=p.pets[main_id]
 	if r.get("basis")=="individual6":
 		initials.apply_confirmed(pet,r)
@@ -320,8 +329,10 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 		Grass.apply(p,g);r.grass_real_used=int(g.real_used)
 	if r.will_consume:
 		for id in r.aux_ids:p.pets.erase(id)
+	if c.write:p[Cultivation.KEY]=c.ledger
 	r.code="applied"
 	r.message="幻化完成，主宠保留原等级。"+("已消耗%d只副宠。"%r.aux_ids.size() if r.will_consume else "体验规则保留副宠。")
 	if r.mode=="guide":r.message+="历练 +%d，幻化草 −%d。"%[r.practice_gain,r.grass_cost]
 	if r.get("local_star",{}).get("write",false):r.message+=" 本机初值评分已确认%d分（本次五项值增量贡献+%d分；新槽下次生效）。"%[r.local_star.after.score,r.local_star.delta]
+	if c.write:r.message+=" 独立本机培养新消耗收据 +%d分（不改普通星）。"%c.points
 	return r

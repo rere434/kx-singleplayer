@@ -2,6 +2,7 @@ extends RefCounted
 ## Narrow common XP transaction. Legacy saves have no marker and retain their
 ## supplied flat per-level value. A newly enrolled source-linked save owns its
 ## validated curve identity; root/scale changes never re-interpret earned XP.
+const HeroLimit=preload("res://game/hero_growth_limit.gd")
 const SourceCurve=preload("res://game/experience_curve.gd")
 const KEY="experience_curve_v1"
 const VERSION=1
@@ -76,8 +77,12 @@ static func preview(p:Dictionary,kind:String,level:int,xp:int,gain:int,legacy:in
 			total-=need;cur+=1;need=int(a[maxi(1,cur)-1])
 	var after=0 if cur==cap else total
 	return {"ok":true,"level":cur,"xp":after,"levels":cur-level,"accepted":gain-(total-after),"discarded":total-after,"need":need}
-static func apply_hero(p:Dictionary,gain:int,legacy:int,cap:=1000000)->Dictionary:
+static func hero_preview(p:Dictionary,gain:int,legacy:int,cap:=1000000)->Dictionary:
 	if not integer(p.get("level"),1,1000000) or not integer(p.get("xp"),0,MAX):return fail("人物等级/经验并非有效整数。")
-	var r=preview(p,"hero",int(p.level),int(p.xp),gain,legacy,cap)
+	var effective=HeroLimit.effective(int(p.level),cap)
+	if effective<1:return fail("独立人物等级上限规则无效；不领取或覆盖原档。")
+	return preview(p,"hero",int(p.level),int(p.xp),gain,legacy,effective)
+static func apply_hero(p:Dictionary,gain:int,legacy:int,cap:=1000000)->Dictionary:
+	var r=hero_preview(p,gain,legacy,cap)
 	if r.ok:p.level=r.level;p.xp=r.xp
 	return r

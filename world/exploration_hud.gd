@@ -17,6 +17,7 @@ var track:=Control.new()
 var atlas
 var patrol
 var emotes
+var field_keys
 var drawer:=Control.new()
 var native_track:=VBoxContainer.new()
 var shelf:=Control.new()
@@ -148,7 +149,7 @@ func setup(app,world)->void:
 		else:
 			glyph.text=str(row[3]);glyph.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;glyph.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		var caption=_label(12);b.add_child(caption);caption.text=row[0];caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		var shortcut=_label(9,GOLD);shortcut.text="F"+str(bottom.size()+1);b.add_child(shortcut);shortcut.position=Vector2(3,1)
+		var shortcut=_label(9,GOLD);shortcut.name="KeyMarker";b.set_meta("base_tip",row[1]);shortcut.text="F"+str(bottom.size()+1);b.add_child(shortcut);shortcut.position=Vector2(3,1)
 		bottom.append([b,glyph,caption]);action_keys[int(KEY_F1)+bottom.size()-1]=row[4]
 	native_track.name="NativeTaskTrack";native_track.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(native_track)
 	track.name="QuestTracker";track.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(track)
@@ -230,6 +231,7 @@ func setup(app,world)->void:
 	atlas=preload("res://world/native_map_atlas.gd").new();add_child(atlas);atlas.setup(self,w)
 	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty() and not w.emote_catalog.rows.is_empty():
 		emotes=preload("res://world/role_emote_window.gd").new();add_child(emotes);emotes.setup(self,w)
+		field_keys=preload("res://world/role_emote_bindings.gd").new();add_child(field_keys);field_keys.setup(self,w,host)
 	resized.connect(_layout);_layout();_refresh()
 	if not host.training and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
 		patrol=preload("res://world/patrol_marker.gd").new();add_child(patrol);patrol.setup(self,w,host)
@@ -256,6 +258,7 @@ func _layout()->void:
 		_bounds(master_marker,size.x-206,58,196,23);_bounds(master_exit,size.x-260,size.y-109,122,31)
 		_bounds(breeder_marker,size.x-206,58,196,23);_bounds(breeder_exit,size.x-260,size.y-109,122,31)
 	if is_instance_valid(emotes):emotes.place()
+	if is_instance_valid(field_keys):field_keys.place()
 	_bounds(logs,8,40,maxf(10,dock_width-17),maxf(95,size.y-110));logs.visible=dock_open
 	for i in names.size():
 		var x:float=size.x-156 if i==0 else size.x-365
@@ -352,6 +355,12 @@ func _input(e:InputEvent)->void:
 	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened) or (is_instance_valid(daily_guide) and daily_guide.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
+	if e.keycode>=KEY_F1 and e.keycode<=KEY_F8:
+		if host.screen!="world" or host.world_view!=w:return
+		var focus=get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit or get_viewport().gui_is_dragging() or e.ctrl_pressed or e.alt_pressed or e.meta_pressed or e.shift_pressed:return
+		if is_instance_valid(field_keys) and field_keys.consume(e):
+			get_viewport().set_input_as_handled();return
 	if e.keycode==KEY_M:
 		toggle_map();get_viewport().set_input_as_handled()
 	elif e.keycode==KEY_F1 and not w.has_local_encounter():

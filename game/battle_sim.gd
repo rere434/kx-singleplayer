@@ -8,6 +8,7 @@ const GP=preload("res://game/god_power.gd")
 const Immortal=preload("res://game/school_immortal_thunder.gd")
 const ImmortalCompound=preload("res://game/school_immortal_compound.gd")
 const Dual=preload("res://game/school_combat_dual_attributes.gd")
+const ImmortalDamage=preload("res://game/school_immortal_damage.gd")
 const ImmortalStrikes=preload("res://game/school_immortal_strikes.gd")
 const Souls=preload("res://game/shura_souls.gd")
 const CivilOffice=preload("res://game/pet_office_civil_effects.gd")
@@ -323,6 +324,8 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id in ImmortalDamage.IDS and not GP.binds(id,sk):return "原仙术版本或费用不符。"
+	if id==ImmortalDamage.RAINBOW and not units.values().any(func(v):return v.side!=u.side and v.hp>0):return "无存活敌方，不耗法力或神力。"
 	if id in Arrays.IDS:return Arrays.obstacle(u,sk)
 	if id==GhostRev.ID and (u.id!="hero1" or not units.values().any(func(t):return GhostRev.eligible(t,sk))):return "没有在场已核野鬼个体遗体；不消耗法力。"
 	if GP.binds(id,sk):return GP.obstacle(self,u,sk)
@@ -341,7 +344,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Arrays.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	Arrays.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -504,6 +507,9 @@ func _advance(e:Array):
 				_defeat(e,str(u.get("bleed_from","")),u,"6101360")
 				if relief!=null:relief.promote(self,e)
 				_check_end();continue
+		if ImmortalDamage.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue
 		if Injury.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal periodic wound ends this actor turn, even on immediate revival
@@ -649,6 +655,7 @@ func act(id:String,target:String)->Dictionary:
 		"400032":RowSkills.hurricane(self,e,u,target,legal,sk)
 		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"400040","500055":ImmortalStrikes.cast(self,e,u,v,sk)
+		"400041","500056":ImmortalDamage.cast(self,e,u,v,sk)
 		"300101","300102","300103","200113","200114":fresh_compound=ImmortalCompound.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)

@@ -51,9 +51,9 @@ func compensation(p:Dictionary)->Dictionary:
 	if cfg.is_empty() or not y.ok or br.is_empty() or br.active:return XP.fail("经验规则、元婴或育宠修行模式不支持本体补偿，未扣石。")
 	if not XP.integer(p.get("level"),1,1000000) or not XP.integer(p.get("xp"),0,XP.MAX) or not XP.source_matches(p,book.experience_source):return XP.fail("本体经验状态与本机来源不一致。")
 	var gain=floori(float(int(cfg.hero_xp)*int(cached.ball_fraction_bp))/10000.0)
-	var cap=130 if y.exists else XP.NATIVE_LIMIT
+	var cap=XP.HeroLimit.limit()
 	# An existing over-cap legacy avatar never loses stored levels or XP.
-	var projected=XP.preview(p,"hero",int(p.level),int(p.xp),gain,int(book.values.level_xp),maxi(cap,int(p.level)))
+	var projected=XP.hero_preview(p,gain,int(book.values.level_xp))
 	if not projected.ok:return projected
 	return {"ok":true,"level":projected.level,"xp":projected.xp,"accepted":projected.accepted,"discarded":projected.discarded,"requested":gain,"level_before":int(p.level),"xp_before":int(p.xp),"cap":cap,"ball_hero_xp":int(cfg.hero_xp),"fraction_bp":int(cached.ball_fraction_bp)}
 

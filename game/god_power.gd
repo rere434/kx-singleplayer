@@ -10,9 +10,11 @@ const BASE="res://rules/god_power_policy.json"
 const OVER="user://god_power.local.json"
 const SKILL="600006"
 const COST=300
-const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500,"200113":500,"200114":500}
+const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500,"200113":500,"200114":500,"400041":300,"500056":300}
 const GP_HIGH_KEY="200113:rank1:1000"
 static func binds(id:String,row:Dictionary)->bool:
+	if id=="400041":return row.get("gp_cost")==300 and row.get("cost")==121 and row.get("source_mode")=="actual_5670" and Role._exact_int(row.get("rank"),1,12)
+	if id=="500056":return row.get("gp_cost")==300 and row.get("cost")==68 and row.get("source_mode")=="official_direct" and Role._exact_int(row.get("rank"),1,12)
 	if id in ["200113","200114"]:
 		var mode=row.get("source_mode");var n=row.get("rank")
 		if mode not in ["actual_5670","historical_guide"] or not Role._exact_int(n,1,12):return false
