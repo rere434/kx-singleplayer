@@ -397,7 +397,8 @@ func actions(display_notes=null)->Array:
 		var row:=_skill(id)
 		if row.is_empty():continue
 		var why=PackedStringArray()
-		row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
+		# Strict owned-source stamps compare the unmodified actual row.
+		var reason=cast_obstacle(id,units[actor],row);row.enabled=int(row.cost)<=int(units[actor].mp)
 		if show_notes and not row.enabled:why.append("法力不足：当前%d，需要%d。"%[int(units[actor].mp),int(row.cost)])
 		if reason!="":
 			row.enabled=false;row.description=str(row.description)+" "+reason
