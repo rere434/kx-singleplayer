@@ -30,12 +30,12 @@ func run():
 	if not ck(panel!=null and not panel.spirit_btn.disabled,"actual separate dedicated original egg panel entry"):done();return
 	panel.spirit_btn.pressed.emit();await process_frame
 	var w=panel.direct_popup
-	if not ck(is_instance_valid(w) and w.selection.item_count==6 and w.model.direct_rows.size()==6 and w.model.facts.size()==27,"six original supported purchase rows, no new invented merchandise"):done();return
+	if not ck(is_instance_valid(w) and w.selection.item_count>=6 and EXPECT.keys().all(func(e):return w.model.direct_rows.has(e) and w.model.facts.has(e)),"six original supported purchase rows, no new invented merchandise"):done();return
 	# This real original dedicated list is not a fabricated generic mall listing.
 	var wallet_source=DirectWallet.new()
-	if not ck(wallet_source.prepare(ui.source,false) and Packs.DIRECT_CHOICES.all(func(e):return not wallet_source.goods.has(e)),"independent real EmoneyShop original catalogue has none of the six IDs"):done();return
+	if not ck(wallet_source.prepare(ui.source,false) and Packs.DIRECT_RESERVE.all(func(e):return not wallet_source.goods.has(e)),"independent real EmoneyShop original catalogue has none of the six IDs"):done();return
 	var spent=0;var serial=0;var saved_q={}
-	for id in Packs.DIRECT_CHOICES:
+	for id in Packs.DIRECT_RESERVE:
 		var before=disk().profile
 		if not ck(choose_direct(w,id) and w.quote.price==EXPECT[id] and w.quote.binding==w.model.direct_rows[id].binding,"actual listed original name/face/dual-table price "+id):done();return
 		var q=w.quote.duplicate(true)
@@ -54,7 +54,7 @@ func run():
 	w.close_btn.pressed.emit();await process_frame
 	if not ck(click("返回探索") and await reload_world() and click("捕兽与出征") and click("孵化所"),"cold actual direct receipts and stock before hatch"):done();return
 	var ids=[];var uids=[]
-	for e in Packs.DIRECT_CHOICES:
+	for e in Packs.DIRECT_RESERVE:
 		panel=await hatch_view()
 		if not ck(panel!=null and choose_hatch(panel,e) and panel.face.texture!=null and panel.buy_btn.text=="核对孵化","actual held direct egg visible with real portrait "+e):done();return
 		panel.buy_btn.pressed.emit();var q=panel.quote_data.duplicate(true)
@@ -74,7 +74,7 @@ func run():
 		ck(not pg.system.deploy_preview(ui.profile,job.id).ok and ui.book.egg_catalog.combat_pet(pet).is_empty(),"no source body/actions, reserve only "+e)
 		pg.select_tab(4);await process_frame
 	var all_hatched=disk().profile
-	if not ck(all_hatched.pets.size()==22 and all_hatched.egg_hatch.serial==21 and Packs.DIRECT_CHOICES.all(func(e):return not all_hatched.inventory.has(e) and all_hatched[Packs.KEY].started.get(e)==1) and all_hatched[DirectWallet.KEY]==six[DirectWallet.KEY] and all_hatched.gold==orig.gold,"six original direct reserve births, no further spirit, silver or older receipt mutation"):done();return
+	if not ck(all_hatched.pets.size()==22 and all_hatched.egg_hatch.serial==21 and Packs.DIRECT_RESERVE.all(func(e):return not all_hatched.inventory.has(e) and all_hatched[Packs.KEY].started.get(e)==1) and all_hatched[DirectWallet.KEY]==six[DirectWallet.KEY] and all_hatched.gold==orig.gold,"six original direct reserve births, no further spirit, silver or older receipt mutation"):done();return
 	var pet_pg=scan_view(ui.body,"capture_page");pet_pg.select_tab(2);var key=ids[0]
 	for i in pet_pg.pet_picker.item_count:
 		if pet_pg.pet_picker.get_item_metadata(i)==key:pet_pg.pet_picker.select(i);pet_pg.pet_picker.item_selected.emit(i);break

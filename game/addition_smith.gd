@@ -2,9 +2,11 @@ extends RefCounted
 const Source=preload("res://game/addition_source.gd")
 const State=preload("res://game/addition_state.gd")
 const Role=preload("res://game/role_creation.gd")
+const Donor=preload("res://game/addition_donor.gd")
 const BASE="res://rules/addition_policy.json"
 const LOCAL="user://equipment_addition.local.json"
 var facts=Source.new()
+var donor_source=Donor.new()
 var policy={}
 var pending={}
 var bound:Dictionary={}
@@ -25,13 +27,13 @@ static func config()->Dictionary:
 					if not a[k].has(rank):return {}
 					a[k][rank]=patch[k][rank]
 			else:a[k]=patch[k]
-	if not a.get("enabled") is bool or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,State.NORMAL_MAX) or not a.get("tier_prices") is Dictionary or a.tier_prices.size()!=10:return {}
+	if not a.get("enabled") is bool or not a.get("donor_enabled") is bool or not a.get("donor_allow_top_quality") is bool or not a.get("donor_historical_rank_limit") is bool or not State.number(a.get("donor_silver"),0,1000000) or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,State.NORMAL_MAX) or not a.get("tier_prices") is Dictionary or a.tier_prices.size()!=10:return {}
 	for rank in range(2,12):
 		if not State.number(a.tier_prices.get(str(rank)),1,1000000):return {}
 	return a
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
 func setup(path:String,proof=null)->bool:
-	cancel();policy=config()
+	cancel();policy=config();donor_source=Donor.new()
 	if proof!=null and proof.root==path and proof.current():facts=proof;return true
 	facts=Source.new();return facts.load_local(path)
 func cancel():
@@ -40,11 +42,14 @@ func price(rank:int)->int:
 	return int(policy.get("pack_silver",0)) if rank==1 else int(policy.get("tier_prices",{}).get(str(rank),0))
 func stone_points(rank:int)->int:
 	return int(policy.get("points_per_stone",0)) if rank==1 else int(facts.material_tiers.get(str(rank),{}).get("points",0))
-func preview(p:Dictionary,op:String,id:String="",material_rank:int=1)->Dictionary:
+func preview(p:Dictionary,op:String,id:String="",material_rank:int=1,donor_id:String="")->Dictionary:
 	if not facts.current() or policy.is_empty() or policy!=config() or not policy.enabled:return no("原追加表或本机策略未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("需要正式有效人物。","profile")
 	var a=State.inspect(p)
 	if not State.valid_material(p,a):return no("追加材料或个体凭据异常；不自动重设旧库存。","stock")
+	if op=="donor":
+		if not donor_source.current(facts.root) and not donor_source.load_local(facts.root):return no("普通副件原提示证据缺失。","source")
+		return Donor.preview(p,id,donor_id,policy,facts)
 	if not facts.tier_current(material_rank):return no("该级补天石礼包、累计值或原物品来源未核。","tier")
 	var pack_qty=State.material_quantity(a,"packs",material_rank);var stone_qty=State.material_quantity(a,"stones",material_rank)
 	var pts_added=stone_points(material_rank);var pack_id=State.pack_id(material_rank)
@@ -86,20 +91,31 @@ func preview(p:Dictionary,op:String,id:String="",material_rank:int=1)->Dictionar
 		msg="只追加此ID的标记个体 #%d：+%d（%d点）→ +%d（%d点）。消耗1枚+%d石（本机进度%d点），不改变品级/等级；普通同ID其余件不受影响。"%[old.uid,old.rank,old.points,rank,pts,material_rank,pts_added]+("已达当前普通上限，明确舍弃%d剩余点。请核对后确认。"%overflow if overflow>0 else "")
 	else:return no("未知操作。")
 	return {"ok":true,"message":msg,"op":op,"id":id,"fee":fee,"piece":result,"material_rank":material_rank,"pack_id":pack_id,"points_added":pts_added,"overflow":overflow}
-func quote(p:Dictionary,op:String,id:String="",material_rank:int=1)->Dictionary:
-	cancel();var r=preview(p,op,id,material_rank)
+func quote(p:Dictionary,op:String,id:String="",material_rank:int=1,donor_id:String="")->Dictionary:
+	cancel();var r=preview(p,op,id,material_rank,donor_id)
 	if not r.ok:return r
 	serial+=1;bound=p;pending={"quote":r.duplicate(true),"snap":p.duplicate(true),"serial":serial}
 	r.token=serial;return r
 func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("此追加确认已作废。","stale")
 	var q=pending.quote;var snap=pending.snap;cancel()
-	if p!=snap or not facts.tier_current(q.material_rank,true) or (q.op=="add" and (not facts.item_current(q.id,true) or facts.role_issue(p,q.id,true)!="")):return no("本机档或原表已变化；未支付。","stale")
-	var again=preview(p,q.op,q.id,q.material_rank)
+	if p!=snap:return no("本机档或原表已变化；未支付。","stale")
+	if q.op=="donor":
+		if not donor_source.current(facts.root,true) or not facts.current(true) or Donor.owned_issue(p,q.id,facts,false,true)!="" or Donor.owned_issue(p,q.donor,facts,true,true)!="":return no("本机原追加表、提示或物件变化，未消耗。","stale")
+	elif not facts.tier_current(q.material_rank,true) or (q.op=="add" and (not facts.item_current(q.id,true) or facts.role_issue(p,q.id,true)!="")):return no("本机档或原表已变化；未支付。","stale")
+	var again=preview(p,q.op,q.id,int(q.get("material_rank",1)),str(q.get("donor","")))
 	if not again.ok or again!=q:return no("条件已变化；请重新核对。","changed")
 	var x=p.duplicate(true);var a=State.inspect(x).duplicate(true)
-	var grade=int(q.material_rank);var pack_qty=State.material_quantity(a,"packs",grade);var stone_qty=State.material_quantity(a,"stones",grade)
-	if q.op=="buy":
+	var grade=int(q.get("material_rank",1));var pack_qty=State.material_quantity(a,"packs",grade);var stone_qty=State.material_quantity(a,"stones",grade)
+	if q.op=="donor":
+		x.gold=int(x.gold)-int(q.fee)
+		var remaining=int(x.inventory[q.donor])-1
+		if remaining==0:x.inventory.erase(q.donor);Donor.retire_weapon_receipt(x,q.donor,facts)
+		else:x.inventory[q.donor]=remaining
+		a.pieces.erase(q.donor)
+		if not a.pieces.has(q.id):a.next=int(a.next)+1
+		a.pieces[q.id]=q.piece
+	elif q.op=="buy":
 		x.gold=int(x.gold)-q.fee;State.material_set(a,"packs",grade,pack_qty+1)
 	elif q.op=="open":
 		State.material_set(a,"packs",grade,pack_qty-1);State.material_set(a,"stones",grade,stone_qty+1)
@@ -115,7 +131,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if total==0:x.inventory.erase(State.STONE)
 	else:x.inventory[State.STONE]=total
 	x[State.KEY]=a
-	if not State.valid_material(x,State.inspect(x)):return no("生成追加账本不合法。","stock")
+	if not State.valid_material(x,State.inspect(x)) or (q.op=="donor" and not Donor.ledger_ok(x,State.inspect(x))):return no("生成追加账本不合法。","stock")
 	var saved=writer.call(x.duplicate(true))
 	if not saved is Dictionary or saved.get("ok")!=true:return no("存档失败；材料、银两和原个体保留。","disk")
 	p.clear();p.merge(x,true);return {"ok":true,"code":q.op,"message":"已保存："+q.message}

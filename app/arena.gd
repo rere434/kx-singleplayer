@@ -922,7 +922,7 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
-			if s in ["300000","300001","200640","400027","400001"] and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
+			if (SecondarySchool.CAP_STATUS.has(s) or s in ["200640","400027","400001"]) and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
 			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400027","400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
@@ -1022,7 +1022,7 @@ func play_events(events:Array)->void:
 					if SecondarySchool.GRADED_STATUS.has(s):
 						var state_ref=_exact_status_ref(s,fx_rank)
 						if state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
-					if SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CAP_STATUS.has(s):
+					elif SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CAP_STATUS.has(s):
 						if null_status_verified.has(s):details.append("原持续状态组空；显示实际状态回合")
 						elif not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 					if s in ["200024","200083"]:

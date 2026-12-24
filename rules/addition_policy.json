@@ -14,5 +14,9 @@
     "9": 3500,
     "10": 5000,
     "11": 7500
-  }
+  },
+  "donor_enabled": true,
+  "donor_allow_top_quality": false,
+  "donor_silver": 0,
+  "donor_historical_rank_limit": false
 }

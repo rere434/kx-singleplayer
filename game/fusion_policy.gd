@@ -2,6 +2,7 @@ extends RefCounted
 ## Read-only qualification check. Game-day boundaries are local calendar days, not simulated server time.
 ## Settings are separate from the user's rate and from the local implementation of attribute absorption.
 const LocalStar=preload("res://game/local_star_assessment.gd")
+const Grass=preload("res://game/fusion_grass.gd")
 const PATH := "res://rules/fusion_policy.json"
 const OVERRIDE_PATH := "user://fusion_policy.local.json"
 const RANGES := {
@@ -99,7 +100,14 @@ func _reject(result: Dictionary, code: String, msg: String) -> Dictionary:
 	result.ok = false; result.code = code; result.message = msg
 	return result
 
-func qualify(profile: Dictionary, main_id: String, selection: Variant, day: String = "") -> Dictionary:
+static func assigned_donor(profile:Dictionary,key:String,pet:Dictionary)->bool:
+	var q=profile.get("local_pet_offices",{})
+	if not q is Dictionary or not q.get("roles",{}) is Dictionary:return false
+	var rec=pet.get("birth6",{});var uid=str(rec.get("uid","")) if rec is Dictionary else ""
+	for a in q.get("roles",{}).values():
+		if a is Dictionary and (a.get("key")==key or (uid!="" and a.get("uid")==uid)):return true
+	return false
+func qualify(profile: Dictionary, main_id: String, selection: Variant, day: String = "", source:String="") -> Dictionary:
 	var pets = profile.get("pets", {})
 	var mode := str(profile.get("fusion_mode", "guide"))
 	var r := {"ok":false,"code":"","message":"","mode":mode,"slots":0,"main_level":null,"total_stars":null,"aux_min_level":null,
@@ -135,7 +143,10 @@ func qualify(profile: Dictionary, main_id: String, selection: Variant, day: Stri
 		if not record is Dictionary or not _valid_uint(record.get("used",0)) or not _valid_uint(stock) or not _valid_uint(main.get("fusion_practice",0)):
 			return _reject(r,"record","幻化计数、历练或草记录异常；未修改存档。")
 		if record.get("day","") == r.day: r.daily_used = int(record.get("used",0))
-		r.grass_available = int(stock)
+		var g=Grass.count(profile,source)
+		if not g.ok:return _reject(r,"record","旧幻化草记录错误。")
+		r.grass_available=int(g.total);r.grass_legacy=int(g.legacy);r.grass_real=int(g.real)
+		if not g.verified_real:r.notes.append("发现未能核对的原草实物或付款收据；不计入可消耗数。")
 		if high and int(r.daily_used) >= int(cfg.guide.free_per_day): r.grass_cost = int(cfg.local.grass_per_extra_confirmation)
 		r.practice_gain = int(cfg.guide.practice_per_confirmation)
 	else:
@@ -151,6 +162,7 @@ func qualify(profile: Dictionary, main_id: String, selection: Variant, day: Stri
 		if not pets.has(id) or not pets[id] is Dictionary: return _reject(r,"aux_missing","所选副宠不在背包。")
 		var sub: Dictionary=pets[id]
 		if sub.get("deployed",true): return _reject(r,"deployed","出阵伙伴受保护，不能作为副宠。")
+		if strict and assigned_donor(profile,id,sub):return _reject(r,"assigned","任职幻兽受保护；先解除原官职才可作为副宠。")
 		if strict:
 			var kind := str(main.get("type_id",""))
 			if kind.is_empty() or str(sub.get("type_id",""))!=kind:

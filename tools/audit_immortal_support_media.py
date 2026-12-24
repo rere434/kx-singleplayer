@@ -1,4 +1,4 @@
-"""Audit 5670 all 36 registered spell ranks, not player access or server logic.
+"""Audit registered 5670 immortal/capacity spell ranks, not player access or server logic.
 Read local original only. Output counts, exact route names, availability and
 version differences, not the input tables, media, or the player's save.
 """
@@ -8,6 +8,8 @@ from audit_school_visual import route
 from audit_immortal_thunder import section
 
 SPECS = {
+    "200000": (["0","612","0"], ["magic_fz_discharge","magic_200000_screen","magic_200000"], "magic600_2", "sound/skill-pl-yjxs.wav"),
+    "200001": (["0","612","0"], ["magic_fz_discharge","magic_200001_screen","magic_200001_hit"], "magic601_2", "sound/skill-pl-lsst.wav"),
     "200115": (["902","612","320"], [], None, "sound/tskill-magic.wav"),
     "300000": (["0","611","320"], ["conjure-xiuluo","magic_300000_screen","magic_300000"], "magic500_2", "sound/skill-xl-xsz.wav"),
     "300001": (["0","611","320"], ["conjure-xiuluo","magic_300001_screen","magic501_1"], "magic501_2", "sound/skill-xl-hmz.wav"),
@@ -35,10 +37,12 @@ def main():
             assert [rec["actions"][k] for k in ("uIntoneAction","uAtkAction","uHitAction")]==motion
             suffix=["","","_2","_2","_3","_3","_4","_4","_5","_5","_5","_5"][grade-1]
             expected=[g+suffix for g in groups]
+            if key=="200001" and suffix:expected[-1]=groups[-1]+suffix[1:]  # original hit2, not hit_2
+            if key in ("200000","200001"):assert [g["anchor"] for g in rec["groups"]]==["caster","ground" if key=="200000" else "screen","target"]
             assert rec["sounds"]=={"attack":voice} and [g["name"] for g in rec["groups"]]==expected
             all_groups.update(expected)
             assert rec["actions"]["bHasAtk"]=="1" and rec["actions"]["bHasFly"]=="0" and rec["actions"]["bHasHit"]=="1"
-            assert rec["actions"]["uHitCount"]=="1" and int(rec["actions"]["uAtkDelay"])==(1800 if key=="200115" else 1000)
+            assert rec["actions"]["uHitCount"]=="1" and int(rec["actions"]["uAtkDelay"])==(1000 if key.startswith("3") else 1800)
             state=next(s for s in states if s["dwSkillID"]==key+f"{grade:02}")
             assert state["strEventEffect"]==state["strAddEffect"]=="NULL"
             assert state["strStatusEffect"].lower()==(lasting or "null") and int(state["dwTurnAmount"])==(3 if key=="200115" else [2,2,2,3,3,4,4,5,5,5,5,5][grade-1])
@@ -60,5 +64,5 @@ def main():
             avail[g]="atlas present" if rel and (cache/rel).is_file() else info.get("status","no prepared group")
         ico=section(root/"ani/Magic.Ani",key); assert int(ico["FrameAmount"])==3
         samples.append({"id":key,"grades":12,"native_cost_mp":[int(rows[0]["dwCostMp"]),int(rows[-1]["dwCostMp"])],"native_cost_gp":[int(rows[0]["dwCostGp"]),int(rows[-1]["dwCostGp"])],"visual_groups":avail,"original_sound":voice,"original_wav_decoded":bool(sound),"original_icon_frames_on_disk":sum((root/ico["Frame"+str(n)].replace("\\","/").lower()).is_file() for n in range(3)),"two_source_player_bodies_motion_files":{body:{m:(root/"c3"/body/"420"/(m+".c3")).is_file() for m in motion[0:2] if m!="0"} for body in ["0001","0003"]}})
-    print(json.dumps({"source_version":"5670","exact_motion_recipes":36,"exact_state_rows":36,"samples":samples,"scope":"actual supplied sample media only; no training, GP generation, server or Windows client claim"},ensure_ascii=False))
+    print(json.dumps({"source_version":"5670","exact_motion_recipes":12*len(SPECS),"exact_state_rows":12*len(SPECS),"samples":samples,"scope":"actual supplied sample media only; no training, GP generation, server or Windows client claim"},ensure_ascii=False))
 if __name__=="__main__":main()

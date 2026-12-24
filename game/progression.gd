@@ -9,6 +9,7 @@ const Breeder=preload("res://game/breeder_policy.gd")
 const Wear=preload("res://game/durability_smith.gd")
 const Instance=preload("res://game/addition_state.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
+const Grass=preload("res://game/fusion_grass.gd")
 var book
 var initials=preload("res://game/pet_birth_stats.gd").new()
 var birth_codex="user://kx_codex/catalog.json"
@@ -92,6 +93,9 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 			for u in res.get("units",[]):
 				if u is Dictionary and u.get("id")=="pet2" and u.get("source_pet_id") in actual and not u.source_pet_id in eligible_actual:eligible_actual.append(u.source_pet_id)
 		for key in eligible_actual:prior_gates[key]=adventure_pet_xp_status(p,p.pets[key])
+	var Soul=preload("res://game/shura_souls.gd")
+	var soul=Soul.preview_reward(p,res,ordinary_breeder,book)
+	if not soul.ok:return soul
 	var award=preload("res://game/school_assistance.gd").reward_adjustment(p,res,book,ordinary_breeder)
 	if not award.ok:return award
 	var base_route=Yuan.split(p,res,int(award.xp))
@@ -123,6 +127,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 		if not xp_preview.ok:return xp_preview
 		xp_route.hero=int(xp_preview.accepted)
 	if draught.has("ledger"):p[XpDraught.KEY]=draught.ledger
+	if soul.added>0:p[Soul.KEY]=soul.ledger
 	p.claimed.append(receipt);p.wins+=1;p.gold+=int(award.gold)
 	if xp_route.bound:Yuan.apply(p,xp_route,int(v.level_xp))
 	elif training_award.diverted:p[Breeder.KEY]=training_award.state
@@ -179,6 +184,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if int(award.get("healer_synergy_xp",0))>0:msg+="（回春增益 +%d）"%int(award.healer_synergy_xp)
 	if int(award.bonus_gold)>0:msg+=" · "+("千金聚散" if award.get("bonus_gold_skill")=="100709" else "探云手")+"额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
+	if int(soul.added)>0:msg+=" · 实际收魂 +%d"%int(soul.added)
 	msg+=preload("res://game/equipment_seal_credit.gd").settle(p,ordinary_breeder,res)
 	if ordinary_breeder:msg+=Wear.settled(p,book,res)
 	if not stopped.is_empty():
@@ -188,6 +194,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"socket_xp_bonus":xp_gem.bonus,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	if office_xp.bonus>0:reward.office_bonus_xp=int(office_xp.bonus)
+	if soul.added>0:reward.shura_souls=int(soul.added)
 	if int(award.get("healer_synergy_xp",0))>0:reward.healer_synergy_xp=int(award.healer_synergy_xp)
 	if hero_draught>0 or yuan_draught>0 or not pet_draught_awards.is_empty():reward.experience_draught={"hero_pool":hero_draught if not training_award.diverted else 0,"yuan_pool":yuan_draught,"breeder_pool":hero_draught if training_award.diverted else 0,"pets":pet_draught_awards}
 	return reward
@@ -203,7 +210,7 @@ func unequip(p:Dictionary,slot:String)->Dictionary:
 	if Gear.worn(p,slot)=="" or not Gear.change(p,slot,""):return {"ok":false,"message":"该部位未装备。"}
 	return {"ok":true,"message":"已卸下，物品仍在背包。"}
 func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
-	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day)
+	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day,initials.root_path)
 	if not r.ok: return r
 	var main:Dictionary=p.pets[main_id]
 	var names:Array=[]
@@ -262,6 +269,10 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
 	var r:=fusion_preview(p,main_id,selection,day,star_choice)
 	if not r.ok:return r
+	var g={}
+	if r.mode=="guide":
+		g=Grass.plan(p,initials.root_path,int(r.grass_cost),main_id,r.day,int(r.daily_used)+1,initials if r.get("basis")=="individual6" else null)
+		if not g.ok:r.ok=false;r.code="grass";r.message=g.message;return r
 	var pet:Dictionary=p.pets[main_id]
 	if r.get("basis")=="individual6":
 		initials.apply_confirmed(pet,r)
@@ -278,7 +289,7 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 	if r.mode=="guide":
 		pet.fusion_practice=int(pet.get("fusion_practice",0))+int(r.practice_gain)
 		pet.fusion_daily={"day":r.day,"used":int(r.daily_used)+1}
-		p.fusion_grass=int(r.grass_available)-int(r.grass_cost)
+		Grass.apply(p,g);r.grass_real_used=int(g.real_used)
 	if r.will_consume:
 		for id in r.aux_ids:p.pets.erase(id)
 	r.code="applied"

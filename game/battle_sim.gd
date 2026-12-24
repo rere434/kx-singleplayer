@@ -5,6 +5,7 @@ extends RefCounted
 const Office=preload("res://game/pet_offices.gd")
 const GP=preload("res://game/god_power.gd")
 const Immortal=preload("res://game/school_immortal_thunder.gd")
+const Souls=preload("res://game/shura_souls.gd")
 const CivilOffice=preload("res://game/pet_office_civil_effects.gd")
 const Core=preload("res://game/pet_core.gd")
 const AutoOrders=preload("res://game/auto_orders.gd")
@@ -69,6 +70,7 @@ var _pet_rows:Dictionary={}
 var _school_rows:Dictionary={}
 var god_context:Dictionary={}
 var office_xp_receipt:Dictionary={}
+var soul_receipt:Dictionary={}
 var vital_snapshot:Dictionary={}
 var vitality_ordered_speed:=false
 var traps:Dictionary={}
@@ -78,7 +80,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
-	auto_orders={};traps={};office_xp_receipt={};god_context={}
+	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
@@ -169,6 +171,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			office_bonus=book.pet_offices.bonuses(profile,mp,h,s)
 			mp+=int(office_bonus.mp);h+=int(office_bonus.hp);s+=int(office_bonus.spd);a+=int(office_bonus.atk);d+=int(office_bonus.def)
 			office_xp_receipt=book.pet_offices.reward_receipt(office_bonus,battle_id)
+			soul_receipt=Souls.receipt(office_bonus,battle_id,book.pet_offices.root_path)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
 			u.dragon_recorded_battle_power=int(dragon_fx.get("battle_power",0));u.high_add_set_proof=set_fx.get("sets",{});u.high_add_recorded_battle_power=int(set_fx.get("battle_power",0))
@@ -244,6 +247,7 @@ func snapshot()->Dictionary:
 	if relief!=null and relief.entered.size()>1:info.relief_participants=relief.xp_keys(self)
 	if result=="win" and not battle_id.is_empty():
 		if not office_xp_receipt.is_empty():info[Office.XP_RECEIPT]=office_xp_receipt.duplicate(true)
+		if not soul_receipt.is_empty():info[Souls.RECEIPT]=soul_receipt.duplicate(true)
 		var xp_pets=XpDraught.participants(self)
 		if not xp_pets.is_empty():info[XpDraught.RECEIPT]={"battle_id":battle_id,"pets":xp_pets}
 		var key="100708" if formation_used and "100708" in _school_rows else "600001" if "600001" in _school_rows else "200082" if "200082" in _school_rows else ""
@@ -554,7 +558,7 @@ func act(id:String,target:String)->Dictionary:
 	if GP.binds(id,sk):
 		if not GP.spend(self,e,u,sk):u.mp+=cost;return _err("本场实际神力或原术不符。")
 		e[-1].target_count=mini(int(sk.targets),legal.size())
-	if id in ["200115","300000","300001"]:e[-1].source_body=u.source_appearance;e[-1].target_body=v.source_appearance
+	if id in ["200000","200001","200115","300000","300001"]:e[-1].source_body=u.source_appearance;e[-1].target_body=v.source_appearance
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)

@@ -362,6 +362,7 @@ func _set_model()->void:
 	avatar.visible=ok;model_hint.visible=not ok
 	model_evidence=avatar.info() if ok else {"native":false}
 func _name(id:String)->String:
+	if id==Immortal.GRASS:return "幻化幸运草"
 	if vital_rows.has(id):return str(vital_rows[id].name)
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
 	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
@@ -405,6 +406,7 @@ func _name(id:String)->String:
 	return str(growth.book.catalog.items.get(id,{}).get("szName",medicine_rows.get(id,{}).get("name","物品 "+id)))
 func _eligible(id:String)->String:
 	if not id in owned:return "请选择已获得的物品。"
+	if id==Immortal.GRASS:return "超出免费幻化次数时真实消耗，不能佩戴或手动加次数。"
 	if Iron.recognized(profile,id) and iron_counter!=null:
 		if leader!=int(Iron.Role.get_role(profile).get("leader",-1)):return "武器只配置所建主角，请切回本人。"
 		if not iron_save.is_valid():return "当前不可修改武器。"
@@ -570,7 +572,9 @@ func refresh()->void:
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected in [Immortal.BOTTLE,Immortal.COOK_BUN] else "佩戴"
 	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
-	if ExperienceDraught.FACTS.has(selected):
+	if selected==Immortal.GRASS:
+		wear.disabled=true;clear_wear.disabled=true;detail.text="幻化幸运草 ×%d · 只在真实确认额外幻化时消耗，不直接加经验或次数。"%int(profile.inventory.get(selected,0))
+	elif ExperienceDraught.FACTS.has(selected):
 		var mode=experience_model.cfg.get("mode","guide");wear.disabled=not iron_save.is_valid() or not experience_model.available_item(selected);wear.tooltip_text="战外选择该经验丹实际拥有的个体。";clear_wear.disabled=true
 		detail.text="%s ×%d · 普通胜实际自身经验 +%d%%（%s）\n原两表均100%%、官网逐阶5/10/15/20%%。同身体同组不叠，非全队。"%[ExperienceDraught.FACTS[selected][0],int(profile.inventory.get(selected,0)),ExperienceDraught.percentage(selected,mode),"官网指南" if mode=="guide" else "客户端表"]
 	elif Permanent.FACTS.has(selected):

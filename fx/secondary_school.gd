@@ -60,7 +60,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or id in ["300000","300001"] or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]
 static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
 static func _attr_state_ok(id:String,r:Dictionary)->bool:
 	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
@@ -155,7 +155,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
 const ARROW_TURNS=[2,2,2,2,2,2,3,3,3,3,3,3]
 const Native=preload("res://fx/native_pet_presentation.gd")
@@ -342,7 +342,7 @@ static func lasting_states(u:Dictionary)->Dictionary:
 	for id in CAP_STATUS:
 		var r=values.get(id,{})
 		if not r is Dictionary or not _capacity_value_ok(id,r):continue
-		if id in ["300000","300001"] and r.has("rank"):
+		if r.has("rank"):
 			if Native.rank(r)<1 or Native.rank(r)>12 or str(r.get("source_body","")).is_empty() or str(r.get("target_body","")).is_empty() or r.get("target_body")!=u.get("source_appearance") or (r.has("target_seat") and r.target_seat!=u.get("id")):continue
 		out[id]=int(r.turns)
 	for id in ATTR_SIGN:
@@ -416,7 +416,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if cast.has("target_count") and (int(cast.target_count)<1 or int(cast.target_count)>max_targets):return {}
 		if Native.rank(cast)>1 and not cast.has("target_count"):return {}
 		limit=int(cast.get("target_count",max_targets))
-	if id in ["300000","300001"]:
+	if CAP_STATUS.has(id):
 		limit=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
 		if cast.has("source_body") and not appearances.is_empty() and cast.source_body!=appearances.get(who):return {}
 	if id=="300043":limit=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
@@ -443,9 +443,10 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
 		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
-		if id in ["300000","300001"] and e.get("kind")=="debuff" and (Native.rank(cast)>1 or e.has("source_body")):
+		if CAP_STATUS.has(id) and e.get("kind")==SUPPORT_KINDS[id] and (Native.rank(cast)>1 or e.has("source_body")):
 			if not e.has("rank") or e.get("rank")!=cast.get("rank") or not appearances.is_empty() and (e.get("source_body")!=appearances.get(who) or e.get("target_body")!=appearances.get(dst)):continue
-			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")=="enemy" and int(v.get("hp",0))>0):continue
+			var recipient_side="ally" if CAP_SIGN[id]>0 else "enemy"
+			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")==recipient_side and int(v.get("hp",0))>0):continue
 		if id in ["400027","400001"]:
 			if dst!=str(cast.get("target","")):continue
 			if id=="400001" and e.get("kind")=="damage" and (e.has("phase") or Native.rank(cast)>1) and e.get("phase")!="initial":continue

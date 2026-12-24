@@ -5,7 +5,10 @@ const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
 const OFFICE="2014804"
 const DIRECT_KEY="local_spirit_egg_purchases"
-const DIRECT_CHOICES=["10200600","10202040","10403000","10403100","10201800","10200800"]
+const DIRECT_RESERVE=["10200600","10202040","10403000","10403100","10201800","10200800"]
+# These three also require an explicit original SynPetEgg mapping at purchase time.
+const DIRECT_BRIDGED=["10100110","10200110","10401800"]
+const DIRECT_CHOICES=["10200600","10202040","10403000","10403100","10201800","10200800","10100110","10200110","10401800"]
 const SPIRIT="res://game/local_spirit_shop.gd"
 const NATIVE_CHOICES=["10201600","10301800","10312000","10402500","10402600","10402700"]
 const OFFICE_CHOICES=["10402900","10402100","10401700","10101000","10100200","10100700","10200110","10401600","10300400","10201100","10201700","10300510","10401800","10101300","10200300"]
@@ -36,7 +39,8 @@ const EGGS={
 	"10403000":{"type":"403000","name":"小啵猴","look":"501"},
 	"10403100":{"type":"403100","name":"蝴蝶宠","look":"468","raw_emoney":"10"},
 	"10201800":{"type":"201800","name":"灯神蓝波","look":"448","raw_emoney":"10"},
-	"10200800":{"type":"200800","name":"贪官","look":"111","raw_emoney":"5"}
+	"10200800":{"type":"200800","name":"贪官","look":"111","raw_emoney":"5"},
+	"10100110":{"type":"100110","name":"海狮","look":"400"}
 }
 const KEY="local_native_egg_packages"
 const MAX=100000000
@@ -86,6 +90,14 @@ static func expected_look(sid:String)->String:
 	return str(EGGS[e].get("look",Role.NATIVE.get(sid,""))) if e!="" else ""
 static func payment_nonce(p:Dictionary,egg:String)->String:
 	if egg in DIRECT_CHOICES:
+		var pack_key="local_immortal_office_pack_purchases" if egg in OFFICE_CHOICES else "local_immortal_pack_purchases"
+		var issued_by_pack=0
+		for pack in p.get(KEY,{}).get("opened",{}):
+			if PACKS.has(pack):issued_by_pack+=int(p[KEY].opened[pack].get(egg,0))*int(PACKS[pack].qty)
+		# In a mixed inventory, use already-recorded pack supply first.
+		# The nonce is an identity salt, never the ledger proof of stock.
+		if issued_by_pack>int(p.get(KEY,{}).get("started",{}).get(egg,0)):
+			return str(p.get(pack_key,{}).get("last",{}).get("uid",""))
 		var found="";var highest=0
 		for serial in p.get(DIRECT_KEY,{}).get("receipts",{}):
 			var r=p[DIRECT_KEY].receipts[serial]
@@ -153,6 +165,14 @@ func prepare(path:String,ledger)->bool:
 		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
 	# The original dedicated incubator buy list is distinct from EmoneyShop.dat.
 	# Do not admit a price from the generic item table alone, nor fabricate a row.
+	var bridge=read(db,"ini/SynPetEgg.ini",1024*1024);var explicit={};var seen_types={};var seen_eggs={}
+	if not bridge.is_empty() and not bridge.has(0):
+		for ln in db._decode(bridge,db._utf8_probe(bridge)).split("\n",false):
+			var fields1=ln.strip_edges().split("\t",true)
+			if fields1.size()!=4 or not fields1[0].is_valid_int() or not fields1[3].is_valid_int():continue
+			var species=fields1[0];var egg=fields1[3]
+			seen_types[species]=int(seen_types.get(species,0))+1;seen_eggs[egg]=int(seen_eggs.get(egg,0))+1
+			if egg in DIRECT_BRIDGED and species==EGGS[egg].type and fields1[1].is_valid_int() and int(fields1[1])>0 and fields1[2].is_valid_int() and int(fields1[2])>0:explicit[egg]=Array(fields1)
 	var buy=read(db,"ini/BuyEggType.ini",1024*1024);var listing={};var listbad={}
 	if not buy.is_empty() and not buy.has(0):
 		for ln in db._decode(buy,db._utf8_probe(buy)).split("\n",false):
@@ -164,7 +184,11 @@ func prepare(path:String,ledger)->bool:
 		for e in DIRECT_CHOICES:
 			var fact=facts.get(e,{});var row=listing.get(e,[])
 			if listbad.has(e) or fact.is_empty() or row.size()!=3 or row[0]!=fact.name or row[2]!=fact.raw_emoney or not row[2].is_valid_int() or int(row[2])<1:continue
-			direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify([row,fact.fingerprint]).sha256_text()}
+			var evidence=[row,fact.fingerprint]
+			if e in DIRECT_BRIDGED:
+				if not explicit.has(e) or seen_eggs.get(e,0)!=1 or seen_types.get(fact.type_id,0)!=1:continue
+				evidence.append(explicit[e])
+			direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
 	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty())
 static func face_path(text:String,look:String)->String:
 	var active=false;var rel=""

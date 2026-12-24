@@ -17,6 +17,12 @@ const COOK_KEY="local_immortal_cook_purchases"
 const COOK_BUN="2008338"
 const COOK_PRICE=12
 const COOK_CONSUMER="res://game/cooking.gd"
+const GRASS="8000020"
+const GRASS_KEY="local_immortal_grass_purchases"
+const GRASS_PRICE=12
+const GRASS_NAME="幻化幸运草"
+const GRASS_CONSUMER="res://game/fusion_grass.gd"
+const GRASS_STOCK_CAP=99 # individual units represented by local inventory counter; native rows say unstackable
 const PACKS={"2007985":{"name":"原生蛋宠包（5个）","qty":5},"2007998":{"name":"原生蛋宠包（10个）","qty":10}}
 const PACK_CONSUMER="res://game/egg_package.gd"
 const OFFICE_PACK="2014804"
@@ -50,6 +56,8 @@ var catalog={}
 var pack_sig=""
 var cook_sig=""
 var office_pack_sig=""
+var grass_sig=""
+var grass_stamp={}
 static var cache
 static func n(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
@@ -78,7 +86,7 @@ func bytes(rel:String,cap:int)->PackedByteArray:
 	if b.is_empty() or b.has(0):return PackedByteArray()
 	files.append({"p":p,"size":b.size(),"mtime":FileAccess.get_modified_time(p),"sha":FileAccess.get_sha256(p)});return b
 func prepare(path:String)->bool:
-	root=path;reader.open(path);sig="";files=[];catalog={};pack_sig="";cook_sig="";office_pack_sig="";settings=config()
+	root=path;reader.open(path);sig="";files=[];catalog={};pack_sig="";cook_sig="";office_pack_sig="";grass_sig="";grass_stamp={};settings=config()
 	if settings.is_empty() or not settings.enabled:return fail("本机仙元规则无效或关闭。")
 	if bytes("version.dat",64).get_string_from_ascii().strip_edges()!="5670":return fail("原5670版本未核。")
 	var codec=DB.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -99,7 +107,7 @@ func prepare(path:String)->bool:
 	for k in FIELDS:
 		if hd.count(k)!=1:return fail("原物品字段异常。")
 		ix[k]=hd.find(k)
-	var rows={};var packs_rows={};var bad_packs={};var cook_row={};var cook_invalid=false;var seen_cook=false;var office_row={};var seen_office=false;var office_invalid=false
+	var rows={};var packs_rows={};var bad_packs={};var cook_row={};var cook_invalid=false;var seen_cook=false;var office_row={};var seen_office=false;var office_invalid=false;var grass_row={};var grass_seen=false;var grass_bad=false
 	while f.get_position()<f.get_length():
 		var ln=f.get_line();var id=ln.get_slice("\t",ix.uID)
 		var price=ln.get_slice("\t",ix.uGodBillPrice)
@@ -127,6 +135,16 @@ func prepare(path:String)->bool:
 				for key in ["uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:valid=valid and data[key]=="0"
 				if valid:office_row=data
 				else:office_invalid=true
+		if id==GRASS:
+			var a=ln.split("	",true);var gr={}
+			if grass_seen or a.size()!=hd.size():grass_bad=true
+			else:
+				grass_seen=true
+				for k in ix:gr[k]=a[ix[k]]
+				var valid=gr.szName==GRASS_NAME and gr.uIDAction=="0" and gr.uAmountLimit=="1" and gr.ucPackNumLimit=="0" and gr.unMonopoly=="36" and gr.uGodBillPrice==str(GRASS_PRICE) and gr.uPrice=="30000" and gr.uEmoneyPrice=="12" and gr.strDesc.contains("幻化幸运草放在背包中") and gr.strDesc.contains("增加幻化的次数") and icons.get("item"+id)=="data/itemminicon/8000020.dds"
+				for key in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:valid=valid and gr[key]=="0"
+				if valid:grass_row=gr
+				else:grass_bad=true
 		if id==COOK_BUN:
 			var arr=ln.split("	",true);var data={}
 			if seen_cook or arr.size()!=hd.size():cook_invalid=true
@@ -151,6 +169,17 @@ func prepare(path:String)->bool:
 	if packs_rows.size()==2 and bad_packs.is_empty():pack_sig=JSON.stringify(packs_rows).sha256_text()
 	if not cook_invalid and not cook_row.is_empty():cook_sig=JSON.stringify(cook_row).sha256_text()
 	if not office_invalid and not office_row.is_empty():office_pack_sig=JSON.stringify(office_row).sha256_text()
+	if not grass_bad and not grass_row.is_empty() and text.contains("161312=该幻兽今日已幻化满5次，再次幻化需消耗一棵幻化草") and text.contains("161323=背包中的幻化幸运草"):
+		# The original item table proves its currency price; third comma field's role
+		# is unknown. The named actual shop independently proves the original stock.
+		var sp=reader.locate("ini/shop.dat");var sb=reader._bytes("ini/shop.dat",8388608)
+		if sp!="" and not sb.is_empty() and not sb.has(0):
+			var sh=Guide.sections(codec._decode(sb,codec._utf8_probe(sb)),["Shop355"])
+			var r=sh.get("Shop355",{})
+			if r.get("ID")=="1489" and r.get("Name")=="仙元商店" and r.get("Item11")=="8000020,0,10":
+				grass_stamp={"p":sp,"mtime":FileAccess.get_modified_time(sp),"size":sb.size(),"sha":FileAccess.get_sha256(sp)}
+				grass_sig=JSON.stringify([grass_row,r.ID,r.Name,r.Item11,"161312/161323"]).sha256_text()
+
 	files.append({"p":item_path,"size":f.get_length(),"mtime":FileAccess.get_modified_time(item_path),"sha":FileAccess.get_sha256(item_path)})
 	pot=Potion.new()
 	if not pot.prepare(root,LARGE):return fail("现有原大双倍消费者未核。")
@@ -241,6 +270,41 @@ func cook_ready(p:Dictionary,t:int)->bool:
 	if a.is_empty():return false
 	var consumer=load(COOK_CONSUMER)
 	return consumer!=null and consumer.bun_purchase_ready(root,p,int(a.count))==true
+func grass_source_fresh(deep:bool=false)->bool:
+	return grass_sig!="" and not grass_stamp.is_empty() and FileAccess.get_size(grass_stamp.p)==grass_stamp.size and FileAccess.get_modified_time(grass_stamp.p)==grass_stamp.mtime and (not deep or FileAccess.get_sha256(grass_stamp.p)==grass_stamp.sha)
+func grass_ledger(p:Dictionary,t:int)->Dictionary:
+	var who=Rest.owner(p)
+	if who=="" or not n(t,1,Rest.MAX_TIME) or not p.get("inventory") is Dictionary:return {}
+	var d=p.get(GRASS_KEY,{"schema":1,"owner":who,"source":grass_sig,"count":0,"used":0,"last":{},"last_use":{}})
+	if not d is Dictionary or d.size()!=7 or d.get("schema")!=1 or d.get("owner")!=who or d.get("source")!=grass_sig or not n(d.get("count"),0,CAP/GRASS_PRICE) or not n(d.get("used"),0,int(d.count)) or not n(p.inventory.get(GRASS,0),0,GRASS_STOCK_CAP) or int(d.count)-int(d.used)!=int(p.inventory.get(GRASS,0)) or not d.get("last") is Dictionary or not d.get("last_use") is Dictionary:return {}
+	if d.count==0:
+		if p.has(GRASS_KEY) or not d.last.is_empty() or not d.last_use.is_empty():return {}
+	else:
+		var r=d.last
+		if not grass_source_fresh() or r.size()!=3 or not n(r.get("serial"),int(d.count),int(d.count)) or not n(r.get("time"),1,t) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
+	if d.used==0:
+		if not d.last_use.is_empty():return {}
+	else:
+		var u=d.last_use
+		if u.size()!=6 or not n(u.get("serial"),int(d.used),int(d.used)) or not n(u.get("time"),1,t) or not n(u.get("quantity"),1,int(d.used)) or not u.get("pet") is String or u.pet=="" or u.pet.length()>128 or not u.get("day") is String or u.day.length()!=10 or not n(u.get("fusion_count"),1,CAP):return {}
+	return d.duplicate(true)
+static func grass_available(p:Dictionary,source:String)->int:
+	if not p.get("inventory") is Dictionary:return -1
+	if not p.has(GRASS_KEY) and p.inventory.get(GRASS,0)==0:return 0
+	var m=cached(source)
+	if m==null or not m.grass_source_fresh() or m.ledger(p,Rest.now()).is_empty():return -1
+	return int(p.inventory.get(GRASS,0))
+static func spend_grass(p:Dictionary,source:String,quantity:int,pet_uid:String,day_:String,fusion_count:int)->Dictionary:
+	var m=cached(source);var now=Rest.now()
+	if m==null or not m.fresh(true) or not m.grass_source_fresh(true) or m.ledger(p,now).is_empty() or not n(quantity,1,GRASS_STOCK_CAP) or pet_uid=="" or pet_uid.length()>128 or day_.length()!=10 or not n(fusion_count,1,CAP):return no("真实原草支付记录或原源资料不可核。")
+	var d=m.grass_ledger(p,now);var stock=int(p.inventory.get(GRASS,0))
+	if d.is_empty() or stock<quantity:return no("原草实物不足。")
+	d.used+=quantity;d.last_use={"serial":d.used,"time":now,"quantity":quantity,"pet":pet_uid,"day":day_,"fusion_count":fusion_count}
+	return {"ok":true,"record":d,"held":stock-quantity}
+func grass_ready(p:Dictionary,t:int)->bool:
+	if not grass_source_fresh() or not catalog.has(GRASS) or catalog[GRASS].price!=GRASS_PRICE or not ResourceLoader.exists(GRASS_CONSUMER):return false
+	var d=grass_ledger(p,t);var s=load(GRASS_CONSUMER)
+	return not d.is_empty() and s!=null and s.purchase_ready(root,p)
 func ledger(p:Dictionary,t:int)->Dictionary:
 	var who=Rest.owner(p)
 	if who=="" or not n(t,1,Rest.MAX_TIME) or sig=="" or not p.get("inventory") is Dictionary:return {}
@@ -249,8 +313,8 @@ func ledger(p:Dictionary,t:int)->Dictionary:
 	for k in ["balance","earned","spent","bought","potions","used"]:
 		if not n(d.get(k),0,CAP):return {}
 	if not n(d.get("buy_day"),-1,50000) or not n(d.get("buy_count"),0,DAILY_LIMIT) or not n(d.get("last"),0,t) or d.buy_day>day(t) or d.balance!=d.earned-d.spent or d.used>d.bought:return {}
-	var packs=pack_ledger(p,t);var cook=cook_ledger(p,t);var officers=office_pack_ledger(p,t)
-	if packs.is_empty() or cook.is_empty() or officers.is_empty() or d.spent!=int(d.bought)*PRICE+int(d.potions)*POTION_PRICE+PACK_PRICE*(int(packs.counts["2007985"])+int(packs.counts["2007998"]))+COOK_PRICE*int(cook.count)+OFFICE_PACK_PRICE*int(officers.count) or (not officers.last.is_empty() and int(officers.last.time)>int(d.last)) or (not packs.last.is_empty() and int(packs.last.time)>int(d.last)) or (not cook.last.is_empty() and int(cook.last.time)>int(d.last)):return {}
+	var packs=pack_ledger(p,t);var cook=cook_ledger(p,t);var officers=office_pack_ledger(p,t);var grasses=grass_ledger(p,t)
+	if packs.is_empty() or cook.is_empty() or officers.is_empty() or grasses.is_empty() or d.spent!=int(d.bought)*PRICE+int(d.potions)*POTION_PRICE+PACK_PRICE*(int(packs.counts["2007985"])+int(packs.counts["2007998"]))+COOK_PRICE*int(cook.count)+OFFICE_PACK_PRICE*int(officers.count)+GRASS_PRICE*int(grasses.count) or (not grasses.last.is_empty() and int(grasses.last.time)>int(d.last)) or (not officers.last.is_empty() and int(officers.last.time)>int(d.last)) or (not packs.last.is_empty() and int(packs.last.time)>int(d.last)) or (not cook.last.is_empty() and int(cook.last.time)>int(d.last)):return {}
 	if not n(p.inventory.get(BOTTLE,0),0,5) or p.inventory.get(BOTTLE,0)!=d.bought-d.used or not n(p.inventory.get(CRYSTAL,0),0,5):return {}
 	var a=d.active
 	if not a.is_empty():
@@ -283,6 +347,9 @@ func can_buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 		if d.balance<pack_price(id):return no("原此包需%d仙元。"%pack_price(id))
 		if not n(p.inventory.get(id,0),0,98):return no("原礼包99堆已满。")
 		if not pack_ready(p,id,growth):return no("原礼包／实际孵化消费者尚未核证，不卖不可用包。")
+	elif id==GRASS:
+		if d.balance<GRASS_PRICE or not n(p.inventory.get(GRASS,0),0,GRASS_STOCK_CAP-1):return no("实际原草需12仙元，单机实物库存上限99。")
+		if not grass_ready(p,t):return no("原草货架或实际幻化消费者未核。")
 	elif id==COOK_BUN:
 		if d.balance<COOK_PRICE or not n(p.inventory.get(id,0),0,98):return no("原厨神包点需12仙元，99堆上限。")
 		if not cook_ready(p,t):return no("真实八菜系消费者或实物账本未核。")
@@ -291,12 +358,12 @@ func can_buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 		if d.balance<POTION_PRICE:return no("需12仙元。")
 	else:return no("未接原实物。")
 	return {"ok":true,"record":d,"message":"确认兑换原"+(item_name(id))}
-func item_name(id:String)->String:return OFFICE_PACK_NAME if id==OFFICE_PACK else (PACKS[id].name if PACKS.has(id) else ("厨神包点" if id==COOK_BUN else NAMES[id]))
+func item_name(id:String)->String:return OFFICE_PACK_NAME if id==OFFICE_PACK else (PACKS[id].name if PACKS.has(id) else (GRASS_NAME if id==GRASS else ("厨神包点" if id==COOK_BUN else NAMES[id])))
 func buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 	if not fresh(true):return no("原来源或规则变动。")
 	var q=can_buy(p,t,id,growth)
 	if not q.ok:return q
-	var d=q.record;var c=p.duplicate(true);var price=PRICE if id==BOTTLE else (pack_price(id) if is_pack(id) else (COOK_PRICE if id==COOK_BUN else POTION_PRICE))
+	var d=q.record;var c=p.duplicate(true);var price=PRICE if id==BOTTLE else (pack_price(id) if is_pack(id) else (GRASS_PRICE if id==GRASS else (COOK_PRICE if id==COOK_BUN else POTION_PRICE)))
 	if id==BOTTLE:
 		if d.buy_day!=day(t):d.buy_day=day(t);d.buy_count=0
 		d.bought+=1;d.buy_count+=1
@@ -310,6 +377,10 @@ func buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 		var r=office_pack_ledger(p,t)
 		if r.is_empty() or int(r.count)>=CAP/OFFICE_PACK_PRICE:return no("官职蛋宠包原账本异常或已满。")
 		r.count+=1;r.last={"serial":r.count,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()};c[OFFICE_PACK_KEY]=r
+	elif id==GRASS:
+		var a=grass_ledger(p,t)
+		if not grass_source_fresh(true) or a.is_empty() or int(a.count)>=CAP/GRASS_PRICE:return no("原草货架、支付账本发生变化。")
+		a.count+=1;a.last={"serial":a.count,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()};c[GRASS_KEY]=a
 	elif id==COOK_BUN:
 		var r=cook_ledger(p,t)
 		if r.is_empty() or int(r.count)>=CAP/COOK_PRICE:return no("厨神包点原账本异常或已满。")

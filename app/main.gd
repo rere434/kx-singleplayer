@@ -512,6 +512,7 @@ func enter_world(exact_resume:bool=false)->void:
 		world_view.set_ghoststep_provider(_ghoststep_world.bind(world_view,profile,source))
 	if not training:
 		var landscape=preload("res://world/region_music.gd").new();landscape.name="OriginalRegionMusic";world_view.add_child(landscape);landscape.setup(world_view,source)
+		var ambience=preload("res://world/native_ambient.gd").new();ambience.name="OriginalMapAmbience";world_view.add_child(ambience);ambience.setup(world_view)
 	last_journey_key=""
 	if not training:
 		var ok_j=journey.attach_profile(profile)
@@ -635,7 +636,11 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 func pet_offices_page()->void:
 	if screen!="world" or training or block_save or not scan_result.get("ok",false):return
 	shell("pet_offices");var wrap=vbox(margin(panel(body),6),4);var page=preload("res://app/pet_offices_page.gd").new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	page.back_requested.connect(enter_world);page.setup(profile,book.pet_offices,source,_commit_mode_candidate.bind("pet_offices",source))
+	page.back_requested.connect(enter_world);page.soul_requested.connect(open_shura_souls);page.setup(profile,book.pet_offices,source,_commit_mode_candidate.bind("pet_offices",source))
+func open_shura_souls()->void:
+	if screen!="pet_offices" or block_save or training or is_instance_valid(get_node_or_null("ShuraSoulExchange")):return
+	var win=preload("res://app/shura_soul_exchange.gd").new();add_child(win)
+	win.open(profile,world_record,source,book.values,_commit_mode_candidate.bind("pet_offices",source))
 func capture_page(tab_index:int=0,individual:String="")->void:
 	if training or block_save or not scan_result.get("ok",false):return
 	var script=load("res://app/capture_page.gd")

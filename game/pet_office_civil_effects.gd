@@ -21,7 +21,8 @@ const DEFINITIONS={
 	"101":{"name":"善道将军","species":{"200300":"蛇女","200800":"贪官"},"hero":30,"pet":25,"side":"Arm","anchors":{0:0,1:5,10:50,20:100,50:250,60:350,70:450}},
 	"105":{"name":"百草将军","species":{"403000":"小啵猴"},"hero":30,"pet":25,"side":"Arm","anchors":{1:1,10:2,20:3,40:5,60:7,80:9}},
 	"131":{"name":"炼丹军师","species":{"202040":"丹童子"},"hero":30,"pet":25,"side":"Arm","anchors":{0:1,10:2,20:3,40:5,60:7,80:9,90:10}},
-	"130":{"name":"厨王军师","species":{"200600":"炒王"},"hero":30,"pet":25,"side":"Arm","anchors":{10:100,15:150,20:200,25:300,50:800,90:2000,105:3500}}
+	"130":{"name":"厨王军师","species":{"200600":"炒王"},"hero":30,"pet":25,"side":"Arm","anchors":{10:100,15:150,20:200,25:300,50:800,90:2000,105:3500}},
+	"113":{"name":"收魂将军","species":{"301800":"见习死神"},"hero":30,"pet":25,"school":3,"side":"Arm","anchors":{0:0,1:20,10:200,20:400,30:600,40:800,50:1000,60:1300,70:1600}}
 }
 const POWER_GUIDE={"6":{1:1,6:2,10:3},"7":{5:1,10:2,15:3,20:4,25:5,30:6},"8":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11,95:12,100:13}}
 static func chef_typeinfo_ok(text:String)->bool:
@@ -56,6 +57,10 @@ static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 		for n in ranks:
 			if ranks[n].size()!=8:return false
 		if ranks[1][1]!=20 or ranks[10][1]!=110 or ranks[70][1]!=500:return false
+	elif id=="113":
+		for n in ranks:
+			if ranks[n].size()!=2:return false
+		if ranks[0]!=[0,300] or ranks[1]!=[20,360] or ranks[10]!=[200,900] or ranks[20]!=[400,1800] or ranks[70]!=[1600,28800]:return false
 	elif id in ["101","105","131"]:
 		for n in ranks:
 			if ranks[n].size()!=1:return false
@@ -92,12 +97,13 @@ static func high_bonus(n:int,brackets:Array,mode:String)->int:
 static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)->Dictionary:
 	if r.is_empty() or not DEFINITIONS.has(id) or ranks.is_empty():return {}
 	var stars=int(r.stars)
-	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0,"alchemy_quality":0}
+	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0,"alchemy_quality":0,"soul_bp":0,"soul_cap":0}
 	var use_stars=stars
 	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
 	if id in ["112","102","101"] and not settings.general_extended_source:use_stars=mini(stars,70)
 	if id=="105" and not settings.general_extended_source:use_stars=mini(stars,80)
 	if id=="131":use_stars=mini(stars,90)
+	if id=="113" and not settings.general_extended_source:use_stars=mini(stars,70)
 	var best=lower_rank(ranks,use_stars)
 	var vals=ranks.get(best,[])
 	out.rank=best
@@ -131,6 +137,8 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 			if stars>=1 and vals.size()==8:out.capture_bp=mini(10000,int(vals[1])*10) if settings.general_extended_source else mini(stars,70)*100
 		"101":
 			out.ball_return_bp=first*10
+		"113":
+			if vals.size()==2:out.soul_bp=first*10;out.soul_cap=vals[1]
 		"131":
 			out.alchemy_quality=clampi(first,1,10)
 		"105":
@@ -150,6 +158,7 @@ static func describe(e:Dictionary)->String:
 		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
 	if e.get("herb_quality",0)>0:s.append("本机采药品质%d"%int(e.herb_quality))
 	if e.get("alchemy_quality",0)>0:s.append("本机炼丹品质%d"%int(e.alchemy_quality))
+	if e.get("soul_cap",0)>0:s.append("魂魄上限%d，实际魂魄额外 +%.1f%%；回魂术效果未接"%[int(e.soul_cap),float(e.soul_bp)/100.])
 	if e.get("raw_resist_bp",0)>0:s.append("本机联合抵抗%d%%"%int(e.resist_pct))
 	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
 static func direct_damage(u:Dictionary,v:Dictionary,amount:int,units:Dictionary={})->int:

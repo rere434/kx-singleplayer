@@ -27,7 +27,7 @@ STATUS_SPECS={
  '300000':('30000001','magic500_2','NULL','2'),
  '300001':('30000101','magic501_2','NULL','2'),
 }
-GRADED_STATUS={'200115':('NULL','NULL'),'300000':('magic500_2','NULL'),'300001':('magic501_2','NULL'),'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024'),'200009':('magic609_2','NULL'),'200010':('magic610_2','NULL'),'200011':('magic611_2','NULL'),'300009':('magic509_2','NULL'),'300010':('magic510_2','NULL'),'300011':('magic511_2','NULL'),'300043':('magic_300043_sta','NULL'),'500006':('magic_406_ground','NULL'),'400001':('buff_542','beat_300')}
+GRADED_STATUS={'200000':('magic600_2','NULL'),'200001':('magic601_2','NULL'),'200115':('NULL','NULL'),'300000':('magic500_2','NULL'),'300001':('magic501_2','NULL'),'200007':('buff_607','NULL'),'200024':('buff_624','magic_200024'),'200083':('buff_624','magic_200024'),'200009':('magic609_2','NULL'),'200010':('magic610_2','NULL'),'200011':('magic611_2','NULL'),'300009':('magic509_2','NULL'),'300010':('magic510_2','NULL'),'300011':('magic511_2','NULL'),'300043':('magic_300043_sta','NULL'),'500006':('magic_406_ground','NULL'),'400001':('buff_542','beat_300')}
 GRADE_TURNS=(2,2,2,3,3,4,4,5,5,5,5,5)
 for sid,(lasting,periodic) in GRADED_STATUS.items():
  for grade,turns in enumerate((3,)*12 if sid in ("400001","200115") else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):

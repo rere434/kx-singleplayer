@@ -5,6 +5,7 @@ const Vit=preload("res://game/original_vital_ranks.gd")
 const Spring=preload("res://fx/immortal_spring_presentation.gd")
 const Cue2=preload("res://fx/secondary_school.gd")
 var school=0
+var unascended_caps=false
 func done():
 	if is_instance_valid(ui):ui.free();ui=null
 	print("VITAL_COLD_MEDIA ",JSON.stringify({"school":school,"grade":wanted_rank,"passed":passed,"failed":failures,"proof":evidence}));quit(0 if failures.is_empty() else 1)
@@ -15,7 +16,7 @@ func probe(id:String)->bool:
 	var st=ui.stage;var fx=st.sk_fx;var s=ui.sim;var h=st.get_node("BattleHUD");var u=s.units.hero1
 	var legal=s.targets(id);var a=s._skill(id)
 	if not ck(not legal.is_empty() and a.get("rank")==wanted_rank and a.get("route_proof") is Dictionary and preload("res://game/martial_ranks.gd").exact_route(a.route_proof,fx.describe(id,wanted_rank)),"exact current learned source route "+id):return false
-	var dst=legal[0];var prior_mp=int(u.mp);var prior_gp=int(u.god_power)
+	var dst=legal[0];var prior_mp=int(u.mp);var prior_gp=int(u.get("god_power",0))
 	var cap_before={}
 	for uid in legal:
 		var v=s.units[uid]
@@ -60,13 +61,15 @@ func probe(id:String)->bool:
 	var actual_route=fx.describe(id,wanted_rank)
 	if not ck(fx.issued_fx==pre_fx and fx.issued_sounds==pre_snd+(1 if spring else 0),"genuine sample exact source availability and no synthetic audiovisual "+id):return false
 	var q=fx._queue.filter(func(e):return str(e.id)==id and e.ph=="hit")
-	if not ck(q.size()==1 and is_equal_approx(float(q[0].time),(1.8 if spring else 1.)*float(st.last_presentation.scale)) and int(q[0].level)==wanted_rank and q[0].impact.contacts.map(func(e):return e.id)==want.keys(),"one authentic timed command bound only to affected recipients "+id):return bad("timeline detail",{"queue":q,"expected":want.keys(),"toast":toast,"presentation":st.last_presentation,"cues":cues})
-	if not ck((toast.contains("原表无光效组") and toast.contains("缺本人动作612") and st.actors.hero1.info().path.ends_with("/902.c3")) if spring else (toast.contains("缺原音") and toast.contains("缺3组原演出") and toast.contains("缺动作611")),"report exactly what is native and missing "+id):return false
+	if not ck(q.size()==1 and is_equal_approx(float(q[0].time),(1.8 if spring or unascended_caps else 1.)*float(st.last_presentation.scale)) and int(q[0].level)==wanted_rank and q[0].impact.contacts.map(func(e):return e.id)==want.keys(),"one authentic timed command bound only to affected recipients "+id):return bad("timeline detail",{"queue":q,"expected":want.keys(),"toast":toast,"presentation":st.last_presentation,"cues":cues})
+	if not ck((toast.contains("原表无光效组") and toast.contains("缺本人动作612") and st.actors.hero1.info().path.ends_with("/902.c3")) if spring else (toast.contains("缺原音") and toast.contains("缺3组原演出") and toast.contains("缺动作612" if unascended_caps else "缺动作611")),"report exactly what is native and missing "+id):return false
 	var messages=await wait_visual(st,old)
-	if not ck(cues==([["intone",902],["attack",612],["hit",320]] if spring else [["attack",611],["hit",320]]) and (not spring or entry_sounds==["sound/tskill-magic.wav"]) and want.keys().all(func(uid):return messages.count([uid,want[uid]])==1),"exact visible cap figures and native cues/voice "+id):return bad("visible detail",{"messages":messages,"wanted":want,"cues":cues,"voices":entry_sounds})
+	if not ck(cues==([["intone",902],["attack",612],["hit",320]] if spring else ([["attack",612],["hit",0]] if unascended_caps else [["attack",611],["hit",320]])) and (not spring or entry_sounds==["sound/tskill-magic.wav"]) and want.keys().all(func(uid):return messages.count([uid,want[uid]])==1),"exact visible cap figures and native cues/voice "+id):return bad("visible detail",{"messages":messages,"wanted":want,"cues":cues,"voices":entry_sounds})
 	var gains=r.events.filter(func(e):return e.kind=="god_power_gain")
-	if not ck(gains.size()<=1 and int(u.god_power)==prior_gp-gp+(0 if gains.is_empty() else int(gains[0].amount)) and h.god_power_meter.current==u.god_power,"actual GP balance shown "+id):return false
-	var detail={"mp_cost":cost,"gp_debit":gp,"gp_before":prior_gp,"gp_after_action":int(u.god_power),"original_group_rows":actual_route.groups.map(func(e):return e.name),"original_groups_drawn":fx.issued_fx-pre_fx,"original_audio":entry_sounds if spring else [],"original_voices":fx.issued_sounds-pre_snd,"request_cues":cues,"affected":evidence_units,"resisted":resists.size(),"unsupported_own_motion":612 if spring else 611}
+	if unascended_caps:
+		if not ck(gains.is_empty() and gp==0 and not u.has("god_power") and s.god_context.is_empty() and not h.god_power_meter.visible,"unascended originals cannot conjure GP ledger or bar"):return false
+	elif not ck(gains.size()<=1 and int(u.god_power)==prior_gp-gp+(0 if gains.is_empty() else int(gains[0].amount)) and h.god_power_meter.current==u.god_power,"actual GP balance shown "+id):return false
+	var detail={"mp_cost":cost,"gp_debit":gp,"gp_before":prior_gp,"gp_after_action":int(u.get("god_power",0)),"original_group_rows":actual_route.groups.map(func(e):return e.name),"original_groups_drawn":fx.issued_fx-pre_fx,"original_audio":entry_sounds if spring else [],"original_voices":fx.issued_sounds-pre_snd,"request_cues":cues,"affected":evidence_units,"resisted":resists.size(),"unsupported_own_motion":612 if spring or unascended_caps else 611}
 	OS.set_environment("KX_PRESENTATION_MODE","fast")
 	if s.result=="" and not click("自动 / 手动"):return bad("ordinary auto click")
 	wait_end=Time.get_ticks_msec()+160000
@@ -75,22 +78,26 @@ func probe(id:String)->bool:
 	var receipt=s.snapshot().get(GP.RECEIPT,{})
 	wait_end=Time.get_ticks_msec()+15000
 	while (not s.battle_id in disk().profile.claimed or ui.battle_presentation_blocked()) and Time.get_ticks_msec()<wait_end:await process_frame
-	if not ck(not receipt.is_empty() and int(disk().profile.wins)==int(p0.wins)+1 and int(disk().profile[GP.KEY].gp)==int(receipt.after) and click("返回地图"),"actual once-only GP/cap receipt and return to map "+id):return false
-	detail.cold_gp=receipt.after;evidence[id]=detail
+	var persisted=disk().profile
+	var stable=not persisted.has(GP.KEY) and receipt.is_empty() if unascended_caps else not receipt.is_empty() and int(persisted[GP.KEY].gp)==int(receipt.after)
+	if not ck(stable and int(persisted.wins)==int(p0.wins)+1 and click("返回地图"),"actual once-only GP/cap receipt and return to map "+id):return false
+	detail.cold_gp=receipt.get("after",null);evidence[id]=detail
 	return true
 func run():
 	root.size=Vector2i(1280,800)
 	var arg=OS.get_cmdline_user_args()
 	for a in arg:
 		if a.begins_with("--rank="):wanted_rank=int(a.trim_prefix("--rank="))
+		if a=="--unascended-penglai-caps":unascended_caps=true
 		if a.begins_with("--school="):school=int(a.trim_prefix("--school="))
 	var home=OS.get_environment("HOME")
 	if not ck(school in [2,3] and wanted_rank in [1,12] and home.get_file().begins_with("kx-original-vital-cold-media-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(home+"/") and FileAccess.file_exists(SLOT),"isolated earned fixture only"):done();return
 	write_cfg("user://rules.local.json",{"initial_xp_curve":"flat","level_xp":1,"reward_xp":45})
 	write_cfg("user://yuanying.local.json",{"level_xp":1,"hp":5000,"atk":600,"def":300})
-	OS.set_environment("KX_PRESENTATION_MODE","fast");var p=disk().profile;var ids=[Vit.SPRING] if school==2 else Vit.CURSES
-	if not ck(Rise.status(p).rank==11 and int(p.created_role.school_id)==school and ids.all(func(x):return int(p.get("penglai_lessons" if school==2 else "martial_lessons",{}).get("known",{}).get(x,0))==wanted_rank) and await start_host(),"legitimate earned, paid and cold opened "+str(school)):done();return
+	OS.set_environment("KX_PRESENTATION_MODE","fast");var p=disk().profile;var ids=["200000","200001"] if unascended_caps else ([Vit.SPRING] if school==2 else Vit.CURSES)
+	var ascension_ok=school==2 and not p.has(Rise.KEY) and not p.has(GP.KEY) if unascended_caps else Rise.status(p).rank==11
+	if not ck(ascension_ok and int(p.created_role.school_id)==school and ids.all(func(x):return int(p.get("penglai_lessons" if school==2 else "martial_lessons",{}).get("known",{}).get(x,0))==wanted_rank) and await start_host(),"legitimate earned, paid and cold opened "+str(school)):done();return
 	for id in ids:
 		if not await probe(id):ck(false,"live media and GP "+id);done();return
-	if not ck(await reload_host() and int(ui.profile[GP.KEY].gp)==int(evidence[ids[-1]].cold_gp),"actual cold persistence after native actions"):done();return
+	if not ck(await reload_host() and (not ui.profile.has(GP.KEY) if unascended_caps else int(ui.profile[GP.KEY].gp)==int(evidence[ids[-1]].cold_gp)),"actual cold persistence after native actions"):done();return
 	done()

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 p=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-: "${KX_VITAL_TEST_SLOT:?Use a genuinely earned isolated learned+GP test slot only}"
+: "${KX_VITAL_TEST_SLOT:?Use a genuinely earned isolated learned test slot at the requested tier}"
 h=$(mktemp -d "${TMPDIR:-/tmp}/kx-original-vital-cold-media-XXXXXXXX")
 mkdir -p "$h/data/KXOfflineRPG"
 cp -- "$KX_VITAL_TEST_SLOT" "$h/data/KXOfflineRPG/slot-01.json"

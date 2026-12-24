@@ -63,13 +63,19 @@ func verify(w,logical:String,key:String)->Dictionary:
 	var q=proof.proof(key)
 	if not q.ok:return q
 	var source_file=reader.locate("map/map/"+w._current_id+".dmap")
-	if not w.has_viewable_source_terrain():return fail("来源原地图没有实际可见地表。")
+	if not w._m.get("external",false):return fail("来源不是实际原地图。")
 	if source_file=="" or w._loaded_dmap=="" or FileAccess.get_sha256(source_file)!=w._loaded_dmap:return fail("当前场景的 DMAP 已更新；请先重新进入源地图。")
 	if not maps.has(q.dest_domain):return fail("原目的图域没有唯一物理 DMAP。")
 	var target:String=maps[q.dest_domain]
 	if not w.is_reachable_cell(q.source_cell):return fail("当前连通区无法走到原出口格。")
 	if not w._available.has(target):return fail("缺目标实体 map/map/"+target+".dmap")
 	if not w._travel_allowed(target):return fail("人物当前进度不允许进入目标。")
+	# A visible tile or a cached textured scene is not proof of the rest of the origin.
+	# Reopen independent physical source data both at walking request and final R.
+	var from_floor=terrain(w._root,w._extra,w._current_id,q.source_cell)
+	if not from_floor.ok:return fail("来源原地表或出口格复检未过："+str(from_floor.reason))
+	if from_floor.target_digest!=w._loaded_dmap:return fail("来源原地图已变更，未转场。")
+	from_floor.clear()
 	var b=terrain(w._root,w._extra,target,q.dest_cell)
 	if not b.ok:return b
 	# No mutation of the active world yet. Evidence contains no external commands.

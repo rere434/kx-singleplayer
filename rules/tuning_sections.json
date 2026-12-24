@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "shura_souls": {"base":"shura_souls.json","file":"shura_souls.local.json","fields":{"enabled":{"type":"bool","label":"启用真实收魂将军与单机魂魄兑换"},"souls_per_defeated_monster":{"type":"int","min":1,"max":10000,"label":"每真实阵亡原怪基础魂魄","source":"原只证普通战胜后吸魂，单体基础量本机可配。"},"xp_per_soul":{"type":"int","min":1,"max":1000,"label":"每真实魂魄兑换本人经验","source":"原证暗修罗全部兑换，确切经验折算本机可配。"},"local_exchange_fallback":{"type":"bool","label":"缺原修罗门地图时允许本机代办兑换"},"max_owner_level":{"type":"int","min":1,"max":250,"label":"本机魂魄最高人物等级"}}},
     "equipment_high_add": {"base":"equipment_high_add_policy.json","file":"equipment_high_add.local.json","fields":{"enabled":{"type":"bool","label":"启用高级追加","source":"本机开关；现已获套装保留。"},"local_base_bp.12":{"type":"int","min":0,"max":10000,"label":"+12→13基础成功率（万分）","source":"原基础概率未证，原失败增量另按表。"},"local_base_bp.13":{"type":"int","min":0,"max":10000,"label":"+13→14基础成功率（万分）","source":"原基础概率未证，原失败增量另按表。"},"purification_seconds":{"type":"int","min":1,"max":2592000,"label":"失败净化本机秒数","source":"原失败需要等待，时长未证；新失败生效。"},"attempt_silver_multiplier":{"type":"int","min":0,"max":100,"label":"尝试本机原费倍率","source":"原表灵石登记、本机银倍率，具体原收费逻辑未全核。"},"clear_silver":{"type":"int","min":0,"max":1000000,"label":"本机清除净化银两","source":"原可付灵石清除；原价格未具体核实。"}}},
     "god_power": {"base":"god_power_policy.json","file":"god_power.local.json","fields":{"enabled":{"type":"bool","label":"启用真实本机飞升者神力与已核仙术"},"recovery_per_action":{"type":"int","min":0,"max":100,"label":"本人真普通战自愿行动后回复神力（0关闭）","source":"原rank11末列灵气回复10，客户端时间/单位未证；本机动作规则。"},"needgod_mode":{"type":"enum","choices":["client_rank11","historical_rank17"],"label":"原NeedGod=1的本机映射/官网历史地仙7阶严格锁"},"consume_contribution":{"type":"bool","label":"原仙术I阶贡献门槛实际扣共用账（否则只验）","source":"原ClanProffer=180；原学习消耗语义未证，本机可配。"},"first_fee":{"type":"int","min":0,"max":1000000,"label":"雷霆I本机银两学费，不是原EMoney/NeedExp"}}},
     "local_ascension": {"base":"local_ascension.json","file":"local_ascension.local.json","fields":{"enabled":{"type":"bool","label":"启用本机正式九阵晋升（非原服）"},"allow_substitute":{"type":"bool","label":"缺原天劫可用六种真实原种替代；不冒称原怪"},"retry_on_defeat":{"type":"bool","label":"本机实际败战后可重试；退出仍无资格"}}},
@@ -271,6 +272,10 @@
         "pack_silver": {"type":"int","min":1,"max":1000000,"label":"+1补天石礼包采购银价","source":"本机补给价，不换算原灵石。"},
         "points_per_stone": {"type":"int","min":1,"max":20,"label":"每枚+1石追加进度","source":"原截图+0到+1为20点；本机默认给20点，每次确定推进。"},
         "max_rank": {"type":"int","min":1,"max":12,"label":"普通新追加上限","source":"本机原普通追加至+12，下降上限不移除已有个体。"},
+        "donor_enabled": {"type":"bool","label":"启用同类装备副件普通追加","source":"原提示281317:副件全部追加经验转入主件。"},
+        "donor_allow_top_quality": {"type":"bool","label":"允许珍贵极品副件消耗","source":"原极品副位额外确认；本机默认保留，开放后确认仍明示永久消耗。"},
+        "donor_historical_rank_limit": {"type":"bool","label":"采用历史版本副阶不高于主的限制","source":"2007/09历史攻略（旧等级/经验制）；当前5670未确证，默认不开。"},
+        "donor_silver": {"type":"int","min":0,"max":1000000,"label":"单次副件追加本机银费","source":"原仅证批量金币费，单次费未核；本机默认零。"},
         "tier_prices.2": {"type":"int","min":1,"max":1000000,"label":"+2补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
         "tier_prices.3": {"type":"int","min":1,"max":1000000,"label":"+3补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
         "tier_prices.4": {"type":"int","min":1,"max":1000000,"label":"+4补天石礼包采购银价","source":"可配单机补给价格，不换算原灵石。"},
@@ -550,6 +555,14 @@
         }
       }
     },
+    "map_water":{"base":"map_water.json","file":"map_water.local.json","fields":{
+      "enabled":{"type":"bool","label":"播放擂台原水面45帧","source":"开启是单机选择；帧表、45张与192摆放来自原DMAP/PUL/ANI，缺一帧不启用动画。"},
+      "ms_per_frame":{"type":"int","min":33,"max":2000,"label":"水面每帧时长（毫秒）","source":"默认100毫秒和范围均为单机参数，不是原客户端速度；不影响人物行动。"}
+    }},
+    "map_ambient":{"base":"map_ambient.json","file":"map_ambient.local.json","fields":{
+      "enabled":{"type":"bool","label":"播放地图原循环环境声","source":"只读原DMAP type15明确指定的WAV。本机开关，不影响地图原曲；缺原音不补音。"},
+      "local_gain_db":{"type":"float","min":-80,"max":0,"label":"地图环境声增益（dB）","source":"默认−24dB和范围均为单机等响度混音；原空间衰减和音量公式尚未证实。"}
+    }},
     "music": {
       "file": "field_music.local.json",
       "fields": {
@@ -2393,6 +2406,13 @@
         "fees.300011":{"type":"int","min":0,"max":1000000,"label":"迷魂咒本机传习银"},
         "fees.300010":{"type":"int","min":0,"max":1000000,"label":"扰心咒本机传习银"},
         "fees.300009":{"type":"int","min":0,"max":1000000,"label":"迟缓咒本机传习银"}
+      }
+    },
+    "penglai_positive_caps": {
+      "base":"penglai_positive_caps.json","file":"penglai_positive_caps.local.json",
+      "fields":{
+        "enabled":{"type":"bool","label":"开放易筋洗髓与六识神通逐阶升级","source":"单机开关；旧存档等级不丢失"},
+        "upgrade":{"type":"int_pair","min":0,"max":50000,"label":"两种上限术II阶本机学费与每阶加价","source":"单机设计；原技能每阶0神力，不设飞升门槛"}
       }
     },
     "original_vital_ranks": {

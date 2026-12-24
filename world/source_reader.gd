@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read only loose, unencrypted DMAP(1005), PUL, ANI and image files.
 ## No client executable, network, archive or asset script is executed.
+const NativeWater=preload("res://world/original_water.gd")
 var root := ""
 var extra := ""
 var _dirs := {}
@@ -201,6 +202,7 @@ func _pul(rel:String) -> Dictionary:
 		if not keys.has(num):
 			var relative:String=a.get("puzzle%d"%num,"")
 			keys[num]=locate(relative) if not relative.is_empty() else ""
+			if name==NativeWater.ANI and num==0:keys[num]=NativeWater.static_first(self)
 			distinct[num]=relative
 		if not str(keys[num]).is_empty():ready+=1
 	return {"source":rel,"ani":name,"cols":w,"rows":h,"ids":refs,"files":keys,"names":distinct,"total":total,"present":ready,"offset":Vector2.ZERO}
@@ -283,7 +285,7 @@ func read_map(id:String) -> Dictionary:
 			props.append({"path":path,"at":Vector2i(ax,ay),"pivot":off})
 		else:missing_prop_cells.append(Vector2i(ax,ay))
 	return {"id":id,"cols":w,"rows":h,"grid":m,"walkable":walkable,"picture":picture,"origin":origin,"step":half,"layers":layers,"missing_layers":missing_layers,
-		"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
+		"ambient":preload("res://world/map_sound_objects.gd").read(tails),"props":props,"missing_prop_cells":missing_prop_cells,"object_refs":obj_total,"objects_found":obj_present,"object_section_declared":section_total,"supplement_count":_map_extra.size(),"minimap":locate("data/minimap/"+id+".jpg"),"external":true}
 
 func _dim(w:int,h:int)->bool:return w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216
 func _be(b:PackedByteArray,i:int)->int:return (int(b[i])<<8)+int(b[i+1])

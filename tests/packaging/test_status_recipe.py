@@ -30,6 +30,11 @@ def main():
   assert '300076' not in status_dependencies(root,set())
   put(ROWS+caps)
   assert status_dependencies(root,{'200000','200001','300000','300001'})=={'200000':['magic600_2'],'200001':['magic601_2'],'300000':['magic500_2'],'300001':['magic501_2']}
+  extra=['20000012\tmagic600_2\tNULL\t5\n','20000103\tmagic601_2\tNULL\t2\n']
+  put(extra)
+  assert status_dependencies(root,{'200000','200001'})=={'200000:12':['magic600_2'],'200001:3':['magic601_2']}
+  put(extra+[extra[0],extra[1].replace('20000103','20000107')])
+  assert status_dependencies(root,set())=={'200001:3':['magic601_2']}
   newrows=['30000012\tmagic500_2\tNULL\t5\n','30000108\tmagic501_2\tNULL\t5\n','20011512\tNULL\tNULL\t3\n']
   put(newrows)
   assert status_dependencies(root,{'300000','300001','200115'})=={'300000:12':['magic500_2'],'300001:8':['magic501_2'],'200115:12':[]}

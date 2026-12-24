@@ -90,6 +90,8 @@ var _quest_note:=""
 var _direction_wait:=0.0
 var _reachable:=0
 var _epoch:=0.0
+var _tile_water=preload("res://world/original_water.gd").new()
+func tile_water_status()->Dictionary:return _tile_water.status.duplicate(true)
 var _route_end:=Vector2i(-1,-1)
 var _occupied:=false
 var _travel_key:=""
@@ -292,6 +294,7 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	_poi_domain=""
 	if _poi_dialog:_poi_dialog.hide()
 	_m=result
+	_tile_water.open(_s,_m.layers)
 	_current_id=id
 	_ref_count=0
 	_ready_count=0
@@ -319,6 +322,8 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	_epoch=0
 	_notice="原创练习场 · 未读取原作地图" if id==FIXTURE else "外部原图块 %d/%d · 静态摆件 %d/%d" % [_ready_count,_ref_count,_m.objects_found,_m.object_refs]
 	if _ready_count<_ref_count:_notice+=" · 缺图处保留暗底"
+	if _tile_water.status.state=="animated":_notice+=" · 原水面45帧（本机帧速）"
+	elif int(_tile_water.status.placements)>0 and _tile_water.status.get("first",false):_notice+=" · 原水面静帧（动画未开启或未齐）"
 	if _m.get("supplement_count",0)>0:_notice+=" · 补充目录 %d 件"%_m.supplement_count
 	if _ready_play:_rebuild_nodes()
 	_update_view()
@@ -828,6 +833,7 @@ func _draw()->void:
 	draw_set_transform(size*0.5-_camera*z,0,Vector2.ONE*z)
 	var box:=Rect2(_camera-size/(2*z),size/z)
 	if _current_id==FIXTURE:_draw_fixture()
+	var water_tex=_tile_water.frame(_epoch)
 	for l in _m.layers:
 		var off:=Vector2(l.offset)
 		var start:=Vector2i((box.position-off).floor()/128.0)-Vector2i.ONE
@@ -836,7 +842,7 @@ func _draw()->void:
 			for x in range(maxi(0,start.x),mini(end.x+1,l.cols)):
 				var tile:int=l.ids[y*int(l.cols)+x]
 				if tile==65535:continue
-				var tex:Texture2D=_s.texture(l.files.get(tile,""))
+				var tex:Texture2D=water_tex if water_tex!=null and tile==0 and l.ani==_tile_water.ANI else _s.texture(l.files.get(tile,""))
 				if tex:draw_texture_rect(tex,Rect2(off+Vector2(x,y)*128,Vector2(128,128)),false,_daylight_tint)
 	if _show_grid:
 		# Cull in screen space instead of iterating the entire country.

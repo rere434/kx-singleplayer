@@ -5,6 +5,7 @@ const Reader=preload("res://world/source_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Role=preload("res://game/role_creation.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
+const Journal=preload("res://game/pet_journal.gd")
 const GOLD=Color("#ffdf94")
 const METAL=Color("#938992")
 const DARK=Color("#322634")
@@ -29,16 +30,39 @@ var stage_art
 var confirmation
 var chooser
 var portrait:Control
+var held_egg_source=null
+var held_egg_faces={}
 func setup(h)->void:
 	host=h;reader.open(host.source);star_opt=LocalStar.mode_enabled(host.profile) and not host.training
 	for u in host.book.encounter.get("units",[]):
 		var t=str(u.get("source_type",""));var a=str(u.get("source_appearance",""))
 		if a.begins_with("monster_"):appearance[t]=a
+	var reserve=[]
+	var owned=Journal.project(host.profile,host.growth.initials) if not host.training and Role.opening_mode(host.profile)=="adventure" else {}
+	var roster={}
+	if owned.get("intact",false):
+		for row in owned.get("individuals",[]):
+			if row.get("location")=="roster" and row.get("verified",false):roster[row.key]=row.uid
+	if ResourceLoader.exists("res://game/egg_package.gd") and not host.training:
+		var pack=load("res://game/egg_package.gd")
+		held_egg_source=pack.source(host.source,host.growth.initials)
 	for k in host.profile.get("pets",{}):
-		var pet=host.profile.pets[k];var native=Role.unit_pet(pet)
+		var pet=host.profile.pets[k];var native=Role.unit_pet(pet);var checked=host.growth.initials.inspect(pet)
 		if not native.is_empty():appearance[native.id]=native.avatar
+		var proof=pet.get("birth6",{}).get("acquired",{}) if pet.get("birth6",{}) is Dictionary else {}
+		if not proof is Dictionary:proof={}
+		var held_ok=false
+		if proof is Dictionary and proof.get("native_held",false) and held_egg_source!=null and checked.get("ok",false):
+			var fact=held_egg_source.facts.get(str(proof.get("egg_item_id","")),{})
+			held_ok=not fact.is_empty() and held_egg_source.receipt_valid(host.profile,{"id":k,"pet":pet,"fingerprint":proof.get("egg_binding","")})
+			if held_ok:
+				appearance[pet.type_id]=fact.avatar
+				held_egg_faces[k]=str(proof.egg_item_id)
 		if pet.get("deployed",false):mains.append(str(k))
-		else:auxiliaries.append(str(k))
+		else:
+			auxiliaries.append(str(k))
+			if checked.get("ok",false) and roster.get(k)==checked.get("uid") and (not proof.get("native_held",false) or held_ok):reserve.append(str(k))
+	mains.append_array(reserve)
 	focus=str(mains[0]) if not mains.is_empty() else ""
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL;size_flags_vertical=Control.SIZE_EXPAND_FILL
 	rebuild()
@@ -64,6 +88,10 @@ func src(ani:String,id:String,prefix:String)->Texture2D:
 	if not rel.begins_with(prefix) or rel.get_extension()!="dds":return null
 	return reader.texture(reader.locate(rel))
 func face(id:String)->Texture2D:
+	if held_egg_source!=null and held_egg_faces.has(id):
+		var e=held_egg_faces[id]
+		if not faces.has(e):faces[e]=held_egg_source.portrait(e)
+		return faces[e]
 	var a:String=appearance.get(str(host.profile.pets.get(id,{}).get("type_id","")),"")
 	if not a.begins_with("monster_"):return null
 	if not faces.has(a):faces[a]=src("ani/eudemonface.ani","face"+str(int(a.trim_prefix("monster_"))),"data/eudemonface/")
@@ -90,7 +118,7 @@ func rebuild():
 	var row=pad(lead,true);txt(row,"主幻兽",17,GOLD)
 	chooser=OptionButton.new();chooser.custom_minimum_size.x=134;row.add_child(chooser)
 	for k in mains:
-		chooser.add_item(str(host.profile.pets[k].name));chooser.set_item_metadata(chooser.item_count-1,k)
+		chooser.add_item(str(host.profile.pets[k].name)+("（储备）" if not host.profile.pets[k].get("deployed",false) else ""));chooser.set_item_metadata(chooser.item_count-1,k)
 		if k==focus:chooser.select(chooser.item_count-1)
 	chooser.item_selected.connect(func(i):focus=str(chooser.get_item_metadata(i));chosen=[];armed=false;note="";rebuild())
 	portrait=Control.new();portrait.clip_contents=true;portrait.custom_minimum_size=Vector2(170,154);portrait.size_flags_vertical=Control.SIZE_EXPAND_FILL;lead.add_child(portrait)
@@ -121,10 +149,10 @@ func rebuild():
 		else:
 			avatar.queue_free()
 			var verified_native=Role.unit_pet(pet)
-			var face_tex=Role.png_face(host.source,str(verified_native.look)) if not verified_native.is_empty() else null
+			var face_tex=Role.png_face(host.source,str(verified_native.look)) if not verified_native.is_empty() else face(focus)
 			if face_tex!=null:
 				var thumbnail=TextureRect.new();thumbnail.name="VerifiedNativePortrait";thumbnail.texture=face_tex;thumbnail.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;thumbnail.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				portrait.add_child(thumbnail);thumbnail.set_anchors_preset(Control.PRESET_CENTER);thumbnail.offset_left=-36;thumbnail.offset_top=-36;thumbnail.offset_right=36;thumbnail.offset_bottom=36;thumbnail.tooltip_text="原生宠真实头像；本机缺完整原模型，不画近似生物。"
+				portrait.add_child(thumbnail);thumbnail.set_anchors_preset(Control.PRESET_CENTER);thumbnail.offset_left=-36;thumbnail.offset_top=-36;thumbnail.offset_right=36;thumbnail.offset_bottom=36;thumbnail.tooltip_text="已核真实幻兽头像；本机缺完整原模型，不画近似生物。"
 				txt(portrait,"原头像 · 本体/动作未核实",14,ROSE)
 			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
@@ -178,7 +206,7 @@ func rebuild():
 				txt(side,"当前个体初始："+"　".join(vs),13,BLUE)
 			else:txt(side,"该宠无可核验的个体六维，不从战斗面板反推。",12)
 		else:txt(side,"这份旧档没有个体出生记录，仅保留旧面板演练。",12)
-	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(host.profile.get("fusion_grass",0))],13)
+	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(r.get("grass_available",0))],13)
 	if not host.training and not pet.is_empty() and host.profile.get("fusion_mode","guide")=="guide":
 		star_controls(lead,pet,r)
 	var btn=act(side,"幻化",func():armed=true;note="";rebuild(),true);btn.disabled=not r.get("ok",false)
@@ -192,6 +220,7 @@ func rebuild():
 	var shown=0
 	var adventure=Role.opening_mode(host.profile)=="adventure"
 	for key in auxiliaries:
+		if key==focus:continue
 		if adventure and str(host.profile.pets[key].get("type_id",""))!=str(pet.get("type_id","")):continue
 		shown+=1
 		var k:String=str(key);var q=act(strip,"选择 "+str(host.profile.pets[k].name),func():
@@ -205,14 +234,16 @@ func rebuild():
 			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if LocalStar.effective(pet)>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
 			q.tooltip_text+=" · 同物种副宠需Lv.%d"%floor_lv
 			if host.profile.pets[k].level<floor_lv:q.disabled=true
+			if host.growth.fusion_policy.assigned_donor(host.profile,k,host.profile.pets[k]):q.disabled=true;q.tooltip_text+=" · 任职中，先解除"
 	if shown==0:
 		txt(strip,"暂无同种储备副宠；同种出征宠可在出征页召回，或继续捕/孵。" if adventure else "未出阵的副幻兽为空。",15)
-	var inv=pad(panel(col),true,5);txt(inv,"道具栏　　幻化草 ×"+str(int(host.profile.get("fusion_grass",0))),14)
+	var inv=pad(panel(col),true,5);var stock=preload("res://game/fusion_grass.gd").count(host.profile,host.growth.initials.root_path)
+	txt(inv,"幻化草合计 ×%d（原实物%d / 旧教学%d）"%[stock.total,stock.real,stock.legacy],14)
 	if Role.opening_mode(host.profile)=="adventure":
 		var cfg=host.growth.fusion_policy.cfg
 		if host.growth.fusion_policy.error.is_empty():
 			txt(inv,"总星达到%d且当日已完成%d次后，每次需%d草；在本机免费范围内不耗草。"%[int(cfg.guide.higher_star_threshold),int(cfg.guide.free_per_day),int(cfg.local.grass_per_extra_confirmation)],13)
-		txt(inv,"冒险：普通胜利不补教学副宠/草。当前原生宠后山及草取得任务尚未接；可捕兽、孵化取得其他同种个体。",13,ROSE)
+		txt(inv,"冒险：普通胜利不补教学副宠/草。可在仙元原价格目录真实兑换12仙元的幻化幸运草，超出免费次数才消耗；原草任务仍待原资料。",13,ROSE)
 	txt(inv,"吸收比例 %d%%　／　按正差计算为单机公式"%roundi(100. * float(host.book.values.fusion_rate)),13,BLUE)
 func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
 	var checked=host.growth.initials.inspect(pet)

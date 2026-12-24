@@ -37,6 +37,18 @@ func run()->void:
 	w.set_travel_gate(func(_map):return false)
 	ck(not w.use_source_gate() and w.state().map=="alpha","locked at final moment")
 	w.set_travel_gate(func(_map):return true)
+	# Only alter this test's own generated tile: never touch the optional actual source tree.
+	var own=str(a[0]).path_join("data/source-only.png");var keep=own+".hold";var original=w.save_state()
+	if not ck_return(str(a[0]).get_file().begins_with("kx-double-map-") and FileAccess.file_exists(own) and not FileAccess.file_exists(keep),"disposable source-only tile"):w.free();quit(2);return
+	ck(DirAccess.rename_absolute(own,keep)==OK,"withhold source-only tile")
+	ck(w.has_viewable_source_terrain() and not w.use_source_gate() and w.save_state()==original,"one visible original tile and complete target do not authorize R after source loss")
+	d.db.load_local(a[0]);d._root=a[0];d._loaded=true
+	ck(not w.prepare_source_gate("810","810-0") and w._travel_issue.contains("来源原地表") and w.save_state()==original,"half-present origin cannot prepare a fresh transfer")
+	var f=FileAccess.open(own,FileAccess.WRITE);f.store_string("Invalid source-only tile");f.close()
+	d.db.load_local(a[0]);d._root=a[0];d._loaded=true
+	ck(not w.prepare_source_gate("810","810-0") and w._travel_issue.contains("来源原地表") and w.save_state()==original,"present but undecodable origin tile cannot cross")
+	d.db.load_local(a[0]);d._root=a[0];d._loaded=true
+	DirAccess.remove_absolute(own);ck(DirAccess.rename_absolute(keep,own)==OK and w.prepare_source_gate("810","810-0"),"restored exact source and independent complete target admit transfer")
 	var ev=InputEventKey.new();ev.keycode=KEY_R;ev.pressed=true;w._unhandled_key_input(ev)
 	ck(w.state().map=="beta" and w.state().cell==[3,3],"R lands on exact paired cell")
 	ck(not w.use_source_gate(),"does not bounce")
@@ -55,3 +67,6 @@ func run()->void:
 				if d.db.maps.has(q.source_domain) and d.db.maps.has(q.dest_domain) and avail.has(str(d.db.maps[q.source_domain].physical)) and avail.has(str(d.db.maps[q.dest_domain].physical)):both+=1
 		print("WORLD_TRANSFER_AUDIT ",JSON.stringify({"raw":d.db.travel.audit,"fully_proven_records":exact,"two_physical_files":both}))
 	w.free();print("WORLD_TRANSFER_TEST ",JSON.stringify({"passed":passed,"failed":failed}));quit(0 if failed.is_empty() else 1)
+
+func ck_return(v:bool,msg:String)->bool:
+	ck(v,msg);return v
