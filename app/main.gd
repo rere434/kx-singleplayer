@@ -348,6 +348,7 @@ func open_player_settings()->void:
 func _resume_after_player_settings()->void:
 	if screen=="battle" and is_instance_valid(stage):refresh_battle()
 func home()->void:
+	if not training and preload("res://game/local_rebirth.gd").locked(profile):rebirth_page();return
 	shell("home")
 	if training:
 		training=false
@@ -404,6 +405,7 @@ func home()->void:
 		var earth=preload("res://game/ascension_authority.gd").effective_status(profile,source)
 		if earth.ok and earth.rank>=19:side.add_child(btn("天仙 · 本机晋升",heaven_ascension_page))
 		if earth.ok and earth.rank>=11:side.add_child(btn("主动历练 · 特殊属性",active_practice_page))
+		if preload("res://game/local_rebirth.gd").failure(profile).ok:side.add_child(btn("兵解恢复 · 本机可选",rebirth_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -507,6 +509,7 @@ func report()->void:
 	var small=scan_result.duplicate(false);small.erase("paths");small.erase("sample_paths");small.erase("collisions");var ds:Array=small.get("diagnostics",[]);small["diagnostics"]=ds.slice(0,12);small["source_admission"]=admitted;text_box.text=JSON.stringify(small,"  ");tabs.add_child(text_box)
 	left.add_child(btn("返回",home))
 func enter_world(exact_resume:bool=false)->void:
+	if not training and preload("res://game/local_rebirth.gd").locked(profile):rebirth_page();return
 	if not training and xp_source_mismatch:tell("此角色绑定的原经验表与所选目录不符；更换正确原目录后才可继续，未改档。");return
 	if not training and (not scan_result.get("ok",false) or int(scan_result.get("counts",{}).get("world_candidates",0))==0):tell("当前没有已展开的原地图。");return
 	shell("world");var wscript=load("res://world/kx_world.gd")
@@ -723,7 +726,7 @@ func _record_achievements_here():
 	# Many existing menus persist a copy and merge their own candidate later. Observe after
 	# that transaction completes, never add a record behind the menu's back during its save.
 	person_achievement_pending=false
-	if training or block_save or person_achievement_writing or not sparring_backup.is_empty() or not hunt_session.is_empty() or not _wild_slot_current():return
+	if preload("res://game/local_rebirth.gd").locked(profile) or training or block_save or person_achievement_writing or not sparring_backup.is_empty() or not hunt_session.is_empty() or not _wild_slot_current():return
 	var model=_achievement_model()
 	if model==null or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	if screen=="world":capture_world()
@@ -736,12 +739,17 @@ func _record_achievements_here():
 	person_achievement_writing=false
 	if result.get("ok",false):profile.clear();profile.merge(candidate,true)
 func _store_slot(candidate:Dictionary,pos:Dictionary)->Dictionary:
+	var Recovery=preload("res://game/local_rebirth.gd")
+	var rebirth_transition=Recovery.locked(profile) or Recovery.locked(candidate)
+	if rebirth_transition:
+		if screen!="rebirth" and not (screen=="battle" and sparring_backup.has("rebirth_plan")):return {"ok":false,"message":"兵解当前前世封存，只能保存独立真胜或回复。"}
+		if not Recovery.transition_ok(profile,candidate,source):return {"ok":false,"message":"兵解候选不是同一次真开始/新增一场真胜/只恢复合法失败门槛，未写。"}
 	if sparring_backup.has("disaster_plan") or sparring_backup.has("advanced_immortal"):return {"ok":false,"message":"独立试炼只能保存本次合法战绩，不使用普通存档入口。"}
 	if not preload("res://game/experience_progression.gd").source_matches(candidate,book.experience_source):return {"ok":false,"message":"源经验曲线身份不符，未保存。"}
 	var r=Disk.write_json_if_sha(SLOT,Disk.pack_slot(candidate,pos,str(scan_result.get("version",""))),slot_revision)
 	if r.get("ok",false):
 		slot_revision=str(r.sha256)
-		if not person_achievement_writing and not person_achievement_pending and not training and not preload("res://game/role_creation.gd").get_role(candidate).is_empty():
+		if not rebirth_transition and not person_achievement_writing and not person_achievement_pending and not training and not preload("res://game/role_creation.gd").get_role(candidate).is_empty():
 			person_achievement_pending=true;_record_achievements_here.call_deferred()
 	return r
 func _commit_mode_candidate(candidate:Dictionary,expected_screen:String,expected_root:String)->Dictionary:
@@ -950,6 +958,42 @@ func _start_heaven_later(view)->void:
 	if not r.ok:view.status.text=r.message;tell(r.message);return
 	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"heaven_formal":true,"heaven_later":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
 	_show_disaster_wave(r)
+func rebirth_page()->void:
+	var Recovery=preload("res://game/local_rebirth.gd")
+	var locked=Recovery.locked(profile)
+	if not locked and (screen not in ["home","rebirth"] or training or block_save or xp_source_mismatch or not sparring_backup.is_empty()):return
+	if not locked and not Recovery.failure(profile).ok:home();return
+	shell("rebirth");header_tag.text="OFFLINE / 本机兵解恢复"
+	var wrap=vbox(margin(panel(body),8),4);var view=preload("res://app/local_rebirth_page.gd").new();wrap.add_child(view);view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(home);view.refresh_requested.connect(rebirth_page);view.config_requested.connect(show_rules);view.root_requested.connect(func():open_directory("primary"));view.battle_requested.connect(_start_rebirth_battle.bind(view))
+	view.setup(profile,source,_commit_mode_candidate.bind("rebirth",source),not block_save and not xp_source_mismatch and scanning==null and scan_result.get("ok",false) and _wild_slot_current())
+func _start_rebirth_battle(view)->void:
+	if screen!="rebirth" or not is_instance_valid(view) or view.is_queued_for_deletion() or training or block_save or not sparring_backup.is_empty() or not _wild_slot_current():return
+	var plan=preload("res://game/local_rebirth.gd").new();var r=plan.begin_battle(source,book,profile)
+	if not r.ok:view.status.text=r.message;return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"rebirth_plan":plan,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	auto_t.stop();automated=false;sim=r.sim;avatar_ids=r.avatars;shell("battle");battle_layout()
+	for u in sim.units.values():
+		if (u.side=="enemy" or u.id=="hero1") and not stage.loaded.get(u.id,false):
+			exit_battle();tell("兵解战停止：原身体未真实显示，无独立经验。");return
+	tell("独立兵解临时%d级。旧元婴、旧装备、旧宠及旧学课均不参战；真实获胜后方可保存独立经验。"%int(r.level))
+func _refresh_rebirth_battle(hud)->void:
+	var plan=sparring_backup.rebirth_plan
+	# Label only; the actual settlement re-proves the full archived state.
+	header_tag.text="本机兵解历练  /  临时%d级"%int(profile.get(plan.KEY,{}).get("active",{}).get("level",1))
+	hud.leave_btn.text="返回兵解历练";hud.leave_btn.tooltip_text="未保存当前独立真胜即放弃本场经验，前世及此前已存真胜不变。"
+	var b=hud.ftr.get_node_or_null("SaveRebirthBattle")
+	if b==null:b=btn("保存本次真实历练经验",_settle_rebirth_battle);b.name="SaveRebirthBattle";hud.ftr.add_child(b)
+	b.visible=sim.result=="win";b.disabled=not b.visible or plan.settled or battle_presentation_blocked()
+	if plan.settled:hud.summary.text="本次真实独立经验已保存；不会发普通奖励。"
+	elif sim.result=="lose":hud.summary.text="本轮独立兵解历练失败；无经验/奖励，返回可重试。"
+func _settle_rebirth_battle()->void:
+	if screen!="battle" or not sparring_backup.has("rebirth_plan") or battle_presentation_blocked() or not _wild_slot_current() or sparring_backup.slot_sha!=_wild_slot_sha() or sparring_backup.root!=source or sparring_backup.slot!=SLOT:return
+	var plan=sparring_backup.rebirth_plan;var r=plan.win_candidate(profile)
+	if not r.ok:tell(r.message);return
+	var paid=_commit_mode_candidate(r.profile,"battle",source)
+	if not paid.ok:tell("真实保存失败；可重试本次真胜，不重复发经验。");return
+	profile.clear();profile.merge(r.profile,true);plan.settled=true;sparring_backup.slot_sha=_wild_slot_sha();refresh_battle();tell(r.message)
 var active_practice_logic
 func active_practice_page()->void:
 	if screen not in ["home","active_practice"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
@@ -1448,12 +1492,14 @@ func battle_layout()->void:
 	stage.presentation_opened.connect(func(_epoch):
 		if screen!="battle" or stage!=current_stage:return
 		var wave=stage.get_node("BattleHUD").ftr.get_node_or_null("DisasterNextWave")
-		if is_instance_valid(wave):wave.disabled=not wave.visible)
+		if is_instance_valid(wave):wave.disabled=not wave.visible
+		var rebirth_button=stage.get_node("BattleHUD").ftr.get_node_or_null("SaveRebirthBattle")
+		if is_instance_valid(rebirth_button) and sparring_backup.has("rebirth_plan"):rebirth_button.disabled=not rebirth_button.visible or sparring_backup.rebirth_plan.settled)
 	auto_round_ceiling=0
 	var role=preload("res://game/role_creation.gd").get_role(profile)
 	var owner=JSON.stringify([source,SLOT,role.get("name",""),role.get("avatar",""),role.get("school_id",0)])
 	if owner!=auto_order_owner:local_auto_orders={};local_auto_capture={};auto_order_owner=owner
-	if not role.is_empty() and not training and AutoOrders.rules().get("enabled",false):
+	if not sparring_backup.has("rebirth_plan") and not role.is_empty() and not training and AutoOrders.rules().get("enabled",false):
 		sim.auto_orders=local_auto_orders.duplicate(true)
 		hud.change_auto_orders.connect(_open_auto_orders)
 	if not sim.vital_snapshot.is_empty():
@@ -1563,6 +1609,7 @@ func refresh_battle()->void:
 		b.set_meta("offer",sim.Obst.token(sim));b.disabled=automated or sim.actor.begins_with("enemy") or not sim.Obst.can_strike(sim)
 	if sparring_backup.has("disaster_plan"):_refresh_disaster_practice(hud)
 	if sparring_backup.has("advanced_immortal"):_refresh_advanced_immortal_battle(hud)
+	if sparring_backup.has("rebirth_plan"):_refresh_rebirth_battle(hud)
 	action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
@@ -1570,6 +1617,8 @@ func refresh_battle()->void:
 		if not bamboo_trial_session.is_empty():_finish_bamboo_trial();return
 		if not hunt_session.is_empty():_finish_hunt();return
 		if not sparring_backup.is_empty():
+			if sparring_backup.has("rebirth_plan"):
+				tell("独立兵解战：%s；%s，无普通奖励。"%[str(sim.result),"独立经验已真实保存" if sparring_backup.rebirth_plan.settled else "胜利后保存独立经验" if sim.result=="win" else "失败可重试"]);return
 			if sparring_backup.has("advanced_immortal"):
 				tell("本机独立晋升战："+str(sim.result)+"；无普通奖励。"+("真实胜利已保存。" if sparring_backup.advanced_immortal.settled else "胜利后请保存本机战绩。"));return
 			if sparring_backup.has("disaster_plan"):
@@ -1718,6 +1767,7 @@ func take_turn()->void:
 	var memory=stage.get_node("BattleHUD").spell_history;var record=memory.candidate(sim,cmd,dest)
 	var resolution=sim.act(cmd,dest);memory.remember(record,resolution);handle_turn(resolution)
 func _open_auto_orders()->void:
+	if sparring_backup.has("rebirth_plan"):tell("临时兵解体只使用独立基本动作，不读取前世自定义指令。");return
 	if screen!="battle" or sim==null or sim.result!="" or training or not AutoOrders.rules().get("enabled",false):return
 	if not is_instance_valid(stage) or battle_presentation_blocked() or stage.get_node("BattleHUD").cast_lock:return
 	automated=false;auto_t.stop();auto_round_ceiling=0
@@ -1804,6 +1854,8 @@ func exit_battle()->void:
 	if not hunt_session.is_empty():
 		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
+		if sparring_backup.has("rebirth_plan"):
+			auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};rebirth_page();return
 		if sparring_backup.has("advanced_immortal"):
 			sparring_backup.advanced_immortal.cancel();auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};advanced_immortal_page();return
 		if sparring_backup.has("disaster_plan"):
@@ -1823,6 +1875,7 @@ func exit_battle()->void:
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
 	enter_world()
 func save()->void:
+	if not training and preload("res://game/local_rebirth.gd").locked(profile):tell("兵解前世封存，仅独立真胜及回复事务保存。");return
 	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
 	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后保存进度。");return
 	if not local_boss_session.is_empty():tell("独立Boss仅保存机会/真实胜利票据，不保存中途战斗。");return

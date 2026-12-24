@@ -11,6 +11,7 @@ var source=Source.new()
 var cfg={}
 var serial=0
 var pending={}
+var onsite:=false # Original NPC 11964 provides services only. Material sales have independent provenance.
 var bound={}
 var rng=RandomNumberGenerator.new()
 func _init():rng.randomize()
@@ -66,6 +67,7 @@ func eligible_item(p:Dictionary,id:String,deep:=false)->String:
 		if gate!="":return gate
 	return ""
 func preview(p:Dictionary,op:String,id:="")->Dictionary:
+	if onsite and op=="buy":return no("此原柜台只加工，不出售材料。","site")
 	if not source.current() or cfg.is_empty() or cfg!=config() or not cfg.enabled:return no("本机精炼源或配置未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("需正式有效角色。","profile")
 	var a=State.inspect(p)

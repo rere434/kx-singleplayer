@@ -45,6 +45,8 @@ static func build(scan:Dictionary,book)->Dictionary:
 		if s.get("effect","")!="":supported+=1;effects[s.effect]=true
 	rows.append(table_row("内丹来源计划",plans.size(),"原类型","原连续准入 %d 阶记录，完整15阶 %d 个类型；不等于相同数量可捕捉种。"%[steps,whole]))
 	rows.append(table_row("内丹实接机制的原技能码",supported,"个等级码","已核作用种类："+str(effects.keys())+"。其余原技能仍只读；具体个体必须合法修为、出征。"))
+	var star_melee=book.native_traits.star_melee
+	rows.append(table_row("原普通星级命中/追击",star_melee.source_spells.size(),"个独立原技能根","酋长、孙悟空 %d 个实际源种；原普通星级，不等于神技、飞升或独立人类准入。已核原种仍需真实同UID、对应原身体与有效星级。"%star_melee.nodes.size()))
 	rows.append(table_row("独立幻兽神技来源",book.pet_arts.rows.size()+int(not book.pet_arts.native.grades.is_empty())+int(book.pet_arts.thorn.has_species("100700"))+int(not book.pet_arts.spring.species.is_empty() and not book.pet_arts.spring.grades.is_empty())+int(not book.pet_arts.venom.species.is_empty() and not book.pet_arts.venom.grades.is_empty())+int(not book.pet_arts.fortitude.species.is_empty() and not book.pet_arts.fortitude.grades.is_empty()),"个主要技能","主动与被动独立；六原生共一根仙神附体（当前原核%d种、%d阶）；魔灯荆棘被动原核%d阶，卜卜/海马共享春风拂体主动原核%d种/%d阶，鲶鱼卫/蛇女共享万毒攻心主动原核%d种/%d阶，蒙玛/蒙玛公主共享刚毅之躯原核%d种/%d阶可用（原证%d阶，版本%s）；自身实际出生、模型、研习记录仍须分别成立。"%[book.pet_arts.native.species.size(),book.pet_arts.native.grades.size(),book.pet_arts.thorn.grades.size(),book.pet_arts.spring.species.size(),book.pet_arts.spring.grades.size(),book.pet_arts.venom.species.size(),book.pet_arts.venom.grades.size(),book.pet_arts.fortitude.species.size(),book.pet_arts.fortitude.grades.size(),book.pet_arts.fortitude.source_grades.size(),book.pet_arts.fortitude.policy.get("duration_mode","锁")]))
 	rows.append(table_row("原普通饰品品质原表",book.quality_source.edges.size(),"升品边","经实际同品族、物品行和转换规则核验；防具和武器另行统计。"))
 	var ag=book.quality_source.armor_grade

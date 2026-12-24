@@ -2,7 +2,8 @@ extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
-const SHOPS={"stone_xp":"res://app/stone_xp_counter.gd","fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const ATTACH="res://app/equipment_attach_page.gd"
+const SHOPS={"temper_site":"res://app/equipment_refine_page.gd","stone_xp":"res://app/stone_xp_counter.gd","fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -41,11 +42,12 @@ func _here(r:Dictionary)->bool:
 	var s:Dictionary=world.state()
 	if world.is_queued_for_deletion() or not world.is_visible_in_tree() or not s.get("external",false) or s.get("tour",false) or s.map!=r.physical or s.get("source","")!=source or s.engaged or s.steps_left!=0:return false
 	var domain=str(s.get("known_travel_domain",""))
-	if r.get("kind") in ["forge_depot","city_eggs","fish_goods","stone_xp"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
+	if r.get("kind") in ["temper_site","forge_depot","city_eggs","fish_goods","stone_xp"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
 	if domain!="" and domain!=r.domain:return false
 	if s.poi_domain!="" and (s.poi_domain!=r.domain or (s.poi_npc_id!="" and s.poi_npc_id!=r.id)):return false
 	if domain=="" and s.poi_domain=="" and proof.domains.size()!=1:return false
 	var target=Vector2i(r.cell[0],r.cell[1]);var foot=Vector2i(s.cell[0],s.cell[1]);var gap=(foot-target).abs()
+	if r.get("kind")=="temper_site" and foot!=target:return false
 	return gap.x<=1 and gap.y<=1 and world.is_reachable_cell(target) and (foot==target or world._can_step(foot,target))
 func verified_marker(domain:String,id:String,cell:Vector2i)->bool:
 	# Standing in a shared terrain domain is not enough. Only bind a questless pin when its actual
@@ -75,6 +77,7 @@ func offer()->bool:
 	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"
 	if st.poi_npc_id=="2910" or (proof.records.has("2910") and _here(proof.records["2910"])):kind="forge_depot"
 	if st.poi_npc_id=="4860" or (proof.records.has("4860") and _here(proof.records["4860"])):kind="city_eggs"
+	if proof.records.has("11964") and _here(proof.records["11964"]):kind="temper_site"
 	if proof.records.has("2912") and _here(proof.records["2912"]):kind="fish_goods"
 	if st.poi_npc_id=="4187" or (proof.records.has("4187") and _here(proof.records["4187"])):kind="stone_xp"
 	for id in Proof.ARTISANS:
@@ -114,11 +117,21 @@ func _line(p:Control,text_:String)->Label:
 	var l=Label.new();l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.text=text_;p.add_child(l);return l
 func _has_counter()->bool:
 	if not SHOPS.has(current.get("kind","")):return false
+	if current.kind=="temper_site" and not ResourceLoader.exists(ATTACH):return false
 	if current.kind=="city_eggs" and (source_book==null or source_book.egg_catalog==null or source_book.egg_catalog.ledger==null):return false
 	if current.kind in Proof.SERVICE_KINDS and current.kind!="mender" and source_book==null:return false
 	var path=str(SHOPS[current.kind])
 	return ResourceLoader.exists(path) and (current.kind!="weapon" or ResourceLoader.exists("res://game/iron_weapon.gd"))
 func _show_choice()->void:
+	if current.get("kind")=="temper_site":
+		picker=_window(str(current.nickname)+" · 千锤百炼",Vector2i(490,210));var panel=_content(picker)
+		_line(panel,"仙器灵光仙 · 仙隐城（231,274）")
+		help=_line(panel,"带已持有的装备与材料来办理。这里只加工，不卖石。")
+		var buttons=HBoxContainer.new();panel.add_child(buttons)
+		shop=_button(buttons,"装备精炼",open_counter.bind(serial,"refine"));shop.name="RefineEquipment"
+		chat=_button(buttons,"装备附灵",open_counter.bind(serial,"attach"));chat.name="AttachEquipment"
+		shop.disabled=not _has_counter();chat.disabled=shop.disabled;_button(buttons,"离开",close)
+		picker.popup_centered_clamped(Vector2i(490,210),.9);return
 	if current.get("kind")=="city_eggs":
 		picker=_window(str(current.nickname),Vector2i(550,225))
 		var art=preload("res://app/npc_dialog_art.gd").new();art.setup(source);var tex=art.tex("bg")
@@ -162,12 +175,14 @@ func _still(visit:int,deep:bool)->bool:
 	var s=world.state();return s.cell==[at.x,at.y]
 func open_dialogue(visit:int)->void:
 	if not is_instance_valid(picker) or not picker.visible or not _still(visit,true):close();return
-	if current.id in ["8298","1688","2910","4860","2912"]:return
+	if current.id in ["8298","1688","2910","4860","2912","11964"]:return
 	var r=current.duplicate(true);close()
 	world.source_shop_dialogue(str(r.domain),str(r.id),Vector2i(r.cell[0],r.cell[1]))
-func open_counter(visit:int)->void:
+func open_counter(visit:int,service_mode:="")->void:
 	if not is_instance_valid(picker) or not picker.visible or not _still(visit,true) or not _has_counter():close();return
-	var r=current;var k=str(r.kind);var sc=load(str(SHOPS[k]))
+	var r=current;var k=str(r.kind)
+	if (k=="temper_site" and service_mode not in ["refine","attach"]) or (k!="temper_site" and service_mode!=""):return
+	var sc=load(ATTACH if service_mode=="attach" else str(SHOPS[k]))
 	if sc==null or not sc.can_instantiate():help.text="当前版本没有可用的对应货架。";return
 	var service
 	if k=="weapon":
@@ -194,7 +209,7 @@ func open_counter(visit:int)->void:
 		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close);_button(v,"修理",_mend_weapon.bind(visit,v))
 	elif k in ["level_smith","quality_smith","addition_smith","gem_worker"]:
 		page.back_requested.connect(close);page.setup(k,profile,source,source_book,_still.bind(visit,true),_commit.bind(visit))
-	elif k in ["crystal_refinery","nimbus_smith","weapon_holes"]:
+	elif k in ["temper_site","crystal_refinery","nimbus_smith","weapon_holes"]:
 		page.onsite=true;page.back_requested.connect(close);page.persist_profile=_commit.bind(visit);page.setup(profile,source,source_book)
 	elif k=="mender":
 		page.special_site=true;page.counter_name=str(current.nickname);page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)

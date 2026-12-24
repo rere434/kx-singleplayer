@@ -60,7 +60,7 @@ func setup(base:String,p:Dictionary):
 	elif e.phase=="ascended":
 		status.text="已完成本机初飞，禁止重复领取。"
 		var more=button_(actions,"更高地仙晋升",func():advanced_requested.emit());more.name="OpenAdvancedImmortal"
-	else:status.text="按本机当时败战禁止重试的配置，已锁定；未授飞升资格。"
+	else:status.text="按本机当时败战禁止重试的配置，已锁定；未授飞升资格。资源台可查看独立本机兵解恢复（默认关）。"
 	for i in 9:lines.append("%d / 9　雷击 %d%%　真实敌席 %d"%[i+1,Rise.Source.LIGHTNING[i],Rise.slot_count(i)])
 	report.text="\n".join(lines)
 func ask(mode:String):

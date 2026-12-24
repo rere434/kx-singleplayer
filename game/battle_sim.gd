@@ -256,6 +256,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.fortitude.combat_row(u,profile,ref_id,active,book.pet_core.births)
+			book.native_traits.star_melee.apply_start(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
@@ -437,6 +438,10 @@ func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictiona
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={})->bool:
 	if v.hp<=0:return false
 	var cut_limit=total if id==HeavenCut.ID else 0
+	var star_hit={}
+	if total>0 and u.has(preload("res://game/pet_star_melee.gd").KEY) and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)):
+		var terms=Accuracy.chance_terms(u,v,id)
+		if not terms.get("star_accuracy",{}).is_empty():star_hit={"proof":terms.star_accuracy,"final_evade_chance":terms.chance,"core_chance":terms.core,"school_dodge":terms.dodge,"total_accuracy":terms.accuracy}
 	if total>0 and (id!=HeavenCut.ID or _school_rows.get(id,{}).get("respect_native_evade",true)) and Core.evades(self,e,u,v,id):return false
 	# Native weapon damage gems are flat additional damage, not base attack and
 	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
@@ -482,6 +487,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		v.hp-=actual
 		if observe_thorns and actual>0:thorn_segments.append({"actual":actual,"precap":chunk})
 		_ev(e,"damage",u.id,v.id,id,actual)
+		if not star_hit.is_empty():e[-1].pet_star_hit=star_hit.duplicate(true)
 		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
 		if not ghost.is_empty():e[-1].merge(ghost,true)
 		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)

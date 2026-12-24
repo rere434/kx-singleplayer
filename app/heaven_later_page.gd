@@ -48,7 +48,7 @@ func setup(m,p:Dictionary,w:Callable):
 			var b=button_(area,"开始本机天仙后阶九战",func():ask("start","由真实本人和已有幻兽挑战本机九场原种替代；失败/离开不可获得原新阶，普通奖励不发。"));b.name="HeavenLaterStart"
 		"pending":
 			var b=button_(area,"确认本轮天仙晋升",func():ask("ascend","已实际保存本轮九胜，确认原%d：%s，保留真GP收支、已付原盘、旧地仙20次数和既有已分天仙次数。"%[c.target.rank,c.target.name]));b.name="HeavenLaterAscend"
-		"failed":status.text="已实际失败锁定；原转世/雪魄冰晶奖励未实现，不授仙阶。"
+		"failed":status.text="已实际失败锁定；原转世/雪魄冰晶奖励仍缺，不授仙阶。可在资源台查看独立本机兵解恢复（默认关）。"
 func _commit():
 	if pending.get("op")!="retune":super._commit();return
 	if pending.is_empty() or profile!=pending.snapshot or not writer.is_valid():pending={};status.text="确认已过期，不写。";return

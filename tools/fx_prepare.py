@@ -84,6 +84,11 @@ for grade, turns in enumerate((2,2,2,2,2,3,3,3,3),1):
  key='6101363' if grade==1 else f'6101363:{grade}'
  STATUS_SPECS[key]=(f'6101363{grade:02d}','magic600_2','NULL',str(turns))
 
+# Original low-tier scent has a zero-duration shared Start event, rather
+# than a proven active cast/lasting group. Explicit diagnostics may inspect
+# its source; the runtime does not play it at an inferred anchor.
+STATUS_SPECS['6199014']=('619901401','NULL','eud_skill_62101301_start','0')
+
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
  path=choose(root,'ini/sdb_tsv/SkillStatus.tsv')

@@ -1,0 +1,17 @@
+{
+  "schema":"kx.local-rebirth-policy/1",
+  "enabled":true,
+  "allow_local":false,
+  "target_level":70,
+  "xp_per_level":100,
+  "xp_per_win":300,
+  "foe_hp":150,
+  "foe_mp":20,
+  "foe_atk":30,
+  "foe_def":10,
+  "foe_spd":45,
+  "hero_hp_per_level":8,
+  "hero_atk_per_level":2,
+  "hero_def_per_level":1,
+  "hero_spd_per_level":1
+}

@@ -14,6 +14,7 @@ var book
 var source=Source.new()
 var cfg={}
 var pending={}
+var onsite:=false # Original NPC 11964 provides services only. Material sales have independent provenance.
 var bound={}
 var serial=0
 var rng=RandomNumberGenerator.new()
@@ -92,6 +93,7 @@ static func describe(r:Dictionary)->String:
 	for v in r.get("attrs",[]):lines.append("%s +%d"%[LABELS.get(v.stat,"未核"),v.value])
 	return " / ".join(lines) if not lines.is_empty() else "无附灵"
 func preview(p:Dictionary,op:String,id:="",material:="")->Dictionary:
+	if onsite and op=="buy":return no("此原柜台只加工，不出售材料。","site")
 	if book==null or not source.current():return no("本机原附灵资料未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("需有效正式角色。","profile")
 	var a=State.inspect(p)

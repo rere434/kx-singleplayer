@@ -25,6 +25,7 @@ var refine:Button
 var confirm:Button
 var cancel:Button
 var diagnostics={}
+var onsite:=false
 func _exit_tree():
 	if is_instance_valid(art):art.free()
 func place(n:Control,x,y,w,h):
@@ -34,11 +35,11 @@ func label(host:Control,s:String,x,y,w,h,sz:=16)->Label:
 func icon(host:Control,x,y,w,h)->TextureRect:
 	var t=TextureRect.new();host.add_child(t);place(t,x,y,w,h);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.mouse_filter=MOUSE_FILTER_IGNORE;return t
 func setup(p:Dictionary,source:String,book)->void:
-	name="EquipmentRefine";profile=p;system.setup(source,book)
+	name="EquipmentRefine";profile=p;system.onsite=onsite;system.setup(source,book)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);art.txt(top,"千锤百炼大师 · 装备精炼",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(top,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(top,"返回原地" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	wallet=art.txt(self,"",16)
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();sc.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -66,7 +67,7 @@ func setup(p:Dictionary,source:String,book)->void:
 	refine=art.action(pane,"精炼（65%）",request.bind("refine"));place(refine,326,258,158,44)
 	label(pane,"• 使用真实精炼石增加装备类型属性\n• 成功原65%，当前未核失败规则为本机可调",202,313,373,64,15)
 	item_pick=OptionButton.new();content.add_child(item_pick);item_pick.item_selected.connect(pick)
-	var row=HBoxContainer.new();content.add_child(row);buy=art.action(row,"本机采购精炼石",request.bind("buy"))
+	var row=HBoxContainer.new();content.add_child(row);buy=art.action(row,"本机采购精炼石",request.bind("buy"));row.visible=not onsite
 	status=art.txt(content,"",15);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var bar=HBoxContainer.new();content.add_child(bar);confirm=art.action(bar,"确认",accept);cancel=art.action(bar,"取消",func():system.cancel();token=0;status.text="未消费；原装备和材料保留。";refresh())
 	art.txt(content,"原石商城54灵石，本机银两补给为独立设定。攻击第3列被官网实图双重核证；其余四列的生命/法力/防御/敏捷映射明确是本机可配假设，不重算已得记录。",14).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -92,6 +93,7 @@ func refresh():
 	detail.text=("%s：+%d → +%d\n原成功率：65%%\n%s"%[Smith.NAMES[stat],int(r.get("value",0)),q.next.value,"攻击原图已核" if stat=="atk" else "其他列暂为本机可配映射"] if q.ok else q.message)
 	refine.disabled=not q.ok or token!=0;buy.disabled=not system.preview(profile,"buy").ok or token!=0;confirm.visible=token>0;cancel.visible=token>0
 func request(op:String):
+	if onsite and op=="buy":system.cancel();token=0;status.text="这里不卖材料，请从独立供给渠道获取。";refresh();return
 	var q=system.quote(profile,op,chosen if op=="refine" else "")
 	status.text=q.message;token=int(q.get("token",0));refresh()
 func accept():

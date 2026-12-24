@@ -1200,7 +1200,7 @@ func play_events(events:Array)->void:
 		if k=="counter_attack":
 			var hit_i=CounterCues.result_index(source_state,actor_sources,events,event_i)
 			if hit_i<0 or not actors.has(a) or not actors.has(dst):continue
-			var who=a;var victim=dst
+			var who=a;var victim=dst;var original_star_counter=e.get("pet_star_counter",false)==true
 			var delay=maxf(.15,float(damage_delays.get(who,elapsed))+.12)
 			var own_motion=loaded.get(who,false) and actors[who].has_source_action(401)
 			# This is a clearly labelled local adaptation of the exact original
@@ -1212,8 +1212,11 @@ func play_events(events:Array)->void:
 				var clip=""
 				if own_motion and not flags[who].has("ko"):
 					_action(who,"attack")
-					if actors[who].action=="attack":clip=str(actors[who].info().path);source_cues.play_basic(self,who)
-				var note="反击 · 本机普通动作适配" if not clip.is_empty() else "反击 · 缺本人401动作"
+					if actors[who].action=="attack":
+						clip=str(actors[who].info().path)
+						if not original_star_counter:source_cues.play_basic(self,who)
+				var title="不懈追击" if original_star_counter else "反击"
+				var note=title+" · 本机普通动作适配" if not clip.is_empty() else title+" · 缺本人401动作"
 				toast=note;title_time=1.15;_pop(who,note,Color("#ded0ff"))
 				counter_motion.emit(who,victim,clip),[who,victim])
 			elapsed=delay+.12
@@ -1597,6 +1600,8 @@ func paint(c:Node2D,front:bool):
 		if venom_label!="":state_labels.append(venom_label)
 		var fortitude_label=preload("res://game/pet_fortitude_art.gd").label(u)
 		if fortitude_label!="":state_labels.append(fortitude_label)
+		var star_melee_label=preload("res://game/pet_star_melee.gd").label(u)
+		if star_melee_label!="":state_labels.append(star_melee_label)
 		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
 		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))

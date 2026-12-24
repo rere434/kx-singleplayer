@@ -10,7 +10,21 @@ func _ui()->void:
 		details.visible=not details.visible;more.text="收起特性说明" if details.visible else "查看特性、技能与内丹的区别")
 func update_pet(db,pet:Dictionary)->void:
 	_ui();_index=db;_row=pet
-	if db==null or pet.get("origin","")!="local_native_starter":hide();_key="";return
+	if db==null:hide();_key="";return
+	var species=str(pet.get("type_id",""))
+	if db.star_melee.nodes.has(species):
+		show()
+		var model=db.star_melee
+		var n=LocalStar.effective(pet) if model.config.get("star_basis")=="effective_local" else LocalStar.base_star(pet)
+		var row=model.at_star(species,n)
+		if row.is_empty():
+			natural.text="本宠原普通星级来源或本机开关未就绪。";more.hide();details.hide();_key="";return
+		if _key!=species:details.hide();more.text="查看特性、技能与内丹的区别";_key=species
+		more.show()
+		natural.text="普通特性 · %d★（原存%d★）｜命中+%d%%"%[n,LocalStar.base_star(pet),row.accuracy]+(" · 追击%d%%"%row.counter if row.counter>0 else "")
+		details.text="原档%d★ · 疾奔［%s］→ %s；嗅觉［%s］→ %s。普通特性按本机明示星级来源，不扣银、不赋星/飞升或内丹；实战须本宠合法出生、原身体及同UID。命中参与现有一次命中判定；追击仅真实近身普攻有损后一次概率，不和旧本机通用反击重复。原技能占位901不启用，实际本人401普通动作仅本机适配。"%[row.gate,row.trait_run,row.accuracy_id,row.trait_scent,row.counter_id]
+		return
+	if pet.get("origin","")!="local_native_starter":hide();_key="";return
 	show();var id=str(pet.get("type_id",""));var ordinary=pet.get("total_stars");var stars=LocalStar.effective(pet)
 	if not preload("res://game/role_creation.gd")._exact_int(stars,0,150):natural.text="本宠普通星级未核实；不启用原生特性。";more.hide();details.hide();_key="";return
 	var v=db.view(id,int(stars));if v.is_empty():natural.text="本机没有能核对到此原生宠的普通星级特性表。";more.hide();details.hide();_key="";return

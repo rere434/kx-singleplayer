@@ -107,15 +107,19 @@ static func apply_entry(u:Dictionary,p:Dictionary,key:String,pet:Dictionary,ledg
 	for bid in eligible.rows:
 		var r=eligible.rows[bid]
 		if u.get("native_shared_passives",{}).has(r.skill):continue # one actual spell, two provenance records, one application
+		var attr_pct=int(r.percent);var rank=1
+		if p.has(preload("res://game/pet_book_ranks.gd").KEY):
+			var stages=preload("res://game/pet_book_ranks.gd");var result=stages.rank_effect(p,who.uid,src,bid)
+			if not result.is_empty():attr_pct=int(result.value);rank=int(str(result.id).substr(1,1))
 		var stat=str(r.attr)
 		if not Role._exact_int(u.get(stat),0,1000000000):continue
 		if stat=="max_mp" and not Role._exact_int(u.get("mp"),0,int(u[stat])):continue
-		var start=int(u[stat]);var exact=float(start)*int(r.percent)/100.
+		var start=int(u[stat]);var exact=float(start)*attr_pct/100.
 		var delta=floori(exact) if cfg.rounding=="floor" else roundi(exact)
 		u[stat]=start+delta
 		if stat=="max_hp":u.hp=mini(int(u.max_hp),int(u.hp)+delta)
 		# Increasing capacity is not a mana potion. Optionally scale ONLY an originally full pool.
 		if stat=="max_mp" and cfg.mana_entry=="fill_only_when_full" and start>0 and int(u.mp)==start:u.mp=u.max_mp
-		proof[r.skill]={"uid":who.uid,"book":bid,"before":start,"after":int(u[stat]),"percent":r.percent,"rank":1}
+		proof[r.skill]={"uid":who.uid,"book":bid,"before":start,"after":int(u[stat]),"percent":attr_pct,"rank":rank}
 		if stat=="max_mp":proof[r.skill].current_mp=int(u.mp);proof[r.skill].policy=cfg.mana_entry
 	if not proof.is_empty():u.book_passives=proof

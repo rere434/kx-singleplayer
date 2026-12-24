@@ -1,6 +1,7 @@
 extends RefCounted
 ## Visual receipt validation only. Source ID 900003 has no recovered
 ## MagicType row; never infer an active spell or borrow a different body.
+const StarMelee=preload("res://game/pet_star_melee.gd")
 const ID="900003"
 const PASSIVES={"400033":"金刚护体","400039":"佛光护体","400043":"战意屏障"}
 const THRESHOLDS={"400039":200,"400043":150}
@@ -37,17 +38,24 @@ static func initiating_attack(events:Array,index:int,attacker:String,defender:St
 static func result_index(s:Dictionary,looks:Dictionary,events:Array,index:int)->int:
 	if index<0 or index>=events.size():return -1
 	var e=events[index]
-	if e.get("kind")!="counter_attack" or e.get("skill")!=ID or not pair(s,looks,e):return -1
+	if e.get("kind")!="counter_attack" or e.get("skill") not in [ID,StarMelee.C1,StarMelee.C2] or not pair(s,looks,e):return -1
+	var root=str(e.skill);var special=root!=ID
+	if special:
+		var proof=StarMelee.counter(unit(s,str(e.actor)))
+		if proof.is_empty() or root!=proof.counter_id or e.get("pet_star_counter")!=true or e.get("source_pet_uid")!=proof.source_uid or e.get("source_pet_key")!=proof.source_key or e.get("source_type")!=proof.source_type or e.get("stars")!=proof.stars or e.get("gate")!=proof.gate or e.get("chance_pct")!=proof.counter or not integer(e.get("proc_roll"),1,proof.counter) or e.get("original_event_group")!=proof.original_counter_event_group or e.get("local_damage_pct")!=proof.policy.counter_damage_pct or e.get("original_ordinary_motion")!=401 or not integer(e.get("requested_damage"),1,1000000000):return -1
 	if not integer(e.get("local_damage_pct"),1,200) or not initiating_attack(events,index,str(e.target),str(e.actor)):return -1
 	var found=-1
 	for j in range(index+1,events.size()):
 		var hit=events[j];var k=str(hit.get("kind",""))
 		if k in ["cast","counter_attack","counter_immune"]:break
 		if hit.get("actor")!=e.actor or hit.get("target")!=e.target:continue
-		var direct=k=="damage" and hit.get("skill")==ID and integer(hit.get("amount"),0,1000000000)
-		var miss=k=="evade" and hit.get("incoming_skill")==ID and hit.get("amount")==0
+		var direct=k=="damage" and hit.get("skill")==root and integer(hit.get("amount"),0,1000000000)
+		var miss=k=="evade" and hit.get("incoming_skill")==root and hit.get("amount")==0
 		if direct or miss:
 			if found>=0:return -1
+			if special:
+				for field in ["source_pet_uid","source_pet_key","source_type","source_body","target_body","stars","gate","chance_pct","proc_roll","requested_damage","pet_star_counter","original_event_group"]:
+					if hit.get(field)!=e.get(field):return -1
 			found=j
 	return found
 

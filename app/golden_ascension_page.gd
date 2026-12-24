@@ -57,7 +57,7 @@ func setup(m,p:Dictionary,w:Callable):
 		"token":button_(area,"使用本轮实际金仙法宝",func():ask("use","仅扣这次实际支付的原令或盘一次。尚无下一仙阶。"))
 		"ready":button_(area,"开始本机金仙九战",func():ask("start","开始独立本机9场真实原种替代。此非原服务器编队，无普通胜奖励。"))
 		"pending":button_(area,"确认本轮金仙晋升",func():ask("ascend","九场真实胜保存后确认原%d，保留真GP、已付法宝与所有旧天仙/地仙点。"%target))
-		"failed":status.text="已真实失败锁定。原转世、三花金丹及潜力点/孙悟空奖励条件尚未证完整，不授阶或赠发。"
+		"failed":status.text="已真实失败锁定。原完整转世及三花金丹、潜力等奖励仍缺，不授阶或赠发。可在资源台查看独立本机兵解恢复（默认关）。"
 func ask(op:String,text:String,delta:Dictionary={},mode:String=""):
 	pending={"op":op,"snapshot":profile.duplicate(true),"delta":delta.duplicate(true),"payment_mode":mode}
 	confirm.title="本机真实金仙操作";confirm.dialog_text=text;confirm.ok_button_text="确认";confirm.popup_centered(Vector2i(400,220))

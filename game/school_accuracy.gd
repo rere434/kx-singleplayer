@@ -2,6 +2,7 @@ extends RefCounted
 ## One shared direct-hit check (including the original inner-core chance).
 ## Source percentages are known, conversion to hit probability is explicitly
 ## a local policy: no invented basic miss pool or extra random draw.
+const StarMelee=preload("res://game/pet_star_melee.gd")
 const SKEY="school_support_status"
 const UNIT="school_speed_delta"
 const DIRTY="school_speed_dirty"
@@ -14,8 +15,8 @@ const NEGATIVE=["300011","300010","300009",DUAL]
 const SPEED=["200009","300009",DEMON]
 const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct",DUAL_POS:"accuracy_evasion_pct",DEMON:"attack_agility_pct"}
 # Do not broaden the legacy native core's physical classification.
-const CORE_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005"]
-const SCHOOL_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
+const CORE_PHYSICAL=["attack","900003",StarMelee.C1,StarMelee.C2,"400032","500021","400028","400027","501001","501003","500006","600008","600005"]
+const SCHOOL_PHYSICAL=["attack","900003",StarMelee.C1,StarMelee.C2,"400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
 static func number(v,lo:float,hi:float)->bool:
 	return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v>=lo and v<=hi
 static func integer(v,lo:int,hi:int)->bool:
@@ -46,7 +47,11 @@ static func chance_terms(u:Dictionary,v:Dictionary,skill:String)->Dictionary:
 		if entry[2]=="dodge":dodge+=points
 		else:accuracy+=points
 		if id not in used:used.append(id)
-	return {"core":core,"dodge":dodge,"accuracy":accuracy,"ids":used,"chance":clampf(core+dodge-accuracy,0.,100.)}
+	var star=StarMelee.accuracy(u,skill)
+	if not star.is_empty():
+		accuracy+=star.points
+		if not star.id in used:used.append(star.id)
+	return {"core":core,"dodge":dodge,"accuracy":accuracy,"ids":used,"chance":clampf(core+dodge-accuracy,0.,100.),"star_accuracy":star}
 static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
 	if int(v.hp)<=0:return false
 	# Only legitimate actual attacks, including the existing confusion case.
@@ -62,6 +67,7 @@ static func evades(sim,e:Array,u:Dictionary,v:Dictionary,skill:String)->bool:
 		e[-1].chance=int(r.core) # Legacy native-only envelope and single roll.
 	else:
 		e[-1].merge({"chance":float(r.chance),"core_chance":int(r.core),"dodge_delta":r.dodge,"accuracy_delta":r.accuracy,"hit_statuses":r.ids})
+		if not r.star_accuracy.is_empty():e[-1].pet_star_hit={"proof":r.star_accuracy,"final_evade_chance":r.chance,"core_chance":r.core,"school_dodge":r.dodge,"total_accuracy":r.accuracy}
 	return true
 static func speed_plan(u:Dictionary,next:Dictionary)->Dictionary:
 	var current=u.get("spd");var previous=u.get(UNIT,0);var absolute=u.get("vital_draughts",{})

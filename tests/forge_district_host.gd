@@ -34,7 +34,8 @@ func run():
 		dialog=null
 	if not ck(p.gold==166 and p.inventory.get("4222010")==3 and p.inventory.get("4240040")==1 and p.wins==13,"resume confirmed paid checkpoint without rebuying"):done();return
 	var held=p.duplicate(true);h=Merchant.new();root.add_child(h);h.setup(w,p,src,write)
-	if not ck(goto(Vector2i(231,274)) and h.offer() and not h.blocked() and p==held,"original symbol points to navigation landing; no payment or second store at icon"):done();return
+	if not ck(goto(Vector2i(231,274)) and h.offer() and h.current.get("id")=="11964" and p==held,"the Lu icon is not his shop: a different evidenced non-sales provider is at this cell"):done();return
+	h.close()
 	if not ck(goto(at) and w.request_source_quest() and h.blocked() and h.current.id=="2910" and h.current.cell==[224,269],"walk to original native navigation then F finds only 2910"):done();return
 	ck(h.chat.disabled and h.shop.text.contains("修理"),"no fabricated mission")
 	h.shop.pressed.emit();var pg=h.page

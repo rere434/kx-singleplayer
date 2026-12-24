@@ -30,6 +30,7 @@ var buy_btn:Button
 var confirm:Button
 var cancel:Button
 var diagnostics={}
+var onsite:=false
 func _exit_tree():
 	if is_instance_valid(art):art.free()
 func place(n:Control,x,y,w,h):n.position=Vector2(x,y);n.size=Vector2(w,h)
@@ -46,11 +47,11 @@ func box_label(host:Control,name_:String,k:String)->Label:
 	var t=label(panel,"",8,28,130,45,14);t.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	return t
 func setup(p:Dictionary,source:String,book):
-	name="EquipmentAttach";profile=p;system.setup(source,book)
+	name="EquipmentAttach";profile=p;system.onsite=onsite;system.setup(source,book)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var row=HBoxContainer.new();add_child(row);art.txt(row,"千锤百炼 · 附灵",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(row,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(row,"返回原地" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	var scroll=ScrollContainer.new();add_child(scroll);scroll.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();scroll.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();content.add_child(center)
@@ -75,7 +76,7 @@ func setup(p:Dictionary,source:String,book):
 	art.txt(content,"选择当前真实共享库存材料",16)
 	material_pick=OptionButton.new();content.add_child(material_pick);material_pick.item_selected.connect(pick_material)
 	wallet=art.txt(content,"",15)
-	buy_btn=art.action(content,"本机采购原普通斑斓石",request.bind("buy"))
+	buy_btn=art.action(content,"本机采购原普通斑斓石",request.bind("buy"));buy_btn.visible=not onsite
 	status=art.txt(content,"",15);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var buttons=HBoxContainer.new();content.add_child(buttons)
 	confirm=art.action(buttons,"确认",accept);cancel=art.action(buttons,"取消确认",func():token=0;system.cancel();status.text="未确认；已保存的付费候选仍在。";refresh())
@@ -109,6 +110,7 @@ func refresh():
 	buy_btn.disabled=not system.preview(profile,"buy").ok or token!=0;confirm.visible=token>0;cancel.visible=token>0
 	notes.text=("当前："+rr.message) if rr.ok else ("已支付候选，选旧或新均不再扣料。" if not offer.is_empty() else ("当前："+rr.message))
 func request(op:String):
+	if onsite and op=="buy":system.cancel();token=0;status.text="这里不卖材料，请从独立供给渠道获取。";refresh();return
 	var q=system.quote(profile,op,chosen if op!="buy" else "",chosen_material if op=="roll" else "");token=int(q.get("token",0));status.text=q.message;refresh()
 func accept():
 	var q=system.commit(profile,token,persist_profile);token=0;status.text=q.message;refresh()

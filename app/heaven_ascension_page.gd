@@ -84,7 +84,7 @@ func setup(m,p:Dictionary,w:Callable):
 			var b=button_(area,"开始独立天仙九战",func():ask("start","使用已消耗的实际资格挑战9场本机原种替代，失败/中途退出不授仙阶，严格无普通奖励。"));b.name="HeavenStart"
 		"pending":
 			var b=button_(area,"确认真实本机天仙晋升",func():ask("ascend","已获并保存真实9胜，确认原天仙一阶21。保持原神力余额/赚取/消耗，新增独立5次数，不重复地仙20。"));b.name="HeavenAscend"
-		"failed":status.text="实际失败锁定；本机尚未实现官方转世或雪魄冰晶失败任务奖励，不自动升仙。"
+		"failed":status.text="实际失败锁定；原完整转世/雪魄冰晶任务仍缺，不自动升仙。可在资源台查看独立本机兵解恢复（默认关）。"
 func ask(op:String,text:String,delta:Dictionary={},mode:String=""):
 	pending={"op":op,"snapshot":profile.duplicate(true),"delta":delta.duplicate(true),"payment_mode":mode}
 	confirm.title="本机真实天仙操作";confirm.dialog_text=text;confirm.ok_button_text="确认";confirm.popup_centered(Vector2i(400,220))

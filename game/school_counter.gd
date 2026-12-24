@@ -7,6 +7,7 @@ const Local=preload("res://runtime/local_path.gd")
 const Seal=preload("res://game/school_control.gd")
 const MELEE="local_counter_melee"
 const TURN="local_counter_round"
+const StarMelee=preload("res://game/pet_star_melee.gd")
 const ID="900003" # original name 反击; no MagicType row/verified native media.
 static func route(root:String)->bool:
 	var p=Local.file(root,"ini/BattleLongDistanceWeapons.ini")
@@ -71,7 +72,9 @@ static func immune(u:Dictionary)->String:
 	return id if int(u.get("counter_immune_threshold",-1))==Lessons.FACT[id].threshold and int(p.get("total",-1))>=Lessons.FACT[id].threshold else ""
 static func after_basic(sim,e:Array,u:Dictionary,v:Dictionary,first:int)->void:
 	var c=sim.counter_rules
-	if c.is_empty() or u.get("side")==v.get("side") or int(u.hp)<=0 or u.get(MELEE)!=true or not can_counter(v,sim.round_no,int(c.per_round)) or not is_same(sim.units.get(u.id,{}),u) or not is_same(sim.units.get(v.id,{}),v):return
+	var native=StarMelee.counter(v);var special=not native.is_empty()
+	var cap=int(native.policy.counter_per_round) if special else int(c.get("per_round",0))
+	if cap<=0 or u.get("side")==v.get("side") or int(u.hp)<=0 or u.get(MELEE)!=true or not can_counter(v,sim.round_no,cap) or not is_same(sim.units.get(u.id,{}),u) or not is_same(sim.units.get(v.id,{}),v):return
 	var actual=0
 	for q in e.slice(first):
 		if q.get("target")!=v.id or q.get("actor")!=u.id or q.get("skill")!="attack":continue
@@ -83,10 +86,23 @@ static func after_basic(sim,e:Array,u:Dictionary,v:Dictionary,first:int)->void:
 		sim._ev(e,"counter_immune",u.id,v.id,blocked,0)
 		e[-1].merge({"battle_power":int(u[Power.KEY].total),"threshold":int(u.counter_immune_threshold),"source_body":str(u.source_appearance),"target_body":str(v.source_appearance),"round":sim.round_no})
 		return
+	# One source chance replaces this body's generic local counter. No
+	# extra generic attack on success or on failure. Other bodies keep old.
+	var roll=sim.rng.randi_range(1,100) if special else 0
+	if special and roll>int(native.counter):return
 	var prev=v.get(TURN,{})
 	var count=int(prev.get("count",0)) if prev is Dictionary and int(prev.get("round",-1))==sim.round_no else 0
 	v[TURN]={"round":sim.round_no,"count":count+1}
-	var amount=maxi(1,roundi(sim._damage(v,u,1.)*.01*int(c.damage_pct)))
-	sim._ev(e,"counter_attack",v.id,u.id,ID,0)
-	e[-1].merge({"source_body":str(v.source_appearance),"target_body":str(u.source_appearance),"round":sim.round_no,"local_damage_pct":int(c.damage_pct)})
-	sim._apply(e,v,u,ID,amount) # Ordinary attack hook is only act('attack'), not _apply; no recursive counter.
+	var damage_pct=int(native.policy.counter_damage_pct) if special else int(c.damage_pct)
+	var amount=maxi(1,roundi(sim._damage(v,u,1.)*.01*damage_pct))
+	var id=str(native.counter_id) if special else ID
+	sim._ev(e,"counter_attack",v.id,u.id,id,0)
+	e[-1].merge({"source_body":str(v.source_appearance),"target_body":str(u.source_appearance),"round":sim.round_no,"local_damage_pct":damage_pct})
+	if special:
+		e[-1].merge({"pet_star_counter":true,"source_pet_uid":native.source_uid,"source_pet_key":native.source_key,"source_type":native.source_type,"stars":native.stars,"gate":native.gate,"chance_pct":native.counter,"proc_roll":roll,"original_event_group":native.original_counter_event_group,"original_ordinary_motion":401,"requested_damage":amount})
+	var start=e.size()
+	sim._apply(e,v,u,id,amount) # Only ordinary act('attack') calls this hook; no recursive counter.
+	if special:
+		for r in e.slice(start):
+			if r.get("actor")==v.id and r.get("target")==u.id and (r.get("skill")==id and r.kind in ["damage","defeat"] or r.kind=="evade" and r.get("incoming_skill")==id):
+				r.merge({"pet_star_counter":true,"source_pet_uid":native.source_uid,"source_pet_key":native.source_key,"source_type":native.source_type,"source_body":native.source_body,"target_body":u.source_appearance,"stars":native.stars,"gate":native.gate,"chance_pct":native.counter,"proc_roll":roll,"original_event_group":native.original_counter_event_group,"requested_damage":amount},true)

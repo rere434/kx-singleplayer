@@ -6,6 +6,8 @@ const Codec=preload("res://runtime/content_db.gd")
 const SPECIES=Role.TYPE_BY_SCHOOL
 const POLICY="res://rules/native_traits_policy.json"
 const OVERRIDE="user://native_traits.local.json"
+const StarMelee=preload("res://game/pet_star_melee.gd")
+var star_melee=StarMelee.new()
 var root_path="";var error="";var rows:Dictionary={};var traits:Dictionary={};var spells:Dictionary={};var cores:Dictionary={};var conflicts:Dictionary={};var stats:Dictionary={}
 var policy:Dictionary={};var c=Codec.new();var guardian=preload("res://game/native_pet_guard.gd").new()
 static func _bad(msg:String)->Dictionary:return {"ok":false,"message":msg}
@@ -69,12 +71,13 @@ func nodes(bytes:PackedByteArray,inner:bool,needed:Dictionary)->Dictionary:
 			for x in codes:needed[x]=true
 	return found
 func load_local(root:String)->Dictionary:
-	c.root_path=root;root_path=root;rows={};traits={};spells={};cores={};conflicts={};stats={};error="";policy={}
+	c.root_path=root;root_path=root;star_melee=StarMelee.new();rows={};traits={};spells={};cores={};conflicts={};stats={};error="";policy={}
 	if not root.is_absolute_path():error="没有可用客户端目录";return _bad(error)
 	guardian.load_rules()
 	var pol=_policy()
 	if not pol.ok:error=pol.message;return _bad(error)
 	policy=pol.value;c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	star_melee.index(root,self)
 	var need_traits={};var need_packed={};rows=nodes(blob("ini/EudemonCharacter.ini"),false,need_traits)
 	traits=sections(blob("ini/EudemonCharacterExplain.ini"),need_traits)
 	for id in traits:
