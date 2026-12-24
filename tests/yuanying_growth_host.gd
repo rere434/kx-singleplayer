@@ -75,12 +75,12 @@ func run():
 	var pg=current_panel()
 	pg.increments[0].pressed.emit();pg.increments[2].pressed.emit();pg.increments[4].pressed.emit();pg.decrements[4].pressed.emit();pg.increments[1].pressed.emit()
 	var raw_before=FileAccess.get_file_as_bytes(SLOT)
-	if not ck(Dev.sum(pg.points)==3 and int(pg.points.hp)==1 and int(pg.points.atk)==1 and int(pg.points.mp)==1 and click("确认配点"),"plus-minus pending and exact three points preview"):finish();return
-	var quote2=pg.offer.duplicate(true);pg.confirm.get_cancel_button().pressed.emit();await process_frame
+	if not ck(Dev.sum(pg.points)==3 and int(pg.points.hp)==1 and int(pg.points.atk)==1 and int(pg.points.mp)==1 and pg.point_offer.ok and pg.pay_points.text.contains("3点"),"plus-minus pending and exact three points preview"):finish();return
+	var quote2=pg.point_offer.duplicate(true);pg.clear_draft.pressed.emit();await process_frame
 	ck(FileAccess.get_file_as_bytes(SLOT)==raw_before,"cancel leaves both points and inventory")
 	var probe=ui.profile.duplicate(true)
 	ck(not Yuan.development_commit(probe,external,quote2,func(_x):return {"ok":false}).ok and Trial.same_data(probe,ui.profile),"failed points write atomic")
-	click("确认配点");pg.confirm.get_ok_button().pressed.emit();await process_frame
+	pg.increments[0].pressed.emit();pg.increments[2].pressed.emit();pg.increments[1].pressed.emit();pg.pay_points.pressed.emit();await process_frame
 	var after_pts=Yuan.status(ui.profile).data
 	if not ck(after_pts.development.points.hp==1 and after_pts.development.points.mp==1 and after_pts.development.points.atk==1 and not Yuan.development_commit(ui.profile,external,quote2,func(_x):return {"ok":true}).ok,"one committed allocation cannot replay"):finish();return
 	var paid_stat=Yuan.stats(after_pts,cfg)
@@ -93,9 +93,8 @@ func run():
 	for i in pg.gear_picker.item_count:
 		if pg.gear_picker.get_item_metadata(i)=="110010":
 			pg.gear_picker.select(i);pg.gear_picker.item_selected.emit(i)
-	pg.gear_choice.get_ok_button().pressed.emit();await process_frame
-	if not ck(pg.confirm.visible and pg.offer.get("kind")=="gear","physical transfer preview"):finish();return
-	var qgear=pg.offer.duplicate(true);pg.confirm.get_ok_button().pressed.emit();await process_frame
+	if not ck(pg.gear_offer.get("kind")=="gear" and not pg.confirm.visible,"physical transfer visible quote"):finish();return
+	var qgear=pg.gear_offer.duplicate(true);pg.gear_choice.get_ok_button().pressed.emit();await process_frame
 	var equipped=disk().profile
 	if not ck(int(equipped.inventory.get("110010",0))==0 and equipped[Yuan.KEY].development.slots.charm=="110010" and not Gear.owned(ui.profile,"110010") and not ui.growth.equip(ui.profile,"110010").ok and Trial.same_data(equipped.equipped,old_profile.equipped),"exact one item reserved, unavailable to primary hero"):finish();return
 	var cur=Yuan.status(ui.profile).data
@@ -110,6 +109,6 @@ func run():
 	trace.merge({"before_points":old_stat,"after_points":paid_stat,"after_gear":expected,"independent_item":"110010"})
 	ck(click("返回地图") and FileAccess.get_file_as_bytes(SLOT)==before,"abandon gives no XP, no persistent HP loss")
 	ui.equipment_page();click("元婴");pg=current_panel();pg.slots.charm.pressed.emit();await process_frame
-	pg.gear_picker.select(0);pg.preview_gear_text();pg.gear_choice.get_ok_button().pressed.emit();await process_frame;pg.confirm.get_ok_button().pressed.emit();await process_frame
+	pg.gear_picker.select(0);pg.preview_gear_text();pg.gear_choice.get_ok_button().pressed.emit();await process_frame
 	ck(int(disk().profile.inventory.get("110010",0))==1 and disk().profile[Yuan.KEY].development.slots.is_empty(),"ordinary unequip returns exact one object")
 	finish()

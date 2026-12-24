@@ -38,7 +38,7 @@ func run():
 	# Use the genuine existing manual point mode before receiving an achievement point.
 	var p=point_screen()
 	if not ck(p!=null and p.live.ok,"actual character attribute allocation page"):finish();return
-	p._mode_changed(1);p.advance.pressed.emit();p.advance.pressed.emit()
+	p._mode_changed(1);p.advance.pressed.emit()
 	if not ck(p.live.mode=="manual" and p.live.reserve==0 and p.live.achievement_points==0,"manual point mode set, no extra points before claim"):finish();return
 	ui.enter_world(true);await process_frame
 	var h=open_awards()
@@ -64,7 +64,7 @@ func run():
 	var field=0
 	for i in 5:
 		if int(rates[i])>int(rates[field]):field=i
-	p._bump(field,1);p.advance.pressed.emit();p.advance.pressed.emit()
+	p._bump(field,1);p.advance.pressed.emit()
 	var stat=ui.book.hero_training.status(ui.profile)
 	if not ck(stat.ok and stat.reserve==0 and stat.alloc[field]==1 and stat.achievement_points==1 and int(disk().profile.hero_training.achievement_points)==1,"exact earned point assigned through genuine existing controls and saved"):finish();return
 	ui.enter_world(true);await process_frame

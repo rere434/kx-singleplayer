@@ -30,7 +30,7 @@ func run():
 	var pg=point_panel()
 	if not ck(pg!=null and pg.school.disabled and pg.identity.text.begins_with("蜀山青竹") and pg.portrait.visible,"bound school, actual named male character"):done();return
 	pg.modes.select(1);pg.modes.item_selected.emit(1)
-	if not ck(click("预览切换") and click("确认 · 写入存档") and disk().profile.hero_training.mode=="manual" and click("返回人物装备") and click("返回探索"),"switch manual before earning points"):done();return
+	if not ck(click("确认切换配点模式") and disk().profile.hero_training.mode=="manual" and click("返回人物装备") and click("返回探索"),"switch manual before earning points"):done();return
 	var turns=[]
 	for i in 3:
 		if not ck(click("进入斗法") and click("自动 / 手动"),"enter ordinary battle "+str(i+1)):done();return
@@ -41,7 +41,7 @@ func run():
 	pg=point_panel();var before=disk().profile
 	if not ck(pg!=null and pg.live.reserve==2 and before.level==14 and before.xp==35 and before.gold==216 and pg.preset_grid.get_child_count()==5,"three wins earned 14th level, 2 free points, five real Shushan plans"):done();return
 	if not ck(click("全攻型") and pg.quoted.view.alloc==[0,0,2,0,0] and pg.live.reserve==2 and disk().profile==before and click("取消") and disk().profile==before,"real plan preview and cancel do not write"):done();return
-	if not ck(click("全攻型") and click("确认 · 写入存档") and not click("确认 · 写入存档") and not click("全攻型"),"actual commit once, no points left for double-spend"):done();return
+	if not ck(click("全攻型") and click("确认分配 2 点") and not click("确认分配 2 点") and not click("全攻型"),"actual commit once, no points left for double-spend"):done();return
 	var after=disk().profile
 	ck(g._arr(after.hero_training.alloc)==[0,0,2,0,0] and after.gold==before.gold and after.xp==before.xp and g.status(after).fixed==g.status(before).fixed,"two free points to attack, fixed points and currency unchanged")
 	var v1=compare_first_hit(before);var v2=compare_first_hit(after)

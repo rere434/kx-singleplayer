@@ -23,6 +23,8 @@ var command_art=preload("res://app/art/skill_command_art.gd").new()
 var modes:="order"
 var chosen:=""
 var actions:Array=[]
+var action_display:Dictionary={}
+var action_hotkeys:Dictionary={}
 var snap:Dictionary={}
 var auto_on:=false
 var execution_until:=0
@@ -48,12 +50,15 @@ var textures:Dictionary={}
 var ext_count:=0
 var summary:Label
 var temper_summary:Label
-var skill_picker:OptionButton
+var skill_picker:SkillOption
 var target_picker:OptionButton
 var manual:VBoxContainer
 var ftr:HBoxContainer
 var fallback_bg:Panel
 var god_power_meter
+const SlotButton=preload("res://app/source_slot_button.gd")
+const SkillOption=preload("res://app/source_skill_option.gd")
+const SkillDetail=preload("res://app/battle_skill_detail.gd")
 const JADE=Color("#bdffef")
 const PALE=Color("#f1fcff")
 const RIM=Color("#5788a1")
@@ -81,7 +86,7 @@ func image_for(stem:String)->Texture2D:
 	var result=ImageTexture.create_from_image(im.get_region(rc));textures[stem]=result;ext_count+=1;return result
 
 func button(parent:Control,t:String,cb:Callable,stem:="",hint:="",disabled_now:=false)->Button:
-	var b=Button.new();b.text=t;b.accessibility_name=t;b.tooltip_text=hint;b.disabled=disabled_now;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	var b=SlotButton.new();b.text=t;b.accessibility_name=t;b.tooltip_text=hint;b.disabled=disabled_now;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size",14);b.add_theme_stylebox_override("normal",flat(BLUE,RIM));b.add_theme_stylebox_override("hover",flat(Color("#285976"),JADE));b.add_theme_stylebox_override("pressed",flat(Color("#143046"),JADE))
 	b.add_theme_stylebox_override("disabled",flat(Color("#283744"),Color("#4f6570")));b.add_theme_color_override("font_color",PALE)
 	if not stem.is_empty():
@@ -141,7 +146,7 @@ func setup(root_path:String)->void:
 	summary=tag("",16,Color("#fff2af"));summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(summary)
 	temper_summary=tag("",13,Color("#fff2af"));temper_summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;temper_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;add_child(temper_summary)
 	manual=VBoxContainer.new();manual.add_theme_constant_override("separation",4);menu.add_child(manual)
-	skill_picker=OptionButton.new();skill_picker.name="CommandPicker";manual.add_child(skill_picker)
+	skill_picker=SkillOption.new();skill_picker.name="CommandPicker";manual.add_child(skill_picker)
 	target_picker=OptionButton.new();target_picker.name="TargetPicker";manual.add_child(target_picker)
 	var apply=button(manual,"施放所选技能",func():submit.emit(),"","执行列表中当前选择的合法行动");apply.name="CommitFromList"
 	resized.connect(layout);layout();open_mode("order")
@@ -160,27 +165,20 @@ func open_mode(next:String):
 	wipe_dynamic();manual.visible=next=="list"
 	var title=tag({"catch":"收服 · 点击场上目标或名称","magic":"法术  /  选择招式","aim":"选定目标","assist":"辅助指令","escape":"离开本场？","list":"指令列表"}.get(next,""),15,JADE);menu.add_child(title);menu.move_child(title,0)
 	if next=="magic":
+		_read_bound_skill_keys()
 		spell_history.display_recent(self)
-		var hot={}
-		if is_instance_valid(skill_key_owner) and skill_key_owner.sim!=null and skill_key_owner.sim.actor=="hero1" and skill_key_owner.sim.yuan_active=="hero":
-			var record=preload("res://game/role_emote_shortcuts.gd").state(skill_key_owner.profile)
-			if record.ok:
-				for n in range(1,9):
-					var ref=record.slots.get(str(n))
-					if preload("res://game/learned_skill_shortcut.gd").canonical(ref):
-						if not hot.has(ref.id):hot[ref.id]=[]
-						hot[ref.id].append("F"+str(n))
+		var hot=action_hotkeys
 		for a in actions:
 			var k=str(a.id)
 			if k in ["defend","attack","protect","switch_pos","change_weapon"]:continue
 			var caption="%s　·　%d 法力"%[a.name,a.cost]
 			if int(a.get("gp_cost",0))>0:caption+=" / %d 神力"%int(a.gp_cost)
 			var item=menu_button(caption,choose.emit.bind(k),str(a.get("description","")),not a.enabled);item.set_meta("skill_id",k)
-			if hot.has(k):
-				item.tooltip_text+="\n快捷位 "+"/".join(hot[k])+" · 只选招，仍须点目标";item.set_meta("bound_skill_keys",hot[k])
+			if hot.has(k):item.set_meta("bound_skill_keys",hot[k])
 			var skill_icon=command_art.lookup(k,0 if a.enabled else 1)
 			if skill_icon!=null:
 				item.icon=skill_icon;item.add_theme_constant_override("icon_max_width",23);item.set_meta("original_skill_icon",true)
+			decorate_skill(item,a,skill_icon)
 		if menu.get_child_count()==2:menu.add_child(tag("当前没有可施放的法术",13,PALE))
 	elif next=="assist":
 		var row=HBoxContainer.new();row.add_theme_constant_override("separation",8);menu.add_child(row)
@@ -244,8 +242,33 @@ func arm(id:String):
 	chosen=id;open_mode("aim")
 func cancel_command():
 	open_mode("order");cancelled.emit()
-func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true):
-	snap=snapshot;actions=opts;auto_on=auto
+func decorate_skill(b:Button,a:Dictionary,img:Texture2D=null,extra:String="")->void:
+	if not b.has_method("bind_slot") or a.is_empty():return
+	var k=str(a.get("id",""))
+	var data=SkillDetail.payload(a,snap,action_display.get(k,{}),img,action_hotkeys.get(k,[]),extra)
+	b.bind_slot(data)
+	b.tooltip_text=SkillDetail.as_text(data)
+func decorate_cached_skill(b:Button,k:String,img:Texture2D=null,extra:String="")->void:
+	for a in actions:
+		if str(a.get("id",""))==k:decorate_skill(b,a,img,extra);return
+func clear_list_details()->void:skill_picker.clear_details()
+func bind_list_skill(i:int,a:Dictionary)->void:
+	var k=str(a.get("id",""));var img=command_art.lookup(k,0 if a.get("enabled",false) else 1)
+	skill_picker.bind_item_detail(i,SkillDetail.payload(a,snap,action_display.get(k,{}),img,action_hotkeys.get(k,[])))
+	# Keep native popup text/keyboard behavior. Icon is from this exact original section.
+	if img!=null:skill_picker.set_item_icon(i,img)
+func _read_bound_skill_keys()->void:
+	action_hotkeys.clear()
+	if not is_instance_valid(skill_key_owner) or skill_key_owner.sim==null or snap.get("actor")!="hero1" or skill_key_owner.sim.yuan_active!="hero":return
+	var record=preload("res://game/role_emote_shortcuts.gd").state(skill_key_owner.profile)
+	if not record.ok:return
+	for n in range(1,9):
+		var ref=record.slots.get(str(n))
+		if preload("res://game/learned_skill_shortcut.gd").canonical(ref):
+			if not action_hotkeys.has(ref.id):action_hotkeys[ref.id]=[]
+			action_hotkeys[ref.id].append("F"+str(n))
+func sync(snapshot:Dictionary,opts:Array,auto:bool,reset:bool=true,notes:Dictionary={}):
+	snap=snapshot;actions=opts;auto_on=auto;action_display=notes.duplicate(true);_read_bound_skill_keys()
 	if is_instance_valid(god_power_meter):god_power_meter.sync(snapshot)
 	if reset:open_mode("order")
 	badge.text="";var active_name=""

@@ -186,7 +186,7 @@ func overview_row(panel)->Dictionary:
 	var title="原修真主线 6131–6132"
 	var goal="本人正式Lv15后，仙隐引路仙子→百灵山灵隐道人→灵泉收集→回交。未核地形不可领奖。"
 	if phase>0:goal="现有本机任务收据（打开窗口核实） · "+K.TITLES[phase]
-	return panel._r("cultivation_story",title,cat,"原任务 · 本机有限合同","原两任务实际NPC/任务瓶/固定两饰品；原路线不互签仍可显式开启独立本机行旅。",goal,"原1000+5000经验、3000+3000金币、四件原饰品；本机折算/现场确认。","centercity03","打开原修真主线","原图缺失与原R门未核都标注；没有自动传送或越过前置。")
+	return panel._r("cultivation_story",title,cat,"原任务 · 本机有限合同","原两任务实际NPC/任务瓶/固定两饰品；原路线不互签仍可显式开启独立本机行旅。",goal,"原1000+5000经验、3000+3000金币、四件原饰品；本机折算/现场确认。","","沿当前原任务路线" if phase!=5 else "","原图缺失与原R门未核都标注；没有自动传送或越过前置。")
 func _process(dt:float):
 	if worker!=null and not worker.is_alive():
 		var result=worker.wait_to_finish();worker=null;scanning=false

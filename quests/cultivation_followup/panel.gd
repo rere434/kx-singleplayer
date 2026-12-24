@@ -170,7 +170,7 @@ func cross():
 	note="实际独立本机转场完成，仍须原NPC/目标现场。" if rules.travel_confirm(app.profile,world) else "转场资料、角色或实际站位变化；未提交。"
 	refresh()
 func overview_row(o)->Dictionary:
-	return o._r("cultivation_followup","原修真后段（6133–6142）","guide","原任务 · 条件性","本人真实6132后，按原任务顺序收集独立任务物、交接及原奖。6141原来源冲突严格锁。","原图百灵山/晶霞洞及实际原狐、龙女、熊；缺件不借。","6133原10星狐（单机基础数值可配），其余原任务奖励照实；本机原体战/行旅明确开启。")
+	return o._r("cultivation_followup","原修真后段（6133–6142）","guide","原任务 · 条件性","本人真实6132后，按原任务顺序收集独立任务物、交接及原奖。6141原来源冲突严格锁。","原图百灵山/晶霞洞及实际原狐、龙女、熊；缺件不借。","6133原10星狐（单机基础数值可配），其余原任务奖励照实；本机原体战/行旅明确开启。","","核对并走向当前原目标")
 func _process(dt):
 	if worker!=null and not worker.is_alive():
 		var r=worker.wait_to_finish();worker=null;_ready_source(r)

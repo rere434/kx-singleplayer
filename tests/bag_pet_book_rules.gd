@@ -20,16 +20,20 @@ func test():
 	ck(scene.cards[who].get_meta("birth_uid")==uid and scene.cards[other].get_meta("birth_uid")!=uid and scene.cards[who].text.contains(uid.right(10)),"visible labels distinguish same species")
 	ck(scene.looks.get("402700")=="537" and scene.faces.get("face537")=="data/eudemonface/00482.dds" and scene.cards[who].icon!=null,"original face537 resolves to truly loaded 00482.dds")
 	ck(scene.portrait({"type_id":"unmapped"})==null,"unmapped actor no borrowed bitmap")
-	ck(scene.accept.disabled and scene.token==0 and p==original,"opening real bag panel makes no purchase")
-	scene.select(who,p.pets[other].birth6.uid);ck(scene.accept.disabled and scene.token==0,"replaced body UID denied")
-	scene.cards[who].pressed.emit();ck(scene.choice==who and scene.token>0 and not scene.accept.disabled and scene.hint.text.contains(uid.right(10)) and p==original,"preview includes exact UID no write")
-	scene.accept.pressed.emit();ck(scene.accept.disabled and scene.token==0 and p==original and scene.hint.text.contains("失败"),"failed writer retains stock and recipient unmodified")
-	scene.cards[other].pressed.emit();scene.cards[who].pressed.emit();ck(scene.choice==who and p==original,"reselect cancels prior sibling preview")
+	ck(scene.accept.disabled and not scene.accept.visible and scene.token==0 and p==original,"opening and hover data do not purchase or learn")
+	var old_card=scene.cards[who];var old_generation=scene.revision
+	scene.select(who,p.pets[other].birth6.uid);ck(scene.accept.disabled and scene.token==0 and p==original,"replaced body UID denied")
+	scene.cards[who].pressed.emit();ck(scene.accept.disabled and scene.token==0 and p==original and scene.hint.text.contains("失败"),"one ordinary click invokes actual failed writer; retains stock and recipient")
 	scene.writer=func(_x):return {"ok":true}
-	p.gold+=1;scene.accept.pressed.emit();ck(p.inventory[ID]==1 and p[B.KEY].tickets[fresh].recipient=="" and scene.accept.disabled,"stale quote rejects without loss");p.gold=original.gold
-	scene.cards[who].pressed.emit();scene.cancel_btn.pressed.emit();ck(scene.closed and p==original,"cancel retains entire profile");await process_frame
-	scene=Pick.new();root.add_child(scene);scene.open(p,ID,path,l,null,func(_x):return {"ok":true});scene.cards[who].pressed.emit();scene.accept.pressed.emit()
-	ck(scene.closed and p.pets[who][B.MARK][ID]==fresh and p[B.KEY].tickets[fresh].recipient==uid and not p.inventory.has(ID),"exact pre-existing purchase consumed once for originally selected hatched body")
+	old_card.pressed.emit();ck(p==original and scene.revision!=old_generation,"queued stale ID/epoch callback after refresh cannot learn")
+	scene.sku="2000041";ck(scene.needs_review(),"expensive special book retains one review");scene.sku=ID
+	ck(not scene.needs_review(),"ordinary held25 direct")
+	scene.cancel_btn.pressed.emit();ck(scene.closed and p==original,"cancel before click retains entire profile");await process_frame
+	scene=Pick.new();root.add_child(scene);scene.open(p,ID,path,l,null,func(_x):return {"ok":true})
+	var selected=scene.cards[who];var unused_generation=scene.revision
+	scene.cards[who].pressed.emit()
+	ck(scene.closed and p.pets[who][B.MARK][ID]==fresh and p[B.KEY].tickets[fresh].recipient==uid and not p.inventory.has(ID),"one explicit ordinary avatar click consumes exact pre-owned book once")
+	var after_=p.duplicate(true);selected.pressed.emit();scene.select(who,uid,unused_generation);ck(p==after_,"same callback replay and closed window cannot bind again")
 	ck(p.pets[other]==original.pets[other] and p.pets.starter==original.pets.starter and Mall.ledger(p)==Mall.ledger(original) and p.gold==original.gold and p.wins==original.wins,"other two same-species and old payments/achievements untouched")
 	var after=p.duplicate(true);scene.submit();ck(p==after,"double confirmation does not rebind another UID")
 	await process_frame;scene=Pick.new();root.add_child(scene);scene.open(p,ID,path,l,null,func(_x):return {"ok":true});ck(scene.cards.is_empty() and scene.accept.disabled,"used item no more choices or confirmation");scene.free()

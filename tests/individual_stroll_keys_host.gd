@@ -11,8 +11,8 @@ func bind_current(slot:int)->bool:
 	choose(slot,b.PET_OPTION)
 	var i=b.choice.selected
 	if i<0 or b.choice.is_item_disabled(i) or b.choice.get_item_metadata(i).get("uid")!=s.birth_uid:return false
-	b.apply.pressed.emit();if b.pending.is_empty():return false
-	b.apply.pressed.emit();b.cancel.pressed.emit();return Keys.state(ui.profile).slots.get(str(slot),{}).get("uid")==s.birth_uid
+	b.apply.pressed.emit();if not b.pending.is_empty():return false
+	b.cancel.pressed.emit();return Keys.state(ui.profile).slots.get(str(slot),{}).get("uid")==s.birth_uid
 func bank():
 	if not click("幻兽与装备") or not click("公共幻兽仓库"):return null
 	return ui.body.get_node_or_null("CityPetKeeper")

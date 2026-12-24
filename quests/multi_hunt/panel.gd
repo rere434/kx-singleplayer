@@ -1,4 +1,5 @@
 extends Node
+const Interaction=preload("res://app/interaction_policy.gd")
 const Q=preload("res://quests/multi_hunt/quest.gd")
 const S=preload("res://quests/multi_hunt/source.gd")
 const Link=preload("res://quests/local_routes/desert_story_link.gd")
@@ -161,7 +162,10 @@ func navigate()->void:
 		return
 	if w.map!=dest:
 		pending={"id":selected,"from":w.map,"to":dest,"cell":w.cell.duplicate(),"source":app.source,"slot":app.SLOT}
-		confirm.dialog_text="前往原物理图 "+dest+"，不代领/不自动计数，也不是原服传送。";confirm.popup_centered(Vector2i(440,155));return
+		var review=Interaction.review("none",0,["ordinary_transfer"])
+		if review.confirm:confirm.dialog_text="前往原物理图 "+dest+"，不代领/不自动计数，也不是原服传送。 "+review.reason;confirm.popup_centered(Vector2i(440,155))
+		else:_transfer()
+		return
 	if q.route(world,app.profile):
 		routing=selected if s.mode!="hunt" else "";win.hide()
 		if s.mode=="hunt":app.tell("到原目标格后再打开此页，确认实际挑战。")
@@ -195,7 +199,8 @@ func action()->void:
 	if r.ok:contacted=false
 	refresh()
 func overview_row(o)->Dictionary:
-	return o._r("multi_hunt","洞外仙原循环（2条）","guide","原任务 · 条件适配","3558荧光猫和保镖鸡各20；3559鲶鱼精20。分别验证实际原怪及原受领场景。","缺原图时仅展示源证明，不领取。","按原表单机比例折算人物经验，元婴不发。")
+	var s=_state();var ready=selected!="" and s.get("ok",false) and s.get("blocked","")==""
+	return o._r("multi_hunt","洞外仙原循环（2条）","guide","原任务 · 条件适配","3558荧光猫和保镖鸡各20；3559鲶鱼精20。分别验证实际原怪及原受领场景。",("当前所选 #"+selected+"，仍需实际原域/到站。") if ready else "缺原图时仅展示源证明，不领取。","按原表单机比例折算人物经验，元婴不发。","","走向所选原任务" if ready else "")
 func _process(dt):
 	if worker!=null and not worker.is_alive():
 		var result=worker.wait_to_finish();worker=null;_ready_read(result)

@@ -21,9 +21,11 @@ func run():
 		for j in f.choice.item_count:
 			if f.choice.get_item_metadata(j)==ref:ix=j;break
 		if not ck(ix>=0 and f.win.visible,"real field preferences offer learned source title"):done();return
-		f.choice.select(ix);var sha=FileAccess.get_sha256(SLOT);f.apply.pressed.emit()
-		if not ck(not f.pending.is_empty() and FileAccess.get_sha256(SLOT)==sha,"preparing a binding writes nothing"):done();return
-		f.apply.pressed.emit();f.shut()
+		var sha=FileAccess.get_sha256(SLOT);f.choice.select(ix)
+		if not ck(f.pending.is_empty() and FileAccess.get_sha256(SLOT)==sha,"choosing the learned row writes nothing"):done();return
+		f.apply.pressed.emit()
+		if not ck(f.pending.is_empty() and FileAccess.get_sha256(SLOT)!=sha,"one explicit binding saves actual learned reference"):done();return
+		f.shut()
 	else:
 		if not ck(f.label_for(Keys.state(ui.profile).slots,2)=="战斗·御剑术","separate cold process restored exact original title and owner"):done();return
 	var st=Keys.state(disk().profile)

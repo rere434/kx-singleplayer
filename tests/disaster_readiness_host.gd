@@ -29,7 +29,7 @@ func visit_report(expected:int,goals:bool,source_check:bool=false)->bool:
 	if source_check:
 		var begin=dlg.find_child("DisasterBeginDisabled",true,false)
 		if not ck(begin!=null and begin.disabled and press(dlg.check_btn) and dlg.result.ok and dlg.result.quest_rows.size()==19 and not dlg.result.startable and dlg.report.text.contains("map/map/taken03.dmap"),"actual report button, original source rows but disabled challenge"):return false
-		evidence.append({"maps":dlg.result.maps,"quest_rows":dlg.result.quest_rows.size(),"real_icon":panel().find_child("OpenDisasterPreparation",true,false).icon!=null})
+		evidence.append({"maps":dlg.result.maps,"quest_rows":dlg.result.quest_rows.size(),"real_icon":panel().find_child("OpenFormalAscension",true,false).icon!=null})
 	if not ck(raw==FileAccess.get_file_as_bytes(SLOT),"readiness inspection is read only"):return false
 	dlg.get_ok_button().pressed.emit();await process_frame
 	return ck(click("返回人物") and click("返回探索"),"leave readiness and return actual map")

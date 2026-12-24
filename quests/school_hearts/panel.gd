@@ -164,4 +164,8 @@ func overview_row(o)->Dictionary:
 	var d=H.inspect(app.profile);var phase=int(d.get("record",{}).get("phase",0));var s=H.school(app.profile)
 	var validated=rules.status(app.profile)
 	var cat="done" if validated.get("ok",false) and phase==4 else ("active" if phase>0 and not d.is_empty() else ("available" if validated.get("ok",false) and validated.blocked=="" else "check"))
-	return o._r("school_hearts","师门的教诲 · 50级",cat,"原任务 · 本机实物合同","六门各自导师与传令使；真实原地表及到场后才发心包。", "原"+(H.quest_id(s,phase>=2) if s>0 else "50级")+" · 到原NPC，真实兑换后回传令使。", "原300／750经验，各1份心包→5心；本机折算经验与明确最低代币定价。",S.physical(S.BRANCH[s][0]) if S.BRANCH.has(s) else "","打开师门任务","原望月3880前置未核，第二段严格锁；原图不齐不代办。")
+	var dest=""
+	if s>0 and phase<2:dest=S.physical(S.BRANCH[s][0])
+	elif validated.get("ok",false) and validated.get("target",{}).has("map") and validated.target.map!=S.CITY.map:dest=S.physical(validated.target.map)
+	var route="走向当前原NPC" if s>0 and phase<4 else ""
+	return o._r("school_hearts","师门的教诲 · 50级",cat,"原任务 · 本机实物合同","六门各自导师与传令使；真实原地表及到场后才发心包。", "原"+(H.quest_id(s,phase>=2) if s>0 else "50级")+" · 到原NPC，真实兑换后回传令使。", "原300／750经验，各1份心包→5心；本机折算经验与明确最低代币定价。",dest,route,"原望月3880前置未核，第二段严格锁；原图不齐不代办。")

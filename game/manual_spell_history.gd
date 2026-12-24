@@ -76,6 +76,7 @@ func display_recent(h):
 		var b=h.button(box,x.spell,h.choose.emit.bind(x.id),"",tip,not x.can_select);b.set_meta("recent_spell_id",x.id)
 		var img=h.command_art.lookup(x.id,0 if x.can_select else 1)
 		if img!=null:b.icon=img;b.text="";b.accessibility_name=x.spell;b.add_theme_constant_override("icon_max_width",24)
+		if h.has_method("decorate_cached_skill"):h.decorate_cached_skill(b,x.id,img,"最近实际施放："+x.spell+"。点这里仅选择法术，不扣法力；可手选新目标。")
 func display_confirmation(h):
 	if not is_instance_valid(h.skill_key_owner):return
 	var x=offer(h.skill_key_owner.sim,h.chosen)

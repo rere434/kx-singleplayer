@@ -84,8 +84,8 @@ func _label(px:int,col:Color=TEXT)->Label:
 func _style(bg:Color,edge:Color,r:int=5)->StyleBoxFlat:
 	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=edge;s.set_border_width_all(1);s.set_corner_radius_all(r)
 	s.content_margin_left=5;s.content_margin_right=5;s.content_margin_top=2;s.content_margin_bottom=2;return s
-func _button(t:String,act:Callable)->Button:
-	var b=Button.new();b.text=t;b.focus_mode=Control.FOCUS_NONE;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+func _button(t:String,act:Callable,detail_card:=false)->Button:
+	var b=preload("res://app/source_slot_button.gd").new() if detail_card else Button.new();b.text=t;b.focus_mode=Control.FOCUS_NONE;b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size",13);b.add_theme_color_override("font_color",TEXT)
 	b.add_theme_stylebox_override("normal",_style(Color("#392b2af2"),Color("#a4875e")));b.add_theme_stylebox_override("hover",_style(Color("#71513c"),GOLD))
 	b.add_theme_stylebox_override("pressed",_style(Color("#836345"),MINT));b.pressed.connect(act);return b
@@ -109,9 +109,21 @@ func _skin_load()->void:
 			portrait_table[str(f[0])]=str(ftable.get("face"+str(int(f[79])),""))
 func _subbutton(p:Control,t:String,tip:String,cb:Callable,x:int,y:int,ww:int,hh:int)->Button:
 	var b=_button(t,cb);p.add_child(b);_bounds(b,x,y,ww,hh);b.tooltip_text=tip;return b
+static func original_pet_key(root_:String)->bool:
+	var path=preload("res://runtime/local_path.gd").file(root_,"ini/HotKeySetting.ini")
+	if path=="" or FileAccess.get_size(path)>65536:return false
+	var sec="";var sections=0;var keys=0;var value=""
+	for raw in FileAccess.get_file_as_bytes(path).get_string_from_ascii().split("\n",false):
+		var ln=raw.strip_edges().to_upper()
+		if ln.begins_with("[") and ln.ends_with("]"):
+			sec=ln
+			if sec=="[EUDEMON]":sections+=1
+		elif sec=="[EUDEMON]" and ln.begins_with("KEY="):keys+=1;value=ln.trim_prefix("KEY=").replace(" ","")
+	return sections==1 and keys==1 and value=="ALT,P"
+var pet_key_verified=false
 func setup(app,world)->void:
 	name="ExplorationHUD";host=app;w=world;mouse_filter=Control.MOUSE_FILTER_IGNORE
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT);_skin_load()
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT);_skin_load();pet_key_verified=original_pet_key(w._root)
 	# Each click maps to a real playable operation. No fake social / currency / combat bars.
 	dock_block.name="LocalActivityDock";dock_block.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(dock_block)
 	dock_toggle=_button("‹",_toggle_dock);dock_toggle.tooltip_text="收起／展开本地动态（没有网络聊天）";add_child(dock_toggle)
@@ -128,7 +140,7 @@ func setup(app,world)->void:
 		var identity=preload("res://game/role_creation.gd").get_role(host.profile)
 		if not identity.is_empty() and not host.block_save:
 			rows.append(["本门修习","查看本门已学、可学阶数和银两；仅确认后扣款","Main_SkillTreeBtn","术",host.school_page])
-		rows.append(["捕兽与出征","查看幻兽、捕兽、设置出征","","捕",host.capture_page])
+		rows.append(["捕兽与出征","查看幻兽、捕兽、设置出征"+(" [Alt+P]" if pet_key_verified else ""),"","捕",host.capture_page])
 		if not host.training and not host.block_save:rows.append(["幻兽官职","任命或解除真实持有幻兽","Main_PetOfficialBtn","官",host.pet_offices_page])
 		rows.append(["幻兽宝典","查询本机导入的幻兽宝典","Main_MonsterhandbookBtn","典",host.codex])
 		rows.append(["任务","打开任务手册 [Alt+Q]","Main_TaskBtn","笺",func():quest_journal_requested.emit();w.quest_journal_requested.emit()])
@@ -140,7 +152,7 @@ func setup(app,world)->void:
 		daily_guide=preload("res://world/daily_guide_host.gd").new();add_child(daily_guide);daily_guide.setup(self,w,host)
 		rows.append(["今日推荐","原综合信息：今日已接玩法、等级建议、旧活动时刻与日领状态","Info_TodayCommendBtn","荐",daily_guide.toggle])
 	for row in rows:
-		var b=_button(str(row[0]),row[4]);b.name="Action"+str(bottom.size());b.tooltip_text=row[1];b.alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var b=_button(str(row[0]),row[4],true);b.name="Action"+str(bottom.size());b.tooltip_text=row[1];b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.add_theme_font_size_override("font_size",12);b.add_theme_color_override("font_color",Color.TRANSPARENT);b.add_theme_color_override("font_hover_color",Color.TRANSPARENT);b.add_theme_color_override("font_pressed_color",Color.TRANSPARENT)
 		shelf.add_child(b)
 		var glyph=TextureRect.new() if skin.has(row[2]) else _label(16,GOLD);b.add_child(glyph);glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -363,6 +375,11 @@ func _input(e:InputEvent)->void:
 	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened) or (is_instance_valid(daily_guide) and daily_guide.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return
+	if e.keycode==KEY_P and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed:
+		var pet_focus=get_viewport().gui_get_focus_owner()
+		if pet_key_verified and not host.training and not host.block_save and host.screen=="world" and host.world_view==w and not (pet_focus is LineEdit or pet_focus is TextEdit) and not get_viewport().gui_is_dragging() and not (is_instance_valid(field_keys) and field_keys.win.visible):
+			get_viewport().set_input_as_handled();host.capture_page(2)
+		return
 	if e.keycode>=KEY_F1 and e.keycode<=KEY_F8:
 		if host.screen!="world" or host.world_view!=w:return
 		var focus=get_viewport().gui_get_focus_owner()

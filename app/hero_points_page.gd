@@ -29,6 +29,7 @@ var before:Dictionary={}
 var live:Dictionary={}
 var notice=""
 var busy=false
+var reset_draft=false
 var main_row:HBoxContainer
 var info_card:PanelContainer
 var right_card:PanelContainer
@@ -52,6 +53,7 @@ var school_row:HBoxContainer
 var mode_row:HBoxContainer
 var buttons_minus:Array=[]
 var buttons_plus:Array=[]
+var buttons_fill:Array=[]
 var fixed_labels:Array=[]
 var free_labels:Array=[]
 var values:Array=[]
@@ -144,9 +146,10 @@ func _build()->void:
 		var frame=TextureRect.new();frame.name="Frame";frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;frame.stretch_mode=TextureRect.STRETCH_SCALE;frame.mouse_filter=Control.MOUSE_FILTER_IGNORE;box.add_child(frame);frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var a=_lab(box,"0",15,GOLD);a.name="Number";a.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);a.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;a.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;values.append(a)
 		var pl=_btn(row,"+",_bump.bind(i,1));pl.name="Plus"+str(i);pl.tooltip_text="为"+str(NAMES[i])+"增加 1 个自由点";pl.custom_minimum_size=Vector2(28,26);buttons_plus.append(pl);row.move_child(box,3);row.move_child(pl,4)
+		var all=_btn(row,"全加",_fill_points.bind(i));all.name="Fill"+str(i);all.tooltip_text="把尚未分配的余点全部添加至本次草案，仍须确认。";all.custom_minimum_size=Vector2(43,26);buttons_fill.append(all)
 	pending_row=_h(body);reset=_btn(pending_row,"重新分配",_reset_clicked);_gap(pending_row);operation=_lab(body,"",14,CYAN,true)
 	result_note=_lab(body,"",14,LIGHT,true)
-	var actions=_h(body);_gap(actions);undo=_btn(actions,"取消",_cancel);advance=_btn(actions,"预览",_advance);advance.name="PreviewOrConfirm"
+	var actions=_h(body);_gap(actions);undo=_btn(actions,"取消",_cancel);advance=_btn(actions,"确认分配",_advance);advance.name="ConfirmPointDraft"
 	art_note=_lab(body,"",12,MUTED,true)
 func _fit()->void:
 	if not is_instance_valid(info_card):return
@@ -173,7 +176,7 @@ func _load_art()->void:
 		values[i].add_theme_color_override("font_color",Color("#42271c") if fr!=null else GOLD)
 	art_note.text="原加减按钮与数值框 · 本地重排" if (fr!=null and pl!=null and mi!=null) else "本机原控件不齐，使用文字按钮；功能相同。"
 func _clear()->void:
-	op="";args={};quoted={};before={};delta=[0,0,0,0,0]
+	op="";args={};quoted={};before={};delta=[0,0,0,0,0];reset_draft=false
 func _cancel()->void:
 	_clear();notice="已取消，存档没有变化。";_refresh(true)
 func _has_pending()->bool:
@@ -194,19 +197,23 @@ func _mode_changed(i:int)->void:
 	if busy:return
 	mode_draft="manual" if i==1 else "auto";_clear();notice="";_refresh()
 func _bump(i:int,by:int)->void:
-	if busy or not quoted.is_empty() or not bool(live.get("enabled",false)) or live.get("mode","")!="manual" or mode_draft!="manual":return
-	if by>0 and _sum_delta()>=int(live.get("reserve",0)):return
-	delta[i]=maxi(0,int(delta[i])+by);op="";args={};notice="";_refresh()
+	if busy or reset_draft or not bool(live.get("enabled",false)) or live.get("mode","")!="manual" or mode_draft!="manual":return
+	if by>0:by=mini(by,int(live.get("reserve",0))-_sum_delta())
+	if by==0:return
+	delta[i]=maxi(0,int(delta[i])+by);notice="";_refresh()
+func _fill_points(i:int)->void:
+	_bump(i,maxi(0,int(live.get("reserve",0))-_sum_delta()))
 func _reset_clicked()->void:
 	if busy or not bool(live.get("enabled",false)):return
-	_clear();mode_draft=live.get("mode","auto");notice="";_quote("reset",{})
+	_clear();mode_draft=live.get("mode","auto");reset_draft=true;notice="";_refresh()
 func _refresh(sync_mode:bool=false)->void:
 	if not built:return
 	live=_current();var valid=bool(live.get("ok",false));var active=bool(live.get("enabled",false))
 	if bool(live.get("school_locked",false)):school_id=int(live.get("school",school_id))
 	if sync_mode and active:school_id=int(live.get("school",1));mode_draft=str(live.get("mode","auto"))
 	modes.select(1 if mode_draft=="manual" else 0)
-	var view:Dictionary=quoted.get("view",live);var locked=not quoted.is_empty();var free=int(live.get("reserve",0));var edits=_sum_delta()
+	_sync_preview(valid,active)
+	var view:Dictionary=quoted.get("view",live);var shows=not quoted.is_empty();var locked=reset_draft;var free=int(live.get("reserve",0));var edits=_sum_delta()
 	school.clear();var which=0;var sc:Dictionary={}
 	for item in live.get("schools",[]):
 		if not item is Dictionary:continue
@@ -218,7 +225,7 @@ func _refresh(sync_mode:bool=false)->void:
 	var weights:Array=sc.get("weights",[]);var vals=[]
 	for w in weights:vals.append(str(w))
 	description.text="生／法／攻／防／敏 推荐比： "+(" : ".join(vals) if not vals.is_empty() else "未提供")
-	reserve_label.text="尚余 %d 点"%int(view.get("reserve",free)) if locked else ("尚余 %d 点"%maxi(0,free-edits) if active else "尚未启用")
+	reserve_label.text="尚余 %d 点"%int(view.get("reserve",free)) if shows else ("尚余 %d 点"%maxi(0,free-edits) if active else "尚未启用")
 	var gifts=int(live.get("draught_points",0));var achievements=int(live.get("achievement_points",0));var all_points=int(live.get("earned",0));var practice=int(live.get("practice_points",0))
 	earned.text=("等级累计 %d · 成就 +%d · 永久丹 +%d · 历练 +%d · 自由点共 %d"%[all_points-achievements-gifts-practice,achievements,gifts,practice,all_points]) if active and practice>0 else ("等级累计 %d · 成就 +%d · 永久丹 +%d · 自由点共 %d"%[all_points-achievements-gifts,achievements,gifts,all_points]) if active and (gifts+achievements)>0 else ("从基线升级累计 %d 自由点 · 固定点不能重置"%all_points if active else "只作用于第一主角；选模板不入派、不学新技能。")
 	if live.get("legacy_template",false):earned.text+=" · 早期存档的自选模板，保留原投入。"
@@ -228,18 +235,18 @@ func _refresh(sync_mode:bool=false)->void:
 		fixed_labels[i].text=str(_num(view,"fixed",i));free_labels[i].text=str(_num(live,"alloc",i))
 		sheet_values[i].text="%+d"%_num(view,"bonus",i)
 		sheet_pips[i].text=str(_num(view,"alloc",i)+_num(view,"fixed",i))
-		var d:int=(_num(view,"alloc",i)-_num(live,"alloc",i)) if locked else int(delta[i]);values[i].text=("%+d"%d) if d else "0"
-		buttons_minus[i].disabled=not manual or int(delta[i])<=0;buttons_plus[i].disabled=not manual or edits>=free
+		var d:int=(_num(view,"alloc",i)-_num(live,"alloc",i)) if shows else int(delta[i]);values[i].text=("%+d"%d) if d else "0"
+		buttons_minus[i].disabled=not manual or int(delta[i])<=0;buttons_plus[i].disabled=not manual or edits>=free;buttons_fill[i].disabled=not manual or edits>=free
 	var changed_mode=active and str(live.get("mode","auto"))!=mode_draft
 	var spent=bool(live.get("reset_today",false));var used_points=0
 	for n in live.get("alloc",[]):used_points+=int(n)
 	reset.disabled=not active or not valid or locked or spent or not used_points;reset.text="今日已重配" if spent else "免费重配 · 今日一次"
-	advance.text="确认 · 写入存档" if locked else ("预览启用" if not active else ("预览切换" if changed_mode else "预览分配"))
-	advance.disabled=not valid or busy or (not locked and active and edits==0 and not changed_mode)
-	undo.disabled=not(locked or edits or changed_mode or not notice.is_empty())
-	operation.text="预览中，尚未保存。确认后才生效。" if locked else ("自动升级分点；要自己点＋，先切手动并确认。" if active and mode_draft=="auto" else "＋／− 只改草案，不会即时扣点。")
+	advance.text="确认免费重配（每日一次）" if reset_draft else ("确认启用" if not active else ("确认切换配点模式" if changed_mode else "确认分配 %d 点"%edits))
+	advance.disabled=not valid or busy or not shows
+	undo.disabled=not(reset_draft or edits or changed_mode or not notice.is_empty())
+	operation.text="本页为即时预览，确认按钮才写入。"+(" 这次将使用当日一次的重配机会。" if reset_draft else (" 自动模式会分配余点；切换模式须先确认。" if mode_draft=="auto" else " ＋／−／全加均编辑草案。"))
 	if not valid:result_note.text=str(live.get("message","存档资料异常；未改动。"))
-	elif locked:result_note.text=str(quoted.get("message",""))+"   "+("只退回已分自由点；不会重置固定点，也不扣费。" if op=="reset" else "")
+	elif shows:result_note.text=(notice+"\n" if not notice.is_empty() else "")+str(quoted.get("message",""))+"   "+("只退回已分自由点；不会重置固定点，也不扣费。" if op=="reset" else "")
 	else:result_note.text=notice
 func _presets(shown:bool,can_pick:bool,free:int)->void:
 	preset_box.visible=shown
@@ -252,25 +259,31 @@ func _presets(shown:bool,can_pick:bool,free:int)->void:
 			var b=_btn(preset_grid,("推荐·" if r.recommended else "")+str(r.name),_pick_plan.bind(int(r.id)))
 			b.name="Plan"+str(r.id);b.tooltip_text="生命／法力／攻击／防御／敏捷 · 比例 "+" : ".join(r.weights.map(func(x):return str(int(x))))
 	for b in preset_grid.get_children():b.disabled=not can_pick
-	preset_label.text=("本门方案 · 点一项预览如何分配剩下的 %d 点"%free) if not recipes.is_empty() else "本机资料缺少完整的本门方案；可手动逐项分配。"
+	preset_label.text=("本门方案 · 预填本次全部 %d 点，可继续调整"%free) if not recipes.is_empty() else "本机资料缺少完整的本门方案；可手动逐项分配。"
 func _pick_plan(id:int)->void:
-	if busy or not quoted.is_empty() or mode_draft!="manual":return
-	_clear();_quote("preset",{"scheme":id})
-func _quote(action:String,data:Dictionary)->void:
-	if model==null or not model.has_method("preview"):return
+	if busy or reset_draft or mode_draft!="manual" or live.get("mode","")!="manual":return
+	var q:Dictionary=model.preview(profile.duplicate(true),"preset",{"scheme":id})
+	if not q.get("ok",false):
+		notice=str(q.get("message","方案不可用。"));_refresh();return
+	for i in NAMES.size():delta[i]=_num(q.view,"alloc",i)-_num(live,"alloc",i)
+	notice="已用本门推荐方案预填草案；可以继续用＋／−调整。";_refresh()
+func _sync_preview(valid:bool,active:bool)->void:
+	op="";args={};quoted={};before={}
+	if not valid or model==null or not model.has_method("preview"):return
+	var action="";var data={}
+	if reset_draft:action="reset"
+	elif not active:action="enable";data={"school":school_id,"mode":mode_draft}
+	elif mode_draft!=live.get("mode","auto"):action="mode";data={"mode":mode_draft}
+	elif _sum_delta()>0:action="assign";data={"points":delta.duplicate()}
+	if action.is_empty():return
 	var q:Dictionary=model.preview(profile.duplicate(true),action,data.duplicate(true))
 	if not q.get("ok",false) or not q.get("next_profile",null) is Dictionary or not q.get("view",null) is Dictionary:
-		quoted={};op="";notice=str(q.get("message","无法预览，未改动。"));_refresh();return
-	op=action;args=data.duplicate(true);quoted=q.duplicate(true);before=profile.duplicate(true);notice="";_refresh()
+		notice=str(q.get("message","无法预览，未改动。"));return
+	op=action;args=data;quoted=q.duplicate(true);before=profile.duplicate(true)
 func _advance()->void:
-	if busy or advance.disabled:return
-	if quoted.is_empty():
-		if not live.get("enabled",false):_quote("enable",{"school":school_id,"mode":mode_draft})
-		elif mode_draft!=live.get("mode","auto"):_quote("mode",{"mode":mode_draft})
-		else:_quote("assign",{"points":delta.duplicate()})
-		return
+	if busy or advance.disabled or quoted.is_empty():return
 	if profile!=before or not persist.is_valid():
-		_clear();notice="存档已变化或保存不可用。请重新预览，未写入。";_refresh(true);return
+		_clear();notice="存档已变化或保存不可用。请重新选择，未写入。";_refresh(true);return
 	var q:Dictionary=model.preview(profile.duplicate(true),op,args.duplicate(true))
 	if not q.get("ok",false) or not q.get("next_profile",null) is Dictionary or q.next_profile!=quoted.next_profile:
 		_clear();notice=str(q.get("message","预览已过期，请重新选择。"));_refresh(true);return

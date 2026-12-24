@@ -19,7 +19,7 @@ func run():
 		if arg.begins_with("--asset-root="):src=arg.trim_prefix("--asset-root=")
 	var book=Book.new();book.setup();var growth=Growth.new().setup(book)
 	var p:Dictionary=growth.new_profile()
-	var u=UI.new();root.add_child(u);u.profile_changed.connect(func():dirty+=1);u.back_requested.connect(func():backs+=1)
+	var u=UI.new();root.add_child(u);u.training_preview=true;u.profile_changed.connect(func():dirty+=1);u.back_requested.connect(func():backs+=1)
 	u.setup(p,growth,src);await process_frame
 	ck(dirty==0 and u.selected=="" and u.cells.size()==40 and u.cells.all(func(b):return b.disabled),"fresh empty inventory, no phantom rewards, 40 visible places")
 	ck(u.wear.disabled and u.clear_wear.disabled and u.detail.text.contains("战斗"),"use on empty blocked")
@@ -57,7 +57,8 @@ func run():
 	var restored=Disk.unpack_slot(Disk.read_json(tmp).value)
 	ck(restored.profile.equipped=="111010" and restored.world.leader==1 and restored.profile.inventory["111010"]==2,"reload JSON preserves exact gear count, wearer and world leader")
 	DirAccess.remove_absolute(tmp)
-	u.clear_wear.pressed.emit();sim.start(p,1)
+	u.clear_wear.pressed.emit();ck(p.equipped=="111010" and dirty==2 and u.clear_wear.disabled,"viewing second actor cannot unload first actor equipment")
+	u.names_switch.pressed.emit();u.clear_wear.pressed.emit();sim.start(p,1)
 	ck(p.equipped=="" and dirty==3 and sim.units.hero1.max_hp==base.max_hp and sim.units.hero1.max_mp==base.max_mp,"unequip restores baseline and consumes nothing")
 	var n:=dirty;p.inventory["999990"]=2;u.refresh();u.cells[2].pressed.emit();u.apply_wear()
 	ck(u.selected=="999990" and u.detail.text.contains("未接入") and u.wear.disabled and dirty==n,"unknown loot visible counted and inert")

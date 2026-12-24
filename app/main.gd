@@ -738,7 +738,7 @@ func capture_page(tab_index:int=0,individual:String="")->void:
 	if script==null or not script.can_instantiate():tell("捕兽面板未载入，本地存档没有变化。");return
 	shell("capture");var wrap=vbox(margin(panel(body),8),5)
 	var page=script.new();wrap.add_child(page);page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	page.profile_changed.connect(save);page.back_requested.connect(enter_world)
+	page.profile_changed.connect(save);page.back_requested.connect(enter_world);page.fusion_requested.connect(pet_page)
 	if book!=null and "native_traits" in book and "traits" in page:page.traits=book.native_traits
 	page.pet_arts=book.pet_arts;page.pet_core=book.pet_core
 	page.birth_ledger=growth.initials;page.persist_profile=_commit_mode_candidate.bind("capture",source)
@@ -1696,7 +1696,7 @@ func pick_battle_command(id:String)->void:
 	if screen!="battle" or not is_instance_valid(stage) or battle_presentation_blocked() or automated or sim.result!="" or str(sim.actor).begins_with("enemy"):return
 	for i in action_list.item_count:
 		if str(action_list.get_item_metadata(i))==id and not action_list.is_item_disabled(i):
-			action_list.select(i);update_targets()
+			action_list.select(i);action_list.call("refresh_selected_detail");update_targets()
 			if id in ["defend","switch_pos","change_weapon"]:take_turn();return
 			if id=="protect":preload("res://game/active_protect.gd").offer(sim)
 			var hud=stage.get_node("BattleHUD");hud.arm(id);stage.show_legal_targets(sim.targets(id));stage.highlight_target("")
@@ -1717,7 +1717,8 @@ func refresh_battle()->void:
 	var snap:Dictionary=sim.snapshot()
 	var expired_auto=automated and auto_round_ceiling>0 and sim.round_no>=auto_round_ceiling
 	if expired_auto:automated=false;auto_t.stop();auto_round_ceiling=0
-	var hud=stage.get_node("BattleHUD");hud.sync(snap,sim.actions(),automated);stage.show_legal_targets([])
+	var display_notes:Dictionary={};var opts=sim.actions(display_notes)
+	var hud=stage.get_node("BattleHUD");hud.sync(snap,opts,automated,true,display_notes);stage.show_legal_targets([])
 	if not bamboo_trial_session.is_empty() and sim.local_boss_armor_pct>0 and snap.result=="":
 		hud.summary.text="木甲 −%d%%直伤 · 击退酋长解除（单机）"%sim.local_boss_armor_pct if sim.wood_guard_active() else "单机木甲已解除 · 集火树妖"
 		hud.summary.tooltip_text="本机编排的首领机制；只降低即时直接伤害，不减独立流血。非官网技能。"
@@ -1733,7 +1734,7 @@ func refresh_battle()->void:
 	if sparring_backup.has("disaster_plan"):_refresh_disaster_practice(hud)
 	if sparring_backup.has("advanced_immortal"):_refresh_advanced_immortal_battle(hud)
 	if sparring_backup.has("rebirth_plan"):_refresh_rebirth_battle(hud)
-	action_list.clear();target_list.clear()
+	hud.clear_list_details();action_list.clear();target_list.clear()
 	if str(snap.result)!="":
 		automated=false;auto_t.stop();var result_text="战斗结束："+str(snap.result)
 		if field_previous.has("school_park"):_finish_school_park_battle("win" if snap.result=="win" else "loss");return
@@ -1764,8 +1765,8 @@ func refresh_battle()->void:
 			if cargo_note!="":result_text+=" · "+cargo_note
 			journey.on_battle_result(battle_map_id,snap)
 		tell(result_text);return
-	for a in sim.actions():
-		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP%s"%[a.name,a.cost,(" / %d GP"%int(a.gp_cost)) if int(a.get("gp_cost",0))>0 else ""]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled)
+	for a in opts:
+		var i=action_list.item_count;action_list.add_item("%s   ·   %s MP%s"%[a.name,a.cost,(" / %d GP"%int(a.gp_cost)) if int(a.get("gp_cost",0))>0 else ""]);action_list.set_item_metadata(i,str(a.id));action_list.set_item_disabled(i,not a.enabled);hud.bind_list_skill(i,a)
 	update_targets()
 	if expired_auto:tell("自定义自动指令达到本机回合上限，已恢复手动。")
 	_schedule_battle_auto()
@@ -2020,9 +2021,9 @@ func equipment_page(purchased_id:String="")->void:
 		var matured=preload("res://game/equipment_binding_smith.gd").settle_due(profile,source,book,_commit_mode_candidate.bind("equipment",source))
 		if matured.get("changed",false) or not matured.get("ok",true):tell(str(matured.get("message","")))
 	var container=vbox(margin(panel(body),3),3)
-	var page=preload("res://app/equipment_page.gd").new();container.add_child(page)
+	var page=preload("res://app/equipment_page.gd").new();container.add_child(page);page.training_preview=training
 	page.size_flags_vertical=Control.SIZE_EXPAND_FILL;page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless;page.vessel_open=_use_immortal_vessel;page.cook_bun_open=_cook_xp_dialog
+	if not training and not block_save and sparring_backup.is_empty() and hunt_session.is_empty() and scan_result.get("ok",false):page.iron_save=_commit_mode_candidate.bind("equipment",source);page.material_open=_equipment_material_shortcut;page.return_scroll_open=_return_scroll;page.incense_open=_use_incense;page.potion_open=_use_double_potion;page.bless_open=_use_practice_bless;page.vessel_open=_use_immortal_vessel;page.cook_bun_open=_cook_xp_dialog
 	page.breeder_allowed=not training and not block_save and scan_result.get("ok",false) and sparring_backup.is_empty() and hunt_session.is_empty() and preload("res://game/breeder_policy.gd").eligible(profile)
 	page.breeder_requested.connect(breeder_page)
 	page.profile_changed.connect(save);page.back_requested.connect(pet_page);page.binding_requested.connect(binding_page);page.setup(profile,growth,source,int(world_record.get("leader",0)))
@@ -2260,11 +2261,32 @@ func convert_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("equipment_convert");var pg=preload("res://app/equipment_convert_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("equipment_convert",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
-func addition_page()->void:
+func _equipment_material_shortcut(id:String)->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	var a=preload("res://game/addition_state.gd")
+	if not a.number(profile.get("inventory",{}).get(id,0),1,999999):return
+	if a.pack_rank(id)>0 or id==a.STONE:
+		if not a.valid_material(profile,a.inspect(profile)):tell("原补天石分级凭据异常；未进入使用。");return
+		if a.pack_rank(id)>0 and not book.addition_source.tier_current(a.pack_rank(id)):tell("该级原礼包资料未核；请保留实物。");return
+		addition_page(id)
+	elif id==a.REFINE_STONE:refine_page()
+	elif id in [a.DRILL,a.DRILL2]:socket_page()
+func addition_page(picked_material:String="")->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("addition");header_tag.text="装备追加"
 	var pg=preload("res://app/addition_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("addition",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.addition_source)
+	if picked_material!="":
+		var a=preload("res://game/addition_state.gd");var grade=int(a.pack_rank(picked_material))
+		if picked_material==a.STONE:
+			var owned_grades=[]
+			for rank in range(1,12):
+				if a.material_quantity(a.inspect(profile),"stones",rank)>0:owned_grades.append(rank)
+			if owned_grades.size()==1:grade=owned_grades[0]
+		if grade>0:
+			for i in pg.material_picker.item_count:
+				if int(pg.material_picker.get_item_metadata(i))==grade:pg.material_picker.select(i);pg.select_material(i);break
+
 
 func crystal_refinery_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return

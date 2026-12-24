@@ -1,0 +1,13 @@
+extends SceneTree
+const C0=preload("res://app/hero_points_page.gd")
+const C1=preload("res://app/yuanying_page.gd")
+const C2=preload("res://tests/disaster_readiness_host.gd")
+const C3=preload("res://tests/growth_preset_host.gd")
+const C4=preload("res://tests/permanent_draughts_host.gd")
+const C5=preload("res://tests/person_achievements_host.gd")
+const C6=preload("res://tests/test_hero_points_panel.gd")
+const C7=preload("res://tests/yuanying_growth_host.gd")
+const C8=preload("res://tests/yuanying_socket_joint_host.gd")
+const C9=preload("res://tests/yuan_simple_ui_guard.gd")
+const C10=preload("res://tests/points_simple_actual_host.gd")
+func _initialize():print("POINTS_SIMPLE_COMPILE 11");quit(0)

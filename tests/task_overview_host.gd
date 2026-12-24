@@ -36,12 +36,19 @@ func map_route(expected:String,id:String,cancel_first:bool=false)->bool:
 	if not is_instance_valid(h) or not h.visible or h.selected!=id:return false
 	if ui.world_view.state().map==expected:return true
 	var raw=FileAccess.get_file_as_bytes(SLOT);var cell=ui.world_view.state().cell.duplicate()
-	if not ck(press(h.route_btn) and h.travel_confirm.visible and ui.world_view.state().map!=expected,"explicit cross-map confirmation, no automatic travel "+expected):return false
 	if cancel_first:
+		# The optional global review keeps one veto opportunity; ordinary
+		# default travel needs only the explicit destination button.
+		var policy="user://interaction_policy.local.json"
+		var f=FileAccess.open(policy,FileAccess.WRITE);f.store_string('{"confirm_ordinary":true}');f.close()
+		if not ck(press(h.route_btn) and h.travel_confirm.visible and ui.world_view.state().map!=expected,"opt-in cross-map confirmation, no automatic travel "+expected):return false
 		h.travel_confirm.get_cancel_button().pressed.emit();await process_frame
 		if not ck(ui.world_view.state().cell==cell and FileAccess.get_file_as_bytes(SLOT)==raw and h.visible and press(h.route_btn),"cancel cross-map leaves exact file and cell"):return false
-	h.travel_confirm.get_ok_button().pressed.emit()
-	if not ck(await wait_until(func():return ui.screen=="world" and ui.world_view.state().map==expected,25000) and h.visible and FileAccess.get_file_as_bytes(SLOT)==raw,"approved original map selection alone does not receive reward "+expected):return false
+		h.travel_confirm.get_ok_button().pressed.emit()
+		DirAccess.remove_absolute(policy)
+	else:
+		if not ck(press(h.route_btn) and not h.travel_confirm.visible,"default explicit map action has no repeat dialog"):return false
+	if not ck(await wait_until(func():return ui.screen=="world" and ui.world_view.state().map==expected,25000) and h.visible and FileAccess.get_file_as_bytes(SLOT)==raw,"explicit original map selection alone does not receive reward "+expected):return false
 	return select_row(id)
 func claim_journey(index:int,amount:int)->bool:
 	var h=overview()

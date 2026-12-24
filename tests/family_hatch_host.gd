@@ -38,7 +38,7 @@ func run():
 	if not ck(w.quote.get("slots")==["海洋系:0"] and w.quote.total==0 and w.quote.seconds==45,"select existing red knife, slot zero without payment; test-only 45s"):done();return
 	var prior=FileAccess.get_sha256(SLOT);lock_now();w.confirm.pressed.emit();unlock()
 	if not ck(FileAccess.get_sha256(SLOT)==prior and disk().profile.inventory.get(KNIFE)==1 and not disk().profile.has(Family.KEY) and w.msg.text.contains("保存失败"),"failed actual GUI write preserves owned egg, no active private-grid record"):done();return
-	w.confirm.pressed.emit()
+	w.preview_held.pressed.emit();w.confirm.pressed.emit()
 	var s=disk().profile;var j=s[Family.KEY].slots["海洋系:0"]
 	if not ck(s[DirectWallet.KEY].balance==34 and not s.inventory.has(KNIFE) and j.pet.name=="红刀" and j.due-j.started==45 and s.egg_hatch==p.egg_hatch,"held original converted exactly once, old single-slot state byte-equivalent"):done();return
 	if not ck(pick(w,WATER,BOBO) and w.hub.empty_slots(ui.profile,WATER).size()==9,"different source species in same family"):done();return
@@ -48,7 +48,7 @@ func run():
 	if not ck(FileAccess.get_sha256(SLOT)==prior and disk().profile[Family.KEY].slots.size()==1,"cancel direct-to-slot exchange does not debit/occupy"):done();return
 	w.preview_exchange.pressed.emit();lock_now();w.confirm.pressed.emit();unlock()
 	if not ck(FileAccess.get_sha256(SLOT)==prior and DirectWallet.ledger(ui.profile).balance==34 and w.hub.state(ui.profile).slots.size()==1,"nine paid/placed candidates discarded as one on real write failure"):done();return
-	w.confirm.pressed.emit();s=disk().profile
+	w.preview_exchange.pressed.emit();w.confirm.pressed.emit();s=disk().profile
 	if not ck(s[DirectWallet.KEY].balance==16 and s[Family.KEY].slots.size()==10 and not s.inventory.has(BOBO) and FileAccess.get_sha256(SLOT+".bak")==prior and s[Packs.DIRECT_KEY].receipts.size()==14,"one actual payment and place: 9 × 2, nine independent receipts, no intermediate held items"):done();return
 	if not ck(w.preview_exchange.disabled and not w.hub.place(s,q).ok and not w.hub.quote(s,WATER,BOBO,1,"exchange").ok,"full family blocks purchases, even after maturity but before collection"):done();return
 	if not ck(pick(w,"人形系","10200600") and not w.preview_exchange.disabled and w.hub.empty_slots(ui.profile,"人形系").size()==10,"different family is not blocked by full water family"):done();return

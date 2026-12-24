@@ -60,9 +60,8 @@ func run():
 	if not ck(pg.gear_choice.get_ok_button().disabled and not Yuan.development_request(ui.profile,external,"gear",{"slot":"wrist","id":base}).ok and before==FileAccess.get_file_as_bytes(SLOT),"same marked ID including ordinary twin refused"):finish();return
 	pg.gear_choice.get_cancel_button().pressed.emit();await process_frame
 	if not ck(select_gear(pg,"charm",charm) and not pg.gear_choice.get_ok_button().disabled,"unrelated ordinary charm works despite real socket ledger"):finish();return
+	if not ck(pg.gear_offer.get("kind")=="gear" and not pg.confirm.visible,"actual Yuan ordinary transfer visible quote"):finish();return
 	pg.gear_choice.get_ok_button().pressed.emit();await process_frame
-	if not ck(pg.confirm.visible and pg.offer.get("kind")=="gear","actual Yuan ordinary transfer preview"):finish();return
-	pg.confirm.get_ok_button().pressed.emit();await process_frame
 	var worn=disk().profile;var trained=Yuan.status(worn).data;var stats=Yuan.stats(trained,Yuan.policy(),Dev.source_facts(external))
 	if not ck(Compare.same_data(worn[State.KEY],ledger) and State.record(worn,base).uid==uid and Gear.worn(worn,"wrist")==base and int(worn.inventory[base])==2 and trained[Dev.KEY].slots.charm==charm and int(worn.inventory[charm])==1,"ordinary item ownership transferred once, no marked UID/socket/rank/owner change"):finish();return
 	if not ck(stats.mp==bare.mp+roundi(bare.mp*.04)+8 and stats.mp<bare.mp+250 and stats.atk==bare.atk,"only charm original 4percent+8 mana applies, no main socket/attack inherited"):finish();return
@@ -95,7 +94,7 @@ func run():
 	ck(not State.inspect(corrupt_socket).is_empty() and not Yuan.development_request(corrupt_socket,external,"gear",{"slot":"charm","id":""}).ok and before==FileAccess.get_file_as_bytes(SLOT),"mismatched socket supply balance also rejected, actual file untouched")
 	var n=int(disk().profile.inventory[charm])
 	if not ck(select_gear(pg,"charm","") and not pg.gear_choice.get_ok_button().disabled,"unrelated item return allowed under valid gem ledger"):finish();return
-	pg.gear_choice.get_ok_button().pressed.emit();await process_frame;pg.confirm.get_ok_button().pressed.emit();await process_frame
+	pg.gear_choice.get_ok_button().pressed.emit();await process_frame
 	var final=disk().profile
 	ck(Compare.same_data(final[State.KEY],post_battle_ledger) and State.record(final,base).uid==uid and int(final.inventory[base])==2 and int(final.inventory[charm])==n+1 and Yuan.status(final).data[Dev.KEY].slots.is_empty(),"ordinary return conserves inventory, unique main socket intact")
 	measures={"uid":uid,"main_mp_before_socket":old_mp,"main_mp_with_socket":actual_owner,"yuan_plain_mp":bare.mp,"yuan_charm_mp":actual_yuan,"ordinary_twin_count":int(final.inventory[base]),"charm_returned":int(final.inventory[charm]),"gem":State.record(final,base).socket.gem}

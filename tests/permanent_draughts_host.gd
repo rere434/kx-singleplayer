@@ -79,14 +79,14 @@ func run():
 	var hp=hero_point_panel()
 	if not ck(hp!=null and hp.earned.text.contains("永久丹 +3") and hp.live.reserve==3,"three genuinely available free points clearly displayed"):finish();return
 	hp.modes.select(1);hp.modes.item_selected.emit(1)
-	if not ck(press(hp.advance) and press(hp.advance) and hp.live.mode=="manual","actual choose manual mode, confirm"):finish();return
+	if not ck(press(hp.advance) and hp.live.mode=="manual","actual choose manual mode, confirm"):finish();return
 	for _i in 3:
 		if not ck(press(hp.buttons_plus[0]),"actual life point button"):finish();return
-	if not ck(press(hp.advance) and press(hp.advance) and ui.book.hero_training.status(ui.profile).reserve==0,"actual allocate three earned body points through UI"):finish();return
+	if not ck(press(hp.advance) and ui.book.hero_training.status(ui.profile).reserve==0,"actual allocate three earned body points through UI"):finish();return
 	if not ck(click("返回人物装备") and click("元婴"),"actual independent yuan allocation pane"):finish();return
 	yp=yuan_point_panel()
-	if not ck(yp!=null and yp.remain.text.contains("1 点") and press(yp.increments[2]) and press(yp.pay_points) and yp.confirm.visible,"actual yuan sees own one point, attack plus and confirm"):finish();return
-	yp.confirm.get_ok_button().pressed.emit();await process_frame
+	if not ck(yp!=null and yp.remain.text.contains("1 点") and press(yp.increments[2]) and yp.point_offer.ok and press(yp.pay_points) and not yp.confirm.visible,"actual yuan sees own one point, attack plus and confirm"):finish();return
+	await process_frame
 	if not ck(Dev.view(Yuan.status(ui.profile).data).remaining==0 and yp.remain.text.contains("0 点") and click("返回人物"),"actual Yuan point spent in separate allocation"):finish();return
 	var after=base_stats()
 	if not ck(after.hero_hp>before.hero_hp and after.hero_atk==before.hero_atk and after.yuan_atk>before.yuan_atk and after.yuan_hp==before.yuan_hp and ui.profile.pets==before_pets,"independent real combat stats after actual allocation"):finish();return

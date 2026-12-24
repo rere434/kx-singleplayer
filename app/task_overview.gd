@@ -4,6 +4,7 @@ extends Window
 const Story=preload("res://game/story_contract.gd")
 const Trial=preload("res://quests/bamboo_trial/trial.gd")
 const Survey=preload("res://quests/fieldlog/route.gd")
+const Interaction=preload("res://app/interaction_policy.gd")
 const Role=preload("res://game/role_creation.gd")
 const INK=Color("#43281b")
 const RED=Color("#8b351e")
@@ -36,6 +37,7 @@ var prepare_delay=0.0
 var changing=false
 var travel_confirm:ConfirmationDialog
 var pending_map={}
+var route_epoch=0
 func _at(n:Control,x:float,y:float,w:float,h:float):
 	board.add_child(n);n.position=Vector2(x,y);n.size=Vector2(w,h)
 func paper(col:Color,rim:Color)->StyleBoxFlat:
@@ -103,6 +105,7 @@ func setup(h,a):
 func _alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and not app.training and not app.block_save and world.state().external and not world.state().tour and not world.state().engaged
 func open():
+	route_epoch+=1
 	if not _alive():return
 	prepare_ids=["story","3603","glowcat"]+journal.hunt_ids()+["survey"];loading=true;checking="";prepare_delay=.08
 	refresh(true)
@@ -278,14 +281,21 @@ func _detail():
 	status.text=(("正在核对其它原任务… " if checking!="" else "")+r.note).strip_edges()
 func _dispatch(id:String,route:bool):
 	if not visible or not _alive():return
+	route_epoch+=1
 	var r=_row(collect(),id)
 	if r.is_empty():return
 	if route:
 		if r.route=="" or world.state().steps_left!=0:return
 		if r.map!="" and r.map!=world.state().map:
 			var e=app.journey.entry_status(r.map);if not e.ok:return
-			pending_map={"id":id,"from":world.state().map,"cell":world.state().cell.duplicate(),"to":r.map,"source":app.source,"slot":app.SLOT}
-			travel_confirm.dialog_text="前往"+_map_label(r.map)+"。到图后仍须亲自走到NPC或目标，未领取、未开战。";travel_confirm.popup_centered(Vector2i(410,165));return
+			pending_map={"id":id,"from":world.state().map,"cell":world.state().cell.duplicate(),"domain":world.state().get("known_travel_domain",""),"to":r.map,"source":app.source,"slot":app.SLOT,"profile":app.profile.duplicate(true)}
+			# Ordinary map selection is reversible, not an original R door or
+			# a paid/irreversible route. The explicit "前往目标图" is sufficient.
+			var review=Interaction.review("none",0,["ordinary_transfer"])
+			if review.confirm:
+				travel_confirm.dialog_text="前往"+_map_label(r.map)+"。到图后仍须亲自走到NPC或目标，未领取、未开战。 "+review.reason;travel_confirm.popup_centered(Vector2i(410,165))
+			else:_travel()
+			return
 	hide()
 	if id in journal.hunt_ids():
 		journal.hunt_id=id;journal._ensure_hunt();journal.open_hunt_journal()
@@ -301,23 +311,21 @@ func _dispatch(id:String,route:bool):
 			journal.open_story_journal()
 			if route:journal._story_go()
 		"glowcat":
-			if is_instance_valid(journal.glowcat):
-				journal.glowcat.open()
-				if route:journal.glowcat.navigate()
+			_open_special(journal.glowcat,route,"navigate","go",false)
 		"tower_entry":
-			if is_instance_valid(journal.tower_entry):journal.tower_entry.open()
+			_open_special(journal.tower_entry,route,"go","nav",false)
 		"cultivation_followup":
-			if is_instance_valid(journal.cultivation_followup):journal.cultivation_followup.open()
+			_open_special(journal.cultivation_followup,route,"go","nav",false)
 		"cultivation_story":
-			if is_instance_valid(journal.cultivation_story):journal.cultivation_story.open()
-		"school_park":
-			if is_instance_valid(journal.school_park):journal.school_park.open()
+			_open_special(journal.cultivation_story,route,"go","nav",false)
 		"school_hearts":
-			if is_instance_valid(journal.school_hearts):journal.school_hearts.open()
+			_open_special(journal.school_hearts,route,"go","nav",false)
+		"school_park":
+			_open_special(_prop(journal,"school_park"),route,"overview_walk","overview_route_button",false)
 		"multi_hunt":
-			if is_instance_valid(journal.multi_hunt):journal.multi_hunt.open()
+			_open_special(journal.multi_hunt,route,"navigate","go",true)
 		"npc_dispatch":
-			if is_instance_valid(journal.npc_dispatch):journal.npc_dispatch.open()
+			_open_special(journal.npc_dispatch,route,"go","nav",true)
 		"3603":
 			journal.open_dialogue_journal()
 			if route:journal._story_go()
@@ -340,9 +348,54 @@ func _dispatch(id:String,route:bool):
 		"routes":journal.open_clues();journal.local_routes.open_catalog()
 		"beginner":journal.open_newplayer()
 		"archive":journal.open_clues();journal.page.select_tab("archive")
+# A real task panel can be checking its private source in a worker. Keep
+# the user's explicitly requested walking action pending, not any contract
+# acceptance or settlement. Do not act if its window/role/target changes.
+func _prop(o,key:String,default_=null):
+	if not is_instance_valid(o):return default_
+	for row in o.get_property_list():
+		if str(row.name)==key:return o.get(key)
+	return default_
+func _open_special(panel,route:bool,method:String,button_key:String,choose_group:bool):
+	if not is_instance_valid(panel):return
+	var goal=str(_prop(panel,"selected",""))
+	var wstate=world.state()
+	var request={"epoch":route_epoch,"root":app.source,"extra":app.supplement,"slot":app.SLOT,"owner":app.profile,"profile":app.profile.duplicate(true),"map":wstate.map,"domain":wstate.get("known_travel_domain",""),"cell":wstate.cell.duplicate(),"goal":goal}
+	panel.open()
+	if not route:return
+	# Multi-row groups may not choose a different/default contract for the
+	# player; only a previously selected, now still same exact task.
+	if choose_group and (goal=="" or str(_prop(panel,"selected",""))!=goal):return
+	var win_=_prop(panel,"win")
+	if not is_instance_valid(win_) or not win_.visible:return
+	var stop={"closed":false}
+	var closed=func():
+		if not is_instance_valid(win_) or not win_.visible:stop.closed=true
+	win_.visibility_changed.connect(closed)
+	var listing=_prop(panel,"listing",_prop(panel,"list"))
+	var selected_now=func(_i):stop.closed=true
+	if listing is ItemList:listing.item_selected.connect(selected_now)
+	_await_special(panel,win_,listing,closed,selected_now,stop,request,method,button_key,choose_group)
+func _special_current(win_,request:Dictionary,stop:Dictionary)->bool:
+	if stop.closed or not is_instance_valid(win_) or not win_.visible or route_epoch!=request.epoch or not _alive() or app.source!=request.root or app.supplement!=request.extra or app.SLOT!=request.slot or not is_same(app.profile,request.owner) or not Trial.same_data(app.profile,request.profile):return false
+	var st=world.state()
+	return st.map==request.map and st.get("known_travel_domain","")==request.domain and st.cell==request.cell and st.steps_left==0 and not st.engaged and not st.tour
+func _await_special(panel,win_,listing,closed:Callable,selected_now:Callable,stop:Dictionary,request:Dictionary,method:String,button_key:String,choose_group:bool):
+	var deadline=Time.get_ticks_msec()+90000
+	while is_instance_valid(panel) and is_instance_valid(win_) and win_.visible and not stop.closed and route_epoch==request.epoch and _alive() and Time.get_ticks_msec()<deadline:
+		var busy=bool(_prop(panel,"scanning",false)) or _prop(panel,"worker")!=null or str(_prop(panel,"reading",""))!="" or str(_prop(panel,"requested",""))!=""
+		if not busy:break
+		await get_tree().create_timer(.15).timeout
+	if is_instance_valid(win_) and win_.visibility_changed.is_connected(closed):win_.visibility_changed.disconnect(closed)
+	if is_instance_valid(listing) and listing.item_selected.is_connected(selected_now):listing.item_selected.disconnect(selected_now)
+	if not is_instance_valid(panel) or not _special_current(win_,request,stop) or Time.get_ticks_msec()>=deadline:return
+	if choose_group and str(_prop(panel,"selected",""))!=request.goal:return
+	var b=_prop(panel,button_key)
+	if is_instance_valid(b) and not b.disabled and panel.has_method(method):panel.call(method)
+
 func _travel():
 	var q=pending_map;pending_map={}
 	if q.is_empty() or not visible or not _alive():return
 	var st=world.state();var r=_row(collect(),q.id)
-	if r.is_empty() or r.route=="" or r.map!=q.to or st.map!=q.from or st.cell!=q.cell or st.steps_left!=0 or app.source!=q.source or app.SLOT!=q.slot or not app.journey.can_enter(q.to):return
+	if r.is_empty() or r.route=="" or r.map!=q.to or st.map!=q.from or st.cell!=q.cell or st.get("known_travel_domain","")!=q.domain or st.steps_left!=0 or app.source!=q.source or app.SLOT!=q.slot or not Trial.same_data(app.profile,q.profile) or not app.journey.can_enter(q.to):return
 	if app.select_world_map(q.to):refresh(true)

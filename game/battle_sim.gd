@@ -381,17 +381,32 @@ func _skill(id:String)->Dictionary:
 		return Followup.variant(row,units.get(actor,{}),round_no) if id=="400020" else row.duplicate(true)
 	if not book.catalog.skills.has(id):return {}
 	var row:Dictionary=book.catalog.skills[id].duplicate();row.id=id;return row
-func actions()->Array:
+## Optional parallel UI notes: never add display keys to an original skill row.
+func actions(display_notes=null)->Array:
 	expire_vitals()
+	var show_notes=display_notes is Dictionary
+	if show_notes:display_notes.clear()
 	var a=[]
 	if result!="" or not units.has(actor):return a
 	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else [])+([FrontBack.ID] if FrontBack.can(self) else [])+([Weapons.ID] if Weapons.can(self) else []):
 		var row:=_skill(id)
 		if row.is_empty():continue
+		var why=PackedStringArray()
 		row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
-		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
-		if id==BookGuard.ID and BookGuard.targets(self).is_empty():row.enabled=false
-		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():row.enabled=false
+		if show_notes and not row.enabled:why.append("法力不足：当前%d，需要%d。"%[int(units[actor].mp),int(row.cost)])
+		if reason!="":
+			row.enabled=false;row.description=str(row.description)+" "+reason
+			if show_notes:why.append(reason)
+		if id==BookGuard.ID and BookGuard.targets(self).is_empty():
+			row.enabled=false
+			if show_notes:why.append("没有当前实际可守护的在场目标。")
+		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():
+			row.enabled=false
+			if show_notes:why.append("没有当前实际可保护的在场目标。")
+		if show_notes:
+			var note={"reason":" ".join(why)}
+			if id=="600008":note.hp_cost=life_cost(units[actor],row)
+			display_notes[str(id)]=note
 		a.append(row)
 	return a
 func targets(id:String)->Array:

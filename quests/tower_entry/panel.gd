@@ -186,7 +186,7 @@ func cross():
 	else:note="本人本机换真实金龙塔逻辑域；不自动领任务。" if rules.travel_confirm(app.profile,world) else "源/场景/人物/站位变化，没有跨图。"
 	refresh()
 func overview_row(o)->Dictionary:
-	return o._r("tower_entry","原45级法器之巅（6175／6182／6184）","guide","原5670 · 独立等级入口","独立45级原入口、真实通灵宝箱一次抽签及浮云本机转送精确塔顶；历史旧40级另说明。","原封灵岛2050/金龙塔2060／塔顶10080真实标准PUL；本机站/NPC转送分别明确开启。","按原任务经验金币实际单机折算；不授资格、贡献，后续试炼未开放。")
+	return o._r("tower_entry","原45级法器之巅（6175／6182／6184）","guide","原5670 · 独立等级入口","独立45级原入口、真实通灵宝箱一次抽签及浮云本机转送精确塔顶；历史旧40级另说明。","原封灵岛2050/金龙塔2060／塔顶10080真实标准PUL；本机站/NPC转送分别明确开启。","按原任务经验金币实际单机折算；不授资格、贡献，后续试炼未开放。","","核对并走向当前原目标")
 func _process(dt):
 	if worker!=null and not worker.is_alive():
 		var s=worker.wait_to_finish();worker=null;_ready_source(s)

@@ -1,6 +1,7 @@
 extends Node
 ## Reviewed original NPC handoffs, mounted in the existing historical paper journal.
 ## Checking a record does not accept it, create a token, set a server flag or pay.
+const Interaction=preload("res://app/interaction_policy.gd")
 const H=preload("res://quests/handoff/contract.gd")
 const Link=preload("res://quests/local_routes/desert_story_link.gd")
 const City=preload("res://quests/local_routes/city_story_link.gd")
@@ -269,7 +270,10 @@ func go()->void:
 	if w.map!=dest:
 		if not app.journey.can_enter(dest):message="当前单机入口未放行。";refresh();return
 		transition={"id":selected,"from":w.map,"cell":w.cell.duplicate(),"to":dest,"source":app.source,"slot":app.SLOT}
-		selector.dialog_text="前往原物理地图 "+dest+"。仅普通本机行旅，不代办任务或证明原逻辑域。";selector.popup_centered(Vector2i(450,165));return
+		var review=Interaction.review("none",0,["ordinary_transfer"])
+		if review.confirm:selector.dialog_text="前往原物理地图 "+dest+"。仅普通本机行旅，不代办任务或证明原逻辑域。 "+review.reason;selector.popup_centered(Vector2i(450,165))
+		else:_switch()
+		return
 	if c.route(app.profile,world,_previous):
 		routing=selected if s.step_kind!="use" else "";win.hide()
 		if s.step_kind=="use":app.tell("到达原目标格后再打开任务委托，右键任务物品或按使用。")
@@ -315,7 +319,9 @@ func commit()->void:
 func overview_row(o)->Dictionary:
 	var c=_loaded();var s=_state() if c!=null else {}
 	var label="原传话／交物／使用（%d条）"%plans.size()
-	return o._r("npc_dispatch",label,"guide","原任务 · 本机有奖","原NPC现场受领、传话、交付或在准确原格使用唯一任务物品。逐条核原表、逻辑域、地形和前序。",("所选 "+selected+" 已结算。") if s.get("done",false) else "打开专页选任务；缺原地图或前置时不领取。","人物经验由原表按本机规则换算。元婴、未知奖励不发。")
+	var ready=selected!="" and s.get("ok",false) and not s.get("done",false) and not s.has("blocked")
+	var target="所选 #"+selected+" → "+str(s.target.npc.name)+" "+str(s.target.npc.cell) if ready else (("所选 "+selected+" 已结算。") if s.get("done",false) else "打开专页选任务；缺原地图或前置时不领取。")
+	return o._r("npc_dispatch",label,"guide","原任务 · 本机有奖","原NPC现场受领、传话、交付或在准确原格使用唯一任务物品。逐条核原表、逻辑域、地形和前序。",target,"人物经验由原表按本机规则换算。元婴、未知奖励不发。","","走向所选原任务" if ready else "")
 func _process(dt:float)->void:
 	if worker!=null and not worker.is_alive():
 		var result=worker.wait_to_finish();worker=null;_finish_read(result)

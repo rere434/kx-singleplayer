@@ -18,6 +18,12 @@ var native_skin=false
 var points:Dictionary={}
 var increments=[]
 var decrements=[]
+var fills=[]
+var point_offer:Dictionary={}
+var point_before:Dictionary={}
+var clear_draft:Button
+var gear_offer:Dictionary={}
+var gear_before:Dictionary={}
 var points_labels=[]
 var stats_labels=[]
 var remain:Label
@@ -57,10 +63,12 @@ func setup(p:Dictionary,root_path:String,save:Callable):
 	btn("人物",Vector2(0,48),Vector2(36,54),func():back_requested.emit())
 	var tab=btn("元婴",Vector2(0,109),Vector2(36,54),func():pass);tab.disabled=true
 	# Official guide places the circular 渡劫 icon above the lower HUD; use
-	# its actual original four frames here for a local preparation preview,
-	# not the real eligible HUD trigger or an enabled chance-consuming button.
-	var disaster=btn("天劫准备",Vector2(0,174),Vector2(42,62),open_disaster)
-	disaster.name="OpenDisasterPreparation";disaster.tooltip_text="天劫准备 · 本机核验（不开始真正天劫）"
+	# its actual icon for direct access to the qualification page, not an
+	# automatic or chance-consuming action. Independent read-only report remains.
+	var disaster=btn("晋升挑战",Vector2(0,174),Vector2(42,62),func():ascension_requested.emit())
+	disaster.name="OpenFormalAscension";disaster.tooltip_text="直接查看当前真实本机晋升资格与下一步；不自动开始挑战、不扣道具。"
+	var preparation=btn("天劫准备",Vector2(0,239),Vector2(42,48),open_disaster)
+	preparation.name="OpenDisasterPreparation";preparation.tooltip_text="原件准备详情（独立只读核验）";preparation.add_theme_font_size_override("font_size",11)
 	disaster.add_theme_font_size_override("font_size",11)
 	var across=Yuan.texture(source,"data/interface/main/acrossbtnnormal.dds",true)
 	if across!=null:
@@ -81,14 +89,16 @@ func setup(p:Dictionary,root_path:String,save:Callable):
 		points_labels.append(text_("",Vector2(254,y),Vector2(64,20),13,true))
 		var plus=btn("+",Vector2(339,y),Vector2(18,18),change_point.bind(k,1));plus.name="YuanPlus_"+k;plus.tooltip_text=Dev.LABEL[k]+"待加一点";increments.append(plus);skin_button(plus,"addbtn")
 		var minus=btn("−",Vector2(361,y),Vector2(18,18),change_point.bind(k,-1));minus.name="YuanMinus_"+k;minus.tooltip_text=Dev.LABEL[k]+"撤回一个尚未确认的点";decrements.append(minus);skin_button(minus,"decreasebtn")
+		var full=btn("全",Vector2(382,y),Vector2(23,18),fill_point.bind(k));full.name="YuanFill_"+k;full.tooltip_text="把余下全部点预填此项，仍需确认。";full.add_theme_font_size_override("font_size",11);fills.append(full)
 	remain=text_("",Vector2(187,407),Vector2(194,23),13,true)
 	awaken=btn("凝结元婴",Vector2(260,442),Vector2(136,35),preview)
-	pay_points=btn("确认配点",Vector2(269,442),Vector2(127,35),preview_points)
+	pay_points=btn("确认配点",Vector2(260,442),Vector2(136,35),commit_points);pay_points.name="ConfirmYuanDraft"
+	clear_draft=btn("撤回草案",Vector2(176,442),Vector2(81,35),func():zero();refresh());clear_draft.name="ClearYuanDraft"
 	btn("返回人物",Vector2(70,442),Vector2(100,35),func():back_requested.emit())
-	confirm=ConfirmationDialog.new();confirm.title="凝结元婴";confirm.ok_button_text="确认凝结";confirm.cancel_button_text="取消";add_child(confirm);confirm.confirmed.connect(commit)
-	gear_choice=ConfirmationDialog.new();gear_choice.title="元婴独立饰品";gear_choice.ok_button_text="预览转移";gear_choice.cancel_button_text="取消"
+	confirm=ConfirmationDialog.new();confirm.title="凝结元婴";confirm.ok_button_text="确认凝结";confirm.cancel_button_text="取消";add_child(confirm);confirm.confirmed.connect(commit);confirm.canceled.connect(func():offer={})
+	gear_choice=ConfirmationDialog.new();gear_choice.title="元婴独立饰品";gear_choice.ok_button_text="确认转移";gear_choice.cancel_button_text="取消"
 	var box=VBoxContainer.new();gear_choice.add_child(box);gear_picker=OptionButton.new();gear_picker.custom_minimum_size=Vector2(360,30);box.add_child(gear_picker)
-	gear_hint=Label.new();gear_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;gear_hint.custom_minimum_size=Vector2(360,85);box.add_child(gear_hint);gear_picker.item_selected.connect(func(_i):preview_gear_text());add_child(gear_choice);gear_choice.confirmed.connect(preview_gear)
+	gear_hint=Label.new();gear_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;gear_hint.custom_minimum_size=Vector2(360,85);box.add_child(gear_hint);gear_picker.item_selected.connect(func(_i):preview_gear_text());add_child(gear_choice);gear_choice.confirmed.connect(commit_gear);gear_choice.canceled.connect(func():gear_offer={};gear_before={})
 	refresh()
 
 func icon(id:String)->Texture2D:
@@ -104,7 +114,7 @@ func icon(id:String)->Texture2D:
 	return null
 func refresh():
 	var st=Yuan.status(profile);var cfg=Yuan.policy();var q=Yuan.quote(profile,source);var ready=st.ok and st.get("exists",false) and not cfg.is_empty() and cfg.enabled and Yuan.source_ok(source)
-	awaken.disabled=not q.ok;awaken.visible=not st.get("exists",false);pay_points.visible=st.get("exists",false)
+	awaken.disabled=not q.ok;awaken.visible=not st.get("exists",false);pay_points.visible=st.get("exists",false);clear_draft.visible=pay_points.visible
 	var dv=Dev.view(st.data) if ready else {"ok":false}
 	for s in slots:
 		var b=slots[s];var id=str(dv.get("data",{}).get("slots",{}).get(s,""))
@@ -112,8 +122,8 @@ func refresh():
 		b.tooltip_text=("元婴独占："+str(facts.get(id,{}).get("szName",id))) if id!="" else "空槽 · "+Gear.SLOTS[s]
 		b.disabled=not ready or not dv.ok
 	for i in 5:
-		increments[i].disabled=true;decrements[i].disabled=true;points_labels[i].text="";stats_labels[i].text="—"
-	pay_points.disabled=true;remain.text=""
+		increments[i].disabled=true;decrements[i].disabled=true;fills[i].disabled=true;points_labels[i].text="";stats_labels[i].text="—"
+	pay_points.disabled=true;clear_draft.disabled=Dev.sum(points)<=0;remain.text="";point_offer={};point_before={}
 	if st.ok and st.get("exists",false):
 		var r=st.data;var hero_cap=Yuan.HeroLimit.limit()
 		var hero_levels="%d/%d"%[int(profile.level),hero_cap] if hero_cap>0 else "%d（规则无效）"%int(profile.level)
@@ -134,12 +144,19 @@ func refresh():
 			var pending=int(points[k]);var added=int(dv.data.points[k])
 			points_labels[i].text="%d（+%d）"%[added,pending] if pending>0 else str(added)
 			increments[i].disabled=(Dev.sum(points)>=dv.remaining or Dev.settings().is_empty())
-			decrements[i].disabled=pending<=0
+			decrements[i].disabled=pending<=0;fills[i].disabled=increments[i].disabled
 		if dv.ok:
 			remain.text="可分配 %d 点"%maxi(0,dv.remaining-Dev.sum(points))
 			var gifts=dv.data.get(preload("res://game/attribute_draught_facts.gd").KEY,{}).get("used",[]).size()
 			remain.tooltip_text="永久属性丹自由点 +%d（自身一次性收据）"%gifts
-			pay_points.disabled=Dev.sum(points)<=0 or Dev.sum(points)>dv.remaining or Dev.settings().is_empty()
+			var used=Dev.sum(points)
+			pay_points.text="确认分配%d点"%used if used>0 else "确认配点"
+			pay_points.tooltip_text="确认后写入实际元婴属性；已投入点不可退回。"
+			if used>0 and used<=dv.remaining:
+				var qpoints=Dev.allocate_preview(r,points)
+				if qpoints.get("ok",false):
+					point_offer=qpoints;point_before=profile.duplicate(true);pay_points.disabled=false
+					detail.text=qpoints.message+" 草案中，未保存。"
 	else:
 		var cap=Yuan.HeroLimit.limit()
 		status_label.text="人物%d/%d级 ｜ 元婴尚未形成"%[int(profile.level),cap] if cap>0 else "人物%d级 ｜ 成长规则无效"%int(profile.level)
@@ -152,20 +169,27 @@ func change_point(k:String,amount:int):
 	if amount==1 and Dev.sum(points)<dv.remaining:points[k]+=1
 	elif amount==-1 and int(points[k])>0:points[k]-=1
 	refresh()
+func fill_point(k:String)->void:
+	var st=Yuan.status(profile)
+	if not st.ok or not st.get("exists",false) or not points.has(k):return
+	var dv=Dev.view(st.data)
+	if not dv.ok:return
+	points[k]+=maxi(0,int(dv.remaining)-Dev.sum(points));refresh()
 func preview():
 	offer=Yuan.quote(profile,source);if not offer.ok:return
 	confirm.title="凝结元婴";confirm.ok_button_text="确认凝结"
 	confirm.dialog_text=offer.message+"\n只授予独立等级和原头像，不绑定尚未证实的3D形态。"
 	confirm.popup_centered(Vector2i(430,160))
-func preview_points():
-	offer=Yuan.development_request(profile,source,"points",points)
-	if not offer.ok:detail.text=offer.message;return
-	confirm.title="元婴属性分配";confirm.ok_button_text="确认分配";confirm.dialog_text=offer.message
-	confirm.popup_centered(Vector2i(430,160))
+func commit_points()->void:
+	if pay_points.disabled or point_offer.is_empty():return
+	var current=Yuan.development_request(profile,source,"points",points)
+	if profile!=point_before or not current.get("ok",false) or current!=point_offer:
+		refresh();detail.text="草案或原资料已变化，请核对最新数值再确认；未写档。";return
+	offer=point_offer.duplicate(true);commit()
 func open_gear(slot:String):
 	var st=Yuan.status(profile);if not st.ok or not st.get("exists",false):return
 	var dv=Dev.view(st.data);if not dv.ok:return
-	selected_slot=slot;gear_choice.title="元婴 · "+Gear.SLOTS[slot];gear_picker.clear()
+	gear_offer={};gear_before={};selected_slot=slot;gear_choice.title="元婴 · "+Gear.SLOTS[slot];gear_picker.clear()
 	var old=str(dv.data.slots.get(slot,""))
 	gear_picker.add_item("卸下（返还一件）" if old!="" else "未装备");gear_picker.set_item_metadata(0,"")
 	for id in profile.get("inventory",{}):
@@ -178,14 +202,17 @@ func gear_selection()->String:
 func preview_gear_text():
 	var st=Yuan.status(profile);if not st.ok or not st.get("exists",false):return
 	var q=Dev.transfer_preview(profile,st.data,selected_slot,gear_selection(),facts)
-	gear_hint.text=q.message
+	gear_offer=q.duplicate(true);gear_before=profile.duplicate(true);gear_hint.text=q.message
 	var chosen=gear_selection()
 	if facts.has(chosen):gear_hint.text+="\n原物品： "+Gear.statline(facts[chosen])+"；转移不收费。"
 	gear_choice.get_ok_button().disabled=not q.ok
-func preview_gear():
-	offer=Yuan.development_request(profile,source,"gear",{"slot":selected_slot,"id":gear_selection()})
-	if not offer.ok:detail.text=offer.message;return
-	confirm.title="元婴饰品实物转移";confirm.ok_button_text="确认转移";confirm.dialog_text=offer.message;confirm.popup_centered(Vector2i(430,160))
+func commit_gear()->void:
+	if gear_offer.is_empty() or not gear_offer.get("ok",false):return
+	var current=Yuan.development_request(profile,source,"gear",{"slot":selected_slot,"id":gear_selection()})
+	var shown=gear_offer;gear_offer={}
+	if profile!=gear_before or not current.get("ok",false) or current!=shown:
+		refresh();detail.text="实物或原报价已经改变；未转移，重新选择。";return
+	offer=shown;commit()
 func commit():
 	var q=offer;offer={}
 	var result=Yuan.development_commit(profile,source,q,writer) if q.has("kind") else Yuan.commit(profile,source,q,writer)

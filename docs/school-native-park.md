@@ -43,3 +43,7 @@ py -3 tools/tune_rules.py preview --section school_park --set quota_mode=attempt
 * `tests/school_park_state_guard.gd` 69/69（独立HOME，以两份旧真角色档SHA只读、本机状态见证/时间模拟）：六战保底、跨日单票、冻结配置、候选拒写/次数不刷新、确切真实历史神祝10+5/到期、同一UID/日票/出生关系、同图假域/坏账拒。没有真实玩家写入，无原生实战图。
 * `tests/school_park_fixture.py` 仅在隔离/tmp生成三张**作者双色小格地表**和复制私有原表；绝不进正式引擎资源根。 `tests/school_park_contract_guard.gd` 首轮31/31，补实际紧凑任务窗及真实 manual_walked 到场触发后最终34/34：先实测真正缺原模型严格拒，再在明确的**独立测试模型见证（绝不存在生产代码）**中用真实World走路、F、真源表合同与候选事务，真实Sim行动和真实捕捉出生/已有笼位/Journal、错误域拒、两次候选写失败保状态、真物种UID释放仍原生、回校一次、原李乙全部三奖、真实旧档只读（正式玩家写0）。没有原生实际几何/贴图或原后山地图视觉验收。真实全量本机的用户实测仍需。
 * 例：当前工作环境曾用旧蜀山44级角色、另旧罗刹实际祝福档进行只读测试。提供私有旧档副本路径，独立HOME前缀必须为 `kx-park-guard-`（日票）或 `kx-park-proof-`（World夹具），并独立XDG_DATA_HOME/XDG_CONFIG_HOME。命令参数分别 `--source=<真实源> --role=<旧真角色> --bless=<旧真祝福>`；或先 `python tests/school_park_fixture.py <真实源> <新独立/tmp/kx-park-proof-*>` 后 `--fixture=<该HOME>/authored-source --role=<旧真角色>`。不复制测试模型见证/原图到真实玩家目录。
+
+
+### 后山任务操作
+原当前任务或活跃本人日票出口的准确旗标可由原图路标寻路；先核本机当前真实域、原地形、实际原表与角色。任务总览核源后走向当前教程NPC，已有入园日票则优先走本人出口，不按其它同图实例。实际到场F并点一次免费任务行为，即可通过原候选事务；可选普通确认政策仍保一次。真正入园和返回师门的日票转场继续原一次额外确认，不自动扣票或进图。轻量 `tests/school_park_ui_one_step.gd` 验真实源表+作者地表+旧角色15项：精确marker、实际步行/F、单击失败保旧候选、成功一次、旧请求防重、可选确认/取消。未生成原生身体、未发真实玩家奖励、真实旧档无写。

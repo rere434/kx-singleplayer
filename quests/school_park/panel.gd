@@ -5,6 +5,7 @@ const S=preload("res://quests/school_park/source.gd")
 const R=preload("res://game/school_park_rules.gd")
 const State=preload("res://game/school_park_state.gd")
 const K=preload("res://quests/school_park/contract.gd")
+const Interaction=preload("res://app/interaction_policy.gd")
 const Compare=preload("res://quests/bamboo_trial/trial.gd")
 var rules=K.new()
 var journal
@@ -18,6 +19,7 @@ var body:RichTextLabel
 var hint:Label
 var nav:Button
 var guard_nav:Button
+var overview_route_button:Button
 var action:Button
 var visit:Button
 var confirm:ConfirmationDialog
@@ -98,6 +100,13 @@ func open():
 	win.popup(Rect2i(Vector2i(8,maxi(8,int(v.y)-dim.y-8)),dim))
 	if not scanning and stale():read_()
 	refresh()
+# Map overview can mark only the current proven meaningful encounter
+# or active park exit; it does not invent a general anonymous NPC route.
+func verified_marker(dom:String,id:String,p:Vector2i)->bool:
+	if not alive() or scanning or rules.state(app.profile).is_empty() or not rules.normal(world,dom,false) or not world.is_reachable_cell(p):return false
+	for n in K.targets(app.profile):
+		if n.map==dom and n.id==id and n.cell==[p.x,p.y]:return rules.source.current(dom)
+	return false
 func pending_at()->bool:
 	if not alive():return false
 	var v=world.state()
@@ -138,10 +147,16 @@ func refresh():
 	var enabled=not scanning and src.source_ok and not d.is_empty()
 	nav.disabled=not enabled or rules.tutorial_goal(p).is_empty()
 	guard_nav.disabled=not enabled
+	overview_route_button=guard_nav if State.active(p) or rules.tutorial_goal(p).is_empty() else nav
 	action.disabled=not enabled or rules.witness.is_empty() or rules.witness.get("n")!=rules.tutorial_goal(p)
 	visit.disabled=not enabled or rules.witness.is_empty() or rules.witness.get("n")!=S.point(s,"exit" if State.active(p) else "guardian")
 	visit.text="返回师门" if State.active(p) else "我要进入后山"
 	hint.text=note if note!="" else "当前实际NPC站定后按F；可选明确单机路线，源不齐不传、不扣、不赠。"
+func overview_walk():
+	# Shared overview waits for source readiness and same profile/slot.
+	# A recorded active ticket must guide toward its exit, not next quest.
+	if State.active(app.profile) or rules.tutorial_goal(app.profile).is_empty():go_guard()
+	else:go_task()
 func go_task():
 	if rules.route(app.profile,world,rules.tutorial_goal(app.profile)):cancel();app.tell("沿实际原图走至当前任务NPC，站定按F。")
 	else:note="当前实际原NPC或站点未核；先进入正确实体和逻辑域。";refresh()
@@ -152,7 +167,12 @@ func task_preview():
 	if not alive() or scanning:return
 	var q=rules.tutorial_quote(app.profile,world)
 	if not q.ok:note=q.message;refresh();return
-	intent={"kind":"quest","q":q};confirm.dialog_text=q.message;confirm.popup_centered(Vector2i(480,170))
+	intent={"kind":"quest","q":q}
+	# The real onsite F plus explicit quest button suffices for free
+	# acceptance/settlement. This merely removes duplicate UI consent.
+	var review=Interaction.review("none",0,["claim"])
+	if review.confirm:confirm.dialog_text=q.message+" "+review.reason;confirm.popup_centered(Vector2i(480,170))
+	else:write_()
 func visit_preview():
 	if not alive() or scanning:return
 	var q=rules.cross_quote(app.profile,world,not State.active(app.profile),R.Rest.now())
@@ -171,7 +191,7 @@ func write_():
 func overview_row(o)->Dictionary:
 	var d=State.state(app.profile);var s=R.school(app.profile);var phase=int(d.get("tutorial",{}).get("phase",0))
 	var cat="done" if phase==6 else ("active" if phase>0 or State.active(app.profile) else "check")
-	return o._r("school_park","后山抓宠 · 本门原生宠",cat,"六门原任务／明确单机入园","真实本门后山、原生物种及新捕获回执；先核源。","原"+(State.Q[s][mini(2,int(phase/2))] if State.Q.has(s) else "30～70级")+" · 后山守护使；原教诲依序。","原教诲3600/3600/1500经验、末3000金币，本机明确折算；入园每日一次，无普通战奖。",S.SCHOOL[s].file if S.SCHOOL.has(s) else "","打开后山","原图/多部件身体缺失严格锁；原蓬莱/修罗任务旗标冲突。")
+	return o._r("school_park","后山抓宠 · 本门原生宠",cat,"六门原任务／明确单机入园","真实本门后山、原生物种及新捕获回执；先核源。","原"+(State.Q[s][mini(2,int(phase/2))] if State.Q.has(s) else "30～70级")+" · 后山守护使；原教诲依序。","原教诲3600/3600/1500经验、末3000金币，本机明确折算；入园每日一次，无普通战奖。","","核对并走向当前守护／护宠师" if State.active(app.profile) else "核对并走向当前原任务NPC","原图/多部件身体缺失严格锁；原蓬莱/修罗任务旗标冲突。")
 func _walk(cell:Vector2i):
 	if not alive() or scanning or not queued.is_empty() or not State.allowed_world(app.profile,str(world.state().get("known_travel_domain","")),str(world.state().get("map",""))) or (is_instance_valid(win) and win.visible):return
 	if stale():read_();return

@@ -8,6 +8,8 @@ func get_context():
 	w=ui.world_view;hud=w.get_node("ExplorationHUD");b=hud.field_keys
 func keypress(k:int,alt=false,echo=false):
 	var e=InputEventKey.new();e.keycode=int(KEY_F1)+k-1;e.pressed=true;e.alt_pressed=alt;e.echo=echo;hud._input(e)
+func ordinary_confirm(enabled:bool):
+	var f=FileAccess.open("user://interaction_policy.local.json",FileAccess.WRITE);f.store_string(JSON.stringify({"confirm_ordinary":enabled}));f.close()
 func choose(k:int,code:int):
 	if not b.win.visible:b.launch.pressed.emit()
 	b.buttons[k].pressed.emit()
@@ -29,11 +31,11 @@ func run():
 	keypress(2);if not ck(ui.screen=="world" and b.win.visible,"settings swallows F2 without opening pets"):finish();return
 	b.cancel.pressed.emit();w.leader_next();choose(2,190)
 	if not ck(not b.apply.disabled and b.choice.get_selected_id()==190 and w._actor.unit_id=="player_0003","current male seven real actions available; choose greet"):finish();return
-	b.apply.pressed.emit()
-	if not ck(not b.pending.is_empty() and FileAccess.get_sha256(SLOT)==hash_,"preview no write"):finish();return
+	ordinary_confirm(true);b.apply.pressed.emit()
+	if not ck(not b.pending.is_empty() and FileAccess.get_sha256(SLOT)==hash_,"explicit ordinary-confirm opt-in preview no write"):finish();return
 	b.cancel.pressed.emit()
 	if not ck(b.pending.is_empty() and not b.win.visible and FileAccess.get_sha256(SLOT)==hash_,"cancel no write"):finish();return
-	choose(2,190);b.apply.pressed.emit();b.apply.pressed.emit()
+	ordinary_confirm(false);choose(2,190);b.apply.pressed.emit()
 	if not ck(Keys.state(disk().profile).slots=={"2":190} and b.advice.text.contains("已保存") and hud.bottom[1][0].tooltip_text.contains("招呼"),"actual per-role F2 saved and current caption surfaced"):finish();return
 	b.cancel.pressed.emit();hash_=FileAccess.get_sha256(SLOT)
 	keypress(2,true);keypress(2,false,true)
@@ -51,9 +53,9 @@ func run():
 	if w._actor.unit_id!="player_0003":w.leader_next()
 	keypress(2)
 	if not ck(w._actor.action=="emote:000:190","bound key works after cold reload"):finish();return
-	choose(3,160);b.apply.pressed.emit();b.apply.pressed.emit();b.cancel.pressed.emit()
+	choose(3,160);b.apply.pressed.emit();b.cancel.pressed.emit()
 	if not ck(Keys.state(disk().profile).slots=={"2":190,"3":160},"second independent slot saves"):finish();return
-	choose(2,190);b.undo.pressed.emit();b.undo.pressed.emit();b.cancel.pressed.emit();keypress(2)
+	choose(2,190);b.undo.pressed.emit();b.cancel.pressed.emit();keypress(2)
 	if not ck(ui.screen=="pets" and Keys.state(disk().profile).slots=={"3":160},"cleared slot resumes true F2 menu; other slot intact"):finish();return
 	if not ck(click("返回探索"),"return from true pet menu"):finish();return
 	get_context();b.launch.pressed.emit();b.reset.pressed.emit();var snap=FileAccess.get_sha256(SLOT);b.cancel.pressed.emit()
@@ -81,11 +83,11 @@ func shu():
 	choose(8,190)
 	if not ck(Keys.reserved(ui.profile,8) and int(Role.get_role(ui.profile).school_id)==1 and b.apply.disabled and b.advice.text.contains("御剑") and w._actor.unit_id=="player_0003","Shushan F8 stays unassignable and explicitly labelled"):return
 	b.act("bind");if not ck(b.pending.is_empty() and FileAccess.get_sha256(SLOT)==start and not Keys.propose(ui.profile,8,190).ok,"direct and UI F8 requests leave real save unchanged"):return
-	choose(7,190);b.apply.pressed.emit()
+	ordinary_confirm(true);choose(7,190);b.apply.pressed.emit()
 	if not ck(not b.pending.is_empty() and bool(b.pending.sha==start),"true F7 pending with current save revision"):return
 	w.leader_next();b.apply.pressed.emit()
 	if not ck(not ui.profile.has(Keys.KEY) and FileAccess.get_sha256(SLOT)==start,"changed actor refuses pending action"):return
-	w.leader_next();choose(7,190);b.apply.pressed.emit()
+	w.leader_next();b.shut();choose(7,190);b.apply.pressed.emit()
 	# Independent normal player setting writes a genuine persisted change to the very same slot.
 	# Do not patch/fabricate saves; travel by real gameplay then use official save.
 	for dd in w.DIRS:
@@ -97,7 +99,7 @@ func shu():
 	if not ck(FileAccess.get_sha256(SLOT)!=start,"normal physical movement + manual save commits a newer revision"):return
 	b.apply.pressed.emit()
 	if not ck(not disk().profile.has(Keys.KEY) and b.advice.text.contains("改变"),"stale F7 confirmation refuses overwrite"):return
-	choose(7,190);b.apply.pressed.emit();b.apply.pressed.emit()
+	ordinary_confirm(false);b.shut();choose(7,190);b.apply.pressed.emit()
 	ck(Keys.state(disk().profile).slots=={"7":190} and not Keys.state(disk().profile).slots.has("8"),"other ShuShan slots can commit without reserving whole bar")
 
 func cold():

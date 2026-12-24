@@ -48,6 +48,7 @@ var worker:=Vector2i(-1,-1)
 var shop:=Vector2i(-1,-1)
 var task=""
 var walk_target=""
+var walk_intent={}
 var task_key=""
 var task_when=0
 var task_ms=0
@@ -131,7 +132,7 @@ func close():
 	var panel=get_node_or_null("ProductionToolWindow")
 	if panel!=null:panel.queue_free()
 	if opened and _has_pending():_abandon()
-	opened=false;loaded=false;task="";encounter_plan={};page.hide();sign.hide();processor_sign.hide();ground_health.hide()
+	opened=false;loaded=false;task="";encounter_plan={};walk_intent={};page.hide();sign.hide();processor_sign.hide();ground_health.hide()
 func _points()->Array:
 	var st=w.state();var origin=Vector2i(st.spawn[0],st.spawn[1]);var q=[origin];var seen={origin:0};var results=[];var j=0
 	while j<q.size() and results.size()<8:
@@ -172,14 +173,16 @@ func close_signs():
 	loaded=false;sign.hide();processor_sign.hide();_refresh()
 func _select(i:int):
 	if not loaded or task!="" or _has_pending():return
-	selected=str(chooser.get_item_metadata(i));worker=nodes[selected];message="";_refresh()
+	selected=str(chooser.get_item_metadata(i));worker=nodes[selected];walk_intent={};message="";_refresh()
 func _at(p:Vector2i)->bool:
 	var st=w.state();return context() and loaded and st.map==source_map and st.steps_left==0 and st.cell==[p.x,p.y]
 func _walk(process_:bool):
 	if not loaded or not context() or not task.is_empty() or _has_pending():return
 	var pt=shop if process_ else worker
 	if w.move_to_cell(pt,false,false):
-		walk_target="process" if process_ else "gather";page.hide();app.tell("走到该本机工作格后点标记。")
+		walk_target="process" if process_ else "gather"
+		walk_intent={"kind":walk_target,"cell":[pt.x,pt.y],"map":source_map,"selected":selected,"slot":app.SLOT,"source":app.source,"role":own_role.duplicate(true)}
+		page.hide();app.tell("实际到该工作格后自动打开操作页，仍由本人点击开始。")
 func _sign():
 	if not loaded:return
 	if _at(worker):page.show();_refresh()
@@ -308,6 +311,15 @@ func _process(_dt):
 		if audit.phase=="ready":_prepare()
 		elif audit.phase=="failed":note.text=audit.why
 	if not loaded:return
+	if not walk_intent.is_empty():
+		var q=walk_intent;var st=w.state();var target=shop if q.kind=="process" else worker
+		if task!="" or _has_pending() or q.map!=st.map or q.source!=app.source or q.slot!=app.SLOT or q.selected!=selected or q.role!=own_role or q.cell!=[target.x,target.y]:
+			walk_intent={}
+		elif st.steps_left==0:
+			walk_intent={}
+			if _at(target) and _ground_current():
+				page.show();message="已真实抵达指定工作格，请本人点击开始；未自动消耗或结算。";_refresh();_layout()
+		elif w._route_end!=target:walk_intent={}
 	if task!="":
 		if not _at(worker if task=="gather" else shop):
 			task="";encounter_plan={};message="已移动，未完成工作取消；原料/银未改变。";_refresh()

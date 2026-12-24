@@ -1,4 +1,7 @@
 extends Window
+const Policy=preload("res://app/interaction_policy.gd")
+const SlotButton=preload("res://app/source_slot_button.gd")
+var busy=false;var selected_binding={}
 ## Reference: source hatch03_1 (four horizontal tabs, 5 × 2 open cells),
 ## hatch06/07 (species picker, paid quantity shortcuts). Render code, not copied art.
 signal changed(text:String)
@@ -85,7 +88,7 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	label(right,"已开孵化格　每系 10 格",17)
 	var grid=GridContainer.new();grid.columns=5;grid.name="FamilySlots";right.add_child(grid)
 	for i in Service.SLOTS:
-		var cell=button(grid,"空位",pick_cell.bind(i));cell.name="FamilyCell"+str(i+1);cell.custom_minimum_size=Vector2(64,58);cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;cell.add_theme_constant_override("icon_max_width",24);cell.expand_icon=false;cells.append(cell)
+		var cell=SlotButton.new();grid.add_child(cell);cell.pressed.connect(pick_cell.bind(i));cell.text="空位";cell.custom_minimum_size.y=28;cell.add_theme_color_override("font_color",Base.INK);cell.add_theme_stylebox_override("normal",Base.box(Color("#fff1cd")));cell.add_theme_stylebox_override("hover",Base.box(Color("#fff8da")));cell.add_theme_stylebox_override("pressed",Base.box(Color("#c69b70")));cell.name="FamilyCell"+str(i+1);cell.custom_minimum_size=Vector2(64,58);cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;cell.add_theme_constant_override("icon_max_width",24);cell.expand_icon=false;cells.append(cell)
 		cell.mouse_entered.connect(hover_cell.bind(i));cell.mouse_exited.connect(leave_cell.bind(i));cell.focus_entered.connect(hover_cell.bind(i));cell.focus_exited.connect(leave_cell.bind(i))
 	detail=label(right,"点一格查看个体与剩余时间。");detail.custom_minimum_size.y=55
 	hover_note=label(right,"",13);hover_note.name="FamilyGridFusionPreview";hover_note.visible=false
@@ -94,6 +97,8 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	button(bay_actions,"成蛋鉴定（无需对比宠）",open_mature_appraiser).name="FamilyDirectAppraiser"
 	label(right,"扩容需另完成原任务，本版本未开放；旧单枚孵化位与原背包蛋仍可使用。",12)
 	msg=label(base,"");msg.custom_minimum_size.y=40
+	focus_exited.connect(func():
+		if not quote.is_empty():cancel_offer())
 	var act=HBoxContainer.new();base.add_child(act)
 	confirm=button(act,"确认整笔入格",apply);confirm.name="FamilyConfirm";cancel_btn=button(act,"取消确认",cancel_offer)
 	show_family(family);popup_centered()
@@ -106,7 +111,7 @@ func select_egg()->String:
 	return "" if entry.selected<0 else str(entry.get_item_metadata(entry.selected))
 func show_family(f:String):
 	if f not in Service.E.Categories:return
-	family=f;active_idx=-1;end_hover();cancel_offer();entry.clear()
+	family=f;active_idx=-1;selected_binding={};end_hover();cancel_offer();entry.clear()
 	var es=hub.families.by_egg.keys();es.sort()
 	for egg in es:
 		if hub.eligible_family(egg)!=f or (not model.direct_rows.has(egg) and int(profile.inventory.get(egg,0))<1):continue
@@ -122,7 +127,7 @@ func cancel_offer():
 	quote={}
 	if confirm:confirm.visible=false
 	if cancel_btn:cancel_btn.visible=false
-	if msg:msg.text="每枚独立计时；选数量后先核对，确认才消费或占格。"
+	if msg:msg.text="每枚独立计时。普通放入或兑换直接执行；高价整笔确认一次。成熟格右键领取，左键查看。"
 func true_face(egg:String):
 	if egg=="":return null
 	if not faces.has(egg):faces[egg]=model.portrait(egg)
@@ -136,7 +141,9 @@ func refresh():
 	if egg!="" and Service.P.GoldEgg.box_for_egg(egg)!="" and held>0 and r.is_empty():source_line.text="%s蛋　持有%d\n%s　金币礼包已付款，入格不再收费。"%[offer.get("name",""),held,family]
 	source_line.tooltip_text=str(offer.get("basis",hub.families.catalog.status))
 	face.texture=true_face(egg)
-	preview_held.disabled=held<1 or available<1;preview_exchange.disabled=r.is_empty() or available<1 or model.disabled_reason(egg)!=""
+	preview_held.text="放入 %d 枚已持蛋"%int(quantity.value)
+	preview_exchange.text=("兑换 %d 枚（%d灵石）"%[int(quantity.value),int(r.price)*int(quantity.value)]) if not r.is_empty() else "兑换并入格"
+	preview_held.disabled=held<int(quantity.value) or available<int(quantity.value);preview_exchange.disabled=r.is_empty() or available<int(quantity.value) or model.disabled_reason(egg)!=""
 	var cap=mini(available,model.available_direct_batch(profile,egg)) if egg!="" else 0
 	for n in shortcuts:shortcuts[n].disabled=cap<1 or (int(n)>0 and int(n)>cap)
 	for f in tabs:tabs[f].text=("● " if f==family else "")+f
@@ -145,11 +152,14 @@ func paint_cells(records:Dictionary,t:int):
 	painted_at=t
 	for i in Service.SLOTS:
 		var cell=cells[i];var j=records.get(family+":"+str(i),{});cell.icon=null
-		if j.is_empty():cell.text="%02d\n空位"%(i+1);cell.tooltip_text="尚未放入幻兽蛋";continue
-		var left=maxi(0,int(j.due)-t);cell.text=("%02d\n%s"%[i+1,"成熟" if left==0 else "孵化中"])
-		cell.tooltip_text=j.pet.name+"　"+(Service.elapsed(left) if left>0 else "可领取")
+		if j.is_empty():cell.text="%02d\n空位"%(i+1);cell.clear_slot();cell.tooltip_text="尚未放入幻兽蛋";continue
+		var left=maxi(0,int(j.due)-t);cell.text=("%02d\n%s"%[i+1,"成熟 · 右键领取" if left==0 else "孵化中"])
 		if left==0:cell.icon=true_face(str(j.pet.birth6.acquired.egg_item_id))
-	var chosen=records.get(family+":"+str(active_idx),{});claim.disabled=chosen.is_empty() or t<int(chosen.get("due",0));detail.text="点一格查看个体与剩余时间。"
+		var bind_={"family":family,"slot":family+":"+str(i),"id":str(j.id),"uid":str(j.pet.birth6.uid)}
+		var action=take_bound if left==0 else Callable()
+		cell.bind_slot({"title":str(j.pet.name),"icon":cell.icon,"subtitle":"第%d格 · %s"%[i+1,str(j.pet.birth6.uid).right(10)],"description":Service.elapsed(left) if left>0 else "已经成熟，领取不再支付费用。","right_hint":"右键领此个体" if left==0 else ""},bind_,action)
+	var chosen=records.get(family+":"+str(active_idx),{})
+	claim.disabled=chosen.is_empty() or t<int(chosen.get("due",0)) or selected_binding.get("id")!=chosen.get("id") or selected_binding.get("uid")!=chosen.get("pet",{}).get("birth6",{}).get("uid");detail.text="左键查看；成熟格右键直接领取。"
 	if active_idx>=0 and chosen.is_empty():detail.text="第%d格是空位。"%(active_idx+1)
 	if not chosen.is_empty():detail.text="%s · 第%d格　%s\n剩余 %s　离线也会计时"%[chosen.pet.name,active_idx+1,chosen.id,Service.elapsed(maxi(0,int(chosen.due)-t))]
 func _process(_dt):
@@ -205,26 +215,40 @@ func hover_cell(i:int):
 	for axis in AXES:parts.append("%s +%d"%[axis[1],projected.gains[axis[0]]])
 	hover_note.text="第%d格 · %s｜%s\n本机单副宠预估；需满足正式幻化条件，不是原服评分。"%[i+1,j.pet.name,"　".join(parts)]
 func pick_cell(i:int):
-	active_idx=i;cancel_offer();refresh();hover_cell(i)
-func prepare(route:String):
+	if busy:return
+	active_idx=i;var slot=family+":"+str(i);var j=hub.state(profile).get("slots",{}).get(slot,{})
+	selected_binding={} if j.is_empty() else {"family":family,"slot":slot,"id":str(j.id),"uid":str(j.pet.birth6.uid)}
+	cancel_offer();refresh();hover_cell(i)
+func prepare(route:String,force_confirm:bool=false):
+	if busy or not quote.is_empty():return
 	cancel_offer()
 	var q=hub.quote(profile,family,select_egg(),int(quantity.value),route);msg.text=q.message
-	if q.ok:quote=q;confirm.visible=true;cancel_btn.visible=true
+	if not q.ok:return
+	quote=q
+	var choice=Policy.review("spirit" if route=="exchange" else "none",q.total,["ordinary_buy" if route=="exchange" else "ordinary_transfer"])
+	if not choice.get("valid",false):quote={};msg.text=choice.reason;refresh();return
+	if choice.confirm or force_confirm:confirm.visible=true;cancel_btn.visible=true;msg.text+="\n"+("背包已设先确认。" if force_confirm else choice.reason)
+	else:apply()
 func persist(r:Dictionary)->bool:
 	if not r.ok:msg.text=r.message;return false
 	var written=writer.call(r.profile.duplicate(true)) if writer.is_valid() else null
 	if not written is Dictionary or written.get("ok")!=true:msg.text="保存失败；本次整笔未生效，原余额、持蛋与格子不变。";return false
 	profile.clear();profile.merge(r.profile,true);end_hover();changed.emit(r.message);return true
 func apply():
-	if quote.is_empty():return
-	var r=hub.place(profile,quote)
-	if not persist(r):return
-	cancel_offer();refresh();msg.text=r.message;pick_cell(int(r.slots[0].get_slice(":",1)));msg.text=r.message
-func take():
-	var slot=family+":"+str(active_idx);var j=hub.state(profile).get("slots",{}).get(slot,{})
-	if j.is_empty():return
-	var r=hub.collect(profile,slot,str(j.id),str(j.pet.birth6.uid))
-	if not persist(r):return
+	if busy or quote.is_empty():return
+	var q=quote.duplicate(true);quote={};busy=true
+	var r=hub.place(profile,q);var ok=persist(r);busy=false
+	if not ok:confirm.hide();cancel_btn.hide();refresh();return
+	cancel_offer();refresh();pick_cell(int(r.slots[0].get_slice(":",1)));msg.text=r.message
+func take():take_bound(selected_binding.duplicate(true))
+func take_bound(binding:Dictionary):
+	if busy or not quote.is_empty() or binding.is_empty() or binding.get("family")!=family or not is_visible():return
+	var slot=str(binding.get("slot",""));var j=hub.state(profile).get("slots",{}).get(slot,{})
+	if j.is_empty() or j.get("id")!=binding.get("id") or j.get("pet",{}).get("birth6",{}).get("uid")!=binding.get("uid"):
+		msg.text="此格的个体已变化；原领蛋操作取消。";return
+	busy=true;var r=hub.collect(profile,slot,str(binding.id),str(binding.uid));var ok=persist(r);busy=false
+	if not ok:refresh();return
+	if selected_binding.get("slot")==slot:selected_binding={};active_idx=-1
 	cancel_offer();refresh();msg.text=r.message
 
 func open_appraisal():
@@ -244,7 +268,7 @@ func use_one_held(item:String,mode:String)->void:
 		if entry.get_item_metadata(i)==item:match_i=i;break
 	if match_i<0:
 		msg.text="未找到对应原物种，实物原样保留。";return
-	entry.select(match_i);quantity.value=1;refresh();prepare("held")
+	entry.select(match_i);quantity.value=1;refresh();prepare("held",mode=="confirm_first")
 	if not quote.is_empty() and mode=="place_one":
 		apply()
 

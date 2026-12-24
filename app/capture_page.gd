@@ -3,6 +3,7 @@ extends VBoxContainer
 signal profile_changed()
 signal back_requested()
 signal taming_requested()
+signal fusion_requested()
 const Relief=preload("res://game/pet_relief.gd")
 const Capture=preload("res://game/capture_system.gd")
 const Journal=preload("res://game/pet_journal.gd")
@@ -156,7 +157,7 @@ func ui_layout():
 	barrel.add_theme_stylebox_override("panel",box(Color("#292721"),Color("#ba935c"),5,9));add_child(barrel)
 	var inset=VBoxContainer.new();inset.add_theme_constant_override("separation",5);barrel.add_child(inset)
 	var top=hbox(inset);var fleuron=lbl("◆",18,GOLD);top.add_child(fleuron);var title=lbl("幻  兽  信  息",22,GOLD);title.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(title)
-	meta=lbl("",13,Color("#f2d7b3"));top.add_child(meta);back=button("返回探索",func():back_requested.emit(),top)
+	meta=lbl("",13,Color("#f2d7b3"));top.add_child(meta);var fuse=button("幻化炉",func():fusion_requested.emit(),top);fuse.tooltip_text="打开实际幻化；永久消耗副宠仍需一次确认。";back=button("返回探索",func():back_requested.emit(),top)
 	var body=hbox(inset);body.size_flags_vertical=SIZE_EXPAND_FILL
 	var rail=VBoxContainer.new();rail.custom_minimum_size.x=64;rail.add_theme_constant_override("separation",4);body.add_child(rail)
 	tabs.resize(5)

@@ -80,6 +80,12 @@ var model_evidence:Dictionary={}
 const Iron=preload("res://game/iron_weapon.gd")
 const School=preload("res://game/school_weapon.gd")
 const Addition=preload("res://game/addition_state.gd")
+const SlotButton=preload("res://app/source_slot_button.gd")
+const Detail=preload("res://app/backpack_slot_detail.gd")
+var bag_revision=0
+var training_preview=false
+var material_open:Callable
+var bag_addition_policy:Dictionary={}
 var iron=Iron.new()
 var iron_save:Callable
 var return_scroll_open:Callable
@@ -265,14 +271,14 @@ func _build()->void:
 		equip_view.custom_minimum_size.y=553
 		_label(equip_view,"单机饰品栏",Vector2(46,507),Vector2(100,35),15)
 		for kind in ["charm","wrist"]:
-			var a=Button.new();_place(a,equip_view,Vector2(158 if kind=="charm" else 223,505),Vector2(46,39))
+			var a=SlotButton.new();_place(a,equip_view,Vector2(158 if kind=="charm" else 223,505),Vector2(46,39))
 			if kind=="charm":a.name="CharmSlot";worn=a
 			else:a.name="wristSlot"
 			slots[kind]=a;a.pressed.connect(_show_slot.bind(kind));_slot(a,true,false)
 	for i in 16:
 		var c:int=i/4;var r:=i%4
 		var x:float=[40.,242.,289.,335.][c]
-		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
+		var b:=SlotButton.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
 		var site: String=logical_sites.get(i,"")
 		var kind=str(armors.get(i,"weapon" if i==5 else site))
 		if native_slots and paired_layout.slots.has(kind):
@@ -318,7 +324,7 @@ func _build()->void:
 
 	for i in PER_PAGE:
 		var x:=32.+(i%8)*35.;var y:=43.+floori(i/8.)*35.
-		var b:=Button.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i));b.gui_input.connect(_right_click.bind(i))
+		var b:=SlotButton.new();b.name="Cell%02d"%i;_place(b,bg,Vector2(x,y),Vector2(33,33));b.pressed.connect(_tap.bind(i))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cells.append(b)
 		var q:=_label(b,"",Vector2(1,14),Vector2(30,17),11,Color.WHITE);q.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;q.add_theme_color_override("font_outline_color",Color.BLACK);q.add_theme_constant_override("outline_size",4);quantities.append(q)
 		var flag:=_label(b,"",Vector2.ZERO,Vector2(18,14),10,Color("#8cf7aa"));flag.add_theme_constant_override("outline_size",3);flags.append(flag)
@@ -351,17 +357,58 @@ func _tap(i:int)->void:
 	var idx:=page*PER_PAGE+i
 	if idx>=0 and idx<owned.size():
 		selected=str(owned[idx]);receipt_item="";refresh()
+func view_active()->bool:
+	if not is_inside_tree() or not is_visible_in_tree() or is_queued_for_deletion():return false
+	for child in get_children():
+		if child is Window and child.visible:return false
+	return true
+func current_owner()->bool:
+	var role=Iron.Role.get_role(profile)
+	return leader==int(role.get("leader",0))
+func bag_binding(id:String,i:int)->Dictionary:return {"id":id,"i":i,"page":page,"revision":bag_revision,"leader":leader,"uid":int(Addition.record(profile,id).get("uid",0)),"quantity":int(profile.inventory.get(id,0))}
+func quick_bag(binding:Dictionary)->void:
+	if not view_active() or binding.get("revision")!=bag_revision or binding.get("page")!=page or binding.get("leader")!=leader:return
+	var i=int(binding.get("i",-1));var id=str(binding.get("id",""));var ix=page*PER_PAGE+i
+	if i<0 or i>=cells.size() or ix>=owned.size() or owned[ix]!=id or id not in _inventory() or cells[i].binding_snapshot()!=binding or binding!=bag_binding(id,i):return
+	selected=id;receipt_item=""
+	# Existing use routes continue to own the actual item/individual quote and
+	# confirmation. This selects the exact clicked item; never the old selection.
+	if binding_rows.has(id):
+		binding_requested.emit(id);return
+	if id==preload("res://game/pet_feed.gd").BALL:
+		open_body_expball();return
+	apply_wear()
+# Backward-compatible single complete event helper for older QA scripts.
+# The production slots use SourceSlotButton's own GUI event path, not this.
 func _right_click(e:InputEvent,i:int)->void:
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and page*PER_PAGE+i<owned.size():
-		_tap(i)
-		if binding_rows.has(selected):binding_requested.emit(selected)
-		elif selected==preload("res://game/pet_feed.gd").BALL:
-			open_body_expball()
-		elif Vital.FACTS.has(selected):open_vital_draughts(selected)
-		elif Permanent.FACTS.has(selected):open_permanent_draughts(selected)
-		elif ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected)
-		else:apply_wear()
-		cells[i].accept_event()
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and i>=0 and i<cells.size():
+		var vp=get_viewport();cells[i].dispatch_right(e)
+		var up=InputEventMouseButton.new();up.button_index=MOUSE_BUTTON_RIGHT;up.pressed=false
+		if is_instance_valid(vp) and vp.has_meta(&"kx_bound_slot_right_press"):
+			var gate=vp.get_meta(&"kx_bound_slot_right_press")
+			if is_instance_valid(gate):gate._input(up)
+func worn_binding(kind:String,slot:String,id:String,uid:int)->Dictionary:return {"kind":kind,"slot":slot,"id":id,"uid":uid,"revision":bag_revision,"leader":leader}
+func quick_worn(binding:Dictionary)->void:
+	if not view_active() or not current_owner() or Addition.inspect(profile).is_empty() or binding.get("revision")!=bag_revision or binding.get("leader")!=leader:return
+	var kind=str(binding.get("kind",""));var slot=str(binding.get("slot",""));var id=str(binding.get("id",""));var b
+	if kind=="secondary":
+		b=secondary_sites.get(slot)
+		if b==null or b.binding_snapshot()!=binding:return
+		var q=preload("res://game/paired_reserve.gd").inspect(profile)
+		var which=slot.trim_suffix("_2")
+		var uid=str(q.get("slots",{}).get(which,""))
+		if (uid=="" and int(binding.uid)!=0) or (uid!="" and (uid!=str(binding.uid) or q.get("pieces",{}).get(uid,{}).get("id")!=id)):return
+		open_pair(which);return
+	var actual=""
+	if kind=="accessory":b=slots.get(slot);actual=Gear.worn(profile,slot)
+	elif kind=="armor":b=armor_slots.get(slot);actual=growth.book.armor.worn(profile,slot)
+	elif kind=="weapon":b=weapon_slot;actual=Iron.hand(profile)
+	if b==null or b.binding_snapshot()!=binding or id=="" or actual!=id or int(Addition.record(profile,id).get("uid",0))!=int(binding.uid) or id not in _inventory():return
+	selected=id;receipt_item="";unwear()
+func bind_worn(b,kind:String,slot:String,id:String,label:String)->void:
+	if id=="":b.clear_slot();b.tooltip_text=label+" · 未佩戴";return
+	var mark=Addition.record(profile,id)
+	b.bind_slot(Detail.tooltip(self,id,_name(id),b.icon,int(profile.inventory.get(id,0)),{},false,true),worn_binding(kind,slot,id,int(mark.get("uid",0))),quick_worn)
 func open_vital_draughts(item:String="")->void:
 	if not iron_save.is_valid() or is_instance_valid(vital_popup) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var popup=preload("res://app/vital_draughts_window.gd").new();vital_popup=popup;add_child(popup)
@@ -496,6 +543,8 @@ func _eligible(id:String)->String:
 	if ball_row.get("id","")==id and id!="":return "经验值球不可佩戴。"
 	if binding_rows.has(id):return "原绑定符不可佩戴；右键进入装备绑定。"
 	if not growth.book.catalog.items.has(id):return "尚未接入使用规则。"
+	if not current_owner():return "请切回本人。装备用于实际主角。"
+	if not iron_save.is_valid() and not training_preview:return "当前不可写入本人装备档。"
 	if not Addition.usable(profile,id,growth.book.catalog.items[id]):return "耐久为0或资料未核；请先特修。"
 	if Gear.worn(profile,Gear.slot_for(id))==id:return "已佩戴"
 	if int(profile.get("level",0))<int(growth.book.catalog.items[id].usRequiredLevel):return "需Lv.%d，当前Lv.%d"%[int(growth.book.catalog.items[id].usRequiredLevel),int(profile.get("level",1))]
@@ -545,6 +594,10 @@ func open_bag_pet_book():
 	bag_pet_book_window.open(profile,selected,source,growth.initials,growth.book.pet_core,iron_save)
 
 func apply_wear()->void:
+	if not view_active():return
+	if selected==Addition.STONE or Addition.pack_rank(selected)>0 or selected in [Addition.REFINE_STONE,Addition.DRILL,Addition.DRILL2]:
+		if material_open.is_valid() and selected in _inventory():material_open.call(selected)
+		return
 	if selected==Purse.ID:open_golden_purse();return
 	if selected==EggPacks.Heart.HEART:
 		state_note.text="实际携蛋宠之心至原仙隐城1000益悠(258,213)，按F兑换；不远程付费。";return
@@ -585,19 +638,31 @@ func apply_wear()->void:
 	owned=_inventory()
 	var reason:=_eligible(selected)
 	if not reason.is_empty():state_note.text=reason;refresh();return
-	var r:Dictionary=growth.equip(profile,selected)
-	if r.ok:profile_changed.emit()
+	change_accessory(false)
+func change_accessory(remove:bool)->void:
+	if Addition.inspect(profile).is_empty():state_note.text="装备独立凭据异常；不改变穿戴。";return
+	if not current_owner():state_note.text="请切回本人；不替另一角色穿脱。";return
+	if not iron_save.is_valid() and not training_preview:state_note.text="当前没有可写本人档，未改变装备。";return
+	var c=profile.duplicate(true);var slot=Gear.slot_for(selected)
+	var r:Dictionary=growth.unequip(c,slot) if remove else growth.equip(c,selected)
+	if not r.ok:state_note.text=str(r.message);refresh();return
+	if iron_save.is_valid():
+		var saved=iron_save.call(c.duplicate(true))
+		if not saved is Dictionary or not saved.get("ok",false):
+			state_note.text="存档失败，原穿戴和背包均保留。";refresh();return
+	# Same dictionary object, so the owning app uses exactly the committed row.
+	profile.assign(c)
+	if training_preview and not iron_save.is_valid():profile_changed.emit()
 	state_note.text=str(r.message);refresh()
 func unwear()->void:
+	if not view_active() or not current_owner():return
 	if growth.book.armor.rows.has(selected):change_armor(true);return
 	if Iron.recognized(profile,selected) and iron_counter!=null:
 		if leader==int(Iron.Role.get_role(profile).get("leader",-1)) and Iron.hand(profile)==selected and iron.members.has(selected):iron_counter.choose(selected);iron_counter.switch()
 		return
 	var slot:=Gear.slot_for(selected);var id:=Gear.worn(profile,slot)
 	if id=="" or selected!=id or id not in _inventory():return
-	var r:Dictionary=growth.unequip(profile,slot)
-	if r.ok:profile_changed.emit()
-	state_note.text=str(r.message);refresh()
+	change_accessory(true)
 func own_addition_text(id:String)->String:
 	var facts=growth.book.addition_source;var item=facts.row(id);var stat=str(item.get("stat",""));var mark=Addition.record(profile,id)
 	if stat not in ["atk","def","spd"] or mark.is_empty() or int(mark.rank)==0:return ""
@@ -605,7 +670,7 @@ func own_addition_text(id:String)->String:
 	if extra==[0,0]:return ""
 	return "追加属性：%s +%d%%、固定 +%d（仅本件正常佩戴时生效）"%[{"atk":"攻击","def":"防御","spd":"敏捷"}[stat],extra[0],extra[1]]
 func refresh()->void:
-	owned=_inventory()
+	bag_revision+=1;bag_addition_policy=preload("res://game/addition_smith.gd").config();owned=_inventory()
 	# A successfully consumed last stack can remove the selected bag ID. Normalize
 	# before painting quantities/details or accepting another click.
 	if selected not in owned:
@@ -623,7 +688,8 @@ func refresh()->void:
 		var idx:=page*PER_PAGE+i;var id:=str(owned[idx]) if idx<owned.size() else ""
 		var cell:Button=cells[i];cell.disabled=id.is_empty();cell.set_meta("item_id",id);cell.icon=null if id.is_empty() else _icon(id)
 		cell.text="" if cell.icon!=null or id.is_empty() else (_name(id).left(1) if preload("res://game/city_fish_source.gd").EXPECTED.has(id) or growth.book.catalog.items.has(id) or growth.book.armor.rows.has(id) or medicine_rows.has(id) or vital_rows.has(id) or ExperienceDraught.FACTS.has(id) or Practice.FACTS.has(id) or Permanent.FACTS.has(id) or Permanent.PAUSED_PET.has(id) or care_rows.has(id) or feed_row.get("id","")==id or ball_row.get("id","")==id or binding_rows.has(id) or Pact.NAMES.has(id) or iron.entries.has(id) else "?")
-		cell.tooltip_text="" if id.is_empty() else ("%s · %s · ×%s"%[_name(id),id,str(profile.inventory[id])])
+		if id.is_empty():cell.clear_slot()
+		else:cell.bind_slot(Detail.tooltip(self,id,_name(id),cell.icon,int(profile.inventory[id])),bag_binding(id,i),quick_bag)
 		quantities[i].text=str(int(profile.inventory[id])) if not id.is_empty() else ""
 		flags[i].text="购" if is_recent and id==selected else ("佩" if not id.is_empty() and (Gear.worn(profile,Gear.slot_for(id))==id or (growth.book.armor.rows.has(id) and growth.book.armor.worn(profile,growth.book.armor.rows[id].slot)==id) or (Iron.recognized(profile,id) and Iron.mode(profile,growth.book.iron_weapon_facts)==id)) else "");_slot(cell,not id.is_empty() and id==selected,bag_native)
 	var created=preload("res://game/role_creation.gd").get_role(profile)
@@ -636,19 +702,23 @@ func refresh()->void:
 		if id!="" and slot in ["ring","ear"]:
 			var mark=preload("res://game/addition_state.gd").record(profile,id)
 			if not mark.is_empty():sb.tooltip_text+="\n"+preload("res://game/paired_reserve.gd").details({"id":id,"uid":mark.uid,"wear":mark.get("wear",0),"mark":mark}).strip_edges()
-		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native)
+		sb.disabled=id=="";_slot(sb,id!="" and id==selected,equip_native);bind_worn(sb,"accessory",slot,id,Gear.SLOTS[slot])
 	silver.text=str(int(profile.get("gold",0)));silver.tooltip_text="本机战斗与委托所得银两"
 	var a_spirit=preload("res://game/local_spirit_shop.gd").ledger(profile)
 	spirit.text=str(a_spirit.get("balance","—"));spirit.tooltip_text="本机战斗获得的灵石；不使用真实货币或赠灵石。"
 	for slot in armor_slots:
 		var id=growth.book.armor.worn(profile,slot) if main_hero else "";var b:Button=armor_slots[slot];b.disabled=id=="";b.icon=_icon(id) if id!="" else null
-		b.text=(growth.book.armor.LABEL[slot].left(1) if id!="" and b.icon==null else "");b.tooltip_text=growth.book.armor.LABEL[slot]+" · "+(_name(id) if id!="" else "未装备");_slot(b,id!="" and id==selected,equip_native)
+		b.text=(growth.book.armor.LABEL[slot].left(1) if id!="" and b.icon==null else "");b.tooltip_text=growth.book.armor.LABEL[slot]+" · "+(_name(id) if id!="" else "未装备");_slot(b,id!="" and id==selected,equip_native);bind_worn(b,"armor",slot,id,growth.book.armor.LABEL[slot])
 	var subledger=preload("res://game/paired_reserve.gd").inspect(profile)
 	for key in secondary_sites:
 		var kind=str(key).trim_suffix("_2");var uid=subledger.get("slots",{}).get(kind,"");var rec=subledger.get("pieces",{}).get(uid,{})
 		var b:Button=secondary_sites[key];b.disabled=not main_hero or not iron_save.is_valid() or subledger.is_empty()
 		b.icon=_icon(rec.id) if not rec.is_empty() and main_hero else null
 		b.tooltip_text=("指环2" if kind=="ring" else "耳环2")+" · "+((_name(rec.id)+"\n"+preload("res://game/paired_reserve.gd").details(rec).strip_edges()) if not rec.is_empty() and main_hero else ("空 · 选择实际拥有的单件" if main_hero else "未给同伴配本人的装备"))
+		if not main_hero:b.clear_slot();b.tooltip_text="未给同伴配本人的装备"
+		elif rec.is_empty():b.bind_slot({"title":"指环2" if kind=="ring" else "耳环2","description":"空槽 · 选择独立实际物品","right_hint":"左/右键打开该副槽"},worn_binding("secondary",key,"",0),quick_worn)
+		else:b.bind_slot(Detail.tooltip(self,rec.id,Detail.base_name(self,rec.id),b.icon,1,preload("res://game/paired_reserve.gd").mark_of(rec),true,true),worn_binding("secondary",key,rec.id,int(rec.uid)),quick_worn)
+
 	# Keep actual worn icons/names and visual appearance explicitly separate.
 	var hand=Iron.actor_visual(profile,growth.book.iron_weapon_facts,"player_0001" if leader==0 else "player_0003")
 	appearance_note.text="示范造型（非实际穿戴）" if hand=="demo" else (("右手："+_name(Iron.hand(profile))+" · 原模型" if hand!="" else "右手：无已核实外观")+"\n衣、鞋、带、饰品目前仅属性")
@@ -667,7 +737,7 @@ func refresh()->void:
 		if worn_id!="":equipped_names.append(Gear.SLOTS[slot]+"："+_name(worn_id))
 	if main_hero:
 		for t in subledger.get("slots",{}):
-			var q=subledger.pieces[subledger.slots[t]];equipped_names.append(("指环2" if t=="ring" else "耳环2")+"："+_name(q.id)+" #"+str(int(q.uid)))
+			var q=subledger.pieces[subledger.slots[t]];equipped_names.append(("指环2" if t=="ring" else "耳环2")+"："+Detail.base_name(self,q.id)+" #"+str(int(q.uid)))
 	appearance_note.tooltip_text="；".join(equipped_names) if not equipped_names.is_empty() else "原皮肤与源动作保持。不能用相似装备模型代替。"
 	appearance_note.mouse_filter=MOUSE_FILTER_STOP
 	if is_instance_valid(iron_counter):iron_counter.visible=main_hero
@@ -676,7 +746,7 @@ func refresh()->void:
 		weapon_slot.disabled=not armed;weapon_slot.icon=_icon(hand_record) if armed else null
 		weapon_slot.text=_name(hand_record).left(1) if armed and weapon_slot.icon==null else ""
 		weapon_slot.tooltip_text="右手 · "+_name(hand_record)+"（点击查看属性）" if armed else "右手 · 未佩戴已核实武器"
-		_slot(weapon_slot,armed and selected==hand_record,equip_native)
+		_slot(weapon_slot,armed and selected==hand_record,equip_native);bind_worn(weapon_slot,"weapon","right_hand",hand_record if armed else "","主手")
 	var who:="第一主角" if main_hero else "第二主角"
 	if main_hero and not created.is_empty():who=created.name
 	control_info.text="%s   Lv.%d\n经验  %d / %d"%[who,int(profile.get("level",1)),int(profile.get("xp",0)),preload("res://game/experience_progression.gd").threshold(profile,"hero",int(profile.get("level",1)),int(growth.book.values.level_xp))]
@@ -688,7 +758,7 @@ func refresh()->void:
 	for i in 6:stat_values[i].text=str(numbers[i])
 	stat_values[5].tooltip_text="单机战斗未实现幸运，不能从客户端界面推算。"
 	wear.text="使用" if selected in Scroll.IDS or selected==Incense.ID or selected in DoublePotion.IDS or ExperienceDraught.FACTS.has(selected) or Permanent.FACTS.has(selected) or Practice.FACTS.has(selected) or selected in [Immortal.BOTTLE,Immortal.COOK_BUN] else "佩戴"
-	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
+	var msg:=_eligible(selected);wear.disabled=not msg.is_empty();wear.tooltip_text=msg if not msg.is_empty() else "佩戴于第一主角；下场战斗使用。";clear_wear.disabled=not main_hero or Gear.worn(profile,Gear.slot_for(selected))!=selected or selected.is_empty()
 	if selected==Purse.ID:
 		wear.text="打开";wear.disabled=not iron_save.is_valid() or not Purse.config().get("allow_earned_spirit",false);clear_wear.disabled=true
 		detail.text="右键打开购买时签发的实物；显示实际到账再确认。原袋500万两，不收取第二次灵石。"
@@ -789,10 +859,14 @@ func refresh()->void:
 	elif Addition.dragon_rank(selected)>0:
 		var ds=preload("res://game/equipment_dragon_smith.gd");detail.text=_name(selected)+"；独立龙魂槽原物，不可作为普通宝石或出售。"+ds.protection_text(Addition.inspect(profile),Addition.dragon_rank(selected),ds.now())
 	elif selected==Addition.SOUL_BASIC:detail.text=_name(selected)+"；真实原普通斑斓石，本机千锤百炼附灵可消费。不可直接佩戴。"
-	elif selected==Addition.REFINE_STONE:detail.text=_name(selected)+"；千锤百炼精炼原材料，不能佩戴。"
+	elif selected==Addition.REFINE_STONE:
+		wear.text="前往精炼";wear.disabled=not material_open.is_valid();detail.text=_name(selected)+"；千锤百炼精炼原材料，不能佩戴。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
-	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
+	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):
+		if selected in [Addition.DRILL,Addition.DRILL2]:wear.text="前往开孔";wear.disabled=not material_open.is_valid()
+		detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"
 	elif selected==Addition.STONE or Addition.pack_rank(selected)>0:
+		wear.text="前往追加";wear.disabled=not material_open.is_valid()
 		detail.text=_name(selected)+"；在装备追加窗口按真实级别购买、打开和使用。不能直接佩戴。"
 		if selected==Addition.STONE:
 			var tiers=[];var supply=Addition.inspect(profile)
