@@ -1,6 +1,8 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "food_market": {"base":"food_market.json","file":"food_market.local.json","fields":{"enabled":{"type":"bool","label":"原食材商人本机付款","source":"5670原食材导航与同ID货架；关闭仍可查来源。"},"price_divisor":{"type":"int","min":1,"max":10000,"label":"原料原标价折算除数","source":"默认按ItemType.uPrice一比一扣本机银，非原服成交价。每件向上取整，非灶台远程补料参数。"}}},
+    "depot_expansion": {"base":"depot_expansion.json","file":"depot_expansion.local.json","fields":{"mode":{"type":"enum","choices":["reference_only","local_prices"],"label":"仓库扩容：仅查原规则 / 开启单机定价","source":"原每次加10，最多90；五档原价未证。0=未定价，不免费开放。"},"fee_1":{"type":"int","min":0,"max":1000000,"label":"第1次扩容本机灵石费","source":"纯单机配置，与原服价格无关；0禁用本档。只扣本人物已赚灵石。"},"fee_2":{"type":"int","min":0,"max":1000000,"label":"第2次扩容本机灵石费","source":"纯单机配置，与原服价格无关；0禁用本档。只扣本人物已赚灵石。"},"fee_3":{"type":"int","min":0,"max":1000000,"label":"第3次扩容本机灵石费","source":"纯单机配置，与原服价格无关；0禁用本档。只扣本人物已赚灵石。"},"fee_4":{"type":"int","min":0,"max":1000000,"label":"第4次扩容本机灵石费","source":"纯单机配置，与原服价格无关；0禁用本档。只扣本人物已赚灵石。"},"fee_5":{"type":"int","min":0,"max":1000000,"label":"第5次扩容本机灵石费","source":"纯单机配置，与原服价格无关；0禁用本档。只扣本人物已赚灵石。"}}},
     "immortal_arrays": {"base":"immortal_arrays.json","file":"immortal_arrays.local.json","fields":{"enabled":{"type":"bool","label":"启用原四仙阵"},"lingxiao_mode":{"type":"enum","choices":["strict","actual_5670","historical_guide"],"label":"灵霄冲突仙阶（其它三阵不受影响）","source":"默认严锁灵霄；原5670地仙6、官网地仙9；选定仙阶必须真实达到。"},"turns":{"type":"int","min":1,"max":12,"label":"仙阵本机每位实际行动持续","source":"原状态0未证服务器时长。"},"row_mode":{"type":"enum","choices":["local_diagonal","off"],"label":"狂涛本机行位"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"仙阵敏捷取整"}}},
     "immortal_demon": {"base":"immortal_demon.json","file":"immortal_demon.local.json","fields":{"enabled":{"type":"bool","label":"启用原天魔附体候选"},"source_mode":{"type":"enum","choices":["strict","actual_5670","current_explain","historical_guide"],"label":"天魔原冲突版本","source":"默认严锁；原课树地仙8，原状态4回合，原说明2–5，历史官网地仙1；不借残留卡的闪躲或改形。"},"refresh":{"type":"bool","label":"同术复施刷新"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"攻击与敏捷独立本机取整"}}},
     "sword_flight": {"base":"sword_flight.json","file":"sword_flight.local.json","fields":{"enabled":{"type":"bool","label":"启用蜀山场外御剑"},"ordinary_seconds":{"type":"int","min":3,"max":600,"label":"普通宝剑持续秒数","source":"原服逐品秒数未核，单机定值。"},"seconds_per_grade":{"type":"int","min":1,"max":600,"label":"每个原品质加的秒数","source":"原证优质更长，本机线性增量；不猜无限时阶。"},"cooldown_seconds":{"type":"int","min":0,"max":60,"label":"降落后再起飞秒数","source":"2008历史攻略3秒、本机可调，不作为5670固定公式。"},"speed_px_s":{"type":"int","min":60,"max":500,"label":"单机御剑每秒场景像素","source":"本机航速。"}}},
@@ -900,6 +902,7 @@
         }
       }
     },
+    "frontback": {"base":"frontback.json","file":"frontback.local.json","fields":{"enabled":{"type":"bool","label":"普通战：本人和在场主将换位"},"cost":{"type":"enum","choices":["consume_turn","free_once_per_round"],"label":"换位行动消耗（原服不明，本机默认耗一次行动）"},"rows":{"type":"enum","choices":["paired_after_command","legacy_diagonal"],"label":"换过位后新施怒涛／狂涛前后排约定；旧阵快照不追溯"}}},
     "active_protect": {
       "base": "active_protect.json",
       "file": "active_protect.local.json",

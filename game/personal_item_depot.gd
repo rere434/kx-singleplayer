@@ -11,6 +11,7 @@ const DEEP=["version.dat","ini/Helptxt.ini","ini/MapFlagNPC.ini","ini/MapDestina
 const Armor=preload("res://game/local_armor.gd")
 const Robe=preload("res://game/local_robe.gd")
 const WEAR_TYPES=["131","132","133","134","135","136","160","161","180","181"]
+const Expand=preload("res://game/personal_depot_expansion.gd")
 const Tabs=preload("res://game/personal_depot_tabs.gd")
 const Wpn=preload("res://game/personal_depot_weapon.gd")
 const OPTION_FILES=["ini/shop.dat","ini/skin/default/GUI.ini","ani/Control.Ani","ini/WeaponSkillName.ini"]
@@ -18,7 +19,7 @@ const OPTION_FILES=["ini/shop.dat","ini/skin/default/GUI.ini","ani/Control.Ani",
 # live world, pending tickets or texture objects cross between windows.
 static var last_catalog={}
 var cache_hit=false
-const MAX_SLOTS=40
+const BASE_SLOTS=40
 const BASE="res://rules/personal_item_depot.json"
 const LOCAL="user://personal_item_depot.local.json"
 static func config()->Dictionary:
@@ -34,7 +35,7 @@ static func config()->Dictionary:
 		for k in o:
 			if k not in ["allow_deposit","admission_limit"]:return {}
 			c[k]=o[k]
-	if not c.get("allow_deposit") is bool or not Add.number(c.get("admission_limit"),1,MAX_SLOTS):return {}
+	if not c.get("allow_deposit") is bool or not Add.number(c.get("admission_limit"),1,BASE_SLOTS):return {}
 	return c
 var root=""
 var source=Source.new()
@@ -176,8 +177,9 @@ static func plain_mark(m)->bool:
 static func state(p:Dictionary)->Dictionary:
 	var o=owner(p);var a=Add.inspect(p);var paired=Pair.inspect(p)
 	if o.is_empty() or a.is_empty() or paired.is_empty() or not p.get("inventory") is Dictionary:return {}
+	var capacity=Expand.cap(p);if capacity<40:return {}
 	var st=p.get(KEY,{"schema":1,"owner":o,"rev":0,"slots":{}})
-	if not st is Dictionary or st.size()!=4 or st.get("schema")!=1 or st.get("owner")!=o or not Add.number(st.get("rev"),0,2147483647) or not st.get("slots") is Dictionary or st.slots.size()>MAX_SLOTS:return {}
+	if not st is Dictionary or st.size()!=4 or st.get("schema")!=1 or st.get("owner")!=o or not Add.number(st.get("rev"),0,2147483647) or not st.get("slots") is Dictionary or st.slots.size()>capacity:return {}
 	var occupied={};var weapons={}
 	for m in a.pieces.values():
 		occupied[int(m.uid)]=true
@@ -189,7 +191,7 @@ static func state(p:Dictionary)->Dictionary:
 		if int(donor)>0:occupied[int(donor)]=true
 	for idx in st.slots:
 		var item=st.slots[idx]
-		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,MAX_SLOTS) or not item is Dictionary or item.size()!=2 or (not item.get("id") in Gear.IDS and not wearable_id(item.get("id")) and not Wpn.candidate(item.get("id"))) or not plain_mark(item.get("mark")):return {}
+		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,capacity) or not item is Dictionary or item.size()!=2 or (not item.get("id") in Gear.IDS and not wearable_id(item.get("id")) and not Wpn.candidate(item.get("id"))) or not plain_mark(item.get("mark")):return {}
 		if Wpn.candidate(item.id):
 			if weapons.has(item.id) or not Wpn.issued(p,item.id,int(item.mark.uid)):return {}
 			weapons[item.id]=true
@@ -214,7 +216,7 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	var st=state(p);var a=Add.inspect(p);var c=p.duplicate(true);var cfg=config()
 	if cfg.is_empty():return no("物仓调参无效，请先恢复设置。")
 	if st.is_empty() or st.rev>=2147483647 or blocked(p):return no("人物、背包、物仓、锁定或UID记录异常，不转移。")
-	if not Add.number(idx,1,MAX_SLOTS):return no("仓位必须为1至40。")
+	if not Add.number(idx,1,Expand.cap(p)):return no("仓位不得超过实际已开的容量。")
 	if Wpn.candidate(id):
 		var signing=Add.record(p,id) if op=="deposit" else st.slots.get(str(idx),{}).get("mark",{})
 		if not Wpn.issued(p,id,int(signing.get("uid",0))) or not Add.number(p.inventory.get(id,0),1 if op=="deposit" else 0,1 if op=="deposit" else 0):return no("本门普通武器须已有唯一签发记录和相符的实物数量，不能覆盖、重购或进错仓。")
@@ -226,7 +228,7 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 		var secondary=Tabs.herbs(p)
 		var cooking=Tabs.foods(p)
 		if secondary.is_empty() or cooking.is_empty():return no("分类仓登记异常，暂停新增仓位；已存常规装备仍可取。")
-		if not cfg.allow_deposit or st.slots.size()+secondary.slots.size()+cooking.slots.size()>=int(cfg.admission_limit):return no("本机暂停新存入，或已达本机接收上限；已存物品仍可取。")
+		if not cfg.allow_deposit or st.slots.size()+secondary.slots.size()+cooking.slots.size()>=Expand.admitted(p,cfg):return no("本机暂停新存入，或已达本机接收上限；已存物品仍可取。")
 		if not names.has(id) or not Add.number(p.inventory.get(id),1,999999) or y.slots.has(key):return no("所选本机可核装备未持有，或目标格已占。")
 		if is_worn(p,id):return no("请先卸下该ID的实际佩戴件。")
 		var mark=a.pieces.get(id,{})

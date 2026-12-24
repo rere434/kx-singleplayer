@@ -22,6 +22,7 @@ var help:Label
 var source_book
 var weapon
 var weapon_repair
+var native_food
 var weapon_prev:Array[Control]=[]
 func setup(w,p:Dictionary,s:String,write:Callable,book=null)->void:
 	source_book=book
@@ -60,6 +61,14 @@ func offer()->bool:
 	if not writer.is_valid() or not is_instance_valid(world):return false
 	var st:Dictionary=world.state()
 	if not st.external or st.tour or st.source!=source or st.engaged or st.steps_left!=0:return false
+	# The original food sellers have source navigation records, not the main city's quest pins.
+	# Require exact known logical arrival. An identically skinned instance never authorizes sale.
+	if preload("res://game/cooking_market_sale.gd").candidate_map(st):
+		if native_food==null:native_food=preload("res://game/cooking_market_sale.gd").new()
+		var food_row=native_food.merchant_at(world,source)
+		if not food_row.is_empty():
+			var food_window=preload("res://app/cooking_market_counter.gd").new()
+			counter=food_window;add_child(counter);food_window.setup(native_food,profile,world,source,food_row,writer);return true
 	if not looked:proof.source_map(source);looked=true
 	if proof.physical=="" or st.map!=proof.physical:return false
 	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"

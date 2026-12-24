@@ -70,6 +70,7 @@ func create_panel():
 	item_tex=TextureRect.new();item_tex.custom_minimum_size=Vector2(72,72);item_tex.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;item_tex.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;summary.add_child(item_tex)
 	var texts=VBoxContainer.new();texts.size_flags_horizontal=SIZE_EXPAND_FILL;summary.add_child(texts)
 	title=txt("请选择菜肴",20);texts.add_child(title);stats=txt("",13);texts.add_child(stats)
+	var source_link=button("食材在哪买",_open_food_market);source_link.name="CookingMarketLink";texts.add_child(source_link)
 	var paper=PanelContainer.new();paper.add_theme_stylebox_override("panel",style(Color("#e9bf8b"),Color("#b87650"),5));paper.size_flags_vertical=SIZE_EXPAND_FILL;right.add_child(paper)
 	var scroll=ScrollContainer.new();scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.custom_minimum_size.y=116;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;paper.add_child(scroll)
 	details=txt("",14);details.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(details)
@@ -170,6 +171,10 @@ func _recipe():
 	if not bonus.is_empty():text_.append(Cook.ChefOfficer.benefit_text(bonus))
 	details.text="\n".join(text_)
 	_buttons()
+func _open_food_market():
+	if not context() or not loaded or not panel.visible or not is_instance_valid(logic) or not logic.fresh(false) or is_instance_valid(get_node_or_null("CookingMarketGuide")):return
+	var r=logic.current_recipe(host.profile,selected);if r.is_empty():return
+	var guide=preload("res://app/cooking_market_guide.gd").new();add_child(guide);guide.open_for(host.source,r)
 func _foods():
 	food.clear()
 	var l=logic.ledger(host.profile)

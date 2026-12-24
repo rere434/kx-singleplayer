@@ -1,4 +1,5 @@
 extends RefCounted
+const FrontBack=preload("res://game/frontback.gd")
 const ActiveProtect=preload("res://game/active_protect.gd")
 const GhostRev=preload("res://game/shura_ghost_revival.gd")
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
@@ -57,6 +58,10 @@ const Capture=preload("res://game/capture_system.gd")
 const PetJournal=preload("res://game/pet_journal.gd")
 const TemperingBattle=preload("res://game/pet_tempering_battle.gd")
 var book
+var frontback_opts:Dictionary={}
+var frontback_owned:Dictionary={}
+var frontback_at:int=-1
+var frontback_note:String=""
 var protect_orders:Dictionary={}
 var protect_offer:Dictionary={}
 var protect_config:Dictionary={}
@@ -97,6 +102,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
@@ -205,6 +211,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			var xp_gem=preload("res://game/xp_gem_reward.gd").capture(profile,book)
 			if not xp_gem.ok or not xp_gem.items.is_empty():u[preload("res://game/xp_gem_reward.gd").KEY]=xp_gem
 		if id in ["pet1","pet2"] and not active.is_empty():
+			u.birth_source_uid=Assist.record_uid(active)
 			preload("res://game/pet_stat_medals.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,medal_policy)
 			if profile.has(preload("res://game/pet_master.gd").KEY):preload("res://game/pet_master.gd").tag(u,active,book.pet_core.births)
 			if profile.has(XpDraught.KEY):XpDraught.tag(u,active,book.vital_effects.births)
@@ -269,6 +276,7 @@ func expire_vitals()->bool:
 func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if not frontback_note.is_empty():info.frontback_note=frontback_note
 	if not protect_feedback.is_empty():info.active_protect_note=protect_feedback.reason
 	if not traps.is_empty():info.traps=traps.duplicate(true)
 	# A bound formal GP session that fails to reconcile must not silently
@@ -294,6 +302,7 @@ func snapshot()->Dictionary:
 func _skill(id:String)->Dictionary:
 	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
+	if id==FrontBack.ID:return {"id":id,"name":"换位","description":"本人和在场主将互换实际位置，不交换人物或幻兽。","target_kind":"ally","cost":0}
 	if id==ActiveProtect.ID:return {"id":id,"name":"保护","description":"选一位在场同伴，替其抵挡一次普通攻击。","target_kind":"ally","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
@@ -310,13 +319,14 @@ func actions()->Array:
 	expire_vitals()
 	var a=[]
 	if result!="" or not units.has(actor):return a
-	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else []):
+	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else [])+([FrontBack.ID] if FrontBack.can(self) else []):
 		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
 		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
 		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():row.enabled=false
 		a.append(row)
 	return a
 func targets(id:String)->Array:
+	if id==FrontBack.ID:return ["pet1"] if FrontBack.can(self) else []
 	if id==ActiveProtect.ID:return ActiveProtect.targets(self)
 	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return []
 	if result!="" or not units.has(actor):return []
@@ -454,7 +464,7 @@ func _swap_yuan()->bool:
 	# Original release belongs to the charging body, never its reserve; recall
 	# relinquishes the local one-opportunity stored charge, not HP or MP.
 	Followup.cancel(recalled);Followup.cancel(yuan_reserve)
-	Accuracy.note_swap(recalled,yuan_reserve)
+	Accuracy.note_swap(recalled,yuan_reserve);FrontBack.inherit_position(recalled,yuan_reserve)
 	units.hero1=yuan_reserve;yuan_reserve=recalled;yuan_active="hero" if yuan_active=="yuan" else "yuan"
 	if had_early and auto_dead:
 		# Current action already resolved. Never give the replacement body a
@@ -604,6 +614,11 @@ func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 func act(id:String,target:String)->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
+	if id==FrontBack.ID:
+		if target!="pet1" or not FrontBack.can(self):return _err("本人或当前出战主将不能换位。")
+		if frontback_opts.cost=="consume_turn" and Followup.ready_release(units.hero1,round_no):
+			var pre:Array=[];Followup.abandon(self,pre,units.hero1,"改用换位，蓄气取消");var swapped=FrontBack.install(self);swapped.events=pre+swapped.events;return swapped
+		return FrontBack.install(self)
 	if id==ActiveProtect.ID and ActiveProtect.stale_offer(self,target):
 		protect_offer={}
 		var foes=targets("attack")
@@ -659,9 +674,9 @@ func act(id:String,target:String)->Dictionary:
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
 			# Local formation adjacency, not the original client’s tile footprint.
-			var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(target)
+			var lineup=["hero1","hero2","pet1","pet2"];var center=lineup.find(FrontBack.slot(units[target]))
 			legal.sort_custom(func(a,b):
-				var ia=lineup.find(a);var ib=lineup.find(b)
+				var ia=lineup.find(FrontBack.slot(units[a]));var ib=lineup.find(FrontBack.slot(units[b]))
 				return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
 			for uid in legal.slice(0,mini(legal.size(),int(sk.targets))):
 				var patient:Dictionary=units[uid]

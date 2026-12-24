@@ -54,14 +54,14 @@ static func magnitude(id:String,n:int)->int:
 static func groups_for(id:String,n:int)->Array:
 	var stage=mini(5,ceili(n/2.))
 	return FACT[id].groups.map(func(k):return str(k)+str(stage))
-static func scope(id:String,n:int,seat:String)->Dictionary:
+static func scope(id:String,n:int,seat:String,resolved:String="")->Dictionary:
 	var p=int(PCT[n-1]);var m=magnitude(id,n)
 	match id:
 		"100022":return {"out_pct":p,"in_pct":m,"speed_pct":0,"row_role":"all"}
 		"100023":return {"out_pct":0,"in_pct":m,"speed_pct":p,"row_role":"all"}
 		"100024":return {"out_pct":p,"in_pct":0,"speed_pct":-m,"row_role":"all"}
 		"100025":
-			var front=seat in ["hero1","pet1"]
+			var front=(resolved=="front") if resolved in ["front","rear"] else seat in ["hero1","pet1"]
 			return {"out_pct":0,"in_pct":0 if front else -m,"speed_pct":p if front else 0,"row_role":"front" if front else "rear"}
 	return {}
 static func row_valid(id:String,row:Dictionary)->bool:

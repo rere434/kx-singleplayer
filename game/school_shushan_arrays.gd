@@ -164,14 +164,16 @@ static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionar
 			"100705","100706":out=int(sk.percent);speed=-int(sk.speed_magnitude)
 			"100740":speed=int(sk.percent);incoming=int(sk.percent)
 			"100741":
-				row="front" if uid in ["hero1","pet1"] else "rear"
+				row=preload("res://game/frontback.gd").row(v)
 				if row=="front":speed=int(sk.percent)
 				else:incoming=-int(sk.percent)
 		if immortal:
-			var span=Immortal.scope(sk.id,int(sk.rank),uid)
+			var span=Immortal.scope(sk.id,int(sk.rank),uid,preload("res://game/frontback.gd").row(v))
 			out=span.out_pct;incoming=span.in_pct;speed=span.speed_pct;row=span.row_role
 		v.formation=int(sk.turns);v.erase("formation_rate");v.formation_speed_pct=speed;v.formation_speed_rounding=sk.rounding
 		var r={"skill":sk.id,"serial":serial,"turns":int(sk.turns),"source_id":str(u.id),"source_body":str(u.source_appearance),"source_appearance":str(u.source_appearance),"rank":int(sk.rank),"target_body":str(v.source_appearance),"target_seat":uid,"out_pct":out,"in_pct":incoming,"speed_pct":speed,"row_role":row,"office_uid":str(off.get("uid",""))}
+		if v.has("physical_slot"):
+			r["target_physical_slot"]=str(v.physical_slot);r["row_model"]="paired_after_command" if v.get("paired_rows",false) else "legacy_diagonal"
 		if immortal:r.merge({"source_mode":sk.source_mode,"learned_immortal":true,"source_status_group":"noconfirm074","source_event_group":"NULL","office_required":sk.office_required},true)
 		v[STATE]=r
 		var p=Accuracy.recompose(v,Accuracy.states(v))

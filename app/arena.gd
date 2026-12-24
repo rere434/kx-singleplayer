@@ -51,6 +51,7 @@ var source_state:Dictionary={}
 var actors:Dictionary={}
 var _appearance_root := ""
 var _seat_feet:Dictionary={}
+var _physical_slots:Dictionary={}
 var _seat_heights:Dictionary={}
 var _avatar_fallbacks:Dictionary={}
 var _swap_events:Dictionary={}
@@ -184,7 +185,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 		update_state(snap);return
 	graph_ready=true
 	source_state=snap.duplicate(true)
-	_seat_feet=FEET.duplicate()
+	_physical_slots={};_seat_feet=FEET.duplicate()
 	var enemies=snap.get("units",[]).filter(func(u):return u.side=="enemy")
 	_seat_heights=HEIGHT.duplicate()
 	if enemies.size()==3:
@@ -298,7 +299,7 @@ func _rebind_pet(old:Dictionary,u:Dictionary,reported:Dictionary)->void:
 	if is_instance_valid(sk_fx):sk_fx.retire_seat(id,_chest(id),_foot(id))
 	var retired=actors[id];actors.erase(id);retired.hide();retired.free()
 	_bind_avatar(u)
-	var av=actors[id];av.position=_foot(id);av.z_index=roundi(_seat_feet[id].y*7)
+	var av=actors[id];av.position=_foot(id);av.z_index=roundi(_seat_feet[_physical_slots.get(id,id)].y*7)
 	if loaded[id]:av.set_height_px(_height(id))
 	if selected==id:selected=""
 	if hover_target==id:_clear_hover()
@@ -338,7 +339,7 @@ func _input(ev:InputEvent):
 		finish_entry()
 func _place_actors():
 	for uid in actors:
-		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(Vector2(_seat_feet.get(uid,Vector2(.5,.5))).y*7)
+		var av=actors[uid];av.position=_foot(uid);av.z_index=roundi(Vector2(_seat_feet.get(_physical_slots.get(uid,uid),Vector2(.5,.5))).y*7)
 		if loaded[uid]:av.set_height_px(_height(uid))
 func _layout():
 	if not graph_ready:return
@@ -359,7 +360,7 @@ func _foot(id:String)->Vector2:
 		var tile=TrapGrid.coords(id)
 		if TrapGrid.valid(tile):return size*TrapGrid.normalized(tile)
 	if entry_seats.has(id):return entry_seats[id].foot
-	return size*Vector2(_seat_feet.get(id,Vector2(.5,.5)))
+	return size*Vector2(_seat_feet.get(_physical_slots.get(id,id),Vector2(.5,.5)))
 func _height(id:String)->float:
 	if entry_seats.has(id):return entry_seats[id].height
 	var fraction=float(_seat_heights.get(id,.18))
@@ -410,6 +411,16 @@ func update_state(snap:Dictionary)->void:
 	var previous={}
 	for old in source_state.get("units",[]):
 		if old.get("id","") in ["hero1","pet1","pet2"] and old.get("side","")=="ally":previous[old.id]=old
+	var next={}
+	for unit in snap.get("units",[]):
+		if str(unit.get("id","")) in ["hero1","pet1"] and unit.get("physical_slot",unit.id) in ["hero1","pet1"] and unit.get("physical_slot",unit.id)!=unit.id:next[unit.id]=unit.physical_slot
+	if next.size()==1:next={} # refuse half/same-seat displacement
+	if next!=_physical_slots:
+		finish_entry()
+		if is_instance_valid(sk_fx):
+			for id in ["hero1","pet1"]:
+				if actors.has(id):sk_fx.retire_seat(id,_chest(id),_foot(id))
+		_physical_slots=next;_place_actors()
 	source_state=snap.duplicate(true)
 	if last_result=="" and snap.get("result","")=="win" and is_instance_valid(sk_fx):sk_fx.audio.play("sound/bor_eas_win.wav",-15)
 	for u in snap.get("units",[]):

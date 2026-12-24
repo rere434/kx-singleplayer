@@ -84,7 +84,7 @@ func cancel():pending={};who={}
 func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
 func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	var old=state(p);var base=main.state(p);var cfg=main.config()
-	if old.is_empty() or base.is_empty() or cfg.is_empty() or main.blocked(p) or not names.has(id) or not T.exact(idx,1,40) or int(old.rev)>=2147483647:return no("分类、原料、仓位或人物状态不符。")
+	if old.is_empty() or base.is_empty() or cfg.is_empty() or main.blocked(p) or not names.has(id) or not T.exact(idx,1,T.Cap.cap(p)) or int(old.rev)>=2147483647:return no("分类、原料、仓位或人物状态不符。")
 	if not current(false):return no("原资料已改变，请重开仓库。")
 	var other=T.herbs(p) if mode=="food" else T.foods(p)
 	if op=="deposit" and other.is_empty():return no("其他原料仓登记异常，暂停新增占格；本仓仍可取。")
@@ -92,7 +92,7 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 	if not T.exact(bag,0,999999):return no("背包数目异常。")
 	if op=="deposit":
 		if not cfg.allow_deposit or int(bag)<1:return no("未持有这份原料，或已暂停存入。")
-		if prev.is_empty() and base.slots.size()+old.slots.size()+other.slots.size()>=int(cfg.admission_limit):return no("已达本机三类仓共用的存入格数。")
+		if prev.is_empty() and base.slots.size()+old.slots.size()+other.slots.size()>=T.Cap.admitted(p,cfg):return no("已达本机三类仓共用的存入格数。")
 		if not prev.is_empty() and (prev.id!=id or int(prev.n)>=T.limit(id)):return no("此格已有其他原ID或达到本原料的单格上限。")
 		next.slots[k]={"id":id,"n":int(prev.get("n",0))+1};c.inventory[id]=int(bag)-1
 		if c.inventory[id]==0:c.inventory.erase(id)

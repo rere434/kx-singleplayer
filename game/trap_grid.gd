@@ -25,8 +25,9 @@ static func occupied(units:Dictionary)->Dictionary:
 	var count_=units.values().filter(func(u):return u.get("side")=="enemy").size()
 	var layout=feet(count_);var result={};var used={}
 	for id in units:
-		if not layout.has(id):return {}
-		var v=cell_at(layout[id])
+		var seat=str(units[id].get("physical_slot",id))
+		if (seat!=id and (id not in ["hero1","pet1"] or seat not in ["hero1","pet1"])) or not layout.has(seat):return {}
+		var v=cell_at(layout[seat])
 		if not valid(v) or used.has(v):return {}
 		used[v]=true;result[id]=v
 	return result

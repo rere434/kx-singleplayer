@@ -1,5 +1,6 @@
 extends RefCounted
 ## Source tabs have separate ledgers. In the absence of per-tab original capacity, share 40 admission slots conservatively.
+const Cap=preload("res://game/personal_depot_expansion.gd")
 const Role=preload("res://game/role_creation.gd")
 const F="singleplayer_personal_food_depot_v1"
 const H="singleplayer_personal_herb_depot_v1"
@@ -18,10 +19,11 @@ static func foods(p:Dictionary)->Dictionary:return ledger(p,F)
 static func ledger(p:Dictionary,key:String)->Dictionary:
 	var who=owner(p);if who.is_empty() or not p.get("inventory") is Dictionary:return {}
 	var l=p.get(key,{"v":1,"owner":who,"slots":{},"rev":0})
-	if not l is Dictionary or l.size()!=4 or not exact(l.get("v"),1,1) or l.get("owner")!=who or not exact(l.get("rev"),0,2147483647) or not l.get("slots") is Dictionary or l.slots.size()>40:return {}
+	var cap=Cap.cap(p);if cap<40:return {}
+	if not l is Dictionary or l.size()!=4 or not exact(l.get("v"),1,1) or l.get("owner")!=who or not exact(l.get("rev"),0,2147483647) or not l.get("slots") is Dictionary or l.slots.size()>cap:return {}
 	for k in l.slots:
 		var s=l.slots[k]
-		if not k is String or not k.is_valid_int() or k!=str(int(k)) or not exact(int(k),1,40) or not s is Dictionary or s.size()!=2 or not (herb(s.get("id")) if key==H else food(s.get("id"))) or not exact(s.get("n"),1,limit(s.id)):return {}
+		if not k is String or not k.is_valid_int() or k!=str(int(k)) or not exact(int(k),1,cap) or not s is Dictionary or s.size()!=2 or not (herb(s.get("id")) if key==H else food(s.get("id"))) or not exact(s.get("n"),1,limit(s.id)):return {}
 	return l
 
 static func available(l:Dictionary,id:String)->int:
@@ -36,7 +38,7 @@ static func draw(p:Dictionary,used:Dictionary)->bool:
 	for id in used:
 		if not food(id) or not exact(used[id],1,999999) or available(st,id)<int(used[id]):return false
 		var left=int(used[id])
-		for n in range(1,41):
+		for n in range(1,Cap.cap(p)+1):
 			if left<=0:break
 			var row=out.slots.get(str(n),{})
 			if row.get("id")!=id:continue

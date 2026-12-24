@@ -2,6 +2,7 @@ extends RefCounted
 ## New cash purchase receipts for *physical* stamp/provenance, not a retroactive validation of old iron swords.
 const A=preload("res://game/addition_state.gd")
 const Role=preload("res://game/role_creation.gd")
+const Cap=preload("res://game/personal_depot_expansion.gd")
 const KEY="singleplayer_paid_iron_history_v1"
 const BANK="local_personal_item_depot_v1"
 const LICENSE="singleplayer_sword_receipts_v1"
@@ -12,7 +13,7 @@ static func person(p:Dictionary)->Array:
 static func reserved(p:Dictionary,id:String)->bool:
 	if not p.has(BANK):return false
 	var s=p[BANK]
-	if not s is Dictionary or s.get("schema")!=1 or s.get("owner")!=person(p) or not s.get("slots") is Dictionary or s.slots.size()>40:return true
+	if not s is Dictionary or s.get("schema")!=1 or s.get("owner")!=person(p) or not s.get("slots") is Dictionary or s.slots.size()>Cap.cap(p):return true
 	for item in s.slots.values():
 		if not item is Dictionary or not item.get("id") is String or not item.get("mark") is Dictionary:return true
 		if item.id==id:return true
