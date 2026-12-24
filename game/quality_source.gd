@@ -80,8 +80,9 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	var eligible={}
 	for src in pair_to:
 		# Alternate no-shelf 141/151 ownership needs its own reviewed
-		# terms. Preserve the existing endpoint set while extending primary lines.
-		if src.left(3) not in ["140","150"] or int(src.right(3))>74:continue
+		# terms. Extend only grade-four reciprocal endpoints along the actual
+		# already admitted primary family; never register a lower alternate grade.
+		if src.left(3) not in ["140","150"] or int(src.right(3))>Scope.MAX_PRIMARY_ACCESSORY_SUFFIX:continue
 		var dst=str(pair_to[src]);var white=src.left(5)+"0"
 		var alt="141" if src.left(3)=="140" else "151"
 		if dst.left(3)!=alt or pairbag.get(src)!=1 or pairbag.get(dst)!=1 or pair_to.get(dst)!=src or (white not in Gear.IDS and not advanced_seeds.has(white)):continue
@@ -260,7 +261,8 @@ func read_alternate(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Di
 	for k in top:
 		if not (k.begins_with("unAttrPercentAdd_") or k.begins_with("unAttrValueAdd_")):continue
 		if k not in [pc,fx] and top[k]!="0":return
-	var previous=[-1,-1]
+	var previous=[-1,-1];var previous_price=0;var previous_wear=0
+	var high=int(src.right(3))>74
 	for i in 5:
 		var id=str(int(white)+i);var r=rows.get(id,{});var sig=reg.get(id,PackedStringArray())
 		if sig.size()!=18 or reg[white].size()!=18 or sig[9]!=["1000","500","200","50","0"][i] or r.size()!=base.size():return
@@ -272,6 +274,18 @@ func read_alternate(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Di
 			if not uint_text(str(r.get(k,"")),100000000):return
 		var pair=[int(r[pc]),int(r[fx])]
 		if pair[0]<=0 or pair[0]>250 or pair[1]<=0 or pair[1]>10000 or pair[0]<previous[0] or pair[1]<previous[1] or pair==previous:return
+		# For the newly admitted high lines require all five corresponding
+		# primary rows, not just similarly named grade-four endpoints. Their
+		# complete raw fields agree except the native type/stat/name/durability
+		# and formation categories already independently attested above.
+		if high:
+			var primary_id=str(int(src)-4+i);var primary=advanced_items.get(primary_id,{});var canonical=rows.get(primary_id,{})
+			if primary.is_empty() or canonical.size()!=r.size() or int(primary.get("quality_rank",-1))!=i or primary.get("slot")!=slot or primary.get("usRequiredLevel")!=r.get("usRequiredLevel"):return
+			for k in r:
+				if k in ["uID","szName","strTypeDesc","strDesc","uAmountLimit",oldpc,oldfx,pc,fx,"ucZhenFaEffect_0","ucZhenFaEffect_1"]:continue
+				if r[k]!=canonical.get(k):return
+			if int(r.uPrice)<=previous_price or int(r.uPrice)>1000000 or int(r.uAmountLimit)<maxi(10,previous_wear) or int(r.uAmountLimit)>100000 or int(r.uAmountLimit)%10!=0 or r.uEmoneyPrice!="0":return
+			previous_price=int(r.uPrice);previous_wear=int(r.uAmountLimit)
 		previous=pair
 	var include=[white,dst]
 	var third=str(int(white)+3)

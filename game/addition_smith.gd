@@ -34,7 +34,7 @@ static func config()->Dictionary:
 static func no(msg:String,code:String="invalid")->Dictionary:return {"ok":false,"message":msg,"code":code}
 func setup(path:String,proof=null)->bool:
 	cancel();policy=config();donor_source=Donor.new()
-	if proof!=null and proof.root==path and proof.current():facts=proof;return true
+	if proof!=null and proof.root==path and proof.current() and proof.review_current():facts=proof;return true
 	facts=Source.new();return facts.load_local(path)
 func cancel():
 	pending={};bound={}
@@ -65,6 +65,7 @@ func preview(p:Dictionary,op:String,id:String="",material_rank:int=1,donor_id:St
 		if pack_qty<1 or State.total_stones(a)>=999999:return no("需真实采购的该级礼包，或石头库存已满。","pack")
 		msg="消耗一份+%d礼包，取得有独立+%d凭据的补天石一枚，不多发。"%[material_rank,material_rank]
 	elif op=="add":
+		if id.begins_with("570") and (not facts.dagger_review_enabled or not facts.review_current()):return no("罗刹匕首普通追加的本机审阅开关已关闭或改变；重新载入原资料。原UID与已得追加记录不移除。","review")
 		if not facts.has(id) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(facts.row(id).level):return no("请选择持有且可穿戴的已核装备。","item")
 		var gate=facts.role_issue(p,id)
 		if gate!="":return no(gate,"role")

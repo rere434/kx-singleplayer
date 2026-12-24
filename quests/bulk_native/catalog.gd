@@ -7,6 +7,7 @@ const Prof=preload("res://game/harvest_profession.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Registry=preload("res://quests/hunt3557/registry.gd")
 const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
+const Dragon=preload("res://quests/bulk_native/reviewed_dragon_gate.gd")
 const BASE="res://rules/bulk_native_quests.json"
 const LOCAL="user://bulk_native_quests.local.json"
 # Existing handwritten owners and old no-reward routes are never reissued
@@ -32,7 +33,7 @@ static func digit(s,lo:int,hi:int)->bool:
 	return s is String and not s.is_empty() and s.length()<=9 and s.is_valid_int() and int(s)>=lo and int(s)<=hi and str(int(s))==s
 static func config()->Dictionary:
 	var raw=JSON.parse_string(FileAccess.get_file_as_string(BASE))
-	if not raw is Dictionary or raw.size()!=9 or raw.get("schema")!="kx.bulk-native-quests/1":return {}
+	if not raw is Dictionary or raw.size()!=10 or raw.get("schema")!="kx.bulk-native-quests/1":return {}
 	var ud=DirAccess.open("user://")
 	if ud==null or ud.is_link(LOCAL.get_file()) or ud.dir_exists(LOCAL.get_file()):return {}
 	if FileAccess.file_exists(LOCAL):
@@ -43,7 +44,7 @@ static func config()->Dictionary:
 		for k in p:
 			if k=="schema" or not raw.has(k) or text.count('"'+k+'"')!=1:return {}
 			raw[k]=p[k]
-	for k in ["enabled","allow_auto16_manual","allow_closed_root_manual","local_task_satchel","reviewed_cemetery"]:
+	for k in ["enabled","allow_auto16_manual","allow_closed_root_manual","local_task_satchel","reviewed_cemetery","reviewed_dragon_gate"]:
 		if not raw.get(k) is bool:return {}
 	if not number(raw.get("heart_units"),1,20):return {}
 	raw.heart_units=int(raw.heart_units)
@@ -166,17 +167,22 @@ func prepare(path:String,supplement:String="")->bool:
 			if id in Review.FIELD_IDS:special=Review.field(id,q)
 			elif id in Review.ALT_IDS:special=Review.manual_alt(id,q,end)
 			elif kind=="dialogue":special=Review.heart(id,q)
+		elif id in Dragon.IDS:special=Dragon.describe(id,q)
 		if kind!="":summary.exact_literal+=1
 		if not special.is_empty():
 			kind=special.kind;summary.reviewed_rows+=1
 			for n in special.goals:wanted[n.item]=true
 			if special.tool!="":wanted[special.tool]=true
 			if special.heart:wanted[Review.HEART]=true
+			if special.has("supply"):
+				item=special.supply.item;label=special.supply.name;wanted[item]=true
 		if kind=="":continue
 		var r={"id":id,"book":source_rows[id].book,"type":typ,"name":str(q.get("name",id)),"kind":kind,"item":item,"item_name":label,"start":{},"end":{},"previous":str(q.get("prequest","0")),"reward":{},"lv_min":str(q.get("lv_min","")),"lv_max":str(q.get("lv_max","")),"auto":str(q.get("auto","")),"canaccept":str(q.get("canaccept","")),"blocked":[],"stamp":""}
 		if not special.is_empty():
 			r["reviewed"]=special
-			if not policy.reviewed_cemetery:r.blocked.append("墓地原固定实地行动/明确本机心奖补完默认关闭")
+			if special.get("region","")=="dragon_gate":
+				if not policy.reviewed_dragon_gate:r.blocked.append("龙门关四条原线索/NPC明确本机任务补完默认关闭")
+			elif not policy.reviewed_cemetery:r.blocked.append("墓地原固定实地行动/明确本机心奖补完默认关闭")
 			if not policy.local_task_satchel and kind=="field":r.blocked.append("实地任务物仅在明确本机任务袋中使用")
 		if reserved.has(id):r.blocked.append("既有专线领取权保留")
 		for k in q:
@@ -194,8 +200,10 @@ func prepare(path:String,supplement:String="")->bool:
 		r.end=point(endpoint(str(q.get("finishnpcid",""))),fg.rows,nn.rows)
 		if r.start.is_empty() or r.end.is_empty():r.blocked.append("原NPC四键/真实原名证据不吻合")
 		if not special.is_empty():
-			if r.start.get("domain")!=Review.DOMAIN or r.end.get("domain")!=Review.DOMAIN or r.start.get("physical")!=Review.MAP or r.end.get("physical")!=Review.MAP:r.blocked.append("墓地原域/同图身份不吻合")
-			if id not in Review.CHAIN or not digit(r.previous,1,999999999):r.blocked.append("墓地明确原前序未核")
+			var desert=special.get("region","")=="dragon_gate"
+			var dom=Dragon.DOMAIN if desert else Review.DOMAIN;var phys=Dragon.MAP if desert else Review.MAP
+			if r.start.get("domain")!=dom or r.end.get("domain")!=dom or r.start.get("physical")!=phys or r.end.get("physical")!=phys:r.blocked.append("原明确区域/同图身份不吻合")
+			if (desert and r.previous!=Dragon.PRIOR.get(id)) or (not desert and (id not in Review.CHAIN or not digit(r.previous,1,999999999))):r.blocked.append("明确原前序未核")
 		r.reward=reward(str(q.get("prize","")).get_slice("\\n",0) if special.get("heart",false) else str(q.get("prize","")))
 		if r.reward.is_empty():r.blocked.append("原奖非纯固定数字或含额外物品")
 		rows[id]=r

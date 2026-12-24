@@ -63,8 +63,8 @@ static func slot_for(id:String)->String:
 	# These bounds mirror reachable grade-four counterparts only. Ownership,
 	# original reversible edge and table proof are still required by the book.
 	if id.length()==6 and id.is_valid_int() and str(int(id))==id and id.right(1)=="4":
-		if id.left(3)=="141" and int(id.right(3)) in [34,44,54,64,74]:return "ring"
-		if id.left(3)=="151" and int(id.right(3)) in [24,34,44,54,64,74]:return "ear"
+		if id.left(3)=="141" and int(id.right(3))>=34 and int(id.right(3))<=Scope.MAX_PRIMARY_ACCESSORY_SUFFIX:return "ring"
+		if id.left(3)=="151" and int(id.right(3))>=24 and int(id.right(3))<=Scope.MAX_PRIMARY_ACCESSORY_SUFFIX:return "ear"
 	if id=="141033":return "ring"
 	if id=="151023":return "ear"
 	if id in IDS:return str(TYPESLOT.get(id.left(3),""))

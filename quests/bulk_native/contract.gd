@@ -15,6 +15,7 @@ const Recovery=preload("res://game/local_rebirth.gd")
 const Park=preload("res://game/school_park_state.gd")
 const Seal=preload("res://quests/cultivation_story/contract.gd")
 const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
+const Dragon=preload("res://quests/bulk_native/reviewed_dragon_gate.gd")
 const KEY="native_bulk_quest_v1"
 var catalog
 var step=100
@@ -41,13 +42,17 @@ static func receipt(rec:Dictionary)->String:
 	return JSON.stringify(proof,"",true).sha256_text()
 static func extra_valid(id:String,r:Dictionary)->bool:
 	var e=r.get("extra")
-	if not e is Dictionary or e.size()!=4 or id not in Review.REVIEWED or not e.get("done") is Dictionary:return false
-	var kind="field" if id in Review.FIELD_IDS else "heart" if id in Review.HEART_IDS else "alt"
+	if not e is Dictionary or e.size()!=4 or id not in Review.REVIEWED+Dragon.IDS or not e.get("done") is Dictionary:return false
+	var dragon=id in Dragon.IDS
+	var kind=("field" if id=="6556" else "source_handoff") if dragon else ("field" if id in Review.FIELD_IDS else "heart" if id in Review.HEART_IDS else "alt")
 	var chain_index=Review.CHAIN.find(id)
-	if chain_index<=0 or r.previous!=Review.CHAIN[chain_index-1] or e.get("variant")!=kind or r.kind!=("field" if kind=="field" else "dialogue"):return false
-	var tool=Review.SPEC[id].tool if kind=="field" else ""
+	var previous=Dragon.PRIOR[id] if dragon else (Review.CHAIN[chain_index-1] if chain_index>0 else "!")
+	var want_kind="field" if kind=="field" else "handoff" if kind=="source_handoff" else "dialogue"
+	if r.previous!=previous or e.get("variant")!=kind or r.kind!=want_kind:return false
+	if kind=="source_handoff" and r.item!=Dragon.ITEMS[id][0]:return false
+	var tool=Review.SPEC[id].tool if kind=="field" and not dragon else ""
 	if e.get("tool")!=tool or not number(e.get("heart_units"),1 if kind=="heart" else 0,20 if kind=="heart" else 0):return false
-	var goal_ids=Review.spec_goal_ids(id)
+	var goal_ids=Dragon.goal_ids(id) if dragon else Review.spec_goal_ids(id)
 	if e.done.size()>goal_ids.size() or (r.phase==2 and e.done.size()!=goal_ids.size()):return false
 	for i in e.done.size():
 		var item=goal_ids[i]
@@ -55,6 +60,7 @@ static func extra_valid(id:String,r:Dictionary)->bool:
 	if r.phase==1:
 		var bag={}
 		if tool!="":bag[tool]=1
+		if kind=="source_handoff":bag[r.item]=1
 		for item in e.done:bag[item]=1
 		if r.bag.size()!=bag.size():return false
 		for item in bag:
@@ -99,7 +105,7 @@ static func ledger(p:Dictionary)->Dictionary:
 		elif not r.bag.is_empty() or r.receipt!=receipt(r):return {}
 	for id in d.records:
 		var r=d.records[id]
-		if r.has("extra") and not d.records.has(r.previous):return {}
+		if r.has("extra") and r.previous!="0" and not d.records.has(r.previous):return {}
 		if d.records.has(r.previous):
 			var old=d.records[r.previous]
 			if old.phase!=2 or old.receipt!=r.prior_proof:return {}
@@ -278,7 +284,7 @@ func confirm(p:Dictionary,w,id:String,writer:Callable)->Dictionary:
 		if q.row.kind=="field" and q.row.reviewed.tool!="":bag[q.row.reviewed.tool]=1
 		v={"uid":uid(l.uid,id,q.row.stamp),"stamp":q.row.stamp,"phase":1,"kind":q.row.kind,"previous":q.row.previous,"prior_proof":q.prior,"item":q.row.item,"bag":bag,"original":q.row.reward.duplicate(true),"hero_divisor":int(catalog.policy.hero_xp_divisor),"silver_divisor":int(catalog.policy.silver_divisor),"hero":0,"silver":0,"receipt":""}
 		if q.row.has("reviewed"):
-			var variant="field" if q.row.kind=="field" else "heart" if q.row.reviewed.heart else "alt"
+			var variant="field" if q.row.kind=="field" else "source_handoff" if q.row.reviewed.has("supply") else "heart" if q.row.reviewed.heart else "alt"
 			v["extra"]={"variant":variant,"tool":q.row.reviewed.tool,"done":{},"heart_units":int(catalog.policy.heart_units) if variant=="heart" else 0}
 	elif q.action=="field":
 		var n=q.target
@@ -303,7 +309,7 @@ func confirm(p:Dictionary,w,id:String,writer:Callable)->Dictionary:
 	var text="本人已实际受领；随后到原终点再次F。"
 	if q.action=="field":text="本人现场完成原任务点："+q.target.item_name+"，独立任务袋一次。没有发奖。"
 	elif v.phase==1 and v.kind=="field":text="本人已受领；到原格实际探查/持铲挖掘。未完成点没有物品。"
-	elif v.phase==1 and v.kind=="handoff":text="仅实际受领；原物品放独立本机任务袋，非原取得脚本。"
+	elif v.phase==1 and v.kind=="handoff":text="实际原NPC当面给予原文明确任务物；独立本机任务袋，非原服脚本。" if v.get("extra",{}).get("variant")=="source_handoff" else "仅实际受领；原物品放独立本机任务袋，非原取得脚本。"
 	elif v.phase==2:
 		text="已一次实际交付；本机经验%d / 银两%d。原元婴经验只展示、不发。"%[v.hero,v.silver]
 		if award_heart:text+=" 蛋宠之心×%d（明确本机数量，同一原任务UID签发）。"%v.extra.heart_units

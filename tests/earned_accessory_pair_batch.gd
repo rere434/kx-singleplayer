@@ -33,11 +33,11 @@ func run():
 	for id in sys.source.rows:
 		if sys.live_pair(id)!="":live+=1
 	print("M61_SOURCE ",JSON.stringify({"live":live,"converted":b.quality_source.converted.keys(),"added":b.addition_source.converted_rows.keys(),"wear":b.wear_source.converted_items.keys(),"socket":b.socket_source.converted_items.keys()}))
-	if not ck(sys.source.rows.size()==180 and live==86 and b.quality_source.converted.size()==11,"original180 directed edges; 86 equipped and live; eleven independently validated alternates"):finish();return
+	if not ck(sys.source.rows.size()==180 and live==180 and b.quality_source.converted.size()==27,"original180 directed edges; 180 equipped and live; 27 independently validated alternates"):finish();return
 	for alt in b.quality_source.converted:
 		var src=sys.source.rows[alt]
 		if not ck(sys.live_pair(src)==alt and sys.live_pair(alt)==src and not b.catalog.items.has(alt.left(5)+"0") and not Gear.IDS.has(alt),"exact reciprocal reachable pair and no alternate shelf "+alt):finish();return
-	if not ck(sys.live_pair("140084")=="" and sys.live_pair("150084")=="" and b.quality_source.target("141073")=="" and b.quality_source.target("151070")=="","higher and intermediate alternates not fabricated"):finish();return
+	if not ck(sys.live_pair("140084")=="141084" and sys.live_pair("150084")=="151084" and sys.live_pair("140164")=="" and sys.live_pair("150164")=="" and b.quality_source.target("141073")=="" and b.quality_source.target("151070")=="","source-backed high alternates admitted; beyond terminal and intermediate grades not fabricated"):finish();return
 	sys.cfg.allow_native_ring_variant=false
 	if not ck(sys.live_pair("140074")=="" and sys.live_pair("141074")=="140074" and sys.live_pair("150074")=="151074","disable all inbound conflicting rings, keep existing reverses and genuine MP earrings"):finish();return
 	sys.cfg.allow_native_ring_variant=true

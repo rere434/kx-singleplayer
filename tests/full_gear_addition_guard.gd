@@ -15,18 +15,18 @@ func run():
 	var a=Add.new();var b=Book.new();b.setup();b.load_accessories(external);b.load_quality(external);b.load_sockets(external);b.load_durability(external);b.armor.load_local(external)
 	if not b.load_additions(external) or not a.setup(external,b.addition_source):printerr("source",b.addition_source.error);quit(3);return
 	var source=a.facts
-	ck(source.rows.size()==85 and source.armor_rows.size()==800 and source.weapon_rows.size()==910,"85 low accessory + 160x5 armor +182x5 weapon proven addition variants")
-	var supports=0;var missing=0
+	ck(source.rows.size()==85 and source.armor_rows.size()==800 and source.weapon_rows.size()==1040,"85 low accessory + 160x5 armor +208x5 weapon proven addition variants")
+	var supports=0;var reviewed=0
 	for id in source.weapons.rows:
 		if id.begins_with("570"):
-			missing+=1;ck(not source.has(id),"original dagger missing independent limit is unavailable "+id);continue
+			reviewed+=1;ck(source.has(id) and source.row(id).bonus.size()==12 and not source.row(id).bonus.has("13"),"reviewed native dagger ordinary cap only "+id)
 		supports+=1
 		var good=true
 		for k in 5:
 			var row=source.row(str(int(id)+k))
 			if row.get("stat")!="atk" or row.get("kind")!="weapon" or not has_normal_ranks(row) or row.quality_rank!=k:good=false;break
 		ck(good,"original weapon all verified low-rank shapes "+id)
-	ck(missing==7 and supports==49,"exact excluded 7 dagger families")
+	ck(reviewed==7 and supports==56,"seven original low dagger families explicitly ordinary-only")
 	for id in source.armor.rows:
 		if not id.ends_with("0"):continue
 		var stat=source.armor.rows[id].stat;var good=true

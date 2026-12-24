@@ -53,7 +53,7 @@ func run():
 	var art=A.new();art.load_local(root_);var m=art.batch
 	print("STRIKE_SOURCE ",JSON.stringify({"grades":m.grades.keys(),"counts":m.grades.keys().map(func(k):return m.grades[k].size()),"new_candidates":m.candidate_species,"accepted_source_ids":m.species.keys()}))
 	if not ck(C.STRIKES.all(func(k):return m.grades.get(k,{}).size()==9),"seven finite original families each have all nine source ranks"):done();return
-	ck(m.candidate_species.size()==22,"22 proven identity candidate rows independently of actual acquisition")
+	ck(m.candidate_species.keys().filter(func(k):return m.candidate_species[k].id in C.STRIKES).size()==22,"22 proven identity candidate rows independently of actual acquisition")
 	ck(not m.species.has("413700") and not m.species.has("312100") and not m.species.has("413100") and not m.species.has("413200") and not m.species.has("402300"),"two special storage mounts, two original birth discrepancies, one original price conflict cannot enter real teaching")
 	ck(m.species.has("200600") and m.species.has("100200"),"actual archived two ordinary species eligible exact source")
 	for id in C.STRIKES:

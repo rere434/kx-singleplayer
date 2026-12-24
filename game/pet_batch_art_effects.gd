@@ -7,7 +7,7 @@ const J=preload("res://game/pet_journal.gd")
 static func state(u:Dictionary,id:String)->Dictionary:
 	var bag=u.get(C.STATUS,{});var s=bag.get(id,{}) if bag is Dictionary else {}
 	if id not in C.STATUS_IDS or not s is Dictionary or s.get("skill")!=id or not Role._exact_int(s.get("rank"),1,9) or not C.policy_ok(s.get("policy")) or not C.runnable(id,int(s.rank),s.policy) or not Role._exact_int(s.get("turns"),1,C.duration(id,int(s.rank),s.policy)) or s.get("target")!=C.identity(u) or not s.get("source") is Dictionary:return {}
-	if u.get("side")!=("ally" if id==C.SHIELD else "enemy"):return {}
+	if u.get("side")!=("ally" if id in C.POSITIVE else "enemy"):return {}
 	var a=s.source;var sp=C.SPEC.get(a.get("type"),[])
 	if sp.is_empty() or sp[0]!=id or a.get("body")!="monster_"+sp[2] or a.get("seat") not in ["pet1","pet2"] or not J.text_ok(a.get("uid")) or not J.text_ok(a.get("key")):return {}
 	var q=C.row(id,int(s.rank));var pct=int(q.secondary_pct) if id in C.STRIKES else int(q.percent)
@@ -42,15 +42,31 @@ static func reduce(u:Dictionary,n:int,scope:String="direct")->int:
 	if s.is_empty() or scope not in ["direct","periodic"] or (scope=="periodic" and s.policy.damage_scope=="direct_only"):return n
 	return scale(s,n)
 static func heal(u:Dictionary,n:int,scope:String="skill")->int:
+	if n<=0:return n
+	var boost=state(u,C.HEAL_BOOST)
+	if not boost.is_empty() and (scope in ["skill","regen"] or scope in ["drain","medicine"] and boost.policy.heal_boost_scope=="all_living_recovery"):
+		n=maxi(0,round_amount(float(n)*(1.+.01*int(boost.percent)),str(boost.policy.rounding)))
 	var s=state(u,C.WOUND)
 	if s.is_empty() or scope not in ["skill","regen","drain","medicine"] or (scope in ["drain","medicine"] and s.policy.heal_scope!="all_living_recovery"):return n
 	return scale(s,n)
+static func crit_chance(u:Dictionary,base:float)->float:
+	var s=state(u,C.CRIT_BOOST)
+	return base if s.is_empty() else clampf(base+.01*int(s.percent),0.,1.)
+static func outgoing(u:Dictionary,v:Dictionary,id:String,n:int)->Dictionary:
+	var s=state(u,C.DAMAGE_BOOST)
+	# Literal-current-HP heaven cut and same-side confusion are not amplified.
+	# Run once in the existing direct landing pipeline; never invoke _apply or
+	# read this boost from periodic/reflect/HP-cost or recovery consumers.
+	if s.is_empty() or n<=0 or id=="100027" or u.get("side")==v.get("side") or (s.policy.direct_boost_scope=="basic_only" and id!="attack"):return {}
+	return {"before":n,"after":maxi(1,round_amount(float(n)*(1.+.01*int(s.percent)),str(s.policy.rounding))),"rank":int(s.rank),"percent":int(s.percent),"source":s.source.duplicate(true)}
 static func defense(u:Dictionary,ignore:int=0,rounding:String="nearest")->float:
 	var raw=float(u.get("def",0));var base=maxi(0,int(raw));var active=[]
 	for id in C.DEFENSE:
 		var s=state(u,id)
 		if not s.is_empty():active.append(s)
-	if active.is_empty() and ignore==0:return raw
+	var boost=state(u,C.DEF_BOOST)
+	if active.is_empty() and ignore==0 and boost.is_empty():return raw
+	if not boost.is_empty():base=maxi(0,round_amount(raw*(1.+.01*int(boost.percent)),str(boost.policy.rounding)))
 	if not active.is_empty():
 		active.sort_custom(func(a,b):return int(a.percent)>int(b.percent))
 		if active.all(func(q):return q.policy.defense_stack=="multiplicative"):
@@ -99,6 +115,6 @@ static func label(u:Dictionary)->String:
 	for id in C.STATUS_IDS:
 		var s=state(u,id)
 		if not s.is_empty():
-			var kind="减伤" if id==C.SHIELD else "减疗" if id==C.WOUND else "减防" if id in C.DEFENSE else "周期伤"
+			var kind="减伤" if id==C.SHIELD else "减疗" if id==C.WOUND else "减防" if id in C.DEFENSE else "增疗" if id==C.HEAL_BOOST else "增防" if id==C.DEF_BOOST else "暴击" if id==C.CRIT_BOOST else "增伤" if id==C.DAMAGE_BOOST else "周期伤"
 			out.append("%s %s%d%%/%d回合"%[C.FACT[id].name,kind,int(s.percent),int(s.turns)])
 	return " · ".join(out)

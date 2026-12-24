@@ -10,6 +10,7 @@ const Direct=preload("res://game/direct_egg_sources.gd")
 const J=preload("res://game/pet_journal.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
 const Strikes=preload("res://game/pet_batch_strikes.gd")
+const Aid=preload("res://game/pet_batch_support.gd")
 const FrontBack=preload("res://game/frontback.gd")
 const POLICY="res://rules/pet_batch_arts.json"
 const OVER="user://pet_batch_arts.local.json"
@@ -34,7 +35,7 @@ static func settings()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["adjacency","cleanse_chance","refresh","damage_scope","heal_scope","rounding","defense_stack","triple_failure","puncture_damage_pct","breath_mode","bite_duration_mode","chain_cap","chain_requires_hit","dot_hp_basis"]:return {}
+			if k not in ["adjacency","cleanse_chance","refresh","damage_scope","heal_scope","rounding","defense_stack","triple_failure","puncture_damage_pct","breath_mode","bite_duration_mode","chain_cap","chain_requires_hit","dot_hp_basis","purify_mode","purify_chance","mana_drain_mode","heal_boost_scope","direct_boost_scope"]:return {}
 			c[k]=o[k]
 	return c if C.policy_ok(c) else {}
 static func text_blob(h,rel:String)->String:
@@ -112,7 +113,8 @@ func index(root:String,h,petbytes:PackedByteArray,ex:Dictionary,magic:PackedStri
 	if magic.is_empty() or status.is_empty():return
 	var head=magic[0].strip_edges().split("\t",true)
 	var sh=status[0].strip_edges().split("\t",true)
-	for k in ["idType","uLevel","dwCostMp"]+C.source_fields(C.FLOWER).keys():
+	var required=C.source_fields(C.FLOWER).keys()+["uHitScreen"]
+	for k in ["idType","uLevel","dwCostMp"]+required:
 		if head.count(k)!=1:return
 	for k in ["dwSkillID","strNameEffect","strAddEffect","strStatusEffect","strEventEffect","dwScreen","dwCard","eIsGoodStatus","bShow","dwTurnAmount","strStatusName","strStatusDesc"]:
 		if sh.count(k)!=1:return
@@ -176,7 +178,7 @@ func offer(p:Dictionary,key:String,ledger,lesson:Dictionary)->Dictionary:
 		fee=int(progress.second_fee)+(n-2)*int(progress.extra_fee);wins=(n-1)*int(progress.wins_per_step)
 	var actual=int(proof.wins) if old else int(p.get("wins",0))
 	if not Role._exact_int(p.get("wins"),0,100000000) or not Role._exact_int(p.get("gold"),0,100000000):return fail("真实战绩或银两异常。")
-	var text="%s · %d阶。%s %s实际胜场 %d/%d，学费%d银。独立本机教学，不授飞升或模型。"%[g.name,n,g.description,"本宠" if old else "主人",actual,wins,fee]
+	var text="%s · %d阶。%s %s实际胜场 %d/%d，学费%d银。独立本机教学，不授飞升或模型。"%[g.name,n,C.display_description(g,policy),"本宠" if old else "主人",actual,wins,fee]
 	if actual<wins or int(p.gold)<fee:return fail(text)
 	var q={"ok":true,"key":key,"skill":id,"species":proof.type,"batch_rank":n,"uid":proof.uid,"fee":fee,"wallet":int(p.gold),"individual":proof,"row":g.duplicate(true),"policy":policy.duplicate(true),"lesson":lesson.duplicate(true),"progress":progress.duplicate(true),"message":text}
 	if old:q.rank=n
@@ -203,11 +205,11 @@ static func stamp_ok(u:Dictionary,r:Dictionary)->bool:
 static func dispatch(id:String,r:Dictionary)->bool:
 	# 6101360 already names ordinary sea lion/chief/monster bites. Only the
 	# actually learned owned-divine row enters this new shared mechanism.
-	return id in C.IDS and (id!=C.BITE or r.get("kind")=="owned_divine_batch")
+	return id in C.IDS and (id not in [C.BITE]+C.SUPPORT or r.get("kind")=="owned_divine_batch")
 static func eligible(sim,u:Dictionary,r:Dictionary)->Array:
 	if u.get("hp",0)<=0 or not stamp_ok(u,r):return []
-	var friendly=r.id in [C.SHIELD,C.CLEANSE]
-	return sim.units.keys().filter(func(k):return int(sim.units[k].hp)>0 and (sim.units[k].side==u.side)==friendly and (r.id!=C.BREATH or Strikes.front_eligible(sim,k)))
+	var friendly=r.id in C.POSITIVE+[C.CLEANSE,C.MANA_RESTORE]
+	return sim.units.keys().filter(func(k):return int(sim.units[k].hp)>0 and (sim.units[k].side==u.side)==friendly and (r.id!=C.BREATH or Strikes.front_eligible(sim,k)) and (r.id!=C.MANA_RESTORE or k!=u.id))
 static func slot_index(k:String)->int:
 	if k.begins_with("enemy") and k.trim_prefix("enemy").is_valid_int():return int(k.trim_prefix("enemy"))
 	var i=["hero1","hero2","pet1","pet2"].find(k)
@@ -241,7 +243,7 @@ static func chosen(sim,u:Dictionary,target:String,r:Dictionary)->Array:
 			var db=absi(vb.x)+absi(vb.y) if r.policy.adjacency=="nearest_manhattan" else vb.length_squared()
 			return da<db if da!=db else slot_index(str(a))<slot_index(str(b)))
 	else:pool.sort_custom(func(a,b):return slot_index(FrontBack.slot(sim.units[a]))<slot_index(FrontBack.slot(sim.units[b])))
-	return [target]+pool.slice(0,mini(pool.size(),int(r.targets)-1))
+	return [target]+pool.slice(0,mini(pool.size(),C.target_cap(r,r.policy)-1))
 static func provenance(u:Dictionary,v:Dictionary,r:Dictionary)->Dictionary:
 	return {"art_scope":"owned_divine_batch","rank":r.rank,"source_id":u.id,"source_body":u.source_appearance,"source_type":u.source_type,"source_pet_uid":u.birth_source_uid,"source_pet_key":u.source_pet_id,"target_id":v.id,"target_body":v.source_appearance,"target_type":v.source_type,"target_pet_uid":str(v.get("birth_source_uid","")),"target_pet_key":str(v.get("source_pet_id","")),"percent":r.percent}
 static func cast(sim,e:Array,u:Dictionary,target:String,r:Dictionary)->String:
@@ -252,6 +254,7 @@ static func cast(sim,e:Array,u:Dictionary,target:String,r:Dictionary)->String:
 	e[-1].merge(base,true);e[-1].merge({"batch_targets":picks.duplicate(),"target_count":picks.size(),"source_visual_beats":1,"policy":r.policy.duplicate(true),"mp_before":before,"mp_after":int(u.mp),"mp_cost":r.cost},true)
 	if id in C.STRIKES:
 		Strikes.cast(sim,e,u,target,r,picks);return ""
+	if id in C.SUPPORT:return Aid.cast(sim,e,u,target,r,picks)
 	var shared=0
 	if id==C.CLEANSE and r.policy.cleanse_chance=="shared":shared=sim.rng.randi_range(1,100)
 	var fresh=""

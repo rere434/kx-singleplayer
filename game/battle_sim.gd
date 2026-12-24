@@ -400,6 +400,9 @@ func actions(display_notes=null)->Array:
 		# Strict owned-source stamps compare the unmodified actual row.
 		var reason=cast_obstacle(id,units[actor],row);row.enabled=int(row.cost)<=int(units[actor].mp)
 		if show_notes and not row.enabled:why.append("法力不足：当前%d，需要%d。"%[int(units[actor].mp),int(row.cost)])
+		if id in BatchC.SUPPORT and row.get("kind")=="owned_divine_batch":
+			row.description=BatchC.display_description(row,row.policy)
+			if reason=="" and Batch.eligible(self,units[actor],_skill(id)).is_empty():reason="没有此术当前实际的活目标。"
 		if reason!="":
 			row.enabled=false;row.description=str(row.description)+" "+reason
 			if show_notes:why.append(reason)
@@ -515,6 +518,8 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 	if total>0 and u.get("side")!=v.get("side"):total+=int(u.get("socket_weapon_damage",0))
 	var array_adjustment=Arrays.direct(u,v,total)
 	if not array_adjustment.is_empty():total=array_adjustment.after
+	var batch_boost=BatchEffects.outgoing(u,v,id,total)
+	if not batch_boost.is_empty():total=batch_boost.after
 	total=Disarm.outgoing(u,total)
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	total=Family.outgoing(u,total)
@@ -567,6 +572,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
 		if not ghost.is_empty():e[-1].merge(ghost,true)
 		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)
+		if not batch_boost.is_empty():e[-1].divine_damage_boost=batch_boost.duplicate(true)
 		TrioBranch.on_damage(e,u,v,self,actual)
 		if v.hp==0:
 			lethal_received=true;_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
@@ -575,7 +581,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active
 	return true
 func _damage(u:Dictionary,v:Dictionary,ratio:float,guard_proof:Dictionary={},ignore_defense:int=0,def_rounding:String="nearest")->int:
 	var core:=maxf(1.,u.atk*ratio-BatchEffects.defense(v,ignore_defense,def_rounding)*_v.defense_weight)
-	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
+	if rng.randf()<BatchEffects.crit_chance(u,_v.crit_chance):core*=_v.crit_multiplier
 	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
 	if u.formation>0 and Arrays.active(u).is_empty():core*=1.+u.get("formation_rate",_v.formation_bonus)
 	if v.weak>0:core*=1.+_v.weak_bonus
@@ -833,7 +839,7 @@ func act(id:String,target:String)->Dictionary:
 		e[-1].rank=int(sk.get("rank",1));e[-1].presentation_rank=int(sk.get("presentation_rank",1))
 		if e[-1].rank>=3:
 			for field in ["source_groups","source_actions","source_sounds"]:e[-1][field]=sk.get(field,{}).duplicate()
-	var dispatch_id="owned_divine_batch_strike" if id in BatchC.STRIKES and Batch.dispatch(id,sk) else id
+	var dispatch_id="owned_divine_batch_strike" if id in BatchC.STRIKES+BatchC.SUPPORT and Batch.dispatch(id,sk) else id
 	match dispatch_id:
 		"owned_divine_batch_strike":fresh_batch=Batch.cast(self,e,u,target,sk)
 		"6197174","6197175":DaoControl.cast(self,e,u,v,sk)
@@ -1091,7 +1097,10 @@ func auto_step()->Dictionary:
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
 		if id==PetVenom.ID:pool=pool.filter(func(k):return PetVenom.state(units[k]).is_empty())
-		if id in [BatchC.SHIELD,BatchC.WOUND]:pool=pool.filter(func(k):return BatchEffects.state(units[k],id).is_empty())
+		if id in BatchC.POSITIVE+[BatchC.WOUND]:pool=pool.filter(func(k):return BatchEffects.state(units[k],id).is_empty())
+		if id==BatchC.PURIFY and Batch.dispatch(id,sk):pool=pool.filter(func(k):return not preload("res://game/pet_batch_dispel.gd").removable(units[k]).is_empty())
+		if id==BatchC.MANA_RESTORE and Batch.dispatch(id,sk):pool=pool.filter(func(k):return units[k].mp<units[k].max_mp)
+		if id==BatchC.MANA_DRAIN and Batch.dispatch(id,sk):pool=pool.filter(func(k):return units[k].mp>0)
 		if id==BatchC.CLEANSE:pool=pool.filter(func(k):return not Recovery.removable(units[k],true).is_empty())
 		if id in ["400306","400304"]:pool=pool.filter(func(x):return ControlFollowups.condition_met(units[x],sk.condition))
 		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())

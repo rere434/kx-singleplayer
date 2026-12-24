@@ -6,6 +6,7 @@ const Disk=preload("res://app/persistence.gd")
 const Compare=preload("res://quests/bamboo_trial/trial.gd")
 const Policy=preload("res://app/interaction_policy.gd")
 const Review=preload("res://quests/bulk_native/reviewed_cemetery.gd")
+const Dragon=preload("res://quests/bulk_native/reviewed_dragon_gate.gd")
 const Native=preload("res://world/native_gate.gd")
 var journal
 var app
@@ -37,16 +38,19 @@ var profile_owner={}
 var confirm:ConfirmationDialog
 var intent={}
 var cemetery_link
+var dragon_link
 func setup(j,a):
 	name="BulkNativeQuest";journal=j;app=a;world=j.world;source=a.source;slot=a.SLOT;profile_owner=a.profile
 	world.map_changed.connect(func(_id):routed="";if rules!=null:rules.cancel())
 	cemetery_link=preload("res://quests/local_routes/cemetery_story_host.gd").new();add_child(cemetery_link);cemetery_link.setup(self)
+	dragon_link=preload("res://quests/local_routes/cemetery_story_host.gd").new();add_child(dragon_link);dragon_link.setup(self,preload("res://quests/local_routes/dragon_gate_story_link.gd"))
 func alive()->bool:
 	return is_instance_valid(app) and is_instance_valid(world) and app.screen=="world" and app.world_view==world and app.source==source and app.SLOT==slot and is_same(app.profile,profile_owner) and not app.training and not app.block_save and world.state().external and not world.state().tour and not (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")
 func _exit_tree():
 	if worker!=null:worker.wait_to_finish();worker=null
 func cancel():
 	if is_instance_valid(cemetery_link):cemetery_link.close()
+	if is_instance_valid(dragon_link):dragon_link.close()
 	routed="";intent={};pending=""
 	if rules!=null:rules.cancel()
 	if is_instance_valid(confirm):confirm.hide()
@@ -72,7 +76,8 @@ func create():
 		var b=CheckButton.new();b.text=z[1];policy_row.add_child(b);opts[z[0]]=b
 	apply_btn=button(policy_row,"BulkApplyPolicy","应用选项",apply_options)
 	var preset=HBoxContainer.new();col.add_child(preset)
-	var cemetery=CheckButton.new();cemetery.text="墓地补完";cemetery.tooltip_text="默认关闭：原固定实地行动、10078现场手动及两条原心奖（本机数量）。";preset.add_child(cemetery);opts["reviewed_cemetery"]=cemetery
+	var cemetery=CheckButton.new();cemetery.text="墓地";cemetery.tooltip_text="默认关闭：原固定实地行动、10078现场手动及两条原心奖（本机数量）。";preset.add_child(cemetery);opts["reviewed_cemetery"]=cemetery
+	var dragon=CheckButton.new();dragon.text="龙门关";dragon.tooltip_text="默认关：真实原地点探查及原正文明确的NPC任务物，严格前序。";preset.add_child(dragon);opts["reviewed_dragon_gate"]=dragon
 	enable_btn=button(preset,"BulkEnableManual","启用明确单机补完",preset_.bind(true))
 	strict_btn=button(preset,"BulkStrict","恢复严格",preset_.bind(false))
 	label(preset,"仅切规则，不发奖。")
@@ -83,12 +88,14 @@ func create():
 	list=ItemList.new();list.custom_minimum_size.x=245;mid.add_child(list);list.item_selected.connect(choose);list.item_activated.connect(func(i):choose(i);prepare_selected())
 	detail=RichTextLabel.new();detail.bbcode_enabled=false;detail.selection_enabled=true;detail.custom_minimum_size.x=300;detail.add_theme_color_override("default_color",Color("#48291a"));mid.add_child(detail)
 	note=label(col,"");note.custom_minimum_size.y=38
+	var routes=HBoxContainer.new();col.add_child(routes);label(routes,"共享原域需已验证入口：")
+	button(routes,"BulkCemeteryLink","墓地行旅",cemetery_link.open)
+	button(routes,"BulkDragonLink","龙门关行旅",dragon_link.open)
 	var a=HBoxContainer.new();col.add_child(a)
 	prepare_btn=button(a,"BulkVerifyActual","核对双原图",prepare_selected)
 	go=button(a,"BulkWalk","走向原NPC",walk)
 	act=button(a,"BulkConfirm","本人确认",preview)
 	button(a,"BulkRescan","重读本机",read_);
-	button(a,"BulkCemeteryLink","墓地行旅",cemetery_link.open)
 	button(a,"BulkClose","关闭",cancel)
 	confirm=ConfirmationDialog.new();confirm.title="本人明确确认";confirm.ok_button_text="确认";confirm.cancel_button_text="取消";win.add_child(confirm);confirm.confirmed.connect(commit);confirm.canceled.connect(func():intent={})
 func show_():
@@ -188,7 +195,7 @@ func refresh():
 	if r.previous=="0" and r.canaccept=="0":text_+="本机独立首接；原自动触发资格未知。\n"
 	if r.kind=="handoff":text_+="原交物 %s #%s ×1；明确单机独立任务袋，不进入普通背包或售卖。\n"%[r.item_name,r.item]
 	if r.has("reviewed"):
-		text_+=Review.detail(r.id)+"\n"
+		text_+=(Dragon.detail(r.id) if r.reviewed.get("region","")=="dragon_gate" else Review.detail(r.id))+"\n"
 		var rec=K.ledger(app.profile).get("records",{}).get(r.id,{})
 		if r.kind=="field":
 			var done=rec.get("extra",{}).get("done",{})
@@ -214,6 +221,7 @@ func refresh():
 			if go.disabled:
 				text_+="共享物理图须既有可靠原域入口，不能从普通图名赋域。\n"
 				if n.domain=="2120":text_+="可用下方墓地行旅：原2110→2120，选用独立本机路径、双原图真实验证。\n"
+				elif n.domain=="2080":text_+="可用下方龙门关行旅：唯一古洞10089→原2080，须双原图、本人现场，不认11321。\n"
 			if real.action=="field":
 				act.disabled=not rules.here_field(world,n)
 				act.text="使用旋风铲" if r.reviewed.tool!="" else "本人实地探查"

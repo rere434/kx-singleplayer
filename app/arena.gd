@@ -35,6 +35,7 @@ const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
 const FortitudePresentation=preload("res://fx/pet_fortitude_presentation.gd")
 const BatchPetPresentation=preload("res://fx/pet_batch_presentation.gd")
 const AdvancedPetPresentation=preload("res://fx/pet_advanced_presentation.gd")
+const SupportPetPresentation=preload("res://fx/pet_support_presentation.gd")
 const StarBitePresentation=preload("res://fx/pet_star_bite_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -59,6 +60,10 @@ const JADE=Color("#a9ecbd")
 const ROSE=Color("#eea992")
 const INK=Color("#122422")
 var source_state:Dictionary={}
+var pet_support_routes:Dictionary={}
+var pet_support_routes_read:=false
+var pet_support_monsters:Dictionary={}
+var pet_support_monsters_read:=false
 var actors:Dictionary={}
 var _appearance_root := ""
 var _seat_feet:Dictionary={}
@@ -211,6 +216,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	if not _make_geo(root_path):tex_flags.fallback=true
 	shadows=Overlay.new();shadows.owner_arena=self;shadows.front=false;shadows.z_index=1;add_child(shadows)
 	_appearance_root=root_path;_avatar_fallbacks=avatar_ids.duplicate()
+	pet_support_routes.clear();pet_support_routes_read=false;pet_support_monsters.clear();pet_support_monsters_read=false
 	for u in snap.get("units",[]):_bind_avatar(u)
 	sk_fx=Fx.new();sk_fx.name="OriginalSkillFX";add_child(sk_fx);sk_fx.z_index=10
 	var fx_cache:=OS.get_environment("KX_FX_CACHE")
@@ -509,6 +515,11 @@ func _sync_control_layers()->void:
 			if batch_ref.is_empty():continue
 			var key=BatchPetPresentation.state_key(self,uid,str(batch_ref.name))
 			_trap_layer(key,batch_id,batch_ref,_chest(uid),wanted)
+		for support_id in ["6101352","6101369","6101372","6101382"]:
+			var support_ref=SupportPetPresentation.status_ref(self,u,support_id)
+			if support_ref.is_empty():continue
+			var key=BatchPetPresentation.state_key(self,uid,str(support_ref.name))
+			_trap_layer(key,support_id,support_ref,_chest(uid),wanted)
 		for id in SecondarySchool.lasting_states(u):
 			var rank_=SecondarySchool.state_rank(u,id)
 			var ref=_exact_status_ref(id,rank_)
@@ -687,6 +698,9 @@ func play_events(events:Array)->void:
 	for event_i in events.size():
 		var e:Dictionary=events[event_i]
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
+		if SupportPetPresentation.owns_event(events,event_i):
+			if k=="cast":SupportPetPresentation.present(self,events,event_i)
+			continue
 		if AdvancedPetPresentation.owns_event(events,event_i):
 			if k=="cast":AdvancedPetPresentation.present(self,events,event_i)
 			elif k=="damage" and e.get("phase")=="batch_dot_tick" and AdvancedPetPresentation.tick_ok(source_state,actor_sources,e) and amount>0 and actors.has(dst):

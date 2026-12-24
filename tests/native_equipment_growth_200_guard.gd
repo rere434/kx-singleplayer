@@ -50,14 +50,14 @@ func run():
 	b.armor.load_local(src,b.quality_source.armor_grade)
 	var q=b.quality_source;var ag=q.armor_grade;var wg=q.weapon_grade
 	var f=Forge.new()
-	if not ck(ag.all_items().size()==800 and wg.all_rows().size()==1040 and q.all_accessories().size()==458 and q.advanced_items.size()==360 and ag.reviewed_exceptions.size()==2 and ag.reviewed_exceptions["131130"].count==4 and ag.reviewed_exceptions["136154"].count==2,"2298 original equip entries, exactly two audited exceptions"):done();return
+	if not ck(ag.all_items().size()==800 and wg.all_rows().size()==1040 and q.all_accessories().size()==474 and q.advanced_items.size()==360 and ag.reviewed_exceptions.size()==2 and ag.reviewed_exceptions["131130"].count==4 and ag.reviewed_exceptions["136154"].count==2,"2314 original equip entries, exactly two audited exceptions"):done();return
 	var fr=f.load_local(src,b)
 	print("NATIVE_GROWTH_CATALOG ",JSON.stringify({"ok":fr.ok,"goods":f.goods.size(),"high":f.advanced_routes.size(),"paired":f.paired_levels.size(),"reviewed":f.grades.armor_grade.reviewed_exceptions}))
-	if not ck(fr.ok and f.goods.size()==2296 and f.advanced_routes.size()==1720 and f.paired_levels.size()==9 and f.policy.advanced_stone_silver==120 and f.grades.entry_current("131154",true),"full original level graph and same existing optional local stone fee"):done();return
+	if not ck(fr.ok and f.goods.size()==2312 and f.advanced_routes.size()==1720 and f.paired_levels.size()==25 and f.policy.advanced_stone_silver==120 and f.grades.entry_current("131154",true),"full original level graph and same existing optional local stone fee"):done();return
 	ck(wg.proficiency.size()==26 and wg.proficiency["20"].raw_xp==687309561 and wg.proficiency["21"].raw_xp==2515640096 and wg.proficiency["26"].raw_xp==117923981175 and typeof(wg.proficiency["26"].raw_xp)==TYPE_INT and not wg.proficiency.has("27"),"32-bit boundary crossed without loss; last original equipment rank 26")
 	ck(Scope.proficiency_rows("0 26 117923981175 16000\n0 26 117923981175 16000").is_empty() and Scope.proficiency_rows("0 26 1000000000001 16000").is_empty(),"repeated or out of bounded source 64-bit proficiency row rejected")
 	ck(b.socket_source.advanced_accessory_items.size()==360 and b.socket_source.armor_graded_items.size()==760 and b.socket_source.weapon_advanced_items.size()==760 and b.wear_source.advanced_accessory_items.size()==360 and b.wear_source.armor_graded_items.size()==760 and b.wear_source.weapon_advanced_items.size()==760,"actual high socket and durability all present with expanded source")
-	ck(b.addition_source.advanced_rows.size()==360 and b.addition_source.armor_rows.size()==800 and b.addition_source.weapon_rows.size()==910 and not b.addition_source.has("570254") and b.addition_source.has("431254"),"actual additional stat tables retain own source gate; 570 has no invented addition")
+	ck(b.addition_source.advanced_rows.size()==360 and b.addition_source.armor_rows.size()==800 and b.addition_source.weapon_rows.size()==1040 and b.addition_source.has("570254") and b.addition_source.row("570254").bonus.size()==12 and b.addition_source.has("431254"),"actual additional stat tables retain own source gate; 570 reviewed ordinary only")
 	var groups={};var terminal_equal=0
 	for id in f.advanced_routes:
 		var dst=f.advanced_routes[id];var x=f.goods[id];var y=f.goods[dst]
@@ -69,7 +69,7 @@ func run():
 		if not ck(valid,"actual five-grade same physical level edge "+id+"→"+dst):done();return
 		groups[y.kind]=int(groups.get(y.kind,0))+1
 	ck(terminal_equal==80 and not Scope.increasing_price(100,100,199) and not Scope.increasing_price(100,99,200),"equal price admitted only on observed lv200 terminal edges; falling prices blocked")
-	ck(f.target("420254")=="" and f.target("133154")=="" and f.target("121154")=="" and not q.weapon_id("564003") and not q.accessory_has("141084") and not q.accessory_has("151084"),"no beyond-terminal edge and independently unresolved class/variant stay blocked")
+	ck(f.target("420254")=="" and f.target("133154")=="" and f.target("121154")=="" and not q.weapon_id("564003") and q.accessory_has("141084") and q.accessory_has("151084") and not q.accessory_has("141083") and not q.accessory_has("151083"),"no beyond-terminal edge and only independently unresolved class and unsupported alternate grades stay blocked")
 	var mall=Mall.new()
 	if not ck(mall.prepare(src,true,b) and mall.goods["564003"].route=="" and mall.goods["431003"].route=="premium_gear" and mall.goods["141033"].route=="premium_gear","existing premium shelf permissions, no new high retail"):done();return
 	# First step is a genuine prior owner's already eligible candidate, with

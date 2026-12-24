@@ -106,7 +106,7 @@ func run():
 	if x.size()!=3 or not OS.get_environment("HOME").get_file().begins_with("kx-bulk-proof-"):quit(3);return
 	var hash_=FileAccess.get_sha256(x[2]);var slot=Disk.read_json(x[2]);old=Disk.unpack_slot(slot.value).profile
 	var actual=C.new()
-	if not ck(actual.prepare(x[0]) and actual.summary.source_rows==2995 and actual.summary.exact_literal==169 and actual.summary.metadata_ready==26 and actual.summary.reviewed_rows==8 and actual.summary.reviewed_ready==0,"current true source strict defaults keep new eight explicitly locked"):print(actual.why,actual.summary);done();return
+	if not ck(actual.prepare(x[0]) and actual.summary.source_rows==2995 and actual.summary.exact_literal==169 and actual.summary.metadata_ready==26 and actual.summary.reviewed_rows==12 and actual.summary.reviewed_ready==0,"current true source strict defaults keep both reviewed regions explicitly locked"):print(actual.why,actual.summary);done();return
 	if not ck(Disk.write_json(C.LOCAL,{"allow_auto16_manual":true,"allow_closed_root_manual":true,"local_task_satchel":true}).ok,"isolated previous three option config"):done();return
 	var old_three=C.new()
 	ck(old_three.prepare(x[0]) and old_three.summary.metadata_ready==110 and old_three.summary.reviewed_ready==0,"prior M105 three options preserve exactly 110; no surprise new reward")
@@ -120,7 +120,7 @@ func run():
 	ui.open()
 	if not await wait_read():done();return
 	ui.enable_btn.pressed.emit()
-	if not ck(await wait_read() and ui.catalog.summary.metadata_ready==118 and ui.catalog.summary.reviewed_ready==8 and ui.catalog.policy.reviewed_cemetery,"explicit existing UI one-click enables reviewed eight; 118 candidates total"):print(ui.catalog.summary);done();return
+	if not ck(await wait_read() and ui.catalog.summary.metadata_ready==122 and ui.catalog.summary.reviewed_ready==12 and ui.catalog.policy.reviewed_cemetery,"explicit existing UI one-click enables both reviewed regions; 122 candidates total"):print(ui.catalog.summary);done();return
 	var c=C.new();c.prepare(x[0]);var m=K.new();m.setup(c,100)
 	ck(not m.prepare_row("6601").ok and not m.prepare_row("6605").ok,"cloud still lacks actual original cemetery; no actual game completion implication")
 	ck(R.CHAIN.all(func(id):return c.rows.has(id) and c.rows[id].blocked.is_empty()),"all 18 original chain source rows independently qualify")

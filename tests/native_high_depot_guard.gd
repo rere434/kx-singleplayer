@@ -53,7 +53,7 @@ func run():
 	var ids=["431131","133081","121071"];var marks={}
 	for id in ids:marks[id]=A.record(p,id).duplicate(true)
 	var all=d.options(p)
-	if not ck(d.native!=null and d.native.rows.size()==2298 and ids.all(func(id):return id in all) and marks["431131"].uid==3 and marks["133081"].uid==1 and marks["121071"].uid==2,"exact already-held source gear enabled on demand, real +1 and two original holes each"):done();return
+	if not ck(d.native!=null and d.native.rows.size()==2314 and ids.all(func(id):return id in all) and marks["431131"].uid==3 and marks["133081"].uid==1 and marks["121071"].uid==2,"exact already-held source gear enabled on demand, real +1 and two original holes each"):done();return
 	var before=p.duplicate(true)
 	for i in ids.size():ck(not d.quote(p,"deposit",ids[i],i+1,here).ok and same(p,before),"actual worn object cannot be placed in storage "+ids[i])
 	var svc=School.new();var ar=Armor.new()

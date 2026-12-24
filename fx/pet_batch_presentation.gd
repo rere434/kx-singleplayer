@@ -109,9 +109,11 @@ static func missing_note(a,ref:Dictionary)->String:
 		"source_directory_ambiguous","unsupported_or_bad_data":return "原组未能安全解码 "+name_
 		"ready","partial":return "原源/图集校验未过 "+name_
 	return "原组尚未准备 "+name_
-static func status_ref(a,u:Dictionary,id:String)->Dictionary:
+static func status_ref(a,u:Dictionary,id:String,source_route:Variant=null)->Dictionary:
 	var st=E.state(u,id);var who=str(u.get("id",""))
-	if st.is_empty() or int(u.get("hp",0))<=0 or not real_body(a,who) or a.actor_sources.get(who)!=u.get("source_appearance") or not Ranks.exact_route(C.route(id),a.sk_fx.describe(id,int(st.rank))):return {}
+	if st.is_empty() or int(u.get("hp",0))<=0 or not real_body(a,who) or a.actor_sources.get(who)!=u.get("source_appearance"):return {}
+	var route:Dictionary=source_route if source_route is Dictionary else a.sk_fx.describe(id,int(st.rank))
+	if not Ranks.exact_route(C.route(id),route):return {}
 	var status=C.status_group(id)
 	if status=="NULL":return {}
 	var ref={"name":status.to_lower(),"field":"SkillStatus.strStatusEffect","anchor":"target"}

@@ -82,6 +82,7 @@ func run():
 		status_counts[t.status]=int(status_counts.get(t.status,0))+1
 		tasks.append(t)
 	var link=preload("res://quests/local_routes/cemetery_story_link.gd").new();link.prepare(root_,extra,true)
+	var dragon=preload("res://quests/local_routes/dragon_gate_story_link.gd").new();dragon.prepare(root_,extra,true)
 	if not c.current() or (slot!="" and FileAccess.get_sha256(slot)!=before):fail("原来源或选定人物在只读核验期间改变；回执作废。");return
-	print("BULK_NATIVE_QUEST_REPORT ",JSON.stringify({"ok":true,"catalog":c.summary,"policy":c.policy,"by_type_kind":type_counts,"source_roots":roots,"source_root_chain_count":connected.size(),"maps_checked":needs.size(),"terrain_and_points":terrain_count,"player_and_points":player_count,"status_counts":status_counts,"slot_read_only":slot!="","source_fingerprints":c.src.fingerprints,"cemetery_story_link":link.summary(),"tasks":tasks,"writes":0,"caution":"就绪只证明当前原源、地形与脚格/前置；不等于本人实际接取、真实原服务端、地图落点来历或已完成."}))
+	print("BULK_NATIVE_QUEST_REPORT ",JSON.stringify({"ok":true,"catalog":c.summary,"policy":c.policy,"by_type_kind":type_counts,"source_roots":roots,"source_root_chain_count":connected.size(),"maps_checked":needs.size(),"terrain_and_points":terrain_count,"player_and_points":player_count,"status_counts":status_counts,"slot_read_only":slot!="","source_fingerprints":c.src.fingerprints,"cemetery_story_link":link.summary(),"dragon_gate_story_link":dragon.summary(),"tasks":tasks,"writes":0,"caution":"就绪只证明当前原源、地形与脚格/前置；不等于本人实际接取、真实原服务端、地图落点来历或已完成."}))
 	quit()

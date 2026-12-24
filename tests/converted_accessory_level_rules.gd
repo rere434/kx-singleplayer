@@ -17,11 +17,13 @@ func run():
 	if not d.setup(path):errors.append("source: "+d.src.error+"/"+d.forge.error);report();return
 	var f=d.forge;var real=f.grades.converted
 	var expected={"141034":"141044","141044":"141054","141054":"141064","141064":"141074","151024":"151034","151034":"151044","151044":"151054","151054":"151064","151064":"151074"}
-	ok(f.paired_levels==expected and f.paired_high.size()==8 and f.fee("151024")>0,"nine exact backed routes; only lowest ear asks real local silver fee")
+	for typ in ["141","151"]:
+		for suffix in range(74,154,10):expected[typ+"%03d"%suffix]=typ+"%03d"%(suffix+10)
+	ok(f.paired_levels==expected and f.paired_high.size()==24 and f.fee("151024")>0,"25 exact backed routes; only lowest ear asks real local silver fee")
 	for id in expected:
 		var new=expected[id]
 		ok(d.routes.get(new)==id and f.target(id)==new and f.goods[id].quality_rank==4 and f.needs_stone(id)==(new!="151034"),"original direction agrees both ways "+id)
-	ok(not f.goods.has("141030") and not f.goods.has("141033") and f.target("151074")=="" and d.routes.get("141034","")=="","no new shelf, intermediate grade, higher unsupported identity or first-tier descent")
+	ok(not f.goods.has("141030") and not f.goods.has("141033") and f.target("151154")=="" and d.routes.get("141034","")=="","no new shelf, intermediate grade, higher unsupported identity or first-tier descent")
 	var w=FileAccess.open(Local.OVER,FileAccess.WRITE);w.store_string(JSON.stringify({"allow_native_ring_variant":false}));w.close()
 	ok(f.target("141034")=="" and f.target("151024")=="151034" and f.target("140034")=="140044","disable new ring direction only; old ring remains wearable and convertible back elsewhere")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Local.OVER))

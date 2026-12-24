@@ -3,6 +3,7 @@ const DB=preload("res://runtime/content_db.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Quality=preload("res://game/quality_source.gd")
 const State=preload("res://game/addition_state.gd")
+const Dagger=preload("res://game/dagger_ordinary_addition_review.gd")
 const Paths=[["version.dat"],["ini","EquipmentName.ini"],["ini","sdb_tsv","ItemType.tsv"],["ini","ItemAdd.ini"],["ini","ItemAdditionExp.ini"],["ini","ItemAdditionLimit.ini"]]
 var root=""
 var files=[]
@@ -14,13 +15,15 @@ var advanced_rows:Dictionary={}
 var converted_rows={}
 var armor_rows:Dictionary={}
 var weapon_rows:Dictionary={}
+var dagger_review_enabled:=false
+var reviewed_dagger_bases={} # Only local ordinary cap; never enters the native limits table.
 var armor=preload("res://game/local_loadout.gd").new()
 var weapons=preload("res://game/weapon_socket_source.gd").new()
 var materials:Dictionary={}
 var quality=Quality.new()
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};advanced_rows={};converted_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};contributions={};material_tiers={};return false
+	error=s;files=[];rows={};advanced_rows={};converted_rows={};armor_rows={};weapon_rows={};reviewed_dagger_bases={};materials={};thresholds={};contributions={};material_tiers={};return false
 func uint(s:String,cap:int)->bool:return Quality.uint_text(s,cap)
 func current(deep:=false)->bool:
 	if files.size()!=Paths.size():return false
@@ -31,7 +34,7 @@ func current(deep:=false)->bool:
 		if f==null or p!=old.path or f.get_length()!=old.size or FileAccess.get_modified_time(p)!=old.mtime or (deep and FileAccess.get_sha256(p)!=old.sha):return false
 	return true
 func load_local(path:String,proof=null)->bool:
-	root=path;files=[];rows={};advanced_rows={};converted_rows={};armor_rows={};weapon_rows={};materials={};thresholds={};contributions={};material_tiers={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
+	root=path;files=[];rows={};advanced_rows={};converted_rows={};armor_rows={};weapon_rows={};dagger_review_enabled=Dagger.enabled();reviewed_dagger_bases={};materials={};thresholds={};contributions={};material_tiers={};quality=Quality.new();armor=preload("res://game/local_loadout.gd").new();weapons=preload("res://game/weapon_socket_source.gd").new();error=""
 	if not path.is_absolute_path():return fail("缺少展开原资料。")
 	var db=DB.new();db.root_path=path
 	for i in Paths.size():
@@ -170,16 +173,24 @@ func load_local(path:String,proof=null)->bool:
 	# Additional classes only use their own verified base ID and actual known variants.
 	for id in new_base:
 		var m=new_base[id];var a=found.get(id,{})
-		if not limits.get(id,false) or not allowed_item(a):continue
+		var dagger=id.begins_with("570")
+		# Do not turn an absent native limit into a fabricated +14. Even if a
+		# different/corrupt sample adds a 570 native-limit line, this distinct
+		# reviewed route cannot grant it. Only verified ordinary ItemType cap12
+		# and all five concrete original grades qualify for this class.
+		var reviewed=dagger and dagger_review_enabled and m.type=="weapon" and not limits.has(id) and Dagger.all_grades(id,variants,found)
+		if (dagger and not reviewed) or (not dagger and not limits.get(id,false)) or not allowed_item(a):continue
+		var cap=State.NORMAL_MAX if reviewed else mini(int(limits.get(id,0)),State.HIGH_MAX)
 		var hist={}
-		for rank in range(1,mini(int(limits.get(id,0)),State.HIGH_MAX)+1):
+		for rank in range(1,cap+1):
 			var v=reg.get(id+"/"+str(rank),[])
 			if v.size()!=2:break
 			if rank>1:
 				var old=hist.get(str(rank-1),[])
 				if old.size()!=2 or v[0]<old[0] or v[1]<old[1] or v==old:break
 			hist[str(rank)]=v
-		if hist.size()<3:continue
+		if hist.size()<(State.NORMAL_MAX if reviewed else 3):continue
+		if reviewed:reviewed_dagger_bases[id]=State.NORMAL_MAX
 		for grade in 5:
 			var item=str(int(id)+grade);var r=variants.get(item,{});var info=found.get(item,{})
 			if r.is_empty() or not allowed_item(info) or info.szName!=r.name or info.uAmountLimit!=r.uAmountLimit:continue
@@ -194,8 +205,10 @@ func all_accessory_rows()->Dictionary:
 	var out=rows.duplicate();out.merge(advanced_rows);out.merge(converted_rows);return out
 func row(id:String)->Dictionary:return rows.get(id,advanced_rows.get(id,converted_rows.get(id,armor_rows.get(id,weapon_rows.get(id,{})))))
 func has(id:String)->bool:return item_current(id,false)
+func review_current()->bool:return dagger_review_enabled==Dagger.enabled()
 func item_current(id:String,deep:=false)->bool:
 	if not current(deep):return false
+	if id.begins_with("570") and (not dagger_review_enabled or not review_current() or not reviewed_dagger_bases.has(id.left(5)+"0")):return false
 	if advanced_rows.has(id) or converted_rows.has(id):return quality.entry_current(id,deep)
 	if rows.has(id):return id in Gear.IDS or quality.current(deep)
 	if armor_rows.has(id):return armor.catalog(id).row_current(id,deep)

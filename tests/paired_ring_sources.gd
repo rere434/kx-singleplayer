@@ -20,7 +20,7 @@ func run():
 		if a.size()==18 and facts.has(a[0]):sig[a[0]]=a
 	var edges={"140034":"141034","141034":"140034"}
 	cases.native=verified(facts,sig,edges) and source.converted["141034"].paired_secondary=="spd"
-	cases.no_white_sale=not source.supports("141030") and not source.supports("141033") and "141034" not in Gear.IDS
+	cases.no_white_sale=not source.supports("141030") and source.target("141033")=="141034" and "141034" not in Gear.IDS
 	var bad=facts.duplicate(true);bad.erase("161000");cases.missing_native_speed_witness=not verified(bad,sig,edges)
 	bad=facts.duplicate(true);bad["161000"].unAttrPercentAdd_1="2";cases.ambiguous_witness=not verified(bad,sig,edges)
 	bad=facts.duplicate(true);bad["141034"].unAttrPercentAdd_1="38";cases.no_mixed_mp=not verified(bad,sig,edges)

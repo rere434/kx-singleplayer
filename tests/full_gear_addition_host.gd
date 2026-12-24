@@ -42,7 +42,7 @@ func run():
 	bag().wear.pressed.emit()
 	var u=model(ui.profile).units;var prior_stats=u.hero1.duplicate(true);var other=u.hero2.duplicate(true)
 	var pg=open_add()
-	if not ck(pg!=null and pg.system.facts.rows.size()==85 and pg.system.facts.armor_rows.size()==800 and pg.system.facts.weapon_rows.size()==910 and pg.art.diagnostics.Equip_SuperadditionBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"original panel with 160 defense, 182 weapon and old 17 accessory low-addition families"):finish();return
+	if not ck(pg!=null and pg.system.facts.rows.size()==85 and pg.system.facts.armor_rows.size()==800 and pg.system.facts.weapon_rows.size()==1040 and pg.art.diagnostics.Equip_SuperadditionBG.loaded and pg.art.diagnostics.Pack_BG.loaded,"original panel with 160 defense, 208 weapon and old 17 accessory low-addition families"):finish();return
 	for id in [weapon,robe,belt]:
 		if not ck(add_stone(pg,id) and State.record(disk().profile,id).rank==1 and int(State.record(disk().profile,id).points)==0,"actual 44-silver +1 stone on "+id):finish();return
 	ck(ui.profile.gold==2 and State.record(ui.profile,weapon).uid==1 and State.record(ui.profile,weapon).socket.holes==2 and State.record(ui.profile,robe).uid!=State.record(ui.profile,belt).uid,"three paid stones, old weapon UID and both original gems, new independent armor marks")

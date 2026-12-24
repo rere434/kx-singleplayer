@@ -25,9 +25,9 @@ func run():
 		var dest=grade.advanced_levels[id];var old=grade.row(id);var target=grade.row(dest)
 		ck(int(dest)==int(id)+10 and old.school==target.school and old.class==target.class and old.quality_rank==target.quality_rank and target.required_skill==old.required_skill+1 and target.required_skill>=8 and target.required_skill<=26 and target.level>=71 and target.level<=200,"actual same class, grade and original next proficiency "+dest)
 	var f=Forge.new();var s=Socket.new();var repair=Repair.new();var q=Qual.new().setup(b.quality_source);var add=Add.new()
-	if not ck(f.load_local(src).ok and f.advanced_routes.size()==1720 and f.weapon_routes.size()==48 and f.weapon_graded_routes.size()==192 and s.setup(src,b.socket_source) and repair.setup(src) and add.setup(src,b.addition_source) and s.facts.weapon_advanced_items.size()==760 and repair.facts.weapon_advanced_items.size()==760 and b.addition_source.weapon_rows.size()==910,"all original advanced socket/durability; seven of eight addition families, prior 360 routes retained"):finish();return
+	if not ck(f.load_local(src).ok and f.advanced_routes.size()==1720 and f.weapon_routes.size()==48 and f.weapon_graded_routes.size()==192 and s.setup(src,b.socket_source) and repair.setup(src) and add.setup(src,b.addition_source) and s.facts.weapon_advanced_items.size()==760 and repair.facts.weapon_advanced_items.size()==760 and b.addition_source.weapon_rows.size()==1040,"all original advanced socket/durability; eight addition families, dagger ordinary-only, prior 360 routes retained"):finish();return
 	for id in grade.advanced_rows:
-		ck(b.addition_source.has(id)==(not id.begins_with("570")),"actual original independent addition cap gate "+id)
+		ck(b.addition_source.has(id) and (not id.begins_with("570") or b.addition_source.row(id).bonus.size()==12),"actual original addition cap gate "+id)
 	var grow=Growth.new().setup(b);var role=Role.new();role.load_local(src);var p=role.candidate(grow,3,1,"高阶轮验证","adventure").profile
 	p.level=130;p.wins=14;p.gold=40000
 	var svc=School.new()

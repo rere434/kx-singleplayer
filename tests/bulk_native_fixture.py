@@ -3,7 +3,7 @@ surfaces for source-coordinate tests. Never use these invented surfaces as KX ar
 from pathlib import Path
 import struct,sys,shutil,zlib
 src,home=(Path(x).resolve() for x in sys.argv[1:3])
-extra=tuple(sys.argv[3:]);assert extra in ((),('--cemetery-route',))
+extra=tuple(sys.argv[3:]);assert extra in ((),('--cemetery-route',),('--dragon-gate',))
 assert home.parent==Path('/tmp') and home.name.startswith('kx-bulk-proof-')
 dst=home/'authored-source';assert not dst.exists()
 assert not any(x.name.casefold() in {'cemetery.dmap','newdesert.dmap','upgrade01.dmap'} for x in (src/'map/map').iterdir())
@@ -28,5 +28,11 @@ def floor(name,w,h,pw,ph,color):
     put(f'data/map/{tag}.png',b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',8,8,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rgb))+chunk(b'IEND',b''))
 floor('newdesert',250,260,64,48,(130,82,23))
 floor('cemetery',220,220,60,44,(77,49,109))
-if extra:floor('upgrade01',220,220,56,42,(58,88,42))
+if extra==('--cemetery-route',):floor('upgrade01',220,220,56,42,(58,88,42))
+if extra==('--dragon-gate',):
+    # Actual unique ancient cave from authorized original sample; private
+    # copying only. Newdesert above is deliberately AUTHOR checker ground.
+    for rel in ('map','ani','data/map'):
+        if (src/rel).is_dir():shutil.copytree(src/rel,dst/rel,dirs_exist_ok=True)
+    assert (src/'map/map/5topure05-01.dmap').read_bytes()==(dst/'map/map/5topure05-01.dmap').read_bytes()
 print('AUTHORED checker only; dimensions/colors invented to contain actual original source coordinates.')

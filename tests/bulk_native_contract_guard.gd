@@ -101,7 +101,7 @@ func run():
 	var old=a.profile.duplicate(true)
 	ck(ui.catalog.summary.metadata_ready==26 and not ui.catalog.policy.allow_auto16_manual,"strict UI initially disabled local substitutions")
 	ui.enable_btn.pressed.emit()
-	if not ck(await wait_read() and ui.catalog.summary.metadata_ready==118 and ui.catalog.policy.local_task_satchel and ui.catalog.policy.allow_closed_root_manual,"actual one-button config writes only isolated rules, opens 118 metadata rows (including explicit cemetery extensions)"):done();return
+	if not ck(await wait_read() and ui.catalog.summary.metadata_ready==122 and ui.catalog.policy.local_task_satchel and ui.catalog.policy.allow_closed_root_manual,"actual one-button config writes only isolated rules, opens 122 metadata rows (including explicit cemetery and Dragon Gate extensions)"):done();return
 	# Check real cloud lack after explicit opt-in, no author source accidental attribution.
 	var real=C.new();real.prepare(x[0]);var rc=K.new();rc.setup(real,100)
 	ck(not rc.prepare_row("6547").ok and not rc.prepare_row("6597").ok,"actual cloud missing the two ORIGINAL maps; no true gameplay claim")

@@ -7,6 +7,10 @@ import argparse
 import csv
 import gzip
 import json
+import hashlib
+import math
+import re
+import struct
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 
@@ -83,7 +87,7 @@ def audit_source(root,selected=None):
     matched={};missing={};skills={};groups=set();statuses={};adds={};blocked={}
     for sid in sorted(roots):
         p=spec[sid];bad=sid in mp_bad|st_bad|ex_bad
-        if p['status_group']==p['event_group']==p.get('add_group','NULL')=='NULL' and any(k.startswith(sid+':') for k in (*status,*st_dup)):bad=True
+        if all(q['status_sha256'] is None for q in p['ranks'].values()) and any(k.startswith(sid+':') for k in (*status,*st_dup)):bad=True
         cut=''
         for n in range(1,10):
             k=f'{sid}:{n}';proof=p['ranks'][str(n)];r=magic.get(k);s=status.get(k)
@@ -105,6 +109,7 @@ def audit_source(root,selected=None):
                 groups.add(p['add_group'])
             blocked.update(p.get('binding_unresolved',{}))
         skills[sid]={k:p[k] for k in ('cohort','species','source_motion','target_motion','name_group','active_groups','inactive_groups','status_group','event_group','add_group','binding_unresolved')}
+        skills[sid]['camera_routes']=p.get('camera_routes',{})
         skills[sid]['matched_grades']=[int(k.split(':')[1]) for k in matched if k.startswith(sid+':')]
     active=sorted({g['name'] for sid,p in skills.items() if p['matched_grades'] for g in p['active_groups']})
     return {'schema':SCHEMA,'scope':'independent_pet_source_candidates_only','skills':skills,'matched':matched,'cohorts':dict(Counter(v['cohort'] for v in matched.values())),'missing_or_changed':missing,'active_groups':active,'required_groups':sorted(groups),'status_dependencies':statuses,'add_dependencies':adds,'binding_unresolved':blocked}
@@ -151,6 +156,57 @@ def target_files(root,group_names,body_ids):
     except (OSError,UnicodeError,ValueError,KeyError,EOFError):
         out['status']='invalid_optional_manifest';return out
 
+
+def camera_preflight(root,audit):
+    """Exact original route variants/EC samples are diagnostic only. Neither
+    a selected variant nor model/phase anchor is inferred for actual casts."""
+    root=Path(root)
+    requested=[(sid,p) for sid,p in audit.get('skills',{}).items() if p['matched_grades'] and p.get('camera_routes')]
+    if not requested:return []
+    p=choose(root,'ini/CameraTrack.ini');table=defaultdict(set)
+    if p is not None:
+        try:
+            path_guard(p)
+            if not p.is_file() or p.stat().st_size>262144:raise ValueError()
+            before=filehash(p,262144);text=p.read_text(encoding='ascii')
+            if filehash(p,262144)!=before:raise ValueError('changed camera table')
+            for line in text.splitlines():
+                row=line.strip().split('	')
+                if len(row)!=4 or row[3] not in ('1','2'):continue
+                rel=row[1].replace('\\','/')
+                if not re.fullmatch(r'ec/[A-Za-z0-9_().-]{1,123}\.ec',rel,re.IGNORECASE) or rel.split('/')[-1].startswith('.'):continue
+                table[(row[0],row[3])].add(rel)
+        except (OSError,UnicodeError,ValueError):table.clear()
+    results=[]
+    for sid,spec in requested:
+        for phase,route in sorted(spec['camera_routes'].items()):
+            variants=[]
+            for v in ('1','2'):
+                rels=sorted(table.get((route,v),set()))
+                r={'source_variant':int(v),'state':'missing_original_camera_route' if not rels else 'ambiguous_original_camera_route' if len(rels)!=1 else 'source_camera_missing','paths':rels}
+                if len(rels)==1:
+                    path=exact_path(root,rels[0])
+                    if path is not None and path.is_file():
+                        try:
+                            if not 36<=path.stat().st_size<=4+32*4096:raise ValueError()
+                            raw=path.read_bytes()
+                            count=struct.unpack_from('<I',raw)[0]
+                            if not 1<=count<=4096 or len(raw)!=4+count*32:raise ValueError()
+                            previous=-1
+                            for i in range(count):
+                                ms,fov,*coords=struct.unpack_from('<I7f',raw,4+i*32)
+                                if i==0 and ms!=0 or not previous<ms<=180000 or not math.isfinite(fov) or not 1<=fov<=165 or any(not math.isfinite(x) for x in coords):raise ValueError()
+                                eye=coords[:3];focus=coords[3:]
+                                if math.dist(eye,[0,0,0])>100000 or math.dist(focus,[0,0,0])>100000 or sum((a-b)**2 for a,b in zip(eye,focus))<.0001:raise ValueError()
+                                previous=ms
+                            sha=hashlib.sha256(raw).hexdigest()
+                            if filehash(path,4+32*4096)!=sha:raise ValueError('changed original EC')
+                            r.update(state='original_ec_valid_samples',keys=count,duration_ms=previous,source_sha256=sha)
+                        except (OSError,ValueError,struct.error):r['state']='invalid_original_ec'
+                variants.append(r)
+            results.append({'skill':sid,'matched_grades':spec['matched_grades'],'source_phase':int(phase),'source_route':route,'variants':variants,'runtime_camera_authority':False})
+    return results
+
 def preflight(root,audit,extra_fx=None,dirs=None,prepared=None):
     """Inventory only; ready/partial material decode comes exclusively from the
     actual baker receipts, not a filename or an assumed numeric texture."""
@@ -196,7 +252,7 @@ def preflight(root,audit,extra_fx=None,dirs=None,prepared=None):
                 path=exact_path(root,f'c3/monster/{look}/{leaf}')
                 (found if path is not None and path.is_file() else missing).append(leaf)
             bodies[species]={'skill':sid,'look':look,'required_cast_action':p['source_motion'],'present_files_not_decoded':found,'missing_files':missing,'target_listed_cast_action':motion in target['bodies'].get(look,[]) if target['status']=='historical_target_not_current_files' else None,'target_missing_default_binding_files':[k for k in required if k not in target['bodies'].get(look,[])] if target['status']=='historical_target_not_current_files' else None,'state':'candidates_present_not_decoded' if not missing else 'source_files_missing'}
-    return {**audit,'inventory_only':True,'source_target_manifest':target['status'],'media':media,'body_candidates':bodies}
+    return {**audit,'inventory_only':True,'source_target_manifest':target['status'],'media':media,'body_candidates':bodies,'camera_candidates':camera_preflight(root,audit)}
 
 
 def prepared_proofs(audit,groups,verified,sources,strict,staging):

@@ -79,7 +79,7 @@ def run(root,extra):
         p=subprocess.run([sys.executable,str(PROJECT/'tools/fx_prepare.py'),'--root',str(source),'--cache',str(temp/'admitted'),'--portable','--admitted-only'],cwd=PROJECT,capture_output=True,text=True,timeout=120)
         assert p.returncode==0,p.stderr[-1500:]
         admitted=json.loads((temp/'admitted/effects.json').read_text());selection=json.loads((PROJECT/'tools/fx_admitted_rows.json').read_text())['rows']
-        assert admitted['petBatchMediaCandidates']['cohorts']=={'m106':54,'m107':63} and len(admitted['petBatchMediaCandidates']['matched'])==117
+        assert admitted['petBatchMediaCandidates']['cohorts']=={'m106':54,'m107':63,'m108':63} and len(admitted['petBatchMediaCandidates']['matched'])==180
         assert admitted['admission']['baseline_ordinary_ranks']==sum(v['scope']=='ordinary_school' for v in selection.values())
         assert admitted['admission']['baseline_training_ranks']==sum(v['scope']=='independent_training' for v in selection.values())
         assert all(admitted['petBatchMediaCandidates']['prepared_group_states'][k]=='source_group_missing' for k in good['required_groups'])

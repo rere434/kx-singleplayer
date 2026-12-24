@@ -24,7 +24,7 @@ func run():
 	if not ck(pg!=null and swap(pg,"140034","141034","ring") and swap(pg,"150044","151044","ear") and click("返回人物背包"),"earned actual alternate ring and ear via two paid original conversions (no invented stock)"):finish();return
 	var left=model(ui.profile).units.hero1;var xs=[left.atk,left.spd,left.max_hp,left.max_mp];var m0=int(ui.profile.gold)
 	var f=open_forge()
-	if not ck(f!=null and f.system.paired_levels.size()==9 and f.system.paired_high.size()==8 and f.system.needs_stone("141034") and not f.system.needs_stone("151024") and not f.system.goods.has("151023"),"nine exact paired same-grade edges; 8 high, 1 low; no lower-grade alternates fabricated"):finish();return
+	if not ck(f!=null and f.system.paired_levels.size()==25 and f.system.paired_high.size()==24 and f.system.needs_stone("141034") and not f.system.needs_stone("151024") and not f.system.goods.has("151023"),"25 exact paired same-grade edges; 24 high, 1 low; no lower-grade alternates fabricated"):finish();return
 	if not ck(step(f,"141034","141044","ring") and step(f,"151044","151054","ear") and int(ui.profile.gold)==m0-240 and State.protected_id(ui.profile,"141044"),"two original owned alternate items upgraded directly without reverting; earned two strong stones 240 silver"):finish();return
 	if not ck(click("返回人物背包") and click("返回探索") and await reload_host() and click("进入斗法"),"cold actual upgraded pair enters battle"):finish();return
 	var live=ui.sim.units.hero1;var y=[live.atk,live.spd,live.max_hp,live.max_mp];print("M63_STATS ",xs," -> ",y)

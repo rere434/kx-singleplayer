@@ -48,6 +48,7 @@ static func owned_issue(p:Dictionary,id:String,facts,auxiliary:=false,deep:=fals
 	return facts.role_issue(src,id,deep)
 static func preview(p:Dictionary,main:String,donor:String,cfg:Dictionary,facts)->Dictionary:
 	if not cfg.get("donor_enabled",false):return no("单机普通装备副件路线未启用。","disabled")
+	if main.begins_with("570") or donor.begins_with("570"):return no("罗刹匕首本机审阅仅开放实际普通补天石；副件身份退役未核，不消耗装备。","review")
 	var a=State.inspect(p)
 	if not ledger_ok(p,a):return no("独立装备或材料账本异常。","ledger")
 	if main==donor or donor=="" or main=="" or main.left(3)!=donor.left(3):return no("原要求同类型、两个不同物理件；当前旧库存不能同时选同ID两个独立追加件。","type")

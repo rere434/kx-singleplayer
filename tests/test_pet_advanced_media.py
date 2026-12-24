@@ -18,7 +18,7 @@ NEW=['6101355','6101367','6101383','6101360','6101345','6101373','6101371']
 def run(root,extra,bite):
     new=media.audit_source(root,NEW);all_=media.audit_source(root)
     assert new['cohorts']=={'m107':63} and len(new['matched'])==63 and new['missing_or_changed']=={}
-    assert all_['cohorts']=={'m106':54,'m107':63} and len(all_['matched'])==117
+    assert all_['cohorts']=={'m106':54,'m107':63,'m108':63} and len(all_['matched'])==180
     assert len(new['active_groups'])==13 and len(new['required_groups'])==17 and len(new['status_dependencies'])==36
     assert len(new['add_dependencies'])==9 and set(sum(new['add_dependencies'].values(),[]))=={'bloodknife'}
     assert all('bloodknife' not in refs for refs in new['status_dependencies'].values())

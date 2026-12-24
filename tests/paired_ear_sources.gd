@@ -25,7 +25,7 @@ func run():
 	for line in FileAccess.get_file_as_bytes(source.snapshots[3].path).get_string_from_ascii().split("\n",false):
 		var a=line.strip_edges().replace("\t"," ").split(" ",false)
 		if a.size()==18 and facts.has(a[0]):sig[a[0]]=a
-	cases.source_only_fourth=source.converted.has("151024") and source.conversion_bases.has("151020") and not source.supports("151020") and source.target("151023")=="" and source.target("151024")==""
+	cases.source_only_fourth_and_paid_third=source.converted.has("151024") and source.conversion_bases.has("151020") and not source.supports("151020") and source.target("151023")=="151024" and source.target("151024")==""
 	cases.native=check(facts,sig,counts,pair)
 	var bad=facts.duplicate(true);bad["151024"].unAttrValueAdd_7="99";cases.unrelated_stat_rejected=not check(bad,sig,counts,pair)
 	bad=facts.duplicate(true);bad["151023"].unAttrValueAdd_1="600";cases.dropping_grade_rejected=not check(bad,sig,counts,pair)
