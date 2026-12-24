@@ -75,3 +75,5 @@ Prepare-Local.cmd --root "D:\KXClient" --data-dir "E:\KX测试\Profile" --fx-cac
 选同时包含原地图、模型及配置目录的**资源根**，不用把文件拖进工程，也不要手动覆盖原客户端。若已有同版本 `ini_明文/`，Prepare 按相对路径优先选其中的普通文件；仅当该项缺失时才找 `ini/` 对应文件。比如明文 `ini_明文/sdb_tsv/MagicType.tsv` 与原 `ini/Action3DEffect.ini` 可同时使用。已选文件损坏、同名大小写冲突、链接或重解析点会报告，不静默换另一份。程序不生成明文、不转换不透明 DAT，只读取已有部分。地图和原美术仍由各自原目录提供。
 
 先运行 `Prepare-Local.cmd --doctor "D:\游戏\资源根"`（或 `python tools/preflight_local.py --root "D:\游戏\资源根" --json`）查看 `source_checks.table_files` 的实际来源。正常准备仍用 `Prepare-Local.cmd "D:\游戏\资源根"`；索引保留两边的物理文件，实际特效配方来源记在本机准备报告 `fx_recipe_files`。同字节大小和同修改时间的配方更改也会重建缓存；原目录和存档均不被 Prepare 修改。
+
+**同一目录中的战斗与幻兽读表。** 保留本机 ini/ 和同级 ini_明文/ 即可。除了创角、任务与中央资料库，实际战斗快捷键、御剑原镜头的 CameraTrack.ini / MagicType.tsv、元婴神力/试劫原 DAT、内丹和幻兽六维、捕兽窗口的物种→头像，也按每个逻辑文件优先读现有明文，再回原位置。不是整目录二选一，不需解密或编辑原档。文件被目录占位、大小写冲突或链接均关闭该来源，不静默躲回原档。C3、DDS、ANI、EC及外部缓存仍按其原目录读取。

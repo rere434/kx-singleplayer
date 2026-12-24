@@ -398,8 +398,8 @@ func index_portraits()->void:
 		if rel!="":control_textures[i]=read_dds(rel,true)
 func read_limited(rel:String,limit:int)->PackedByteArray:
 	if rel.is_absolute_path() or rel.contains(":") or rel.contains(".."):return PackedByteArray()
-	var full=root_path.path_join(rel)
-	if not FileAccess.file_exists(full):return PackedByteArray()
+	var full=preload("res://runtime/local_path.gd").file(root_path,rel) if rel.get_slice("/",0).to_lower()=="ini" else root_path.path_join(rel)
+	if full.is_empty() or not FileAccess.file_exists(full):return PackedByteArray()
 	var f=FileAccess.open(full,FileAccess.READ)
 	if f==null or f.get_length()>limit:return PackedByteArray()
 	return f.get_buffer(f.get_length())
