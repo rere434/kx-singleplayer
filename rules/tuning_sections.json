@@ -2413,6 +2413,20 @@
         "require_formation":{"type":"bool","label":"正式御剑须当前己方剑阵","source":"官网及原说明任何剑阵可用；单机默认须已布阵，关闭仅本机变体"}
       }
     },
+    "school_accuracy_ranks": {
+      "base":"school_accuracy_ranks.json","file":"school_accuracy_ranks.local.json","complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放六种原属性术II至XII"},
+        "cloud_vi_mp":{"type":"enum","choices":["guide_text","client_table","strict"],"label":"云体VI法力冲突：官网及原说明100／原表10／严格止V"},
+        "dream_tail":{"type":"enum","choices":["verified_guide_sequence","strict"],"label":"迷魂原IX重复键：已证顺序／严格止VIII"},
+        "pricing.200011":{"type":"int_pair","min":0,"max":50000,"label":"云体风身 II阶本机学费/每阶加价"},
+        "pricing.200010":{"type":"int_pair","min":0,"max":50000,"label":"神目如电 II阶本机学费/每阶加价"},
+        "pricing.200009":{"type":"int_pair","min":0,"max":50000,"label":"清风咒 II阶本机学费/每阶加价"},
+        "pricing.300011":{"type":"int_pair","min":0,"max":50000,"label":"迷魂咒 II阶本机学费/每阶加价"},
+        "pricing.300010":{"type":"int_pair","min":0,"max":50000,"label":"扰心咒 II阶本机学费/每阶加价"},
+        "pricing.300009":{"type":"int_pair","min":0,"max":50000,"label":"迟缓咒 II阶本机学费/每阶加价"}
+      }
+    },
     "school_accuracy": {
       "base":"school_accuracy_policy.json","file":"school_accuracy.local.json",
       "fields":{

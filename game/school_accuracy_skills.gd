@@ -82,17 +82,23 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 			return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
 	for uid in ordered:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
+	var rank_=int(sk.get("rank",1))
+	e[-1].merge(Support.actor_proof(u,rank_))
+	e[-1].merge({"target_count":picks.size(),"attribute_targets":picks.duplicate(),"target_body":str(sim.units[target].get("source_appearance",""))})
 	var fresh=false
 	for uid in picks:
 		var v=sim.units[uid]
 		var next={"turns":int(sk.turns),"percent":int(sk.percent),"scope":sk.scope,"scale":float(sk.scale),"hit_scope":sk.hit_scope,"rounding":sk.rounding}
-		next.merge(Support.actor_proof(u,int(sk.get("rank",1))))
-		if id in Accuracy.NEGATIVE and (Accuracy.state(v,id).is_empty() or sk.refresh) and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):continue
+		next.merge(Support.actor_proof(u,rank_))
+		next.target_body=str(v.get("source_appearance",""));next.target_seat=uid
+		if id in Accuracy.NEGATIVE and (Accuracy.state(v,id).is_empty() or sk.refresh) and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):
+			e[-1].merge(Support.actor_proof(u,rank_));e[-1].target_body=next.target_body;e[-1].attempt_rank=rank_
+			continue
 		var r=Accuracy.set_status(v,id,next,sk.refresh)
 		if not r.get("ok",false):continue
 		var actual=r.state
 		sim._ev(e,"debuff" if id in Accuracy.NEGATIVE else "buff",u.id,uid,id,int(actual.turns))
-		e[-1].merge({"stat":str(actual.scope),"percent":int(actual.percent),"refreshed":r.refreshed})
+		e[-1].merge({"stat":str(actual.scope),"percent":int(actual.percent),"refreshed":r.refreshed,"attempt_rank":rank_,"target_body":str(actual.get("target_body",next.target_body))})
 		e[-1].merge(Support.stored_proof(actual))
 		if id in Accuracy.SPEED:
 			var a=r.plan

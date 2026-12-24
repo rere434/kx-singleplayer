@@ -30,7 +30,7 @@ func go():
 			ck(not m.quote(low,id).ok,"actual required player level "+id)
 			var before=p.duplicate(true);var q=m.quote(p,id)
 			if not ck(q.ok and not m.commit(p,q.token,func(_x):return {"ok":false}).ok and p==before,"failed transaction keeps file and tuition"):finish();return
-			if not ck(learn(m,p,id) and p.gold==before.gold-row.branch_fee and not m.quote(p,id).ok,"exactly one payment and real source rank"):finish();return
+			if not ck(learn(m,p,id) and p.gold==before.gold-row.branch_fee and int(m.read(p).known[id])==1,"exactly one initial payment and real source rank"):finish();return
 			ck(row.rank==1 and row.cost==AttributeSkills.FACT[id].mp and row.turns==2 and fx.routes.has(id+":1") and AttributeSkills.Rank.exact_route(row.route_proof,fx.routes[id+":1"]),"complete original source route only")
 		p=JSON.parse_string(JSON.stringify(p));profiles[sid]=p
 		var s=Sim.new().setup(b);s.start(p,33);focus(s,"hero1")

@@ -70,7 +70,7 @@ static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->
 
 static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
 static func _attr_state_ok(id:String,r:Dictionary)->bool:
-	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
+	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0 and int(r.get("rank",1)) in range(1,13)
 
 static func attribute_result(id:String,e:Dictionary)->bool:
 	if e.get("stat")!=SUPPORT_STATS[id] or int(e.get("amount",0))<=0 or int(e.get("percent",0))*ATTR_SIGN[id]<=0:return false
@@ -354,7 +354,9 @@ static func lasting_states(u:Dictionary)->Dictionary:
 		out[id]=int(r.turns)
 	for id in ATTR_SIGN:
 		var r=values.get(id,{})
-		if r is Dictionary and _attr_state_ok(id,r):out[id]=int(r.turns)
+		if r is Dictionary and _attr_state_ok(id,r):
+			if Native.rank(r)>1 and (str(r.get("source_body","")).is_empty() or str(r.get("target_body","")).is_empty() or r.target_body!=u.get("source_appearance") or r.get("target_seat")!=u.get("id")):continue
+			out[id]=int(r.turns)
 	return out
 
 static func lasting_result(e:Dictionary)->bool:
@@ -423,6 +425,15 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if cast.has("target_count") and (int(cast.target_count)<1 or int(cast.target_count)>max_targets):return {}
 		if Native.rank(cast)>1 and not cast.has("target_count"):return {}
 		limit=int(cast.get("target_count",max_targets))
+	if ATTR_SIGN.has(id):
+		var max_attr=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
+		if Native.rank(cast)>1:
+			if not cast.get("attribute_targets") is Array or not cast.has("target_count") or not cast.has("source_body"):return {}
+			var picks=cast.attribute_targets
+			if picks.size()!=int(cast.target_count) or picks.is_empty() or picks.size()>max_attr or picks[0]!=cast.get("target") or picks.any(func(x):return picks.count(x)!=1):return {}
+			if not appearances.is_empty() and cast.source_body!=appearances.get(who):return {}
+		limit=int(cast.get("target_count",max_attr))
+		if limit<1 or limit>max_attr:return {}
 	if CAP_STATUS.has(id):
 		limit=[2,2,2,3,3,4,4,5,5,5,5,5][Native.rank(cast)-1]
 		if cast.has("source_body") and not appearances.is_empty() and cast.source_body!=appearances.get(who):return {}
@@ -469,6 +480,11 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		if id=="200640" and e.get("kind")=="damage":
 			if Native.rank(cast)>1 and (not e.has("rank") or (not appearances.is_empty() and (e.get("source_body")!=appearances.get(who) or e.get("target_body")!=appearances.get(dst)))):continue
 			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")=="enemy" and int(v.get("hp",0))>0 and not bool(v.get("airborne",false)) and not bool(v.get("flying",false))):continue
+		if ATTR_SIGN.has(id) and Native.rank(cast)>1:
+			if dst not in cast.attribute_targets or e.get("kind") not in ["buff","debuff"] or not e.get("refreshed",false) or int(e.get("attempt_rank",0))!=Native.rank(cast) or e.get("source_body")!=cast.get("source_body") or e.get("source_id")!=who:continue
+			if not appearances.is_empty() and e.get("target_body")!=appearances.get(dst):continue
+			var side="ally" if ATTR_SIGN[id]>0 else "enemy"
+			if not snapshot.is_empty() and not snapshot.get("units",[]).any(func(v):return v.get("id")==dst and v.get("side")==side and int(v.get("hp",0))>0):continue
 		if id in ADVANCED_DOT and e.get("kind") in ["damage","debuff"] and not appearances.is_empty() and (e.get("target_body")!=appearances.get(dst) or e.get("source_body")!=appearances.get(who)):continue
 		if DOT_KINDS.has(id) and dot_tick(e):continue # later victim-turn tick is not a first impact
 		if DOT_KINDS.has(id) and dot_status(e):extra_status[dst]=i;continue
