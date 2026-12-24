@@ -35,7 +35,7 @@ func run():
 			deadline=Time.get_ticks_msec()+45000
 			while ui.sim.result=="" and Time.get_ticks_msec()<deadline:ui.auto_t.timeout.emit();await process_frame
 			if not ck(ui.sim.result=="win" and ui.profile.gold==72 and click("返回地图") and click("本门修习"),"ordinary win earns currency in selected slot"):done();return
-			if not ck(click("横扫千军") and click("预览修习") and click("确认修习") and ui.profile.gold==60 and ui.profile.martial_lessons.known.has("400028"),"winner pays real silver and owns school skill"):done();return
+			if not ck(click("横扫千军") and preload("res://tests/school_ui_actions.gd").pay(ui) and ui.profile.gold==60 and ui.profile.martial_lessons.known.has("400028"),"winner pays real silver and owns school skill"):done();return
 	elif phase=="resume":
 		if not ck(not click("创建人物 · 选择原生幻兽") and await world_from_home(),"existing slot resumes without creation or repair"):done();return
 	else:

@@ -8,7 +8,7 @@ func done():
 func grade_dot(pg,id:String,tier:int)->bool:
 	if not click(str(pg.model.rows[id].name)) or pg.pick!=id:return false
 	var old=int(disk().profile.gold);var fee=int(pg.model.cfg.fees[id]) if tier==1 else int(pg.model.rank_for(id).fee(id,tier))
-	if not click("预览修习" if tier==1 else "预览升阶") or not click("确认修习" if tier==1 else "确认升阶"):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var p=disk().profile
 	return p.gold==old-fee and int(p.martial_lessons.known.get(id,0))==tier
 func actual_dot(id:String)->bool:

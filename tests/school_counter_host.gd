@@ -92,7 +92,7 @@ func high_training(sid:int,id:String):
 		if not ck(click("本门修习"),"actual legal grade XII via ordinary wins"):done();return
 		var pg=support_page();var nm=str(pg.model.rows[Lessons.GUARD].name)
 		for tier in range(2,13):
-			if not ck(click(nm) and pg.pick==Lessons.GUARD and click("预览升阶") and click("确认升阶") and int(disk().profile.martial_lessons.known[Lessons.GUARD])==tier,"actual paid grade "+str(tier)):done();return
+			if not ck(click(nm) and pg.pick==Lessons.GUARD and preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile.martial_lessons.known[Lessons.GUARD])==tier,"actual paid grade "+str(tier)):done();return
 		if not ck(click("返回探索"),"return to actual map"):done();return
 	if not ck(await reload_host(),"real cold high level save"):done();return
 	if not ck(await actual_attack(id,true),"actual source arena positive ordinary hit suppresses real counter ABOVE threshold"):done();return

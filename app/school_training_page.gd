@@ -15,8 +15,12 @@ var desc:Label
 var source_line:Label
 var who:Label
 var btn:Button
-var yes:Button
-var no:Button
+var confirmation:ConfirmationDialog
+var shown_quote:Dictionary={}
+var shown_before:Dictionary={}
+var committing=false
+const Interaction=preload("res://app/interaction_policy.gd")
+const CourseSlot=preload("res://app/source_slot_button.gd")
 var board:TextureRect
 var board_note:Label
 var skill_node:Button
@@ -27,6 +31,8 @@ func label(parent:Control,value:String,sz:int,ink:Color=Color("#eadfc7"))->Label
 	var q=Label.new();q.text=value;q.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;q.add_theme_font_size_override("font_size",sz);q.add_theme_color_override("font_color",ink);parent.add_child(q);return q
 func button(parent:Control,value:String,cb:Callable)->Button:
 	var q=Button.new();q.text=value;q.pressed.connect(cb);q.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;parent.add_child(q);return q
+func course_button(parent:Control,value:String,cb:Callable)->Button:
+	var q=CourseSlot.new();q.text=value;q.pressed.connect(cb);q.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;parent.add_child(q);return q
 func panel(parent:Control,bg:String)->VBoxContainer:
 	var n=PanelContainer.new();var skin=StyleBoxFlat.new();skin.bg_color=Color(bg);skin.border_color=Color("#a18865");skin.set_border_width_all(1);skin.set_corner_radius_all(8);skin.set_content_margin_all(13);n.add_theme_stylebox_override("panel",skin);parent.add_child(n);var list=VBoxContainer.new();list.add_theme_constant_override("separation",9);n.add_child(list);return list
 func skin_for(k:String)->Texture2D:
@@ -43,7 +49,7 @@ func skin_for(k:String)->Texture2D:
 	if bounds.size.x==0 or bounds.size.y==0:return null
 	var t=ImageTexture.create_from_image(img.get_region(bounds));tex_cache[k]=t;return t
 func setup(profile:Dictionary,asset_root:String)->Dictionary:
-	p=profile;var approved=model.load_source(asset_root);token=0
+	p=profile;var approved=model.load_source(asset_root);token=0;shown_quote={};shown_before={};committing=false
 	for n in get_children():remove_child(n);n.queue_free()
 	pick="200022";tex_cache={};ini_layers={};tabs={};add_theme_constant_override("separation",7)
 	var top=HBoxContainer.new();add_child(top);var headline=label(top,"门 派 法 术　/　蓬莱",23,Color("#ffdb9f"));headline.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button(top,return_caption,func():model.cancel();back_requested.emit())
@@ -63,17 +69,17 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	var l=panel(row,"#26384a");var frame=CenterContainer.new();l.add_child(frame)
 	var viewport=Control.new();viewport.custom_minimum_size=Vector2(268,306);frame.add_child(viewport)
 	board=TextureRect.new();board.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;board.stretch_mode=TextureRect.STRETCH_SCALE;board.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.size=viewport.custom_minimum_size;viewport.add_child(board)
-	skill_node=button(viewport,"",func():lesson(pick));skill_node.expand_icon=true;skill_node.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;skill_node.size=Vector2(40,40)
+	skill_node=course_button(viewport,"",func():lesson(pick));skill_node.expand_icon=true;skill_node.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;skill_node.size=Vector2(40,40)
 	var tabs_row=HBoxContainer.new();l.add_child(tabs_row)
 	for key in ["200005","200022"]:
-		var b=button(tabs_row,"辅助系" if key=="200005" else "治疗系",lesson.bind(key));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tabs[key]=b
+		var b=course_button(tabs_row,"辅助系" if key=="200005" else "治疗系",lesson.bind(key));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tabs[key]=b
 		var texture=skin_for("Skill_AssistantDepBtn" if key=="200005" else "Skill_CureDepBtn")
 		if texture:
 			b.add_theme_stylebox_override("normal",_style_tex(texture));b.add_theme_color_override("font_color",Color.TRANSPARENT)
 	board_note=label(l,"",12,Color("#d7c9ad"))
 	for id in model.visible_ids():
 		if id in Model.IDS:continue
-		var b=button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b
+		var b=course_button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b
 	if not model.support.error.is_empty():label(l,model.support.error,12)
 	if not model.recovery.error.is_empty():label(l,model.recovery.error,12)
 	if not model.offense.error.is_empty():label(l,model.offense.error,12)
@@ -81,8 +87,8 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	if not model.limits.error.is_empty():label(l,model.limits.error,12)
 	var rr=panel(row,"#393039");rr.get_parent().size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title=label(rr,"",25,Color("#ffe1a0"));desc=label(rr,"",18);source_line=label(rr,"",14,Color("#c2bda9"))
-	status=label(rr,"先选择法术，再确认学习。",15,Color("#c1e4ec"))
-	var buttons=HBoxContainer.new();rr.add_child(buttons);btn=button(buttons,"预览修习",preview);yes=button(buttons,"确认修习",commit);no=button(buttons,"取消",cancel)
+	status=label(rr,"选择法术即可核对实际下一阶。",15,Color("#c1e4ec"))
+	var buttons=HBoxContainer.new();rr.add_child(buttons);build_learning_action(buttons)
 	label(body,"每阶独立核对原门槛、耗法和效果。来源不齐就在前一阶停止，不借用低阶演出。树底板为本机原图，其他格只是原背景，不代表已开放整棵技能树。",13)
 	lesson(pick);return approved
 func tree_position(row:Dictionary,key:String)->Vector2:
@@ -110,7 +116,10 @@ func tree_position(row:Dictionary,key:String)->Vector2:
 func _style_tex(texture:Texture2D)->StyleBoxTexture:
 	var st=StyleBoxTexture.new();st.texture=texture;st.set_content_margin_all(2);return st
 func lesson(id:String):
-	model.cancel();token=0;pick=id;status.text="选择了"+str(model.rows[pick].name);refresh()
+	if committing:return
+	model.cancel();token=0
+	if is_instance_valid(confirmation):confirmation.hide()
+	pick=id;status.text="选择了"+str(model.rows[pick].name);refresh()
 func refresh():
 	var r:Dictionary=model.rows[pick];var known=model.read(p);var got:bool=known.ok and known.known.has(pick)
 	var ident=model.identity(p)
@@ -130,7 +139,7 @@ func refresh():
 	title.text="%s　%s"%[r.name,("已会 %d 阶"%tier) if got else "未习得"]
 	desc.text=("当前 %d 阶　%s\n"%[tier,current.get("description","当前源缺资料，不能施放。")] if got else "")
 	if not next.is_empty():desc.text+="%s%d阶：人物%d级，耗法%d。\n%s"%["下一阶 " if got else "可习 ",want,next.level,next.cost,next.description]
-	btn.text="预览升阶" if got else "预览修习";yes.text="确认升阶" if got else "确认修习"
+
 	var fee=model.tuition(pick,want)
 	source_line.text=""
 	if not shown.is_empty():source_line.text="原树：Money %d / EMoney %d / NeedExp %d；不折算为银两。"%[shown.source_costs[0],shown.source_costs[1],shown.source_costs[2]]
@@ -143,13 +152,92 @@ func refresh():
 	if next.is_empty() and pick in ["200020","200024","200032","200007","200083","200640","200082","200009","200010","200011","200041","200113","200114"] and model.rank_limit(pick)<12:source_line.text+=" "+model.rank_problem(pick)
 	if shown.get("passive",false):source_line.text+=" 被动：只核实际出征相应种族；不作主动施法，不播放原状态占位。"
 	elif not next.is_empty() and int(next.rank)>=3:source_line.text+=" 演出只认本阶；无素材则只结算数值。"
-	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
-	var chk=model.check(p,pick);btn.disabled=not chk.ok
-	if not chk.ok:status.text=chk.message
-func preview():
-	var r=model.quote(p,pick);token=int(r.get("token",0));status.text=r.message;refresh()
-func cancel():
-	model.cancel();token=0;refresh();status.text="已取消，未扣费。"
-func commit():
-	var r=model.commit(p,token,persist_profile);token=0;refresh();status.text=r.message
+	_set_learning_action(model.check(p,pick),known)
+
+## The only payable control. Selection, hovering, and rendering a quote are pure reads.
+func build_learning_action(parent:Control)->void:
+	btn=button(parent,"修习",_learn_current);btn.name="LearnNextGrade";btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	confirmation=ConfirmationDialog.new();confirmation.name="SchoolLessonRiskConfirm";confirmation.title="修习确认"
+	confirmation.ok_button_text="确认修习";confirmation.cancel_button_text="取消";add_child(confirmation)
+	confirmation.confirmed.connect(commit);confirmation.canceled.connect(cancel)
+func next_fee(id:String,grade:int)->int:return model.tuition(id,grade)
+func _displayed_terms(chk:Dictionary,known:Dictionary)->Dictionary:
+	var current=int(known.get("known",{}).get(pick,0))
+	var grade=current+1
+	var row:Dictionary=model.rank_row(pick,grade)
+	var fee=next_fee(pick,grade)
+	var contribution=int(row.get("source_contribution",0))
+	var tags:Array=[]
+	if contribution>0:tags.append("special_contribution")
+	# Hidden special course still subject to explicit review even if its local silver is configured low.
+	if pick=="400050":tags.append("irreversible")
+	var risk=Interaction.review("silver",fee,tags) if fee>=0 else {"confirm":true,"reason":"金额未核实"}
+	var valid:bool=chk.get("ok",false) and known.get("ok",false) and fee>=0 and not row.is_empty() and risk.get("valid",false)
+	return {"ok":valid,"id":pick,"current":current,"grade":grade,"fee":fee,"contribution":contribution,
+		"rank_row":row.duplicate(true),"message":str(chk.get("message","无法核实实际修习条件。")),"risk":risk}
+func _set_learning_action(chk:Dictionary,known:Dictionary)->void:
+	shown_quote=_displayed_terms(chk,known);shown_before=p.duplicate(true)
+	var q=shown_quote
+	btn.disabled=not q.ok or token!=0 or committing
+	btn.text=("修习 I 阶" if q.current==0 else "升至 %d 阶"%q.grade)
+	if q.fee>=0 and not q.rank_row.is_empty():btn.text+=" · %d银"%q.fee
+	if q.contribution>0:btn.text+=" · 原贡献%d"%q.contribution
+	btn.tooltip_text=q.message
+	_refresh_course_details(known)
+	if not q.ok:
+		status.text=q.message if not chk.get("ok",false) else "实际价格或本阶资料未核实，不扣费。"
+	elif token==0:
+		status.text=q.message+"
+"+("本次另需一次明确确认。" if q.risk.get("confirm",true) else "上方按钮即确认本阶支付；只修习下一阶。")
+## Tooltip payload only contains already-loaded facts; no hover code calls quote, changes selection, or pays.
+func _bind_course_detail(b,id:String,known:Dictionary)->void:
+	if not is_instance_valid(b) or not b.has_method("bind_slot") or not model.rows.has(id):return
+	var rank_=int(known.get("known",{}).get(id,0))
+	var is_selected:bool=id==pick and shown_quote.get("id","")==id
+	var r:Dictionary=shown_quote.get("rank_row",{}) if is_selected else model.rows[id]
+	if r.is_empty():r=model.rows[id]
+	var lines:Array=[{"label":"已习","value":str(rank_)+"阶" if rank_>0 else "未习","tone":"good" if rank_>0 else "muted"},
+		{"label":("下一阶" if is_selected and not shown_quote.rank_row.is_empty() else "原初阶资料"),"value":"Lv.%d · 法力%d"%[int(r.get("level",0)),int(r.get("cost",0))]}]
+	var why="选择课程，核对真实下一阶条件。"
+	if is_selected:
+		if shown_quote.get("ok",false):lines.append({"label":"本机下一阶费","value":"%d银"%shown_quote.fee})
+		why=str(shown_quote.get("message",""))
+	b.bind_slot({"title":str(model.rows[id].name),"icon":b.icon,"subtitle":"门派课程","rows":lines,"description":str(r.get("description","")),"reason":why,"right_hint":"左键仅选择；学习通过明确价格按钮。"},{"skill_id":id,"learned_rank":rank_})
+func _refresh_course_details(known:Dictionary)->void:
+	for id in tabs:_bind_course_detail(tabs[id],id,known)
+	_bind_course_detail(skill_node,pick,known)
+func _fresh_display()->bool:
+	if shown_quote.is_empty() or not shown_quote.get("ok",false) or p!=shown_before:return false
+	return _displayed_terms(model.check(p,pick),model.read(p))==shown_quote
+func _learn_current()->void:
+	if committing or token!=0 or btn.disabled:return
+	if not _fresh_display():
+		model.cancel();token=0;refresh();status.text="实际人物、费用或原资料已变化；请核对新的报价，未扣费。";return
+	var q=model.quote(p,pick)
+	token=int(q.get("token",0))
+	if not q.get("ok",false) or token<=0:
+		model.cancel();token=0;refresh();status.text=str(q.get("message","报价失效，未扣费。"));return
+	if str(q.get("message",""))!=shown_quote.message:
+		model.cancel();token=0;refresh();status.text="实际报价变化，请重新核对；未扣费。";return
+	if shown_quote.risk.get("confirm",true):
+		btn.disabled=true
+		confirmation.dialog_text=q.message+"
+"+str(shown_quote.risk.get("reason","本次须明确确认。"))
+		confirmation.ok_button_text="确认修习" if shown_quote.current==0 else "确认升阶"
+		confirmation.popup_centered(Vector2i(430,180))
+		return
+	commit()
+func cancel()->void:
+	model.cancel();token=0
+	if is_instance_valid(confirmation):confirmation.hide()
+	refresh();status.text="已取消，未扣费。"
+func commit()->void:
+	if committing or token<=0:return
+	if not _fresh_display():
+		model.cancel();token=0;refresh();status.text="确认已过期，人物、费用或原资料有变，未扣费。";return
+	committing=true
+	var confirmed_token=token;token=0
+	var r=model.commit(p,confirmed_token,persist_profile)
+	committing=false
+	refresh();status.text=r.message
 	if r.ok:changed.emit()

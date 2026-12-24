@@ -16,6 +16,7 @@ func open_shop():
 func go():
 	var h=OS.get_environment("KX_MEDICINE_UI_HOME").simplify_path()
 	if not ck(h.get_file().begins_with("kx-grocery-ui-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT),"isolated fresh slot"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):finish();return
 	if not ck(await host(),"actual main → world"):finish();return
 	var pg=open_shop()
 	if not ck(pg!=null and pg.system.loaded and pg.shelf_buttons.size()==20 and pg.bag_buttons.size()==40 and pg.system.ids.size()==16,"grocery button opens verified 16/20 original rack and bag"):finish();return

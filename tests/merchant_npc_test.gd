@@ -108,7 +108,9 @@ func go():
 			h.close()
 		ck(w.navigate_source_quest("1000","1",Vector2i(4,4)),"return to grocery for invalidation test");walk();h.offer();h.shop.pressed.emit()
 		if is_instance_valid(h.page):
-			pg=h.page;pg.shelf_buttons[0].pressed.emit();pg.buy.pressed.emit()
+			pg=h.page;pg.shelf_buttons[0].pressed.emit()
+			if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference for stale source test"):done();return
+			pg.buy.pressed.emit()
 			var sfile=path.path_join("ini/MapFlagNPC.ini");var body=FileAccess.get_file_as_string(sfile);var f=FileAccess.open(sfile,FileAccess.WRITE);f.store_string(body.replace("Pos=4,4","Pos=9,6"));f.close()
 			pg.confirm.pressed.emit();ck(writes==5 and pl.gold==182-actual_cost and pl.inventory["1000000"]==1,"changed evidence between quote and charge prevents any write");h.close()
 			var p=Model.new();p.load_facts(path);ck(not p.records.has("1") and p.records.size()==4,"conflicting quest vs flag refuses only affected merchant")

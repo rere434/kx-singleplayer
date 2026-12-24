@@ -4,6 +4,9 @@ signal back_requested
 signal bought(id:String)
 const Model=preload("res://game/local_spirit_shop.gd")
 const Art=preload("res://app/breeder_art.gd")
+const Slot=preload("res://app/source_slot_button.gd")
+const Interaction=preload("res://app/interaction_policy.gd")
+var rack_revision=0
 var model=Model.new()
 var p:Dictionary
 var writer:Callable
@@ -62,8 +65,8 @@ func setup(profile:Dictionary,root:String,book,commit:Callable,births=null)->voi
 	text_to(sheet,"赠  不启用",548,543,110,25,12,Color("#815c48"))
 	status_label=text_to(sheet,"",62,522,585,18,12)
 	page_label=text_to(sheet,"",340,497,42,20,13);page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	previous=button_to(sheet,"‹",318,495,23,22,func():page=maxi(0,page-1);refresh())
-	next=button_to(sheet,"›",382,495,23,22,func():page+=1;refresh())
+	previous=button_to(sheet,"‹",318,495,23,22,func():turn(-1))
+	next=button_to(sheet,"›",382,495,23,22,func():turn(1))
 	for j in [["100","推荐"],["300","幻兽"],["400","道具"],["500","装备"],["200","时装"]].size():
 		var q=[["100","推荐"],["300","幻兽"],["400","道具"],["500","装备"],["200","时装"]][j]
 		var sec=str(model.categories.get(q[0],{}).get("control",""))
@@ -86,7 +89,8 @@ func choose_group(id:String)->void:
 			original_control(tabs,r.control,name_,59+80*j,78,80,25,choose_sub.bind(k));j+=1
 	else:text_to(tabs,"已接实物用途可购；其他原货目供查阅。" if group=="live" else "原表分类与灵石价；缺实际用途不出售。",59,79,585,22,14)
 	refresh()
-func choose_sub(id:String)->void:sub=id;page=0;refresh()
+func choose_sub(id:String)->void:dismiss();sub=id;page=0;refresh()
+func turn(direction:int)->void:dismiss();page=maxi(0,page+direction);refresh()
 func item_ids()->Array:
 	var a=[]
 	if group=="live":
@@ -100,6 +104,7 @@ func item_ids()->Array:
 				if not id in a:a.append(id)
 	return a
 func refresh()->void:
+	rack_revision+=1
 	for c in cards.get_children():cards.remove_child(c);c.queue_free()
 	var a=Model.ledger(p);balance_label.text="灵石 %s"%str(a.get("balance","待核"))
 	var all=item_ids();var pages=maxi(1,ceili(all.size()/15.))
@@ -114,10 +119,11 @@ func refresh()->void:
 	for i in listed.size():
 		var id=str(listed[i]);var r=model.goods[id];var x=60+200*(i%3);var y=114+77*(i/3)
 		var img=model.reader.texture(model.reader.locate(str(icon_map.get("item"+id,""))))
-		var b=Button.new();b.name="SpiritItem"+id;b.focus_mode=FOCUS_NONE
+		var b=Slot.new();b.name="SpiritItem"+id;b.focus_mode=FOCUS_ALL
 		var box=StyleBoxFlat.new();box.bg_color=Color(0,0,0,0);b.add_theme_stylebox_override("normal",box)
 		var hover=box.duplicate();hover.bg_color=Color("#fff0cc40");hover.border_color=Color("#ffefb7");hover.set_border_width_all(1);b.add_theme_stylebox_override("hover",hover)
-		b.pressed.connect(inspect.bind(id));b.tooltip_text=str(r.szName)+"\n"+str(r.strDesc).left(350)+"\n原灵石价 "+str(r.price);cards.add_child(b);bounds(b,x-3,y-4,194,70)
+		b.pressed.connect(inspect.bind(id));cards.add_child(b);bounds(b,x-3,y-4,194,70)
+		b.bind_slot(shelf_facts(id,img),{"id":id,"revision":rack_revision,"group":group,"sub":sub,"page":page,"index":i},quick_buy)
 		if img!=null:pic(b,img,8,3,52,55)
 		else:text_to(b,"原图缺",8,12,52,25,12)
 		text_to(b,str(r.szName),70,3,118,21,13)
@@ -132,17 +138,65 @@ func dismiss()->void:
 	model.cancel();token=0
 	if is_instance_valid(modal):modal.hide();modal.queue_free()
 	modal=null
+func fact(label_:String,value,tone:="normal")->Dictionary:return {"label":label_,"value":str(value),"tone":tone}
+func shelf_facts(id:String,img)->Dictionary:
+	var r=model.goods[id];var live=str(r.route)!="";var w=Model.ledger(p)
+	var hints=str(r.strDesc).left(700)
+	var reason=str(r.reason)
+	if live and not w.is_empty() and int(w.balance)<int(r.price):reason="普通灵石余额不足。"
+	var rows=[fact("原货号",id,"muted"),fact("叠加","不可叠加" if int(r.stack)<=1 else r.stack),fact("原购买价",str(r.price)+" 灵石","good"),fact("当前持有",p.get("inventory",{}).get(id,0))]
+	if r.get("route")=="premium_gear":
+		var f=r.gear_facts;rows.append(fact("原等级","Lv."+str(f.req)));rows.append(fact("原满耐久",float(f.wear)/10.0))
+		var labels={"charm":"佩符","wrist":"护腕","ring":"戒指","ear":"耳坠","robe":"衣服","belt":"腰带","boots":"鞋","right_hand":"主手"}
+		rows.append(fact("装备位",labels.get(str(f.slot),str(f.slot))))
+		if int(f.school)>0:rows.append(fact("原门派要求",str(f.school)))
+		# Quality.statline is a read-only accessor of the already admitted
+		# quality rows. It also handles the native ring speed-column variant,
+		# armor and later main-hand sources; never query/pay/load on hover.
+		var q=model.equipment_book.quality_source if model.equipment_book!=null else null
+		var stat=q.statline(id) if q!=null else ""
+		if stat!="":rows.append(fact("原属性",stat,"good"))
+	if id==Model.State.pack_id(8) and r.get("route")=="addition":hints+="\n打开此包得一枚等级8材料；在装备追加选择它，实际预览后消耗，不直接把装备定级。"
+	return {"title":str(r.szName),"icon":img,"rows":rows,"description":hints,"reason":reason,"right_hint":"左键核对 · 右键购买此件（高价、稀有需确认）" if live else "原货目仅查看"}
+func alive()->bool:return is_inside_tree() and is_visible_in_tree() and not is_queued_for_deletion() and writer.is_valid()
+func purchase_risks(id:String)->Array:
+	var r=model.goods.get(id,{});var route=str(r.get("route",""))
+	if id==Model.State.pack_id(8) or route in ["crystal_review","heaven_token","purse"]:
+		return ["rare_item"]
+	return ["ordinary_buy"] if route in ["premium_gear","addition","quality","socket","refine","potion","blessing"] else ["需核原用途"]
+func quick_buy(binding:Dictionary)->void:
+	if not alive() or binding.get("revision")!=rack_revision or binding.get("group")!=group or binding.get("sub")!=sub or binding.get("page")!=page:return
+	var i=int(binding.get("index",-1));var id=str(binding.get("id",""))
+	if i<0 or i>=listed.size() or listed[i]!=id:return
+	var cell=cards.get_node_or_null("SpiritItem"+id)
+	if cell==null or cell.binding_snapshot()!=binding:return
+	if token!=0 or (is_instance_valid(modal) and modal.visible):
+		status_label.text="请先完成或关闭当前确认；未扣款。";return
+	var q=model.quote(p,id)
+	if not q.ok:
+		status_label.text=q.message;return
+	var decision=Interaction.review("spirit",q.price,purchase_risks(id))
+	if not decision.get("valid",false):model.cancel();status_label.text=decision.reason;return
+	if decision.confirm:
+		show_quote(id,q,decision.reason);return
+	token=int(q.token);do_buy(id,token)
 func inspect(id:String)->void:
+	if not alive():return
+	if token!=0:
+		status_label.text="请先完成或关闭当前确认；未扣款。";return
 	dismiss()
+	if not model.goods.has(id):return
+	show_quote(id,model.quote(p,id))
+func show_quote(id:String,q:Dictionary,why:="")->void:
 	var r=model.goods.get(id,{})
 	if r.is_empty():return
-	var q=model.quote(p,id)
 	token=int(q.get("token",0))
 	modal=PanelContainer.new();modal.name="SpiritBuyDialog";modal.z_index=20;sheet.add_child(modal)
 	var bg=StyleBoxFlat.new();bg.bg_color=Color("#e5b188");bg.border_color=Color("#9b5037");bg.set_border_width_all(3);bg.set_corner_radius_all(8);bg.set_content_margin_all(13);modal.add_theme_stylebox_override("panel",bg)
 	var rows=VBoxContainer.new();modal.add_child(rows)
 	var title=Label.new();title.text="%s · 原价%d灵石"%[r.szName,r.price];title.add_theme_font_size_override("font_size",19);title.add_theme_color_override("font_color",Color("#713724"));rows.add_child(title)
 	var desc=Label.new();desc.custom_minimum_size.x=360;desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;desc.text=str(r.strDesc).left(500)+"\n"+("仅消耗游戏内本机灵石 ×%d；交付一件实际原物。"%r.price if q.ok else str(q.message));desc.add_theme_color_override("font_color",Color("#713724"));rows.add_child(desc)
+	if why!="":desc.text+="\n"+why
 	if id==Model.State.pack_id(8) and r.get("route")=="addition":desc.text+="\n在背包→装备追加，选+8材料：打开一包得一枚+8石。每枚本机 %d 进度；不是装备等级直接加8，预览后才消耗。"%Model.Add.points_for(Model.Add.config(),model.addition,8)
 	if id==Model.Crystal.BOX:desc.text+="\n仅普通水晶儿包；灵石只付一次。原包指向物种，精确蛋号用单项多表复核，非高修礼包。"
 	if r.get("route")=="premium_gear":
@@ -153,6 +207,7 @@ func inspect(id:String)->void:
 	var close=Button.new();close.text="关闭";close.pressed.connect(dismiss);bar.add_child(close)
 	modal.size=Vector2(400,220);modal.position=(Vector2(711,580)-modal.size)*.5
 func do_buy(id:String,receipt:int)->void:
+	if not alive() or token!=receipt or token<=0 or model.pending.get("id")!=id:return
 	var q=model.commit(p,receipt,writer)
 	dismiss();refresh();status_label.text=q.message
 	if q.ok:last_bought=id;bought.emit(id)

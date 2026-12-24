@@ -29,6 +29,7 @@ func actual_file()->Dictionary:
 func _run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not ck("empty isolated profile",h.get_file().begins_with("kx-shop-") and ProjectSettings.globalize_path("user://").simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT)):finish();return
+	if not ck("explicit ordinary-review compatibility preference",preload("res://tests/vendor_review_fixture.gd").enable()):finish();return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset-root="):source=arg.trim_prefix("--asset-root=")
 	if not ck("asset root",source.is_absolute_path()):finish();return

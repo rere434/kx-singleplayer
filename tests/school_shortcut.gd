@@ -29,7 +29,7 @@ func run():
 			if c is TextureRect and c.texture!=null and c.texture.get_size().x>1:real_icon=true
 	var before=FileAccess.get_file_as_bytes(SLOT)
 	if not ck(real_icon and click("本门修习") and ui.screen=="school" and ui.header_tag.text.contains(SCHOOLS[sid]+"法术"),"one visible button with original icon opens own school directly"):done();return
-	if not ck(visible_button("预览修习")!=null and not click("预览修习") and not click("确认修习") and visible_button("返回背包")==null and disk().profile.gold==0,"no free lesson at zero silver and no wrong return context"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").page(ui)!=null and preload("res://tests/school_ui_actions.gd").page(ui).btn.is_visible_in_tree() and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and visible_button("返回背包")==null and disk().profile.gold==0,"no free lesson at zero silver and no wrong return context"):done();return
 	if not ck(click("返回探索") and ui.screen=="world" and ui.world_view.state().cell==[goal.x,goal.y],"back to explored cell, not menu or spawn"):done();return
 	var after=FileAccess.get_file_as_bytes(SLOT);var saved=disk().profile
 	ck(before==after and not saved.has("martial_lessons") and not saved.has("penglai_lessons") and int(saved.gold)==0,"inspection does not change the saved slot or currency")

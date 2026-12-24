@@ -9,7 +9,7 @@ func page():
 		if n.has_method("tree_point"):return n
 	return null
 func learn_ui(pg,id:String)->bool:
-	return click(str(pg.model.rows[id].name)) and click("预览修习") and click("确认修习") and disk().profile.martial_lessons.known.has(id)
+	return click(str(pg.model.rows[id].name)) and preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.martial_lessons.known.has(id)
 func hero_turn()->bool:
 	var t=Time.get_ticks_msec()+70000
 	while ui.sim.result=="" and Time.get_ticks_msec()<t:
@@ -45,12 +45,12 @@ func run():
 	if not ck(int(disk().profile.gold)==72*wins and disk().profile.level>=fact.level and click("本门修习"),"real earned source skill level; no direct level modification"):done();return
 	var pg=page()
 	if not ck(pg!=null and pg.model.rows.has(id) and pg.tabs[id].icon!=null and pg.board.texture!=null and pg.board_nodes.has(id)==(sid==4),"original source icon/real slot vs intentional unsupported coordinate"):done();return
-	if not ck(click(fact.name) and pg.pick==id and pg.btn.disabled and not click("预览修习"),"prerequisite visibly locked"):done();return
+	if not ck(click(fact.name) and pg.pick==id and pg.btn.disabled and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"prerequisite visibly locked"):done();return
 	if sid==4:
 		if not ck(learn_ui(pg,"400028"),"first actual basic forelesson"):done();return
 	if not ck(learn_ui(pg,fact.pre),"actual preceding acquired skill"):done();return
 	var raw=FileAccess.get_file_as_bytes(SLOT)
-	if not ck(click(fact.name) and click("预览修习") and click("取消") and FileAccess.get_file_as_bytes(SLOT)==raw,"cancel without saving"):done();return
+	if not ck(click(fact.name) and preload("res://tests/school_ui_actions.gd").inspect(ui) and FileAccess.get_file_as_bytes(SLOT)==raw,"inspect quote without saving"):done();return
 	if not ck(learn_ui(pg,id) and ui.profile.martial_lessons.known.has(id),"single legal real follow-up lesson saved"):done();return
 	var saved=disk().profile
 	if not ck(click("返回探索") and await reload_host(),"cold restart actual earned follow-up"):done();return

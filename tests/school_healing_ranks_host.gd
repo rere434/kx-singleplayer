@@ -14,7 +14,7 @@ func grade(pg,id:String,tier:int)->bool:
 	var label_="治疗系" if id=="200022" else "辅助系" if id=="200005" else str(pg.model.rows[id].name)
 	if not click(label_) or pg.pick!=id:return false
 	var before=int(disk().profile.gold);var fee=pg.model.tuition(id,tier)
-	if not click("预览升阶" if tier>1 else "预览修习") or not click("确认升阶" if tier>1 else "确认修习"):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var p=disk().profile
 	return int(p.penglai_lessons.known.get(id,0))==tier and int(p.gold)==before-fee
 func prepare_wounds(s,targets:Array,threshold:int=100)->bool:

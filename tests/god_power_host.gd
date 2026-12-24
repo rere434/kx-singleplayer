@@ -14,7 +14,7 @@ func learn(pg,id:String,tier:int)->bool:
 	var name_=str(pg.model.rows[id].name)
 	if not click(name_) or pg.pick!=id:return false
 	var before=disk().profile;var fee=int(pg.model.cfg.fees[id]) if tier==1 else pg.model.rank_for(id).fee(id,tier)
-	if not click("预览修习" if tier==1 else "预览升阶") or not click("确认修习" if tier==1 else "确认升阶"):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var p=disk().profile
 	return int(p.martial_lessons.known.get(id,0))==tier and int(p.gold)==int(before.gold)-fee
 func gp(p:Dictionary)->int:
@@ -104,10 +104,10 @@ func run():
 	if not ck(click("本门修习") and click("雷霆之刃"),"return explicit client rank11 policy"):finish();return
 	pg=lesson_panel()
 	var raw=FileAccess.get_file_as_bytes(SLOT);var previous=disk().profile
-	if not ck(not pg.btn.disabled and click("预览修习") and click("取消") and FileAccess.get_file_as_bytes(SLOT)==raw,"actual learn cancellation no GP/credit or coins"):finish();return
+	if not ck(not pg.btn.disabled and preload("res://tests/school_ui_actions.gd").open_risk(ui) and preload("res://tests/school_ui_actions.gd").cancel_risk(ui) and FileAccess.get_file_as_bytes(SLOT)==raw,"actual learn cancellation no GP/credit or coins"):finish();return
 	var lock=ProjectSettings.globalize_path(SLOT)+".writing"
-	if not ck(click("预览修习") and DirAccess.make_dir_absolute(lock)==OK,"actual save contention before learning"):finish();return
-	var did=click("确认修习");DirAccess.remove_absolute(lock)
+	if not ck(preload("res://tests/school_ui_actions.gd").open_risk(ui) and DirAccess.make_dir_absolute(lock)==OK,"actual save contention before learning"):finish();return
+	var did=preload("res://tests/school_ui_actions.gd").confirm_risk(ui);DirAccess.remove_absolute(lock)
 	if not ck(did and FileAccess.get_file_as_bytes(SLOT)==raw and ui.profile.gold==previous.gold,"actual failed learn writes neither skill nor contribution"):finish();return
 	if not ck(learn(pg,Thunder.ID,1) and Credit.balance(Credit.ledger(disk().profile))==balance-180 and gp(disk().profile)==gp(previous),"real I source learning consumes exactly180 shared contribution; GP unaffected"):finish();return
 	if not ck(click("返回探索") and await reload_host(),"cold real earned I before first cast"):finish();return

@@ -28,8 +28,7 @@ func study(pg,id:String,tier:int)->bool:
 	var name_=str(pg.model.rows[id].name)
 	if not click(name_) or pg.pick!=id:return false
 	var before=int(disk().profile.gold);var fee=pg.model.cfg.fees[id] if tier==1 else pg.model.rank_catalog.fee(id,tier)
-	var preview="预览修习" if tier==1 else "预览升阶";var confirm="确认修习" if tier==1 else "确认升阶"
-	if not click(preview) or not click(confirm):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var p=disk().profile
 	return int(p.martial_lessons.known.get(id,0))==tier and int(p.gold)==before-int(fee)
 func observed(id:String,name_:String,mp:int,want:int)->Dictionary:
@@ -62,7 +61,7 @@ func run():
 	if not ck(ui.profile.level>=125 and ui.profile.gold==6000 and click("本门修习"),"earned level and gold under explicitly accelerated test policy"):done();return
 	var pg=page()
 	if not ck(pg!=null and pg.model.rank_catalog.limit.get("501001")==12 and pg.model.rank_catalog.limit.get("501003")==12 and pg.tabs["501001"].icon!=null and pg.tabs["501003"].icon!=null,"true source icons and both full curricula"):done();return
-	if not ck(click("万箭穿心") and pg.btn.disabled and not click("预览修习"),"real prerequisite before even grade I"):done();return
+	if not ck(click("万箭穿心") and pg.btn.disabled and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"real prerequisite before even grade I"):done();return
 	for n in range(1,5):
 		if not ck(study(pg,"501001",n),"actual UI 六合箭"+str(n)):done();return
 	if not ck(pg.title.text.contains("当前4阶") and pg.desc.text.contains("攻击3个敌人"),"real current grade IV description and three-target condition"):done();return

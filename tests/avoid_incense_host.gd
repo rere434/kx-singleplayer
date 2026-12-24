@@ -12,6 +12,7 @@ func run():
 	root.size=Vector2i(1280,800)
 	var home=OS.get_environment("HOME")
 	if not ck(home.get_file().begins_with("kx-incense-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"isolated fresh real role"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):finish();return
 	if not ck(await new_adventure() and click("进入斗法") and await auto_win() and click("返回地图") and int(ui.profile.gold)==72,"actual ordinary first win funds the source item"):finish();return
 	var m=Incense.new()
 	if not ck(m.prepare(ui.source) and m.facts.status_id==7 and m.facts.price==5000 and m.settings.duration_seconds==900 and m.settings.level_gap==10,"real item/status/ANI proof: "+m.why):finish();return

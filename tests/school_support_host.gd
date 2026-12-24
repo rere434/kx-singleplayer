@@ -10,7 +10,7 @@ func support_page():
 func study_label(pg,id:String,label_:String)->bool:
 	if not click(label_) or pg.pick!=id:return false
 	var gold=int(disk().profile.gold)
-	if not click("预览修习") or not click("确认修习"):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var k=pg.model.store_key();return disk().profile[k].known.has(id) and int(disk().profile.gold)==gold-int(pg.model.cfg.fees[id])
 func damaged_ally()->String:
 	var chosen="";var miss=0

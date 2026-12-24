@@ -1,4 +1,5 @@
 extends "res://tests/mature_egg_custody_host.gd"
+const Interaction=preload("res://app/interaction_policy.gd")
 const Keeper=preload("res://game/city_pet_keeper.gd")
 func finish():
 	if stage!="complete" and failures.is_empty():failures.append("early host return")
@@ -13,8 +14,7 @@ func kiosk():
 func fire(w,b,key:String,op:String)->bool:
 	if b.disabled:return false
 	b.pressed.emit()
-	if not w.confirm.visible:return false
-	w.confirm.confirmed.emit();w.confirm.hide()
+	if w.confirm.visible or w.token!=0:return false
 	return w.note.text.begins_with("已"+op) and (ui.profile.pets.has(key)==(op=="取出"))
 func run():
 	root.size=Vector2i(1280,810);stage="seed"
@@ -50,13 +50,13 @@ func run():
 	var ticket=w.api.quote(ui.profile,w.entry,"deposit",[a])
 	var failed=w.api.commit(ui.profile,ticket.get("token",-1),func(_p):return {"ok":false})
 	if not ck(ticket.ok and not failed.ok and FileAccess.get_sha256(SLOT)==sh and ui.profile.pets.has(a),"failed atomic persistence preserves original individual"):finish();return
-	w.store_buttons[a].pressed.emit();w.confirm.canceled.emit();w.confirm.hide()
+	var copt=FileAccess.open(Interaction.LOCAL_FILE,FileAccess.WRITE);copt.store_string('{"confirm_ordinary":true}');copt.close()
+	w.store_buttons[a].pressed.emit();w.confirm.canceled.emit();w.confirm.hide();DirAccess.remove_absolute(ProjectSettings.globalize_path(Interaction.LOCAL_FILE))
 	if not ck(FileAccess.get_sha256(SLOT)==sh and ui.profile.pets.has(a),"confirm canceled doesn't transfer"):finish();return
 	if not ck(fire(w,w.store_buttons[a],a,"存入") and disk().profile[Keeper.KEY].pets[a]==old.pets[a],"real single deposit preserves every field"):finish();return
 	if not ck(fire(w,w.take_buttons[a],a,"取出") and disk().profile.pets[a]==old.pets[a],"real single withdrawal of exact same individual"):finish();return
-	stage="batch";w.mark(true,"deposit",a);w.mark(true,"deposit",b);w.batch.deposit.pressed.emit()
-	if not ck(w.confirm.visible and w.api.ticket.rows.size()==2,"two explicitly marked real UID, one confirmation"):finish();return
-	w.confirm.confirmed.emit();w.confirm.hide()
+	stage="batch";w.mark(true,w.pet_binding("deposit",a,ui.profile.pets[a]));w.mark(true,w.pet_binding("deposit",b,ui.profile.pets[b]));w.batch.deposit.pressed.emit()
+	if not ck(not w.confirm.visible and w.token==0 and not ui.profile.pets.has(a) and not ui.profile.pets.has(b),"two explicitly marked real UID, one direct action"):finish();return
 	if not ck(ui.profile.pets.size()==22 and disk().profile[Keeper.KEY].pets=={a:old.pets[a],b:old.pets[b]} and ui.profile[House.KEY]==old[House.KEY],"two stored with unrelated house/offices untouched"):finish();return
 	var journal=preload("res://game/pet_journal.gd").project(ui.profile,ui.growth.initials)
 	if not ck(journal.individuals.any(func(x):return x.location=="city" and x.key==a and x.uid==old.pets[a].birth6.uid),"journal labels actual current city custody"):finish();return

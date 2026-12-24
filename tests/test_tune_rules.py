@@ -4,6 +4,19 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_interaction_policy_ui_only(self):
+        g=mod.groups()["interaction_policy"]
+        self.assertEqual(g["fields"]["thresholds.silver"]["default"],5000)
+        self.assertEqual(g["fields"]["thresholds.spirit"]["default"],500)
+        self.assertEqual(mod.make(g,["thresholds.silver=0","confirm_ordinary=true"]),{"thresholds":{"silver":0},"confirm_ordinary":True})
+        self.assertEqual(mod.make(g,["thresholds.spirit=1000000000"]),{"thresholds":{"spirit":1000000000}})
+        for key in ("thresholds.silver=-1","thresholds.spirit=1000000001","thresholds.silver=1.5","thresholds.spirit=true","confirm_ordinary=1","price=1"):
+            with self.subTest(key=key),self.assertRaises(ValueError):mod.make(g,[key])
+        with tempfile.TemporaryDirectory() as tmp:
+            result=mod.main(["export","--section","interaction_policy","--set","thresholds.spirit=700","--out-dir",tmp])
+            target=Path(tmp)/"interaction_policy.local.json"
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")),result["overlay"])
+            with self.assertRaises(OSError):mod.main(["export","--section","interaction_policy","--set","thresholds.spirit=0","--out-dir",tmp])
     def test_school_accuracy_fraction(self):
         r=mod.main(["preview","--section","school_accuracy","--set","hit_scale=0.75"])
         self.assertEqual(r["overlay"],{"hit_scale":0.75})

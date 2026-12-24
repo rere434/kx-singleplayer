@@ -43,9 +43,9 @@ func run():
 		if not ck(not kitchen.finish(p,"elsewhere").ok and accept(kitchen.finish(p,STOVE)) and p.inventory.get(FLOUR)==1 and shelf.options(p)==[FLOUR],"original 35s elapse then actual flour is made; no other receipt can claim it"):done();return
 		var held=kitchen.offer(p,"1002")
 		if not ck(held.ok and held.cost==9 and held.held=={FLOUR:1} and held.pantry.is_empty(),"flour already in backpack reduces 1350 nominal shortfall to 850"):done();return
-		pop.choose(FLOUR);pop.cell_clicked(3);rejected=true;pop.approve.pressed.emit();rejected=false
+		pop.choose(FLOUR);rejected=true;pop.shelf[3].pressed.emit();rejected=false
 		if not ck(p.inventory.get(FLOUR)==1 and not p.has(T.F),"cancel on failed storage write; flour stays in bag"):done();return
-		pop.choose(FLOUR);pop.cell_clicked(3);pop.approve.pressed.emit()
+		pop.choose(FLOUR);pop.shelf[3].pressed.emit()
 	var mid=report();var s=T.foods(mid)
 	if not ck(s.get("slots",{}).get("4",{}).get("id")==FLOUR and int(s.slots.get("4",{}).get("n",0))==1 and not mid.inventory.has(FLOUR) and mid[T.H]==before[T.H] and mid.inventory.get(HERB)==1 and mid.gold==925,"exact self-made flour cold stored once; no transfer to herbs, pet or carried stock"):done();return
 	var forged=mid.duplicate(true);forged.inventory[FLOUR]=1

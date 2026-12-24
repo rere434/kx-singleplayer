@@ -40,9 +40,9 @@ func run():
 	while int(ui.profile.level)<31 and wins<6:
 		if not ck(click("进入斗法") and enemy_ids()==["enemy1","enemy2"] and not ui.sim.units.has("enemy3") and await auto_win() and click("返回地图"),"earn level and money in unmodified two-enemy ordinary world combat"):finish();return
 		wins+=1
-	if not ck(ui.profile.level>=31 and ui.profile.gold>=102 and click("本门修习") and click("横扫千军") and click("预览修习") and click("确认修习"),"paid original school grade I"):finish();return
+	if not ck(ui.profile.level>=31 and ui.profile.gold>=102 and click("本门修习") and click("横扫千军") and preload("res://tests/school_ui_actions.gd").pay(ui),"paid original school grade I"):finish();return
 	for i in [2,3,4]:
-		if not ck(click("预览升阶") and click("确认升阶") and disk().profile.martial_lessons.known["400028"]==i,"paid and persisted school grade "+str(i)):finish();return
+		if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.martial_lessons.known["400028"]==i,"paid and persisted school grade "+str(i)):finish();return
 	if not ck(click("返回探索") and await reload_host() and ui.profile.martial_lessons.known["400028"]==4 and choose_map("5topure05-01"),"cold-load actual trained role to complete source cave"):finish();return
 	var cash=int(ui.profile.gold);var wins0=int(ui.profile.wins)
 	var g=await gate()

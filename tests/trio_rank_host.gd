@@ -14,7 +14,7 @@ func run():
 	var form=scan_view(ui.body,"creation_page");form.name_input.text=name_;form.name_input.text_changed.emit(name_)
 	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and int(ui.profile.created_role.school_id)==sid and ui.profile.gold==0,"real native school and no old skill"):done();return
 	if not await fight_win():done();return
-	if not ck(click("本门修习") and click(skill) and click("预览修习") and click("确认修习") and int(disk().profile.martial_lessons.known[id])==1,"first victory funds existing foundational skill"):done();return
+	if not ck(click("本门修习") and click(skill) and preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile.martial_lessons.known[id])==1,"first victory funds existing foundational skill"):done();return
 	for rk in [2,3]:
 		var need=(15 if curse else 11) if rk==2 else goal
 		if not ck(click("返回探索"),"close genuine school shortcut"):done();return
@@ -24,8 +24,8 @@ func run():
 		var page=scan_view(ui.body,"martial_training_page");var purse=int(ui.profile.gold);var fee=(22 if curse else 20)+(rk-2)*10
 		if not ck(page!=null and page.skill_node!=null and page.skill_node.icon!=null and page.board.texture!=null,"original board, actual mapped node and icon"):done();return
 		page.skill_node.pressed.emit()
-		if not ck(click("预览升阶") and click("取消") and ui.profile.gold==purse and click("预览升阶") and click("确认升阶") and int(disk().profile.martial_lessons.known[id])==rk and int(ui.profile.gold)==purse-fee,"single atomic payment rank"+str(rk)):done();return
-		if rk==3 and curse:ck(page.status.text.contains("技能说明写2回合") and page.status.text.contains("状态表写3回合") or (not click("预览升阶") and page.model.check(ui.profile,id).message.contains("状态表写3回合")),"conflict shown without debit")
+		if not ck(preload("res://tests/school_ui_actions.gd").inspect(ui) and ui.profile.gold==purse and preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile.martial_lessons.known[id])==rk and int(ui.profile.gold)==purse-fee,"single atomic payment rank"+str(rk)):done();return
+		if rk==3 and curse:ck(page.status.text.contains("技能说明写2回合") and page.status.text.contains("状态表写3回合") or (not preload("res://tests/school_ui_actions.gd").can_buy(ui) and page.model.check(ui.profile,id).message.contains("状态表写3回合")),"conflict shown without debit")
 	if not ck(click("返回探索") and await fresh_home() and await world_from_home() and int(ui.profile.martial_lessons.known[id])==3 and click("进入斗法"),"whole app cold reload then ordinary map battle"):done();return
 	var cost=17 if curse else 13;var fired=false;var steps=0
 	while steps<130 and not fired and ui.sim.result=="":

@@ -1,4 +1,5 @@
 extends "res://tests/beginner_routes.gd"
+const Inter=preload("res://app/interaction_policy.gd")
 const Dep=preload("res://quests/newplayer/warehouse.gd")
 var w_
 var j_
@@ -64,15 +65,15 @@ func run()->void:
 	check(not Dep.commit(p,a_.data,r,live,true,save_qa,"visit").ok,"repeat turn-in cannot pay")
 	a_.confirm.pressed.emit()
 	if not step_(is_instance_valid(f.bank) and f.bank.visible,"interaction opens optional independent silver service"):finish_depot();return
-	f.amount.text="12";f.stage("deposit");check(not f.pending.is_empty() and p.gold==32,"first transfer press only stages")
-	j_.depot_writer=bad_write;f.transfer();check(p.gold==32 and saved().gold==32 and p[Dep.KEY].silver==0,"atomic failure preserves both balances")
-	j_.depot_writer=save_qa;f.stage("deposit");f.transfer();check(p.gold==20 and p[Dep.KEY].silver==12 and saved()[Dep.KEY].silver==12,"deposit persisted and conserved")
-	f.transfer();check(p.gold==20 and p[Dep.KEY].silver==12,"double-click/stale callback rejected")
+	f.amount.text="12";j_.depot_writer=bad_write;f.deposit_btn.pressed.emit();check(p.gold==32 and saved().gold==32 and p[Dep.KEY].silver==0,"atomic failure preserves both balances")
+	j_.depot_writer=save_qa;f.amount.text="12";f.deposit_btn.pressed.emit();check(p.gold==20 and p[Dep.KEY].silver==12 and saved()[Dep.KEY].silver==12,"deposit persisted and conserved")
+	f.deposit_btn.pressed.emit();f.transfer();check(p.gold==20 and p[Dep.KEY].silver==12 and f.amount.text=="" and not f.confirm.visible,"old amount cleared; double-click/stale callback rejected without modal")
 	a_.open_guide();check(not f.bank.visible and not a_.spoken,"leaving page closes money dialog and clears onsite token")
-	pick();check(route(),"second real visit after completion");a_.confirm.pressed.emit();p.level=51;f.amount.text="7";f.stage("withdraw");f.transfer();check(saved().gold==27 and saved()[Dep.KEY].silver==5,"completed owner may retrieve personal money above Lv50")
-	f.amount.text="6";f.stage("withdraw");f.transfer();check(p.gold==27 and p[Dep.KEY].silver==5,"cannot overdraft balance")
+	pick();check(route(),"second real visit after completion");a_.confirm.pressed.emit();p.level=51;f.amount.text="7";f.withdraw_btn.pressed.emit();check(saved().gold==27 and saved()[Dep.KEY].silver==5,"completed owner may retrieve personal money above Lv50")
+	f.amount.text="6";f.withdraw_btn.pressed.emit();check(p.gold==27 and p[Dep.KEY].silver==5,"cannot overdraft balance")
+	var o=FileAccess.open(Inter.LOCAL_FILE,FileAccess.WRITE);o.store_string('{"confirm_ordinary":true}');o.close()
 	f.amount.text="1";f.stage("deposit");var old=f.pending.duplicate();p.gold+=1;f.transfer();check(p.gold==28 and p[Dep.KEY].silver==5,"wallet changed after staging requires reconfirmation")
-	p.gold-=1;f.stage("deposit");f.close();f.transfer();check(p.gold==27 and saved().gold==27,"close cancels pending transfer")
+	p.gold-=1;f.stage("deposit");f.close();f.transfer();check(p.gold==27 and saved().gold==27,"close cancels opted-in pending transfer");DirAccess.remove_absolute(ProjectSettings.globalize_path(Inter.LOCAL_FILE))
 	fake=live.duplicate(true);fake.engaged=true;check(not Dep.commit(p,a_.data,r,fake,true,save_qa,"withdraw",1,int(p[Dep.KEY].rev),27).ok,"combat cannot withdraw")
 	fake=live.duplicate(true);fake.steps_left=1;check(not Dep.commit(p,a_.data,r,fake,true,save_qa,"withdraw",1,int(p[Dep.KEY].rev),27).ok,"movement cannot withdraw")
 	j_.page.hide();check(not f.valid_site(r),"manual close cleared contact")

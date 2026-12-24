@@ -34,14 +34,14 @@ func train_phase():
 	if not ck(pg!=null and click("罗刹") and click("男修 · 0003") and pg.face.texture!=null,"select real school, body, native portrait"):done();return
 	pg.name_input.text=RP;pg.name_input.text_changed.emit(RP);pg.nickname.text=RN;pg.nickname.text_changed.emit(RN)
 	if not ck(click("体验养宠") and click("核对创建信息") and click("确认新建并保存") and ui.screen=="world" and right_role(disk().profile),"actual saved male Luosha and native pet"):done();return
-	if not ck(int(ui.profile.gold)==0 and school_access() and select_lesson("绝命之刃") and not click("预览修习"),"no other school controls/no charge for empty purse"):done();return
+	if not ck(int(ui.profile.gold)==0 and school_access() and select_lesson("绝命之刃") and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"no other school controls/no charge for empty purse"):done();return
 	if not ck(click("返回背包") and click("返回探索") and click("进入斗法") and not ui.training and ui.sparring_backup.is_empty() and ui.sim.units.hero1.skills.is_empty() and ui.sim.units.pet1.source_type=="312000","real ordinary fight with zero inherited player spells"):done();return
 	if not await go_auto():done();return
 	facts.earned=proof;facts.first_win_gold=int(disk().profile.gold);facts.level=int(disk().profile.level)
-	if not ck(click("返回地图") and school_access() and select_lesson("幻雷之刃") and not click("预览修习"),"prerequisite really blocks second lesson despite sufficient funds"):done();return
-	if not ck(select_lesson("绝命之刃") and click("预览修习") and click("取消") and disk().profile.gold==72,"preview cancellation keeps money"):done();return
-	if not ck(click("预览修习") and click("确认修习") and disk().profile.gold==58 and disk().profile.martial_lessons.known.has("600008"),"72→58: first paid, persisted prerequisite"):done();return
-	if not ck(select_lesson("幻雷之刃") and click("预览修习") and click("确认修习") and disk().profile.gold==34 and not click("预览修习"),"58→34: second paid, no duplicate charge"):done();return
+	if not ck(click("返回地图") and school_access() and select_lesson("幻雷之刃") and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"prerequisite really blocks second lesson despite sufficient funds"):done();return
+	if not ck(select_lesson("绝命之刃") and preload("res://tests/school_ui_actions.gd").inspect(ui) and disk().profile.gold==72,"read-only quote keeps money"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.gold==58 and disk().profile.martial_lessons.known.has("600008"),"72→58: first paid, persisted prerequisite"):done();return
+	if not ck(select_lesson("幻雷之刃") and preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.gold==34 and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"58→34: second paid, no duplicate charge"):done();return
 	if not ck(click("返回背包") and click("返回探索") and right_role(disk().profile) and disk().profile.wins==1 and disk().profile.martial_lessons.known.size()==2,"one win paid both local courses; no injected currency/levels"):done();return
 	facts.payments=[0,72,58,34];facts.map=disk().world;done()
 func cast_phase():
@@ -54,7 +54,7 @@ func cast_phase():
 	facts.resume={"entered":entered,"actual":got,"saved":xy,"slot_untouched":saved==FileAccess.get_file_as_bytes(SLOT)}
 	if not ck(entered and got.size()==2 and int(got[0])==int(xy[0]) and int(got[1])==int(xy[1]) and facts.resume.slot_untouched,"resume actual earlier map/cell without altering slot at entry"):done();return
 	if phase=="recovered":done();return
-	if not ck(school_access() and select_lesson("幻雷之刃") and scan_view(ui.body,"martial_training_page").who.text.contains("罗刹门人") and not click("预览修习") and click("返回背包") and click("返回探索") and click("进入斗法"),"physical restart retains school, payment, already-known skill and ordinary battle"):done();return
+	if not ck(school_access() and select_lesson("幻雷之刃") and scan_view(ui.body,"martial_training_page").who.text.contains("罗刹门人") and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and click("返回背包") and click("返回探索") and click("进入斗法"),"physical restart retains school, payment, already-known skill and ordinary battle"):done();return
 	var known=ui.sim.units.hero1.skills;var fx=ui.stage.sk_fx
 	if not ck(known.size()==2 and "600005" in known and "600008" in known and not "200005" in known and ui.sim.units.hero1.name==RP and ui.sim.units.pet1.name==RN and fx!=null,"rematch carries only own learned spells, correct family and pet"):done();return
 	var cast=false

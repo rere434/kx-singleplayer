@@ -1,0 +1,9 @@
+{
+  "schema": "kx.ui-interaction/1",
+  "thresholds": {
+    "silver": 5000,
+    "spirit": 500
+  },
+  "confirm_ordinary": false,
+  "note": "本机交互确认门槛，不是原版价格、掉落、成功率或手续费。明确高风险固定单次确认，普通低价直接使用既有真实事务。"
+}

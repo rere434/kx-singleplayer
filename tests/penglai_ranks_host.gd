@@ -23,14 +23,14 @@ func run():
 	await process_frame;await process_frame
 	if not ck(ui.screen=="world" and ui.profile.gold==0 and is_named(ui.profile) and ui.profile.level==13,"starts poor at actual chosen identity and level13"):done();return
 	if not await fight_win():done();return
-	if not ck(lessons() and click("治疗系") and click("预览修习") and click("确认修习") and click("预览升阶") and click("取消") and ui.profile.gold==60,"new hero first victory invests in tier1; upgrade cancellation does not debit"):done();return
-	if not ck(click("预览升阶") and click("确认升阶") and not click("确认升阶") and ui.profile.gold==36 and disk().profile[M.KEY].known["200022"]==2,"first real heal rank2 purchase costs 24"):done();return
-	if not ck(click("辅助系") and click("预览修习") and click("确认修习") and ui.profile.gold==16 and not click("预览升阶") and close_course(),"auxiliary rank2 correctly blocked at 13 after first real purchase"):done();return
+	if not ck(lessons() and click("治疗系") and preload("res://tests/school_ui_actions.gd").pay(ui) and preload("res://tests/school_ui_actions.gd").inspect(ui) and ui.profile.gold==60,"new hero first victory invests in tier1; next quote inspection does not debit"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and ui.profile.gold==36 and disk().profile[M.KEY].known["200022"]==2,"first real heal rank2 purchase costs 24"):done();return
+	if not ck(click("辅助系") and preload("res://tests/school_ui_actions.gd").pay(ui) and ui.profile.gold==16 and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and close_course(),"auxiliary rank2 correctly blocked at 13 after first real purchase"):done();return
 	var loops=0
 	while ui.profile.level<15 and loops<8:
 		if not await fight_win():done();return
 		loops+=1
-	if not ck(ui.profile.level>=15 and loops>0 and lessons() and click("辅助系") and click("预览升阶") and click("确认升阶") and rank2skills(),"ordinary battles actually reach 15; second skill upgraded"):done();return
+	if not ck(ui.profile.level>=15 and loops>0 and lessons() and click("辅助系") and preload("res://tests/school_ui_actions.gd").pay(ui) and rank2skills(),"ordinary battles actually reach 15; second skill upgraded"):done();return
 	if has_method("after_second_grade"):
 		await call("after_second_grade");return
 	var before=FileAccess.get_file_as_bytes(SLOT);var w=int(ui.profile.wins);var money=int(ui.profile.gold)

@@ -54,5 +54,5 @@ func buy_luo_robe(shop,id:String)->bool:
 	shop.shelf_buttons[i].pressed.emit()
 	if shop.chosen!=id or shop.buy.disabled:return false
 	shop.buy.pressed.emit()
-	if not shop.confirm.visible:return false
-	shop.confirm.pressed.emit();return shop.last_bought==id
+	if shop.confirm.visible:shop.confirm.pressed.emit()
+	return shop.last_bought==id

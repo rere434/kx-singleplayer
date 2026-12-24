@@ -4,7 +4,7 @@ func done():
 	print("MARTIAL_RANK_HOST ",JSON.stringify({"passed":passed,"failed":failures,"observed":proof,"scope":"Godot4.6 Linux headless UI buttons, ordinary battles. Not a Windows render."}));quit(0 if failures.is_empty() else 1)
 func school(name_:String)->bool:return click("幻兽与装备") and click("装备与战利品") and click(name_+"法术")
 func buy(name_:String,upgrade:bool)->bool:
-	return click(name_) and click("预览升阶" if upgrade else "预览修习") and click("确认升阶" if upgrade else "确认修习")
+	return click(name_) and preload("res://tests/school_ui_actions.gd").pay(ui)
 func run():
 	var sid=0;for a in OS.get_cmdline_user_args():
 		if a.begins_with("--school="):sid=int(a.trim_prefix("--school="))

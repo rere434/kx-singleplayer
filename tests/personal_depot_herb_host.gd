@@ -15,11 +15,11 @@ func run():
 	pop.tab_buttons.herb.pressed.emit();var h=pop.herbs
 	if not ck(pop.live() and pop.tab=="herb" and h.names.size()==1050 and h.names[id]=="三桑" and h.names["4135102"]=="三桑" and h.options(p)==[id],"source GUI herbal tab accepts earned exact ID, not another same-name grade"):print("WHY ",h.info);done();return
 	if not ck(not h.names.has("8004004") and not h.names.has("1100000") and not h.names.has("4251020") and not h.names.has("110010") and not h.names.has("2013562"),"no ambiguous seasoning, pill, dish, equipment or permit routed here"):done();return
-	pop.choose(id);pop.cell_clicked(3);pop.tab_buttons.regular.pressed.emit()
+	opt_confirmation(true);pop.choose(id);pop.shelf[3].pressed.emit();pop.tab_buttons.regular.pressed.emit();opt_confirmation(false)
 	if not ck(not h.commit(p,1,pop.live,persist).ok and p==before and saves==0,"switch tabs cancels a real pending transaction"):done();return
-	pop.tab_buttons.herb.pressed.emit();pop.choose(id);pop.cell_clicked(3);rejected=true;pop.approve.pressed.emit();rejected=false
+	pop.tab_buttons.herb.pressed.emit();pop.choose(id);rejected=true;pop.shelf[3].pressed.emit();rejected=false
 	if not ck(p==before and saves==0 and FileAccess.get_sha256(S)==rev,"disk rejection creates neither item nor warehouse change"):done();return
-	pop.choose(id);pop.cell_clicked(3);pop.approve.pressed.emit()
+	pop.choose(id);pop.shelf[3].pressed.emit()
 	var mid=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(saves==1 and not mid.inventory.has(id) and h.state(mid).get("slots",{}).get("4",{}).get("id")==id and int(h.state(mid).get("slots",{}).get("4",{}).get("n",-1))==1 and mid.singleplayer_herb_forage==before.singleplayer_herb_forage and not mid.has(Dep.KEY) and mid.gold==932,"real herb in separate slot4, unavailable to backpack recipes, no free herb or new personal equipment ledger"):done();return
 	if not ck(not h.prepare(mid,"withdraw","4135102",4).ok and not h.prepare(mid,"deposit",id,2).ok,"wrong grade or second deposit refused"):done();return
@@ -31,7 +31,7 @@ func run():
 	filled[Mat.H].slots["4"].n=100;ck(h.state(filled).is_empty(),"invalid overfull ledger quarantined")
 	var wrong=mid.duplicate(true);wrong.created_role.name="别人";ck(h.state(wrong).is_empty(),"cannot take another role's inventory")
 	pop.tab_buttons.regular.pressed.emit();ck(pop.system.state(p).slots.is_empty() and not pop.system.options(p).has(id),"regular view never exposes herb")
-	pop.tab_buttons.herb.pressed.emit();pop.cell_clicked(3);pop.approve.pressed.emit()
+	pop.tab_buttons.herb.pressed.emit();pop.shelf[3].pressed.emit()
 	var end=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(saves==2 and h.state(end).slots.is_empty() and end.inventory==before.inventory and end.singleplayer_herb_forage==before.singleplayer_herb_forage and end.wins==13 and end.gold==932,"same real original-ID stock cold returned with no fee, expiry, or fresh harvest receipt"):done();return
 	var recipe=preload("res://game/alchemy.gd").new()

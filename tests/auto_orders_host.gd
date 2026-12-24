@@ -27,9 +27,9 @@ func run():
 	ui.school_page();await process_frame
 	var lesson=null
 	for o in ui.body.find_children("*","VBoxContainer",true,false):
-		if o.has_method("preview") and o.has_method("commit") and o.get("model")!=null:lesson=o;break
+		if o.has_method("build_learning_action") and o.has_method("commit") and o.get("model")!=null:lesson=o;break
 	if not ck(lesson!=null and lesson.model.check(ui.profile,"600008").ok,"actual earned silver, original paying lesson"):finish();return
-	lesson.lesson("600008");lesson.preview();lesson.commit();await process_frame;await process_frame
+	lesson.lesson("600008");preload("res://tests/school_ui_actions.gd").pay(ui);await process_frame;await process_frame
 	ui.enter_world(true);await process_frame
 	if not ck(click("进入斗法") and await wait_actor("hero1") and ui.sim.units.hero1.skills.has("600008"),"real learned skill and current actor in actual arena"):finish();return
 	var hud=ui.stage.get_node("BattleHUD")

@@ -36,7 +36,7 @@ func walk_stage(b)->bool:
 func learn()->bool:
 	if not click("本门修习"):return false
 	for art in ["绝命之刃","幻雷之刃"]:
-		if not click(art) or not click("预览修习") or not click("确认修习"):return false
+		if not click(art) or not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	return click("返回探索")
 func buy_and_wear(store:String,id:String)->bool:
 	if not click("幻兽与装备") or not click("装备与战利品") or not click(store):return false

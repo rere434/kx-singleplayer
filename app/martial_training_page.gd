@@ -44,16 +44,16 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 			if skin_for(page_key)==null:continue
 			var q=tree_point(model.rows[id],page_key)
 			if q==Vector2(-1,-1):continue
-			var n=button(frame,"",lesson.bind(id));n.name="SourceSlot_"+id;n.icon=skin_for(id);n.expand_icon=true;n.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;n.size=Vector2(32,32);n.position=q*frame.custom_minimum_size;n.tooltip_text=model.rows[id].name
+			var n=course_button(frame,"",lesson.bind(id));n.name="SourceSlot_"+id;n.icon=skin_for(id);n.expand_icon=true;n.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;n.size=Vector2(32,32);n.position=q*frame.custom_minimum_size;n.tooltip_text=model.rows[id].name
 			if n.icon==null:n.text=model.rows[id].name.left(1)
 			board_nodes[id]=n
 	board_caption=label(left,"原术树底板 · 本机核实课程",12,Color("#d7c9ad"))
 
 	for i in ids:
-		var b=button(left,model.rows[i].name,lesson.bind(i));b.icon=skin_for(i);b.add_theme_constant_override("icon_max_width",32);tabs[i]=b
+		var b=course_button(left,model.rows[i].name,lesson.bind(i));b.icon=skin_for(i);b.add_theme_constant_override("icon_max_width",32);tabs[i]=b
 	var right=panel(body,"#38303a");right.get_parent().size_flags_horizontal=SIZE_EXPAND_FILL
 	title=label(right,"",24,Color("#ffe6ab"));desc=label(right,"",17);prerequisite_line=label(right,"",15,Color("#f6d589"));auxiliary_line=label(right,"",14,Color("#d0c7b3"));source_line=label(right,"",13,Color("#c6c7bd"));status=label(right,"",15,Color("#c1e4ec"))
-	var actions=HBoxContainer.new();right.add_child(actions);btn=button(actions,"预览修习",preview);yes=button(actions,"确认修习",commit);no=button(actions,"取消",cancel)
+	var actions=HBoxContainer.new();right.add_child(actions);build_learning_action(actions)
 	label(stack,"本机开放%d项本门术法。只开放有连续原表证据的阶数；其他格不代表可学。"%ids.size(),12)
 	if faction in [3,4,5] and not model.branches.error.is_empty():label(stack,model.branches.error,12)
 	if faction in [3,4] and not model.followup.error.is_empty():label(stack,model.followup.error,12)
@@ -103,8 +103,6 @@ func refresh():
 		else:
 			source_line.text="本机已核实最高%d阶。"%model.rank_for(pick).limit.get(pick,1)
 			if faction in [3,4,5] or pick in ["100007","600007","600003","100003","100708","600001","600006","600004"]:source_line.text+=str(model.rank_for(pick).gap.get(pick,""))
-		btn.text="预览升阶";yes.text="确认升阶"
-	else:btn.text="预览修习";yes.text="确认修习"
 	if pick=="300078":auxiliary_line.text="单机补充的学习等级与银价可调。原收魂将军20星起影响回魂，具体比例原表未给；本机另配，默认不加。不会消耗魂魄或复活第二个单位。"
 	if pick in ["600006","400040","500055","300101","300102","300103","400041","500056","600004","100027"]:
 		var GP=preload("res://game/god_power.gd");var Credit=preload("res://game/equipment_seal_credit.gd")
@@ -112,9 +110,14 @@ func refresh():
 		auxiliary_line.text="原需%d法力、%d神力，NeedGod=%d；当前本机仙阶门槛%d。"%[int(r.cost),int(r.gp_cost),int(r.source_needgod),int(r.required_god_rank)]
 		auxiliary_line.text+="\n当前实际神力账：%s。"%("%d/%d"%[int(l.gp),int(a.cap)] if not l.is_empty() else "未真实飞升或账未核")
 		var c=Credit.ledger(p);source_line.text+="\n原I阶 ClanProffer=180；当前本机共用师门贡献%s，%s。"%[str(Credit.balance(c)) if not c.is_empty() else "异常","默认实际扣除" if not cfg.is_empty() and cfg.consume_contribution else "只验门槛"]
-	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
-	var q=model.check(p,pick);btn.disabled=not q.ok
-	if not q.ok:status.text=q.message
+	_set_learning_action(model.check(p,pick),v)
+
+func _refresh_course_details(known:Dictionary)->void:
+	super._refresh_course_details(known)
+	for id in board_nodes:_bind_course_detail(board_nodes[id],id,known)
+func next_fee(id:String,grade:int)->int:
+	if grade==1:return int(model.cfg.fees.get(id,-1))
+	return model.rank_for(id).fee(id,grade) if model.supports_rank(id) else -1
 
 ## Match just the original slot read from the confirmed school/page. Unresolved slots get no clickable overlay.
 func tree_point(row:Dictionary,key:String)->Vector2:

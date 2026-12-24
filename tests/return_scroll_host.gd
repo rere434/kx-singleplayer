@@ -11,6 +11,7 @@ func run():
 	root.size=Vector2i(1280,800)
 	var h=OS.get_environment("HOME").simplify_path();var fixture="--fixture" in OS.get_cmdline_user_args()
 	if not ck(h.get_file().begins_with("kx-scroll-") and ProjectSettings.globalize_path(SLOT).begins_with(h+"/") and not FileAccess.file_exists(SLOT),"private empty slot"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):finish();return
 	if not ck(await new_adventure() and click("进入斗法") and await auto_win() and click("返回地图") and int(ui.profile.gold)==72,"actual ordinary first win funds real source shop"):finish();return
 	var p=Scroll.new()
 	var verified=p.discover(ui.source,ui.supplement)

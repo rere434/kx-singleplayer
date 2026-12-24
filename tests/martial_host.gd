@@ -28,10 +28,10 @@ func run():
 	while ui.sim.result=="" and Time.get_ticks_msec()<t:ui.auto_t.timeout.emit();turns+=1;await process_frame
 	if not ck(ui.sim.result=="win" and disk().profile.gold==72 and click("返回地图"),"earn first 72 silver, no edited save"):done();return
 	if not ck(click("幻兽与装备") and click("装备与战利品") and not click("蓬莱法术") and click(school+"法术"),"only chosen school from actual inventory"):done();return
-	if not ck(click(names[1]) and not click("预览修习") and disk().profile.gold==72,"second skill locked/no debit"):done();return
+	if not ck(click(names[1]) and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and disk().profile.gold==72,"second skill locked/no debit"):done();return
 	for i in 2:
-		if not ck(click(names[i]) and click("预览修习") and click("取消") and not click("确认修习"),"preview and cancellation "+keys[i]):done();return
-		if not ck(click("预览修习") and click("确认修习") and not click("确认修习") and disk().profile.martial_lessons.known.has(keys[i]),"genuine confirmation + written skill "+keys[i]):done();return
+		if not ck(click(names[i]) and preload("res://tests/school_ui_actions.gd").inspect(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui),"read-only selection "+keys[i]):done();return
+		if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and disk().profile.martial_lessons.known.has(keys[i]),"genuine confirmation + written skill "+keys[i]):done();return
 	if not ck(disk().profile.gold==72-spent1-spent2 and click("返回背包") and click("返回探索") and await reload_host() and click("进入斗法"),"cold restart, fees persisted"):done();return
 	if not ck(ui.sim.units.hero1.skills==keys and ui.sim.units.hero1.name==name_ and ui.sim.units.hero1.source_appearance=="player_0003","same named male with only the two bought skills"):done();return
 	var casts=0;var steps=0;var got=[]

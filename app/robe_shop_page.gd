@@ -19,7 +19,7 @@ func shelf_ids()->Array:
 	return out
 func select_school(k:int):
 	if k<1 or k>6:return
-	system.cancel();discard_sale();token=0;school=k;var stock=shelf_ids();chosen="" if stock.is_empty() else stock[0];bag_selected=false
+	clear_purchase();discard_sale();school=k;var stock=shelf_ids();chosen="" if stock.is_empty() else stock[0];bag_selected=false
 	for i in choices:choices[i].disabled=i==k
 	refresh()
 func slot_title(id:String)->String:return "上衣·"+str(system.items[id].school_name) if system.items.has(id) else "衣服"

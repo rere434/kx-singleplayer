@@ -47,11 +47,11 @@ func run():
 	if not ck(click(name_) and pg.pick==id and pg.board.texture==pg.skin_for("Skill_%d-%dBG"%[sid,fact.page]),"select actual original page and icon for branch"):done();return
 	if not ck((pg.board_nodes[id].visible and pg.skill_node==pg.board_nodes[id]) if native_slot else (pg.skill_node==null and pg.board_caption.text.contains("原槽未标定")),"verified original coordinates or explicitly unlocated"):done();return
 	if fact.pre!="":
-		if not ck(pg.btn.disabled and not click("预览修习") and initial_save==FileAccess.get_file_as_bytes(SLOT),"actual learn button locked until preceding skill"):done();return
-		if not ck(click(pg.model.rows[old].name) and click("预览修习") and click("确认修习") and disk().profile.martial_lessons.known.has(old),"pay legitimate predecessor first"):done();return
+		if not ck(pg.btn.disabled and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and initial_save==FileAccess.get_file_as_bytes(SLOT),"actual learn button locked until preceding skill"):done();return
+		if not ck(click(pg.model.rows[old].name) and preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.martial_lessons.known.has(old),"pay legitimate predecessor first"):done();return
 		initial_gold=int(disk().profile.gold)
-	if not ck(click(name_) and click("预览修习") and click("取消") and disk().profile.gold==initial_gold,"cancel no debit"):done();return
-	if not ck(click("预览修习") and click("确认修习") and disk().profile.martial_lessons.known.has(id) and int(disk().profile.gold)==initial_gold-int(pg.model.cfg.fees[id]),"real one-charge new spell, learned on true profile"):done();return
+	if not ck(click(name_) and preload("res://tests/school_ui_actions.gd").inspect(ui) and disk().profile.gold==initial_gold,"inspect quote without debit"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.martial_lessons.known.has(id) and int(disk().profile.gold)==initial_gold-int(pg.model.cfg.fees[id]),"real one-charge new spell, learned on true profile"):done();return
 	var saved=disk().profile
 	if not ck(click("返回探索") and await reload_host() and ui.profile.martial_lessons.known.has(id) and click("进入斗法"),"cold actual ordinary battle with learned branch"):done();return
 	if not ck(id in ui.sim.units.hero1.skills and not id in ui.sim.units.hero2.skills,"only authentic named owner can cast new spell"):done();return

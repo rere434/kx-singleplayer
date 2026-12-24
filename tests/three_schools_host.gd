@@ -35,8 +35,8 @@ func run():
 	if not ck(pg!=null and pg.board.texture!=null and pg.skill_node!=null and pg.skill_node.icon!=null,"source-specific original board, located original tree slot and exact DDS icon"):done();return
 	if not ck(pg.skill_node.is_visible_in_tree() and not pg.skill_node.disabled,"original slot is interactive"):done();return
 	pg.skill_node.pressed.emit()
-	if not ck(click(label_) and click("预览修习") and click("取消") and not click("确认修习") and disk().profile.gold==72,"preview cancellation costs no silver"):done();return
-	if not ck(click("预览修习") and click("确认修习") and not click("确认修习") and disk().profile.martial_lessons.known.has(id),"one real payment and persisted skill"):done();return
+	if not ck(click(label_) and preload("res://tests/school_ui_actions.gd").inspect(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and disk().profile.gold==72,"read-only quote costs no silver"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and disk().profile.martial_lessons.known.has(id),"one real payment and persisted skill"):done();return
 	if not ck(disk().profile.gold==72-fee and click("返回背包") and click("返回探索") and await reload_host() and click("进入斗法"),"cold restart from ordinary save"):done();return
 	if not ck(ui.sim.units.hero1.skills==[id] and ui.sim.units.hero1.name==name_,"only own bought school skill survived restart"):done();return
 	var used=false;var steps=0

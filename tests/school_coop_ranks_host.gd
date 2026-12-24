@@ -6,8 +6,7 @@ func done():
 func study_grade(pg,id:String,tier:int)->bool:
 	if not click(str(pg.model.rows[id].name)) or pg.pick!=id:return false
 	var before=int(disk().profile.gold);var fee=pg.model.cfg.fees[id] if tier==1 else pg.model.rank_for(id).fee(id,tier)
-	var preview="预览修习" if tier==1 else "预览升阶";var confirmation="确认修习" if tier==1 else "确认升阶"
-	if not click(preview) or not click(confirmation):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	var p=disk().profile
 	return int(p.martial_lessons.known.get(id,0))==tier and int(p.gold)==before-int(fee)
 func actual_damage(id:String,wanted:int)->Dictionary:

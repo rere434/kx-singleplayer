@@ -71,7 +71,7 @@ func run():
 	pg=support_page()
 	if not ck(click("鬼影步") and not pg.btn.disabled and pg.model.cfg.fees[Ghost.ID]==25,"actual Lv70 prerequisite and source verified local25 tuition"):done();return
 	var lock=FileAccess.open(SLOT+".next",FileAccess.WRITE);lock.store_string("test lock");lock.close()
-	pg.preview();pg.commit()
+	preload("res://tests/school_ui_actions.gd").pay(ui)
 	ck(not disk().profile.martial_lessons.known.has(Ghost.ID) and ui.profile.gold==old.gold,"learn write failure does not grant passive or debit")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SLOT+".next"))
 	if not ck(study_label(pg,Ghost.ID,Ghost.FACT.name) and disk().profile.martial_lessons.known[Ghost.ID]==1 and disk().profile.gold==old.gold-25,"actual one paid original Lv70 learning receipt"):done();return

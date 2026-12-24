@@ -36,13 +36,13 @@ func run():
 		if not ck(Capacity.cap(cold)==50+10*i and Capacity.history(cold).orders.size()==i+1 and account.get("balance")==balance and account.purchase.kind=="depot_expand_local" and account.purchase.id==str(i+1) and cold.gold==before.gold and not pop.expansion.commit(p,token,pop.live,persist).ok,"tier %d receipt loads cold, exactly ten slots, no coins/inventory grant, no replay"%int(i+1)):print("FAIL_RECORD ",JSON.stringify(cold.get(Capacity.KEY,{}))," ",JSON.stringify(account)," ",pop.hint.text);done();return
 		if i==0:
 			pop.flip(2);if not ck(pop.shelf[9].disabled==false and pop.shelf[10].disabled and pop.right_arrow.disabled,"stage one third page only slots 41-50 accessible"):done();return
-			pop.choose("110010");pop.cell_clicked(9);pop.approve.pressed.emit();housed=int(p.get(Dep.KEY,{}).get("slots",{}).get("50",{}).get("mark",{}).get("uid",0))
+			pop.choose("110010");pop.shelf[9].pressed.emit();housed=int(p.get(Dep.KEY,{}).get("slots",{}).get("50",{}).get("mark",{}).get("uid",0))
 			if not ck(housed>0 and p.inventory.get("110010")==2 and not pop.system.prepare(p,"deposit","110010",51).ok,"one actually held accessory deposited in new #50; #51 still not unlocked"):print("DETAIL ",pop.hint.text);done();return
 	pop.more.pressed.emit()
 	if not ck(pop.ticket==0 and Capacity.cap(p)==90 and Wallet.ledger(p).balance==36 and p.get(Dep.KEY,{}).get("slots",{}).get("50",{}).get("mark",{}).get("uid")==housed,"sixth expansion denied, five distinct receipts, original UID remains in slot50"):done();return
-	policy(false);pop.flip(2);pop.cell_clicked(9);pop.approve.pressed.emit()
+	policy(false);pop.flip(2);pop.shelf[9].pressed.emit()
 	if not ck(p.inventory.get("110010")==3 and Add.record(p,"110010").get("uid")==housed and Capacity.cap(p)==90,"disabling new purchases preserves all paid slots, old UID recoverable"):done();return
-	pop.flip(4);pop.choose("110010");pop.cell_clicked(9);pop.approve.pressed.emit();var final_=Disk.unpack_slot(Disk.read_json(S).value).profile
+	pop.flip(4);pop.choose("110010");pop.shelf[9].pressed.emit();var final_=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(Dep.state(final_).slots.get("90",{}).get("mark",{}).get("uid")==housed and not pop.system.prepare(p,"deposit","110010",91).ok and final_.inventory.get("110010")==2 and p.wins==before.wins and p.gold==before.gold and saves==8,"same old UID retained at #90, no #91, no additional charge or replacement"):done();return
 	var wrong=final_.duplicate(true);wrong[Capacity.KEY].orders[4].price=20
 	ck(Capacity.cap(wrong)==0,"tampered current receipt refuses new storage, not a free unlock")

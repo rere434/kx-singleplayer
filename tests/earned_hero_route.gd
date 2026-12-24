@@ -47,6 +47,7 @@ func run()->void:
 	root.size=Vector2i(1280,800)
 	var iso=OS.get_environment("HOME").simplify_path()
 	if not ck(iso.is_absolute_path() and iso.get_file().begins_with("kx-earned-ui-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(iso+"/") and not FileAccess.file_exists(SLOT) and not FileAccess.file_exists("user://connection.json"),"refuse pre-existing/unisolated save"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):finish();return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset-root="):external=arg.trim_prefix("--asset-root=")
 	if not ck(external.is_absolute_path() and await start_host(),"genuine main scene start from new chosen resource directory"):finish();return
@@ -101,11 +102,11 @@ func run()->void:
 	for node in ui.body.find_children("*","VBoxContainer",true,false):
 		if "chosen" in node and "shelf_buttons" in node:shop=node;break
 	if not ck(shop!=null and shop.chosen=="111010","open real first charm selection"):finish();return
-	if not ck(click("购买 ×1") and ui.profile.gold==72,"preview fire charm no payment"):print("EARNED_SHOP ",shop.status.text," chosen=",shop.chosen);finish();return
+	if not ck(click("购买此件 ×1") and ui.profile.gold==72,"preview fire charm no payment"):print("EARNED_SHOP ",shop.status.text," chosen=",shop.chosen);finish();return
 	if not ck(click("确认购买") and ui.profile.gold==13,"confirm fire charm purchase for 59"):print("EARNED_SHOP ",shop.status.text," gold=",ui.profile.gold);finish();return
 	if not ck(click("佩戴") and disk().profile.equipped=="111010","wear purchased fire charm and persist"):print("EARNED_SHOP ",shop.status.text," selected=",shop.chosen," saved=",disk().profile.get("equipped",""));finish();return
 	var wrist=ui.body.find_child("Shelf10",true,false)
-	if not ck(press(wrist) and click("购买 ×1") and click("确认购买") and ui.profile.gold==0 and click("佩戴") and disk().profile.equipment_slots.wrist=="121000","buy and wear wrist for final 13, does not unequip charm"):finish();return
+	if not ck(press(wrist) and click("购买此件 ×1") and click("确认购买") and ui.profile.gold==0 and click("佩戴") and disk().profile.equipment_slots.wrist=="121000","buy and wear wrist for final 13, does not unequip charm"):finish();return
 	if not ck(click("返回人物背包") and click("返回探索") and await reload_host(),"full restart after equipping"):finish();return
 	if not ck(ui.profile.level==17 and ui.profile.xp==23 and ui.profile.gold==0 and ui.profile.wins==1 and ui.profile.source_story_contract.receipts.size()==3 and ui.profile.equipped=="111010" and ui.profile.equipment_slots.wrist=="121000","separate scenes survived restart, no extra backpay"):finish();return
 	if not ck(click("进入斗法") and ui.sim.battle_id!=id and ui.sim.result=="","new ordinary fight after cross-feature save"):finish();return

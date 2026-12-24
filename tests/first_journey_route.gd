@@ -35,7 +35,7 @@ func run():
 		ck(not click("本门修习") and click("资源台") and not click("创建人物 · 选择原生幻兽") and not disk().profile.has("created_role"),"old route now holds slot as demo; no creation or school")
 	else:
 		var w=ui.world_view.save_state()
-		if not ck(click("本门修习") and click("横扫千军") and click("预览修习") and click("确认修习") and disk().profile.gold==60 and disk().profile.martial_lessons.known.has("400028"),"map shortcut, real 12-silver purchase"):done();return
+		if not ck(click("本门修习") and click("横扫千军") and preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.gold==60 and disk().profile.martial_lessons.known.has("400028"),"map shortcut, real 12-silver purchase"):done();return
 		if not ck(click("返回探索") and ui.world_view.save_state().cell==w.cell and click("进入斗法"),"same position, second ordinary battle"):done();return
 		var used=false
 		for i in 60:

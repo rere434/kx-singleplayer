@@ -8,8 +8,8 @@ func after_second_grade():
 	if not ck(actual_wins>0 and ui.profile.level>=25 and lessons(),"regular 45XP/win raises actual role to level25; no profile edits"):done();return
 	for pair in [["治疗系","200022",36],["辅助系","200005",52]]:
 		var old=int(ui.profile.gold)
-		if not ck(click(pair[0]) and click("预览升阶") and click("确认升阶") and int(disk().profile[M.KEY].known[pair[1]])==3 and ui.profile.gold==old-pair[2],"third tuition receipt: "+pair[1]):done();return
-		if not ck(not click("预览升阶"),"level25 cannot skip directly to IV"):done();return
+		if not ck(click(pair[0]) and preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile[M.KEY].known[pair[1]])==3 and ui.profile.gold==old-pair[2],"third tuition receipt: "+pair[1]):done();return
+		if not ck(not preload("res://tests/school_ui_actions.gd").can_buy(ui),"level25 cannot skip directly to IV"):done();return
 	var oldgold=ui.profile.gold
 	if not ck(await fresh_home() and await world_from_home() and ui.profile.gold==oldgold and int(ui.profile[M.KEY].known["200022"])==3 and is_named(ui.profile),"true cold reload into same character and rank3"):done();return
 	if not ck(click("进入斗法") and ui.screen=="battle","regular arena from original map"):done();return

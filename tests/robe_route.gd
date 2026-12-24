@@ -4,6 +4,7 @@ const LiveBattle=preload("res://game/battle_sim.gd")
 func run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not ck(h.get_file().begins_with("kx-robe-route-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT),"new isolated test save"):done();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):done();return
 	var k=2 if "--penglai-male" in OS.get_cmdline_user_args() else 1
 	var body_type=1 if k==2 else 0;var role_name="砚山" if k==1 else "听潮"
 	var id=str(130+k)+"000";var other=2 if k==1 else 1

@@ -19,7 +19,7 @@ func enroll_grade(id:String,n:int)->bool:
 	var r=page.model.rank_row(id,n)
 	if r.is_empty() or not click(page.model.rows[id].name) or page.pick!=id:return false
 	var p=disk().profile;var fee=int(page.model.cfg.fees[id]) if n==1 else page.model.rank_for(id).fee(id,n)
-	if not click("预览修习" if n==1 else "预览升阶") or not click("确认修习" if n==1 else "确认升阶"):
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):
 		printerr("ARRAY_LESSON ",id," ",n," ",page.model.check(ui.profile,id));return false
 	var t=disk().profile
 	return int(t.gold)==int(p.gold)-fee and int(t.martial_lessons.known[id])==n

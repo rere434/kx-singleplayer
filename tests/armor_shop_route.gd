@@ -9,6 +9,7 @@ func buy_id(s,id):
 func run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not ck(h.get_file().begins_with("kx-armor-route-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT),"fresh isolated disk"):done();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):done();return
 	ui=load("res://app/main.tscn").instantiate();root.add_child(ui)
 	var t=Time.get_ticks_msec()+55000
 	while ui.scan_result.is_empty() and Time.get_ticks_msec()<t:await process_frame

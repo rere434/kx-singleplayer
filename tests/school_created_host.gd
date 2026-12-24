@@ -38,9 +38,9 @@ func run():
 		if not can_view:continue
 		if id=="200005":click("辅助系")
 		if sid==2:
-			if not ck(click("预览修习") and click("确认修习") and disk().profile[Model.KEY].kind=="penglai","Penglai studies as member: "+id):done();return
+			if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile[Model.KEY].kind=="penglai","Penglai studies as member: "+id):done();return
 		else:
-			if not ck(not click("预览修习") and not click("确认修习") and not disk().profile.has(Model.KEY) and disk().profile.gold==72,"Shushan cannot audit even with enough silver "+id):done();return
+			if not ck(not preload("res://tests/school_ui_actions.gd").can_buy(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and not disk().profile.has(Model.KEY) and disk().profile.gold==72,"Shushan cannot audit even with enough silver "+id):done();return
 	if not ck((not can_view or click("返回背包")) and click("返回探索") and await reload_host() and ui.profile.created_role.school_id==sid and click("进入斗法"),"actual save and restart"):done();return
 	var hero=ui.sim.units.hero1;var other=ui.sim.units.hero2
 	ck(hero.name==name_ and ((sid==2)==("200005" in hero.skills)) and ((sid==2)==("200022" in hero.skills)) and not "200005" in other.skills and not "200022" in other.skills,"only authorized named male hero retains and can use the two spells")

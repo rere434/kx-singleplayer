@@ -1,5 +1,6 @@
 extends Node
 ## The ordinary quest journal hosts both visits; the money dialogue is a clearly marked local service.
+const Interaction=preload("res://app/interaction_policy.gd")
 const Flow=preload("res://quests/newplayer/warehouse.gd")
 var ui
 var proof
@@ -9,6 +10,8 @@ var bal:Label
 var amount:LineEdit
 var choices:HBoxContainer
 var confirm:Button
+var deposit_btn:Button
+var withdraw_btn:Button
 var cancel:Button
 var pending={}
 func setup(p)->void:
@@ -85,23 +88,35 @@ func open_bank()->void:
 		var v=VBoxContainer.new();v.add_theme_constant_override("separation",8);pad.add_child(v)
 		v.add_child(label_("仓库老板 · 个人银库｜仅此存档的银两，不存道具。不连接原服，不收手续费。"));bal=label_("");v.add_child(bal)
 		amount=LineEdit.new();amount.placeholder_text="输入正整数银两";amount.max_length=10;v.add_child(amount);amount.text_changed.connect(func(_s):pending={};refresh())
-		choices=HBoxContainer.new();v.add_child(choices);button_(choices,"存入",stage.bind("deposit"));button_(choices,"取出",stage.bind("withdraw"));confirm=button_(choices,"确认",transfer);cancel=button_(choices,"返回",close)
+		choices=HBoxContainer.new();v.add_child(choices);deposit_btn=button_(choices,"存入",stage.bind("deposit"));deposit_btn.name="BankDeposit";withdraw_btn=button_(choices,"取出",stage.bind("withdraw"));withdraw_btn.name="BankWithdraw";confirm=button_(choices,"确认",transfer);confirm.name="BankOptionalConfirm";cancel=button_(choices,"返回",close)
 	pending={};amount.text="";refresh();bank.popup_centered();amount.grab_focus()
 func refresh()->void:
 	if not is_instance_valid(bank):return
 	var st:Dictionary=p().get(Flow.KEY,{})
 	bal.text="随身：%d    银库：%d"%[int(p().get("gold",0)),int(st.get("silver",0))]
+	var raw=amount.text;var n=int(raw);var valid=raw.is_valid_int() and str(n)==raw and n>=1 and n<=Flow.CAP
+	deposit_btn.text="存入 "+str(n) if valid else "存入";withdraw_btn.text="取出 "+str(n) if valid else "取出"
+	deposit_btn.disabled=not valid or n>int(p().get("gold",0));withdraw_btn.disabled=not valid or n>int(st.get("silver",0))
 	confirm.visible=not pending.is_empty()
 	if confirm.visible:confirm.text="确认%s %d"%[("存入" if pending.op=="deposit" else "取出"),pending.amount]
 func stage(op:String)->void:
 	pending={}
-	if not active() or not bank.visible or not valid_site(ui.current()):close();return
-	var raw=amount.text;var n=int(raw)
+	if not is_instance_valid(bank) or not active() or not bank.visible or not valid_site(ui.current()):close();return
+	var raw=amount.text;var n=int(raw);var old=p().get(Flow.KEY,{})
 	if not raw.is_valid_int() or str(n)!=raw or n<1 or n>Flow.CAP:refresh();bal.text+=" · 请输入不带符号的正整数。";return
-	pending={"op":op,"amount":n,"rev":int(p()[Flow.KEY].rev),"wallet":int(p().gold)};refresh()
+	if op not in ["deposit","withdraw"] or not old is Dictionary or not old.has("rev") or Flow.phase(p(),ui.current())!=2:close();return
+	pending={"op":op,"amount":n,"rev":int(old.rev),"wallet":int(p().gold)}
+	# This is a reversible movement of already owned silver, NOT spending.
+	# Do not apply the economic high-price threshold to its amount.
+	var policy=Interaction.review("none",0,["ordinary_transfer"])
+	if policy.confirm:refresh();bal.text+=" · "+policy.reason
+	else:transfer()
 func transfer()->void:
-	if not active() or not is_instance_valid(bank) or not bank.visible or pending.is_empty() or not valid_site(ui.current()):close();return
+	if pending.is_empty():return
+	if not active() or not is_instance_valid(bank) or not bank.visible or not valid_site(ui.current()):close();return
 	var req=pending.duplicate();pending={}
 	if not proof.unchanged():close();ui.note="原地表已变，未移动银两。";ui.render();return
 	var result=Flow.commit(p(),ui.data,ui.current(),ui.host.world.state(),true,ui.host.depot_writer,req.op,req.amount,req.rev,req.wallet)
-	refresh();bal.text=result.message;ui.note=result.message;ui.render()
+	# A double click on the old amount cannot accidentally move it twice.
+	if result.ok:amount.text=""
+	refresh();bal.text+=" · "+result.message;ui.note=result.message;ui.render()

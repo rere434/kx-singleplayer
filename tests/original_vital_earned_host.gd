@@ -22,7 +22,7 @@ func enroll(pg,id:String,grade:int)->bool:
 		printerr("VITAL_SELECT ",id," grade=",grade," exists=",not row.is_empty()," picked=",pg.pick," why=",pg.model.check(ui.profile,id));return false
 	var p=disk().profile;var pre=int(p.gold)
 	var expected=pg.model.tuition(id,grade) if sid_==2 else int(pg.model.cfg.fees[id]) if grade==1 else pg.model.rank_for(id).fee(id,grade)
-	if not click("预览修习" if grade==1 else "预览升阶") or not click("确认修习" if grade==1 else "确认升阶"):
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):
 		printerr("VITAL_PURCHASE ",id," grade=",grade," why=",pg.status.text," preflight=",pg.model.check(ui.profile,id));return false
 	var v=disk().profile
 	return v.gold==pre-expected and v[pg.model.store_key()].known[id]==grade

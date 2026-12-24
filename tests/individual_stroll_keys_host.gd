@@ -19,8 +19,8 @@ func bank():
 func transfer(g,op:String)->bool:
 	var btn=g.store_buttons.get(id) if op=="deposit" else g.take_buttons.get(id)
 	if not is_instance_valid(btn) or btn.disabled:return false
-	btn.pressed.emit();if not g.confirm.visible:return false
-	g.confirm.confirmed.emit();g.confirm.hide();return ui.profile.pets.has(id)==(op=="withdraw")
+	btn.pressed.emit();if g.confirm.visible or g.token!=0:return false
+	return ui.profile.pets.has(id)==(op=="withdraw")
 func back_from_bank(g)->bool:
 	g.go_back.pressed.emit();if not click("返回探索"):return false
 	ctx();return true

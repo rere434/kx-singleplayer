@@ -17,14 +17,14 @@ func run():
 	var home=OS.get_environment("HOME").simplify_path()
 	if not ck(home.get_file().begins_with("kx-school-host-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(home+"/") and not FileAccess.file_exists(SLOT),"isolated blank slot"):done();return
 	if not ck(await start_host() and ui.scan_result.school_training.ok and ui.profile.gold==0 and ui.profile.wins==0,"live resource scan and new 0-silver compatibility character"):done();return
-	if not ck(click("幻兽与装备") and click("装备与战利品") and click("蓬莱法术") and not click("预览修习") and not ui.profile.has(M.KEY),"actual new player cannot spend absent money"):done();return
+	if not ck(click("幻兽与装备") and click("装备与战利品") and click("蓬莱法术") and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and not ui.profile.has(M.KEY),"actual new player cannot spend absent money"):done();return
 	if not ck(click("返回背包") and click("返回探索") and click("进入斗法") and click("自动 / 手动"),"normal fight entered, no fabricated reward"):done();return
 	var t=Time.get_ticks_msec()+45000;var turns=0
 	while ui.sim.result=="" and Time.get_ticks_msec()<t:ui.auto_t.timeout.emit();turns+=1;await process_frame
 	if not ck(ui.sim.result=="win" and ui.profile.gold==72 and ui.profile.wins==1 and click("返回地图"),"earned first 72 silver"):done();return
-	if not ck(click("幻兽与装备") and click("装备与战利品") and click("蓬莱法术") and click("治疗系") and click("预览修习") and click("取消") and not disk().profile.has(M.KEY) and disk().profile.gold==72,"actual school tree preview cancel no write"):done();return
-	if not ck(click("预览修习") and click("确认修习") and not click("确认修习") and disk().profile.gold==60 and disk().profile[M.KEY].known.has("200022"),"single charge 12 and real persisted heal on first hero"):done();return
-	if not ck(click("辅助系") and click("预览修习") and click("确认修习") and disk().profile.gold==40 and disk().profile[M.KEY].known.size()==2,"second cost20; real saved receipt"):done();return
+	if not ck(click("幻兽与装备") and click("装备与战利品") and click("蓬莱法术") and click("治疗系") and preload("res://tests/school_ui_actions.gd").inspect(ui) and not disk().profile.has(M.KEY) and disk().profile.gold==72,"actual school displayed quote re-selection is read-only"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and disk().profile.gold==60 and disk().profile[M.KEY].known.has("200022"),"single charge 12 and real persisted heal on first hero"):done();return
+	if not ck(click("辅助系") and preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile.gold==40 and disk().profile[M.KEY].known.size()==2,"second cost20; real saved receipt"):done();return
 	if not ck(click("返回背包") and click("返回探索") and await reload_host() and not ui.profile.has("created_role") and ui.profile[M.KEY].kind=="auditor" and click("进入斗法"),"restart, old character unchanged, return to actual ordinary fight"):done();return
 	var cast_buff=false;var cast_heal=false;var waited=0
 	while waited<55 and ui.sim.result=="" and not cast_heal:

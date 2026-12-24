@@ -19,7 +19,7 @@ func run():
 	if not ck(ui.profile.level>=30 and ui.profile.gold==288 and click("本门修习"),"earned level from accelerated XP only and real silver"):done();return
 	var pg=page();var id=Passive.ID
 	if not ck(pg!=null and pg.model.rows.has(id) and pg.tabs[id].icon!=null and pg.board.texture!=null and not pg.board_nodes.has(id),"actual source icon/tree with unknown slot fallback"):done();return
-	if not ck(click(Passive.FACT.name) and pg.btn.disabled and not click("预览修习"),"actual prerequisite gate"):done();return
+	if not ck(click(Passive.FACT.name) and pg.btn.disabled and not preload("res://tests/school_ui_actions.gd").can_buy(ui),"actual prerequisite gate"):done();return
 	if not ck(learn_ui(pg,"501001") and learn_ui(pg,id),"actual legitimate payment and learning"):done();return
 	var saved=disk().profile
 	if not ck(click("返回探索") and await reload_host(),"actual cold saved owner"):done();return

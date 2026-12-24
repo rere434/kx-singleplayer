@@ -75,13 +75,13 @@ func run():
 	ui.school_page();await process_frame
 	var lesson=null
 	for x in ui.body.find_children("*","VBoxContainer",true,false):
-		if x.has_method("preview") and x.has_method("commit") and x.get("model")!=null:lesson=x;break
+		if x.has_method("build_learning_action") and x.has_method("commit") and x.get("model")!=null:lesson=x;break
 	if not ck(ui.screen=="school" and lesson!=null,"actual first-school training screen"):finish();return
 	var key=""
 	for id in lesson.model.rows:
 		if lesson.model.check(ui.profile,id).ok:key=id;break
 	if not ck(key!="" and lesson.has_method("lesson"),"real admitted and affordable original lesson"):finish();return
-	lesson.lesson(key);lesson.preview();lesson.commit();await process_frame;await process_frame
+	lesson.lesson(key);preload("res://tests/school_ui_actions.gd").pay(ui);await process_frame;await process_frame
 	if not ck(await await_records(["6"]),"real learned school lesson automatically completes original first-skill achievement"):finish();return
 	ui.enter_world(true);await process_frame
 	h=open_awards()

@@ -23,13 +23,13 @@ func run():
 	if not ck(shop.quote(p,"buy").ok and shop.commit(p,persist).ok and p.gold==9635 and p.inventory[id]==1 and Pay.verify(p,uid) and Add.record(p,id).uid==uid and p[Pay.KEY].paid[str(uid)]==31 and p[Iron.RECEIPTS][id]==1 and not p.has(Iron.KEY),"real payment 9666->9635, physical UID plus original receipt saved in same write; no auto-equip"):done();return
 	var afterpaid=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(Pay.verify(afterpaid,uid) and Add.record(afterpaid,id).uid==uid and shop.check(afterpaid,"wear").ok and not shop.check(afterpaid,"buy").ok,"cold new purchase, wearable while in bag, never a free replacement"):done();return
-	pop.choose(id);pop.cell_clicked(1);pop.approve.pressed.emit();var mid=Disk.unpack_slot(Disk.read_json(S).value).profile;var housed=Dep.state(mid)
+	pop.choose(id);pop.shelf[1].pressed.emit();var mid=Disk.unpack_slot(Disk.read_json(S).value).profile;var housed=Dep.state(mid)
 	if not ck(saves==2 and not housed.is_empty() and not mid.inventory.has(id) and housed.slots["2"].mark.uid==uid and mid[Pay.KEY]==afterpaid[Pay.KEY] and mid[Iron.RECEIPTS]==afterpaid[Iron.RECEIPTS] and not Iron.available_item(mid,id),"actual same UID in slot2, physical bag clear, source ownership retained, cannot count as hand weapon"):done();return
 	var buy=shop.check(mid,"buy")
 	if not ck(not buy.ok and str(buy.message).contains("个人物仓") and not shop.check(mid,"wear").ok,"original shop directly sees reserved unique sword; no rebuy and no equip from storage"):done();return
 	var wrong=mid.duplicate(true);wrong[Pay.KEY].paid.erase(str(uid));ck(Dep.state(wrong).is_empty(),"missing real paid UID record quarantined")
 	var fake=mid.duplicate(true);fake[Dep.KEY].slots["2"].mark.uid=uid+1;fake[Add.KEY].next=uid+2;ck(Dep.state(fake).is_empty(),"cannot swap an old or fabricated same-model sword into a paid entity")
-	pop.cell_clicked(1);pop.approve.pressed.emit()
+	pop.shelf[1].pressed.emit()
 	var final=Disk.unpack_slot(Disk.read_json(S).value).profile
 	if not ck(saves==3 and Dep.state(final).slots.is_empty() and final.inventory==afterpaid.inventory and final.gold==9635 and final.wins==5 and Add.record(final,id).uid==uid and Pay.verify(final,uid) and shop.check(final,"wear").ok and not shop.check(final,"buy").ok and oldsum==FileAccess.get_sha256("user://historic-iron.json"),"paid item back, same individual and only 31 spent, both cold saves correctly distinct"):done();return
 	print("ACTUAL_PAID_IRON ",JSON.stringify({"uid":uid,"gold_before":9666,"gold_after":final.gold,"original_price":31,"historical_iron_usable_not_depositable":true,"wins":final.wins,"writes":saves}));done()

@@ -36,7 +36,7 @@ func learn_and_verify():
 	for tier in range(2,13):
 		if not ck(click("御剑术") and pg.pick==Sword.ID,"select original upgrade tab each tier"):done();return
 		var start_gold=int(disk().profile.gold);var expected=pg.model.rank_for(Sword.ID).fee(Sword.ID,tier)
-		if not ck(click("预览升阶") and click("确认升阶") and int(disk().profile.martial_lessons.known[Sword.ID])==tier and int(disk().profile.gold)==start_gold-expected,"actual paid individual grade "+str(tier)):done();return
+		if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile.martial_lessons.known[Sword.ID])==tier and int(disk().profile.gold)==start_gold-expected,"actual paid individual grade "+str(tier)):done();return
 	if not ck(pg.btn.disabled and pg.source_line.text.contains("12"),"real learned rank cap"):done();return
 	var p=disk().profile
 	if not ck(click("返回探索") and await reload_host(),"cold same true XII learned file"):done();return

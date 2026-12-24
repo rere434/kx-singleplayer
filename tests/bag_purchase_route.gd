@@ -7,6 +7,7 @@ func bag():
 func run():
 	var h=OS.get_environment("HOME").simplify_path()
 	if not ck(h.get_file().begins_with("kx-bag-route-") and ProjectSettings.globalize_path(SLOT).simplify_path().begins_with(h+"/") and not FileAccess.file_exists(SLOT),"isolated no prior slot"):done();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility preference"):done();return
 	var baseline="--observe-old" in OS.get_cmdline_user_args()
 	ui=load("res://app/main.tscn").instantiate();root.add_child(ui)
 	var t=Time.get_ticks_msec()+50000

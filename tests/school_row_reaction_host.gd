@@ -9,7 +9,7 @@ func buy_grade(pg,id:String,tier:int,sid:int)->bool:
 	if sid==2:return grade(pg,id,tier)
 	if not click(str(pg.model.rows[id].name)) or pg.pick!=id:return false
 	var old=int(disk().profile.gold);var fee=int(pg.model.cfg.fees[id]) if tier==1 else int(pg.model.rank_for(id).fee(id,tier))
-	if not click("预览修习" if tier==1 else "预览升阶") or not click("确认修习" if tier==1 else "确认升阶"):return false
+	if not preload("res://tests/school_ui_actions.gd").pay(ui):return false
 	return int(disk().profile.martial_lessons.known.get(id,0))==tier and int(disk().profile.gold)==old-fee
 func actual_spell(id:String)->bool:
 	ui.home();var before=FileAccess.get_file_as_bytes(SLOT)

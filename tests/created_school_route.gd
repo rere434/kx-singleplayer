@@ -62,20 +62,20 @@ func run():
 	var hud=ui.world_view.get_node("ExplorationHUD");if not ck(hud.status_names.hero==HERO and hud.status_names.pet==PET,"explore HUD shows new name and original starter nickname"):done();return
 	if not ck(lessons(),"new character accesses real learning menu"):done();return
 	var pg=scan_view(ui.body,"school_training_page")
-	if not ck(pg!=null and pg.who.text.contains("蓬莱门人") and not pg.who.text.contains("旁听") and not click("预览修习") and int(disk().profile.gold)==0,"member not auditor, no lessons for zero silver"):done();return
+	if not ck(pg!=null and pg.who.text.contains("蓬莱门人") and not pg.who.text.contains("旁听") and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and int(disk().profile.gold)==0,"member not auditor, no lessons for zero silver"):done();return
 	if not ck(click("返回背包") and click("返回探索") and click("进入斗法") and ui.screen=="battle" and not ui.training and ui.sparring_backup.is_empty(),"normal battle entry, not practice or inert fixture"):done();return
 	if not ck(ui.sim.units.hero1.name==HERO and ui.sim.units.pet1.source_type=="402600" and ui.stage.starter_faces.has("pet1") and ui.sim.units.pet1.name==PET and ui.sim.units.hero1.skills.is_empty(),"untrained Penglai starts with basic commands only; no Shushan/Luosha demo spells or borrowed heal"):done();return
 	if not await go_auto():done();return
 	if not ck(disk().profile.pets.starter.xp>0 and click("返回地图") and lessons(),"actual first victory grants starter individual experience; return to school"):done();return
-	if not ck(click("治疗系") and click("预览修习") and int(disk().profile.gold)==72 and click("确认修习") and int(disk().profile.gold)==60 and disk().profile[M.KEY].known.has("200022"),"genuine heal lesson receipt 72→60"):done();return
-	if not ck(click("辅助系") and click("预览修习") and click("取消") and int(disk().profile.gold)==60 and not disk().profile[M.KEY].known.has("200005"),"cancel preview retains real funds and known spell list"):done();return
-	if not ck(click("预览修习") and click("确认修习") and not click("确认修习") and int(disk().profile.gold)==40 and disk().profile[M.KEY].known.size()==2 and disk().profile[M.KEY].kind=="penglai","auxiliary lesson 60→40; two known as actual sect, no repeated charge"):done();return
+	if not ck(click("治疗系") and preload("res://tests/school_ui_actions.gd").inspect(ui) and int(disk().profile.gold)==72 and preload("res://tests/school_ui_actions.gd").pay(ui) and int(disk().profile.gold)==60 and disk().profile[M.KEY].known.has("200022"),"genuine heal lesson receipt 72→60"):done();return
+	if not ck(click("辅助系") and preload("res://tests/school_ui_actions.gd").inspect(ui) and int(disk().profile.gold)==60 and not disk().profile[M.KEY].known.has("200005"),"read-only selection retains funds and known spell list"):done();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and not preload("res://tests/school_ui_actions.gd").risk_open(ui) and int(disk().profile.gold)==40 and disk().profile[M.KEY].known.size()==2 and disk().profile[M.KEY].kind=="penglai","auxiliary lesson 60→40; two known as actual sect, no repeated charge"):done();return
 	proof["identity"]=[HERO,"蓬莱","player_0003"];proof["starter"]=[PET,"402600","536"];proof["payments"]=[0,72,60,40]
 	var saved_bytes=FileAccess.get_file_as_bytes(SLOT)
 	if not ck(await fresh_home() and not click("创建人物 · 选择原生幻兽") and saved_bytes==FileAccess.get_file_as_bytes(SLOT) and is_named(ui.profile) and ui.profile[M.KEY].kind=="penglai" and int(ui.profile.gold)==40,"cold host re-opens same player with exact on-disk bytes, no new-player overwrite"):done();return
 	if not ck(await world_from_home() and lessons(),"restored character can revisit the actual sect page"):done();return
 	pg=scan_view(ui.body,"school_training_page")
-	if not ck(pg!=null and pg.who.text.contains("蓬莱门人") and not click("预览修习") and click("返回背包") and click("返回探索") and click("进入斗法"),"member badge survives cold start; known lesson cannot be charged again"):done();return
+	if not ck(pg!=null and pg.who.text.contains("蓬莱门人") and not preload("res://tests/school_ui_actions.gd").can_buy(ui) and click("返回背包") and click("返回探索") and click("进入斗法"),"member badge survives cold start; known lesson cannot be charged again"):done();return
 	proof["cold_combat"]={"role":ui.sim.units.hero1.name,"skin":ui.sim.units.hero1.source_appearance,"pet":ui.sim.units.pet1.name,"type":ui.sim.units.pet1.source_type,"hero1_known":ui.sim.units.hero1.skills,"companion":ui.sim.units.hero2.skills}
 	if not ck(is_named(ui.profile) and int(ui.profile.wins)==1 and ui.sim.units.hero1.skills.size()==2 and ui.sim.units.hero1.name==HERO and ui.sim.units.hero1.source_appearance=="player_0003" and ui.sim.units.pet1.name==PET and "200005" in ui.sim.units.hero1.skills and "200022" in ui.sim.units.hero1.skills and not "200005" in ui.sim.units.hero2.skills,"named male, starter and two hero-one-only spells in genuine rematch"):done();return
 	var cast=false

@@ -31,7 +31,7 @@ func run():
 	var pg=_training()
 	if not ck(pg!=null and pg.tabs.has(Kin.SEA) and pg.tabs[Kin.SEA].icon!=null and click("海纳百川") and pg.pick==Kin.SEA and not pg.btn.disabled,"actual original passive icon and legitimate prereq"):finish();return
 	var gold=int(disk().profile.gold);var fee=int(pg.model.cfg.fees[Kin.SEA]);var store=pg.model.store_key()
-	if not ck(click("预览修习") and click("确认修习") and disk().profile[store].known.has(Kin.SEA) and int(disk().profile.gold)==gold-fee and click("返回探索") and await reload_host(),"actual paid passive, cold read, no free grant"):finish();return
+	if not ck(preload("res://tests/school_ui_actions.gd").pay(ui) and disk().profile[store].known.has(Kin.SEA) and int(disk().profile.gold)==gold-fee and click("返回探索") and await reload_host(),"actual paid passive, cold read, no free grant"):finish();return
 	if not ck(choose_map("southgate") and click("进入斗法"),"real ordinary South Gate wild encounter"):finish();return
 	var key="";var attempts=0;var contexts=0
 	while key=="" and contexts<5:
