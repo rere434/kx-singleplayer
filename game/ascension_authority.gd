@@ -56,6 +56,7 @@ static func status(p:Dictionary)->Dictionary:
 const Progress=preload("res://game/immortal_progress_record.gd")
 const Heaven=preload("res://game/heaven_ascension_record.gd")
 const HeavenLater=preload("res://game/heaven_progress_record.gd")
+const Golden=preload("res://game/golden_progress_record.gd")
 const REQUIREMENTS=[130,135,140,145,150,155,160,165,170]
 const CAPS=[1000,1100,1210,1331,1464,1611,1772,1949,2144]
 const ATTR=[5,5,5,10,10,10,15,15,20]
@@ -63,22 +64,34 @@ const TITLES=["初级地仙下阶","初级地仙中阶","初级地仙高阶","�
 static func row_grade(base:String,r:int)->Dictionary:
 	var begin=row11(base);var i=r-11
 	var is_heaven=r>=Heaven.GRADE and r<=HeavenLater.MAX_RANK
-	if begin.is_empty() or (not is_heaven and (i<0 or i>=REQUIREMENTS.size())):return {}
+	var is_golden=r>=Golden.GRADE and r<=Golden.MAX_RANK
+	if begin.is_empty() or (not is_heaven and not is_golden and (i<0 or i>=REQUIREMENTS.size())):return {}
 	var bytes=Yuan.read(base,"ini/GodLevelType.dat",65536)
 	var codec=Codec.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var s=codec._decode(bytes,codec._utf8_probe(bytes));var target=[]
 	for ln in s.split("\n",false):
 		var a=ln.strip_edges().split("\t")
 		if a.is_empty() or a[0]!=str(r):continue
-		if not target.is_empty() or a.size()!=20:return {}
+		if not target.is_empty():return {}
+		# Exactly these two 5670 rows have one extra blank after the Golden count.
+		if r in [31,32]:
+			if a.size()!=21 or a[17]!="" or a[18]!="0" or a[19]!="0":return {}
+			a.remove_at(17)
+		if a.size()!=20:return {}
 		target=a
 	if is_heaven:
 		var h=r-21;var lvl=HeavenLater.need_level(r)
 		if target.size()!=20 or target[1]!=HeavenLater.TITLES[h] or target[2]!=str(lvl) or target[3]!=str(lvl) or target[6]!=str(11+h) or target[13]!=str(HeavenLater.CAPS[h]) or target[14]!="20" or target[15]!=str(HeavenLater.POINTS[h]) or target[16]!="0" or target[17]!="0" or target[18]!="0" or target[19]!=str(19+h):return {}
+	elif is_golden:
+		var g=r-Golden.GRADE;var lvl=Golden.need_level(r)
+		if target.size()!=20 or target[1]!=Golden.TITLES[g] or target[2]!=str(lvl) or target[3]!=str(lvl) or target[6]!=str(20+g) or target[13]!=str(Golden.CAPS[g]) or target[14]!="20" or target[15]!="25" or target[16]!=str(Golden.POINTS[g]) or target[17]!="0" or target[18]!="0" or target[19]!=str(28+g):return {}
+		for j in range(2,20):
+			if not target[j].is_valid_int():return {}
 	elif target.size()!=20 or target[1]!=TITLES[i] or target[2]!=str(REQUIREMENTS[i]) or target[3]!=str(REQUIREMENTS[i]) or target[6]!=str(i+2) or target[13]!=str(CAPS[i]) or target[14]!=str(ATTR[i]) or target[19]!=str(i+10):return {}
 	# Both original-row reads must be the same file bytes.
 	var ctx=HashingContext.new();ctx.start(HashingContext.HASH_SHA256);ctx.update(bytes)
 	if ctx.finish().hex_encode()!=begin.sha:return {}
+	if is_golden:return {"rank":r,"name":target[1],"hero_req":Golden.need_level(r),"yuan_req":Golden.need_level(r),"gp_limit":Golden.CAPS[r-Golden.GRADE],"raw_recovery":28+r-Golden.GRADE,"points_limit":20,"heaven_points_limit":25,"golden_points_limit":Golden.POINTS[r-Golden.GRADE],"sha":begin.sha}
 	if is_heaven:return {"rank":r,"name":target[1],"hero_req":HeavenLater.need_level(r),"yuan_req":HeavenLater.need_level(r),"gp_limit":HeavenLater.CAPS[r-21],"raw_recovery":19+r-21,"points_limit":20,"heaven_points_limit":HeavenLater.POINTS[r-21],"sha":begin.sha}
 	return {"rank":r,"name":target[1],"hero_req":REQUIREMENTS[i],"yuan_req":REQUIREMENTS[i],"gp_limit":CAPS[i],"raw_recovery":i+10,"points_limit":ATTR[i],"sha":begin.sha}
 static func effective_status(p:Dictionary,base:String="")->Dictionary:
@@ -91,9 +104,12 @@ static func effective_status(p:Dictionary,base:String="")->Dictionary:
 	if not h.ok:return h
 	var later=HeavenLater.status(p,h,first.record.owner,first.record.source_sha)
 	if not later.ok:return later
-	var out={"ok":true,"rank":int(later.rank),"record":first.record,"history":progress.history}
+	var gold=Golden.status(p,later,h.get("record",{}),first.record.owner,first.record.source_sha)
+	if not gold.ok:return gold
+	var out={"ok":true,"rank":int(gold.rank),"record":first.record,"history":progress.history}
 	if h.exists:out.heaven=h.record
 	if int(later.rank)>=Heaven.GRADE:out.heaven_history=later.history;out.heaven_stage=later.stage
+	if int(later.rank)>=29:out.golden_history=gold.history;out.golden_stage=gold.stage
 	if base!="":
 		var a=row_grade(base,out.rank)
 		if a.is_empty() or a.sha!=first.record.source_sha:return no("原仙阶表来源与已获得的真实资格不符。")
@@ -102,6 +118,12 @@ static func effective_status(p:Dictionary,base:String="")->Dictionary:
 static func training_cap(p:Dictionary,base:String="")->int:
 	var status_=effective_status(p,base)
 	if not status_.ok:return 130
+	if int(status_.rank)>=29:
+		var r=int(status_.rank);var next=Golden.next_rank(r)
+		if next==0:return Golden.need_level(r)
+		if base=="":return Golden.need_level(next)
+		var g=row_grade(base,next)
+		return int(g.yuan_req) if not g.is_empty() and g.sha==status_.record.source_sha else (188 if r==29 else Golden.need_level(r))
 	if int(status_.rank)>=Heaven.GRADE:
 		var r=int(status_.rank)
 		if r>=HeavenLater.MAX_RANK:return HeavenLater.need_level(r)

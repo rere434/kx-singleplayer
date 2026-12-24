@@ -1,0 +1,9 @@
+extends SceneTree
+const Rank=preload("res://game/ascension_authority.gd")
+const Gold=preload("res://game/golden_progress_record.gd")
+const Token=preload("res://game/golden_token_source.gd")
+const Model=preload("res://game/golden_ascension.gd")
+const Points=preload("res://game/golden_points.gd")
+const Page=preload("res://app/golden_ascension_page.gd")
+const Mall=preload("res://game/local_spirit_shop.gd")
+const Main=preload("res://app/main.gd")

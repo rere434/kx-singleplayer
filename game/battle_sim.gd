@@ -54,6 +54,7 @@ const SleepDraught=preload("res://game/sleep_draughts.gd")
 const XpDraught=preload("res://game/experience_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const PetThorns=preload("res://game/pet_thorns_art.gd")
+const PetSpring=preload("res://game/pet_spring_heal_art.gd")
 var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -76,6 +77,8 @@ var protect_config:Dictionary={}
 var protect_feedback:Dictionary={}
 var auto_orders:Dictionary={} # Only local explicitly chosen current actor commands.
 var rng:=RandomNumberGenerator.new()
+const Obst=preload("res://game/field_obstacle.gd")
+var field_obstacle:Dictionary={}
 var units:Dictionary={}
 var order:Array=[]
 var actor:String=""
@@ -111,6 +114,7 @@ var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
 	thorns_pending=[]
+	field_obstacle={}
 	weapon_pair={};weapon_base_attack=0;weapon_note=""
 	frontback_opts={};frontback_owned={};frontback_at=-1;frontback_note=""
 	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
@@ -244,7 +248,9 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if _school_rows.has(GhostCurse.ID):GhostCurse.mark_source(u,active,_school_rows[GhostCurse.ID])
 			for family_id in Family.FAMILY_IDS:
 				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
-			var art=book.pet_arts.pet_row(active)
+			if PetSpring.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetSpring.ID) # never inherit the unrelated sample heal or an unearned divine grade
+			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
+			if art.is_empty():art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
 				_pet_rows[ref_id][art.id]=art
@@ -295,6 +301,7 @@ func expire_vitals()->bool:
 func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if not field_obstacle.is_empty():info.local_field_obstacle=field_obstacle.duplicate(true)
 	if not weapon_note.is_empty():info.weapon_exchange_note=weapon_note
 	if not weapon_pair.is_empty() and int(weapon_pair.serial)>0:info.weapon_exchange={"battle_id":battle_id,"owner":weapon_pair.owner,"initial":weapon_pair.initial,"secondary":weapon_pair.secondary,"active":weapon_pair.active,"serial":weapon_pair.serial}
 	if not frontback_note.is_empty():info.frontback_note=frontback_note
@@ -356,6 +363,7 @@ func targets(id:String)->Array:
 	var sk:=_skill(id)
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
 	if cast_obstacle(id,units[actor],sk)!="":return []
+	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal":return PetSpring.eligible(self,units[actor],sk)
 	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
 	if id==GhostRev.ID:return units.keys().filter(func(k):return GhostRev.eligible(units[k],sk)) if actor=="hero1" else []
@@ -367,12 +375,15 @@ func targets(id:String)->Array:
 		if id in Accuracy.ALL and not Accuracy.can_apply(units[uid],id):continue
 		if id in CapLayer.ALL and not CapLayer.can_apply(units[uid],id):continue
 		if id in Dual.ALL and not Dual.can_apply(units[uid]):continue
-		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
+		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:
+			if id=="attack" and not field_obstacle.is_empty() and Obst.obstructs(units,field_obstacle,actor,uid):continue
+			arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal" and not PetSpring.stamp_ok(u,sk):return "本宠春风拂体身份或原本阶不符。"
 	if id==HeavenCut.ID:
 		if not GP.binds(id,sk) or not HeavenCut.row_valid(sk):return "原破仙斩配方或实际天仙资格不符。"
 		var cut_reason=HeavenCut.obstacle(u,sk)
@@ -804,13 +815,15 @@ func act(id:String,target:String)->Dictionary:
 		"300077":
 			if not ResistBridge.school_negative(self,e,u,v,id):v.weak=_v.weak_turns;_ev(e,"weaken",u.id,target,id,_v.weak_turns)
 		"6101364":
-			legal.erase(target)
-			legal.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
-			var patients=[target]
-			if not legal.is_empty():patients.append(legal[0])
-			for uid in patients:
-				var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,roundi(patient.max_hp*_v.heal_rate))
-				patient.hp+=got;_ev(e,"heal",u.id,uid,id,got)
+			if sk.get("kind")=="owned_divine_heal":PetSpring.cast(self,e,u,target,sk)
+			else:
+				legal.erase(target)
+				legal.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
+				var patients=[target]
+				if not legal.is_empty():patients.append(legal[0])
+				for uid in patients:
+					var patient=units[uid];var got:=mini(patient.max_hp-patient.hp,roundi(patient.max_hp*_v.heal_rate))
+					patient.hp+=got;_ev(e,"heal",u.id,uid,id,got)
 		"6100321":
 			if rng.randf()<_v.bind_chance:
 				if not ResistBridge.school_negative(self,e,u,v,id):v.bind=_v.cc_turns;_ev(e,"bind",u.id,v.id,id,v.bind)
@@ -936,6 +949,7 @@ func auto_step()->Dictionary:
 	if actor=="hero1" and not targets("200032").is_empty():priority=["200032"]+priority
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
+	if u.has(PetSpring.KEY) and PetSpring.ID in u.skills and PetSpring.stamp_ok(u,_skill(PetSpring.ID)):priority=[PetSpring.ID]+priority.filter(func(code):return code!=PetSpring.ID)
 	var heal_threshold=int(u.get("core_auto_heal",0))
 	if heal_threshold>0:
 		var raised=targets("6197191")
@@ -954,6 +968,7 @@ func auto_step()->Dictionary:
 		if id in ["400306","400304"]:pool=pool.filter(func(x):return ControlFollowups.condition_met(units[x],sk.condition))
 		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())
 		if id=="200012":pool=pool.filter(func(x):return not Recovery.removable(units[x],sk.cleanse_bleed).is_empty())
+		if id=="attack" and pool.is_empty() and Obst.can_strike(self):return Obst.strike(self,Obst.token(self))
 		if pool.is_empty() or sk.cost>u.mp:continue
 		pool.sort_custom(func(a,b):return float(units[a].hp)/units[a].max_hp<float(units[b].hp)/units[b].max_hp)
 		if id=="6101364" and float(units[pool[0]].hp)/units[pool[0]].max_hp>.80:continue

@@ -251,7 +251,7 @@ def main():
   formation=formation_media_audit(root,a.extra_fx,dirs=dirs) if a.formation_media_only else {}
  except (OSError,ValueError,UnicodeError) as err:p.error(str(err))
  audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
- routes={};idset=set(FORMATION_ROOTS) if a.formation_media_only else set(a.skills or []);needed=set()
+ routes={};spring_source={};spring_seen=set();spring_duplicate=False;idset=set(FORMATION_ROOTS) if a.formation_media_only else set(a.skills or []);needed=set()
  magic=choose(root,'ini/sdb_tsv/MagicType.tsv')
  if magic is None:p.error('no previously prepared MagicType.tsv in selected resource root')
  with magic.open(encoding='utf-8-sig') as f:
@@ -262,6 +262,9 @@ def main():
    sounds={ph:r[k].replace('\\','/').lower() for k,ph in (('strIntoneSound','intone'),('strAtkSound','attack'),('strHitSound','hit'),('strBackSound','back')) if r[k] not in ('','0','NULL')}
    actions={k:r[k] for k in ['bHasIntone','uIntoneAction','uIntoneDelay','bHasAtk','uAtkAction','uAtkDelay','bHasFly','uFlyIndex','bHasHit','uHitAction','uHitCount','uHitInterval','bHasBack','uBackAction','uTimeDelayBeforeStart','uNextDelay']}
    routes[sid+':'+lv]=dict(groups=g,sounds=sounds,actions=actions)
+   if sid=='6101364':
+    if lv in spring_seen:spring_duplicate=True
+    spring_seen.add(lv);spring_source[lv]=r
 
  if not a.formation_media_only and idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
  # Static selection is frozen from the actual Godot source admission (not a
@@ -280,13 +283,25 @@ def main():
  active_keys={k for k,v in approved.items() if not v['passive']}
  ranked_needed=set()
  for k in active_keys:ranked_needed.update(active_names(k,routes[k]))
+ # Independent owned pet heal routes are prepared once per exact original
+ # group; distinct from player school admission totals, source candidate only.
+ spring_keys=set()
+ if not spring_duplicate and set(spring_source)=={str(n) for n in range(1,10)}:
+  expected_actions={'bHasIntone':'0','uIntoneAction':'401','uIntoneDelay':'0','bHasAtk':'1','uAtkAction':'950','uAtkDelay':'0','bHasFly':'0','uFlyIndex':'0','bHasHit':'1','uHitAction':'0','uHitCount':'1','uHitInterval':'0','bHasBack':'0','uBackAction':'0','uTimeDelayBeforeStart':'0','uNextDelay':'1000'}
+  expected_groups={('strAtkEffect','cuttr_godtr','attack','caster'),('strHitEffect','cuttr_goddis','hit','target'),('strGScreenEffect','qingm_zh','hit','screen')}
+  for n in range(1,10):
+   row=spring_source[str(n)];key=f'6101364:{n}';recipe=routes[key]
+   if any(row.get(k)!=v for k,v in {'dwCostMp':str(800+100*n),'dwCostHp':'0','dwCostGp':'0','uTarget':'5','uArea':'0','uSort':'1002','strUsrOrPet':'E','nUsingType':'2'}.items()) or recipe['actions']!=expected_actions or recipe['sounds'] or len(recipe['groups'])!=3 or {(g['field'],g['name'],g['phase'],g['anchor']) for g in recipe['groups']}!=expected_groups:
+    break
+   spring_keys.add(key)
  if a.admitted_only:
+  for k in spring_keys: needed.update(x['name'] for x in routes[k]['groups'])
   idset={k.partition(':')[0] for k in active_keys}
   needed.update(ranked_needed)
  else:
   for k,r in routes.items():
    if not idset or k.partition(':')[0] in idset:needed.update(x['name'] for x in r['groups'])
- admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
+ admission={'baseline_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in roster['rows'].values()),'baseline_training_ranks':sum(v['scope']=='independent_training' for v in roster['rows'].values()),'matched_ordinary_ranks':sum(v['scope']=='ordinary_school' for v in approved.values()),'matched_training_ranks':sum(v['scope']=='independent_training' for v in approved.values()),'matched_active_ranks':len(active_keys),'changed_or_missing_routes':sorted(unmatched),'independent_owned_pet_heal_source_ranks':len(spring_keys) if a.admitted_only else 0,'selection':'formation_media_only' if a.formation_media_only else 'admitted_only' if a.admitted_only else 'explicit_skills' if a.skills else 'all_original_rows_prioritized'}
 
  # Exact source model/action 401 associations for Bamboo Trial and verified
  # local tribulation replacement bodies (not a reconstructed original roster).

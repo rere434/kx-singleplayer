@@ -1,0 +1,1 @@
+{"schema":"kx.pet-spring-heal/1","hp_basis":"maximum","include_caster":false,"second_target":"lowest_hp_ratio","rounding":"nearest"}

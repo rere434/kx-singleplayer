@@ -29,7 +29,7 @@ func run():
 	for r in range(21,30):
 		var src_row=Rank.row_grade(src,r);var i=r-21
 		ck(src_row.get("rank")==r and src_row.hero_req==172+2*i and src_row.yuan_req==172+2*i and src_row.name==Later.TITLES[i] and src_row.gp_limit==Later.CAPS[i] and src_row.heaven_points_limit==Later.POINTS[i] and src_row.points_limit==20 and src_row.raw_recovery==19+i and src_row.sha==state.source.sha,"exact original real heaven row "+str(r))
-	ck(Rank.row_grade(src,20).is_empty() and Rank.row_grade(src,30).is_empty() and Rank.row_grade(src,31).is_empty() and Rank.row_grade(src,37).is_empty(),"no raw20/30 or later golden stage admission in this implementation")
+	ck(Rank.row_grade(src,20).is_empty() and Rank.row_grade(src,30).is_empty() and Rank.row_grade(src,31).get("hero_req")==190 and Rank.row_grade(src,37).is_empty(),"raw20/30/37 rejected; new original31 source visible without actual qualification")
 	ck(Rank.training_cap(actual,src)==174 and Rank.training_cap(actual)==174 and Yuan.status(actual).data.level==172,"new next source growth cap only, no free level or rank")
 	var token=Token.new();var m=Model.new()
 	if not ck(token.prepare(src) and token.row.szName=="天仙渡劫盘" and token.row.uID=="2001995" and token.row.uEmoneyPrice=="980" and token.row.unContributionPrice=="0" and token.current(true) and Later.PRICE==200,"raw exact 2001995 item and documented independent guide200, no merchant invention"):finish();return

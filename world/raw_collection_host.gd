@@ -2,6 +2,7 @@ extends Control
 ## Physical walk, continuous work, separate stationary processing. The node marker is a
 ## clearly labelled local worksite, not a recovered ore/tree model or original placement.
 const Logic=preload("res://game/raw_collection.gd")
+const Inter=preload("res://game/gather_interruption.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Audit=preload("res://world/map_terrain_check.gd")
 const Role=preload("res://game/role_creation.gd")
@@ -26,6 +27,10 @@ var refine_btn:Button
 var refine_enabled=false
 var tool_upgrade:Button
 var task_tools={}
+var encounter_plan={}
+var resume_row:HBoxContainer
+var resume_btn:Button
+var abandon_btn:Button
 var work_btn:Button
 var process_btn:Button
 var permit_btn:Button
@@ -69,9 +74,16 @@ func setup(hud,world,host):
 	processor_sign=h._button("◇ 加工 · 本机",_proc_sign);processor_sign.name="RawProcessorSign";processor_sign.hide();add_child(processor_sign)
 	ground_health=ProgressBar.new();ground_health.name="RawGroundHealth";ground_health.mouse_filter=MOUSE_FILTER_IGNORE;ground_health.custom_minimum_size=Vector2(90,9);ground_health.max_value=100;ground_health.show_percentage=false;ground_health.add_theme_stylebox_override("fill",style("#dfb529","#895429"));ground_health.add_theme_stylebox_override("background",style("#77543a","#492c20"));ground_health.hide();add_child(ground_health)
 	page=PanelContainer.new();page.name="RawCollectionWindow";page.z_index=31;page.mouse_filter=MOUSE_FILTER_STOP;page.add_theme_stylebox_override("panel",style("#d9a778","#995039"));add_child(page);page.hide()
-	var root=VBoxContainer.new();page.add_child(root)
-	var header=HBoxContainer.new();root.add_child(header)
+	var outer=VBoxContainer.new();page.add_child(outer)
+	var header=HBoxContainer.new();outer.add_child(header)
 	title=text_("生产工具背包  /  挖矿与伐木",20);title.size_flags_horizontal=SIZE_EXPAND_FILL;header.add_child(title);header.add_child(btn("RawClose","×",close))
+	# Keep the explicit resume/abandon choices visible above a bounded vertical
+	# scroller. Compact viewports must not clip the only way to continue a job.
+	resume_row=HBoxContainer.new();outer.add_child(resume_row);resume_row.hide()
+	resume_btn=btn("RawResumeGather","继续原采集",_resume);resume_row.add_child(resume_btn)
+	abandon_btn=btn("RawAbandonGather","放弃剩余工作",_abandon);resume_row.add_child(abandon_btn)
+	var scroll=ScrollContainer.new();scroll.name="RawWorkScroll";scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;outer.add_child(scroll)
+	var root=VBoxContainer.new();root.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(root)
 	note=text_("读取原资料…",13);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;note.custom_minimum_size=Vector2(470,45);root.add_child(note)
 	var row=HBoxContainer.new();root.add_child(row)
 	chooser=OptionButton.new();chooser.name="RawType";chooser.size_flags_horizontal=SIZE_EXPAND_FILL;chooser.item_selected.connect(_select);row.add_child(chooser)
@@ -98,11 +110,12 @@ func setup(hud,world,host):
 func _center():
 	if is_instance_valid(page):page.position=(size-page.size)*.5
 func _layout():
-	if is_instance_valid(page):page.size=Vector2(minf(570,maxf(500,size.x-40)),430);_center()
+	if is_instance_valid(page):page.size=Vector2(minf(570,maxf(500,size.x-40)),minf(470 if _has_pending() else 430,maxf(300,size.y-30)));_center()
 func toggle():
 	if opened and page.visible:close();return
 	if not context():return
-	opened=true;page.show();loaded=false;message="";nodes.clear();task="";walk_target="";source_map=w.state().map;chooser.clear();audit=null
+	opened=true;page.show();loaded=false;message="";nodes.clear();task="";encounter_plan={};walk_target="";source_map=w.state().map;chooser.clear();audit=null
+	if _has_pending():selected=str(app.gather_session.material)
 	model=Logic.new();refine_enabled=Logic.Refine.config().get("enabled",false)
 	if not model.prepare(app.source):note.text=model.reason;_refresh();return
 	var r=Reader.new();r.open(app.source,app.supplement);audit=Audit.new();audit.begin(r,source_map)
@@ -113,7 +126,8 @@ func close():
 	var refine_window=get_node_or_null("MineralRefiningWindow");if refine_window!=null:refine_window.queue_free()
 	var panel=get_node_or_null("ProductionToolWindow")
 	if panel!=null:panel.queue_free()
-	opened=false;loaded=false;task="";page.hide();sign.hide();processor_sign.hide();ground_health.hide()
+	if opened and _has_pending():_abandon()
+	opened=false;loaded=false;task="";encounter_plan={};page.hide();sign.hide();processor_sign.hide();ground_health.hide()
 func _points()->Array:
 	var st=w.state();var origin=Vector2i(st.spawn[0],st.spawn[1]);var q=[origin];var seen={origin:0};var results=[];var j=0
 	while j<q.size() and results.size()<8:
@@ -153,12 +167,12 @@ func _prepare():
 func close_signs():
 	loaded=false;sign.hide();processor_sign.hide();_refresh()
 func _select(i:int):
-	if not loaded or task!="":return
+	if not loaded or task!="" or _has_pending():return
 	selected=str(chooser.get_item_metadata(i));worker=nodes[selected];message="";_refresh()
 func _at(p:Vector2i)->bool:
 	var st=w.state();return context() and loaded and st.map==source_map and st.steps_left==0 and st.cell==[p.x,p.y]
 func _walk(process_:bool):
-	if not loaded or not context() or not task.is_empty():return
+	if not loaded or not context() or not task.is_empty() or _has_pending():return
 	var pt=shop if process_ else worker
 	if w.move_to_cell(pt,false,false):
 		walk_target="process" if process_ else "gather";page.hide();app.tell("走到该本机工作格后点标记。")
@@ -179,25 +193,37 @@ func _save(result:Dictionary):
 	if not receipt.get("ok",false):message="写入失败；原料/银/令牌不变。"+str(receipt.get("message",""));_refresh();return
 	app.profile.clear();app.profile.merge(result.profile,true);message=result.message;app.tell(message);_refresh()
 func _buy(item:String):
-	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current():return
+	if not _at(shop) or task!="" or _has_pending() or not _ground_current() or not app._wild_slot_current():return
 	_save(model.buy(app.profile,item))
 func _open_tools():
-	if not _at(shop) or task!="" or not model.production_ready or not _ground_current():return
+	if not _at(shop) or task!="" or _has_pending() or not model.production_ready or not _ground_current():return
 	if get_node_or_null("ProductionToolWindow")!=null:return
 	var panel=preload("res://world/production_tool_window.gd").new();add_child(panel);panel.setup(self)
 func _open_refine():
-	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current() or model.cargo_total(model.ledger(app.profile))>0:return
+	if not _at(shop) or task!="" or _has_pending() or not _ground_current() or not app._wild_slot_current() or model.cargo_total(model.ledger(app.profile))>0:return
 	if not Logic.Refine.config().get("enabled",false) or get_node_or_null("MineralRefiningWindow")!=null:return
 	var pane=preload("res://world/mineral_refining_window.gd").new();add_child(pane);pane.setup(self)
 func _upgrade_paid(q:Dictionary):
-	if task!="" or not _at(shop) or not _ground_current() or not app._wild_slot_current():
+	if task!="" or _has_pending() or not _at(shop) or not _ground_current() or not app._wild_slot_current():
 		message="角色、工作点或档位变更；没有升级。";return
 	_save(model.upgrade(app.profile,q,int(Time.get_unix_time_from_system())))
 func _tool_snapshot()->Dictionary:
-	return {"id":model.tool_for(selected,app.profile),"capacity":model.capacity(app.profile), "receipt":app.profile.get(Logic.Production.KEY,{}).duplicate(true)}
+	return Inter.tool_snapshot(model,app.profile,selected)
 func _site()->String:return source_map+"/%d,%d/"%[worker.x,worker.y]+selected
+func _has_pending()->bool:
+	return is_instance_valid(app) and app.gather_session.get("state")=="ready"
+func _abandon():
+	if not _has_pending():return
+	app.gather_session={};message="未完成采集已放弃，不发新原料。";app.tell(message);_refresh();_layout()
+func _resume():
+	if not _has_pending() or task!="" or not loaded:return
+	var t:Dictionary=app.gather_session
+	if not _at(worker) or not _ground_current() or not app._wild_slot_current() or Inter.remaining(t)<=0 or not Inter.match_(t,app.profile,w,model,app.source,app.supplement,app.SLOT,_site(),selected):
+		_abandon();message="已离开工作点或来源、工具、货物改变；不能续工。";_refresh();app.tell(message);return
+	task="gather";walk_target="gather";task_key=t.site;task_ms=int(t.total_ms);task_when=Time.get_ticks_msec()-int(t.elapsed_ms);task_tools=_tool_snapshot();encounter_plan={};app.gather_session={}
+	message="战斗胜利已结算，续原工作剩余 %.1f 秒；本次不再触发采集战。"%((task_ms-int(t.elapsed_ms))/1000.);page.hide();_refresh();_layout()
 func _start(kind:String):
-	if task!="" or not loaded or not _at(worker if kind=="gather" else shop) or not _ground_current() or not app._wild_slot_current() or not model.fresh():return
+	if task!="" or _has_pending() or not loaded or not _at(worker if kind=="gather" else shop) or not _ground_current() or not app._wild_slot_current() or not model.fresh():return
 	var state=model.ledger(app.profile)
 	if state.is_empty():message="本机采集存档或来源签名不一致。";_refresh();return
 	if kind=="gather":
@@ -207,27 +233,36 @@ func _start(kind:String):
 	task=kind;walk_target=kind;task_key=_site() if kind=="gather" else source_map+"/processor"
 	task_tools=_tool_snapshot()
 	task_when=Time.get_ticks_msec();task_ms=ceili((model.duration(selected,app.profile) if kind=="gather" else float(model.settings.process_seconds))*1000)
+	encounter_plan={}
+	if kind=="gather":
+		var rng=RandomNumberGenerator.new();rng.randomize()
+		encounter_plan=Inter.prepare(app.profile,w,model,app.source,app.supplement,app.SLOT,selected,task_key,task_ms,rng.randi_range(0,99))
 	message="工作中，请停在当前格。移动、关闭或离线取消，未完成不发物。";meter.value=0;page.hide();_refresh()
 func _exchange():
-	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current():return
+	if not _at(shop) or task!="" or _has_pending() or not _ground_current() or not app._wild_slot_current():return
 	_save(model.exchange(app.profile,int(Time.get_unix_time_from_system())))
 func _refresh():
 	if not is_instance_valid(work_btn):return
 	var ok=loaded and context()
-	chooser.disabled=not ok or task!=""
-	go.disabled=not ok or task!="" or _at(worker);go_process.disabled=not ok or task!="" or _at(shop)
+	var pending=_has_pending()
+	if resume_row.visible!=pending:resume_row.visible=pending;_layout()
+	resume_btn.disabled=not ok or not pending or not _at(worker)
+	resume_btn.text="继续原采集 %.1f秒"%(Inter.remaining(app.gather_session)/1000.) if pending else "继续原采集"
+	chooser.disabled=not ok or task!="" or pending
+	go.disabled=not ok or task!="" or pending or _at(worker);go_process.disabled=not ok or task!="" or pending or _at(shop)
 	refine_btn.visible=refine_enabled
 	for b in [buy_pick,buy_axe,buy_cart,tool_upgrade,work_btn,process_btn,permit_btn,refine_btn]: b.disabled=true
 	if not ok:
 		status.text="未开放。";inventory.text="尚无源/地面凭据。";cargo_notice.text="";cargo_notice.hide();return
 	var p=app.profile;var l=model.ledger(p);var now=int(Time.get_unix_time_from_system())
 	if l.is_empty():status.text="源材料或旧存档不匹配；不进行交易。";cargo_notice.text=preload("res://game/cargo_movement.gd").reason(p);cargo_notice.visible=cargo_notice.text!="";return
-	var node=model.raw[selected];var at_shop=_at(shop);var working=task!=""
+	var node=model.raw[selected];var at_shop=_at(shop);var working=task!="" or pending
 	var cargo=model.cargo_total(l)
 	var left=maxi(0,int(l.until.get(_site(),0))-now)
 	var desc="%s · %d生命 · 单人%dms · 原工具效果%d · 本机预计%.1fs"%[node.name,node.hp,model.cooldown,model.tool_info(model.tool_for(selected,p)).effect,model.duration(selected,p)]
 	if left>0:desc+=" · 恢复%d秒"%left
-	if working:desc+="\n"+("采集中" if task=="gather" else "加工中")
+	if pending:desc+="\n原普通战已胜且结算，继续原工作或放弃；未续不发物。"
+	elif working:desc+="\n"+("采集中" if task=="gather" else "加工中")
 	if message!="":desc+="\n"+message
 	status.text=desc
 	for pair in [[buy_pick,"811010"],[buy_axe,"812010"],[buy_cart,"840010"]]:
@@ -251,8 +286,10 @@ func _refresh():
 	cargo_notice.visible=cargo_notice.text!=""
 	var cursor="data/cursor/mine1.dds" if node.kind==1 else "data/cursor/tree1.dds";sign.icon=w._s.texture(w._s.locate(cursor));sign.expand_icon=true;sign.add_theme_constant_override("icon_max_width",18)
 	var rel=str(icons.get("item"+node.product,""));icon.texture=w._s.texture(w._s.locate(rel)) if rel.begins_with("data/") else null;icon.visible=icon.texture!=null
-	if not working:meter.value=100 if left>0 else 0
+	if pending:meter.value=100.*int(app.gather_session.elapsed_ms)/maxf(1.,float(app.gather_session.total_ms))
+	elif not working:meter.value=100 if left>0 else 0
 func _process(_dt):
+	if _has_pending() and not Inter.ready_at(app.gather_session,app.profile,w,app.source,app.supplement,app.SLOT):_abandon()
 	if not opened:return
 	if not context() or w.state().map!=source_map:close();return
 	if not loaded and audit!=null and audit.phase=="checking":
@@ -262,12 +299,18 @@ func _process(_dt):
 	if not loaded:return
 	if task!="":
 		if not _at(worker if task=="gather" else shop):
-			task="";message="已移动，未完成工作取消；原料/银未改变。";_refresh()
+			task="";encounter_plan={};message="已移动，未完成工作取消；原料/银未改变。";_refresh()
 		else:
 			var elapsed=Time.get_ticks_msec()-task_when
 			meter.value=clampf(100.*elapsed/maxf(1.,task_ms),0,100)
+			if task=="gather" and Inter.freeze(encounter_plan,elapsed):
+				var ticket=encounter_plan;encounter_plan={}
+				if not _ground_current() or not app._wild_slot_current() or not Inter.match_(ticket,app.profile,w,model,app.source,app.supplement,app.SLOT,task_key,selected):
+					task="";page.show();message="采集遭遇前置来源/工作点变更，未完成原料不发。";_refresh();return
+				if app.start_gather_encounter(self,ticket):return
+				message="当前普通遭遇不可用，继续原工作。"
 			if elapsed>=task_ms:
-				var action=task;var key=task_key;task="";page.show()
+				var action=task;var key=task_key;task="";encounter_plan={};page.show()
 				if not _ground_current() or not app._wild_slot_current() or _tool_snapshot()!=task_tools:message="工作期间来源/存档/原生产工具改变，未发物。";_refresh()
 				else:
 					var now=int(Time.get_unix_time_from_system())

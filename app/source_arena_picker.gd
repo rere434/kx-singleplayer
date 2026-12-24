@@ -2,6 +2,8 @@ extends VBoxContainer
 ## Independent scene. The host handles navigation, sim and economy isolation.
 signal start_requested(ids:Array)
 signal pet_trial_requested(ids:Array)
+signal obstacle_requested(ids:Array)
+var obstacle:Button
 var art_trial:Button
 var art_ready=false
 signal back_requested
@@ -63,7 +65,7 @@ func _build():
 	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sc.size_flags_vertical=SIZE_EXPAND_FILL;sc.custom_minimum_size.y=238;add_child(sc)
 	strip=GridContainer.new();strip.columns=2;strip.size_flags_horizontal=SIZE_EXPAND_FILL;strip.add_theme_constant_override("h_separation",10);strip.add_theme_constant_override("v_separation",8);sc.add_child(strip)
 	_rebuild(2)
-	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);art_trial=_button(footer,"借宠试神技",func():pet_trial_requested.emit(_ids()));art_trial.disabled=true;art_trial.tooltip_text="仅原两敌无奖演武借用火云老道与孙悟空；不改变真实宠物或门派。";status=_label(footer,"",15,MIST);footer.add_child(_end())
+	var footer=HBoxContainer.new();add_child(footer);launch=_button(footer,"开始演武",_go);art_trial=_button(footer,"借宠试神技",func():pet_trial_requested.emit(_ids()));obstacle=_button(footer,"单格破障演武",func():obstacle_requested.emit(_ids()));obstacle.tooltip_text="原一格障碍资料；位置、初始耐久及训练流程为本机设计，无原外观映射。";art_trial.disabled=true;art_trial.tooltip_text="仅原两敌无奖演武借用火云老道与孙悟空；不改变真实宠物或门派。";status=_label(footer,"",15,MIST);footer.add_child(_end())
 	_label(self,"选择页和站位数值为单机设计；外观、贴图和动作读本机。地图上的「抓蛋宠区域」不是这里的刷怪表。",13,MIST,true)
 func _rebuild(n:int):
 	var previous=[]
@@ -152,6 +154,7 @@ func _refresh():
 	if launch==null:return
 	var ids:=_ids();var why=catalog.selection_error(ids) if catalog!=null else "没有原资源。"
 	launch.disabled=ids.size()!=count_selected or why!=""
+	if obstacle!=null:obstacle.disabled=launch.disabled or count_selected!=2
 	if art_trial!=null:art_trial.disabled=launch.disabled or not art_ready or count_selected!=2
 	status.text="无掉落 · %d敌"%count_selected if not launch.disabled else ("模型尚未就绪。" if ids.is_empty() else why)
 	status.tooltip_text=" / ".join(cards.map(func(c):return str(c.row.get("name","未选"))))

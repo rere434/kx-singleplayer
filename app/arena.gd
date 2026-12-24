@@ -26,6 +26,7 @@ const ImmortalSever=preload("res://fx/immortal_sever_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
+const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
@@ -1171,6 +1172,9 @@ func play_events(events:Array)->void:
 				if not ref.is_empty():sk_fx._push_layer(tick_skill,ref,_chest(tick_target))
 				_pop(tick_target,text,Color("#dbbaff"),float(slot%3)*13.),[tick_target])
 			continue
+		if s=="6101364" and (e.get("art_scope")=="owned_spring_heal" or SpringPresentation.owned_context(source_state,a)):
+			if k=="cast":SpringPresentation.present(self,events,event_i)
+			continue
 		if NativePetPresentation.NAMES.has(s):
 			if k=="cast":NativePetPresentation.present(self,events,event_i)
 			elif k=="skip" and actors.has(dst):_pop(dst,"眩晕 · 跳过行动",Color("#ded0ff"))
@@ -1505,6 +1509,12 @@ func paint(c:Node2D,front:bool):
 				c.draw_rect(Rect2(p-cell_size*.5+Vector2.ONE,cell_size-Vector2.ONE*2.),GOLD if hot else Color(.55,.8,.86,.72),false,2. if hot else 1.)
 				if hot:
 					var t=TrapGrid.coords(id);_text(c,p+Vector2(0,5),"空地 %d,%d"%[t.x,t.y],12,GOLD,true)
+		var ob:Dictionary=source_state.get("local_field_obstacle",{})
+		if int(ob.get("hp",0))>0:
+			var loc=TrapGrid.coords(str(ob.cell))
+			if TrapGrid.valid(loc):
+				var p=TrapGrid.normalized(loc)*size;var box=Rect2(p-cell_size*.5+Vector2.ONE*2.,cell_size-Vector2.ONE*4.)
+				c.draw_rect(box,Color(.22,.15,.07,.45));c.draw_rect(box,Color("#f4c574"),false,2.);_text(c,p+Vector2(0,4),"障 "+str(ob.hp),12,Color("#ffdc89"),true)
 		for cell in source_state.get("traps",{}):
 			var tr=source_state.traps[cell];var p=_foot(cell);var color=Color("#8bdbfb") if tr.skill=="501224" else Color("#efb05e")
 			var d=minf(cell_size.x,cell_size.y)*.29

@@ -46,7 +46,7 @@ static func coeff(cfg:Dictionary)->Dictionary:
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func status(p:Dictionary,base:String)->Dictionary:
 	var e=Rank.effective_status(p,base);var cfg=settings()
-	if not e.ok or e.rank<Rec.GRADE or e.rank>Later.MAX_RANK or not e.get("source") is Dictionary or e.source.get("heaven_points_limit")!=Later.POINTS[int(e.rank)-Rec.GRADE] or cfg.is_empty() or (not cfg.enabled and not p.has(KEY)):return no("先真实取得原天仙阶与当前独立源累计次数。")
+	if not e.ok or e.rank<Rec.GRADE or not e.get("source") is Dictionary or e.source.get("heaven_points_limit")!=Later.POINTS[mini(int(e.rank),Later.MAX_RANK)-Rec.GRADE] or cfg.is_empty() or (not cfg.enabled and not p.has(KEY)):return no("先真实取得原天仙阶与当前独立源累计次数。")
 	var cap=int(e.source.heaven_points_limit);var own=Yuan.owner(p);var receipt=str(e.heaven.purchase.uid)
 	var d=p.get(KEY,{"schema":SCHEMA,"owner":own,"source_sha":e.source.sha,"ascension_uid":receipt,"points":empty_vector(),"coeff":coeff(cfg)})
 	if not d is Dictionary or d.size()!=6 or d.get("schema")!=SCHEMA or not Yuan.owner_matches(d.get("owner"),own) or d.get("source_sha")!=e.source.sha or d.get("ascension_uid")!=receipt or not vector(d.get("points"),0,cap) or sum(d.points)>cap or not vector(d.get("coeff"),1,1000):return no("原天仙独立分配账不符；不覆盖、不重发。")

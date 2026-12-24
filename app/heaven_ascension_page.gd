@@ -5,6 +5,7 @@ signal back_requested
 signal refresh_requested
 signal start_requested
 signal later_requested
+signal golden_requested
 const Rec=preload("res://game/heaven_ascension_record.gd")
 const Points=preload("res://game/heaven_points.gd")
 var model
@@ -37,7 +38,9 @@ func setup(m,p:Dictionary,w:Callable):
 	if c.rank.rank>=Rec.GRADE:
 		label_(area,"已实际获得%s（原%d），保留前次真履历，不重复消费或重发地仙点。"%[c.rank.source.name,c.rank.rank],18)
 		if c.rank.rank<29:button_(area,"下一阶天仙晋升",func():later_requested.emit())
-		else:label_(area,"原天仙九阶已完成；金仙后续另核，内部30不存在。")
+		else:
+			label_(area,"原天仙九阶已真实完成；原30不存在。")
+			button_(area,"金仙 · 本机晋升",func():golden_requested.emit())
 		var pt=Points.status(p,model.root_path)
 		if not pt.ok:label_(area,pt.message);return
 		label_(area,"天仙独立原累计次数 %d/%d、剩%d（不属于地仙20或元婴）"%[pt.spent,pt.limit,pt.remaining],18)

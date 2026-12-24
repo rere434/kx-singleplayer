@@ -14,11 +14,13 @@ var settled=false
 var item_icons={}
 func rules_config()->Dictionary:return Rec.settings()
 func material_id()->String:return Rec.TOKEN
+func material_ids()->Array:return [material_id()]
+func proof_namespace()->String:return "local-heaven/"
 func prepare(base:String)->Dictionary:
 	if state not in ["unprepared","ready"]:return no("本次天仙替代战已开始，不能换源。")
 	root_path=base;cfg=rules_config();verified_rosters={};source_stamps={};missing=[];source_rows={};state="ready";proofs=[];settled=false
 	if not token.prepare(base):return no("本次原天仙法宝和兑换来源未核，不开放购用。")
-	item_icons=Icons.read_exact(base,[material_id()])
+	item_icons=Icons.read_exact(base,material_ids())
 	if cfg.is_empty() or not cfg.enabled:return no("本机天仙配置不可用。")
 	if not cfg.allow_local:return {"ok":true,"modes":[],"message":"默认严格锁定未证天仙原九场编队；明确启用本机替代方可进行。"}
 	var pool=Pool.new();var found=pool.load_local(base);var chosen=[];var used={}
@@ -93,8 +95,8 @@ func update_result()->String:
 		if u.get("side")!="enemy" or u.get("source_type")!=r.type_id or u.get("source_appearance")!=r.avatar:
 			state="aborted";return state
 		foes.append({"type":str(u.source_type),"body":str(u.source_appearance),"start_hp":int(u.max_hp),"final_hp":int(u.hp)})
-	var receipt={"index":n+1,"ticket":"local-heaven/"+str(start_record.purchase.uid)+"/"+str(n+1),"rounds":int(sim.round_no),"result":sim.result,"lightning_pct":int(wave.percent),"actual_lightning_loss":loss,"foes":foes}
-	if not Rec._wave(receipt,n,start_record,sim.result=="win"):
+	var receipt={"index":n+1,"ticket":proof_namespace()+str(start_record.purchase.uid)+"/"+str(n+1),"rounds":int(sim.round_no),"result":sim.result,"lightning_pct":int(wave.percent),"actual_lightning_loss":loss,"foes":foes}
+	if not Rec._wave(receipt,n,start_record,sim.result=="win",proof_namespace()):
 		state="aborted";return state
 	proofs.append(receipt)
 	return phase

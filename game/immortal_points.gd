@@ -66,4 +66,8 @@ static func bonus(p:Dictionary,base:String)->Dictionary:
 	if p.has(Heaven.KEY):
 		var b=Heaven.bonus(p,base)
 		for k in FIELDS:out[k]+=int(b[k])
+	var Golden=load("res://game/golden_points.gd")
+	if p.has(Golden.KEY):
+		var b=Golden.bonus(p,base)
+		for k in FIELDS:out[k]+=int(b[k])
 	return out
