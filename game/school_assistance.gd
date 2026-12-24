@@ -104,7 +104,15 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 		var raw=sim._damage(who,v,1.)
 		var amount=ShadowOffice.damage(raw,int(sk.percent),officer)
 		if not officer.is_empty():cast_event.shadow_office.hits.append({"target":uid,"raw_attack":raw,"base":maxi(1,roundi(raw*.01*int(sk.percent))),"boosted":amount})
+		var first=e.size()
 		sim._apply(e,who,v,id,amount)
+		# This metadata accompanies the actual selected target's single real
+		# damage/defeat receipt, not a second impact or synthetic event.
+		if id=="500052":
+			for index in range(first,e.size()):
+				var hit=e[index]
+				if hit.get("skill")==id and hit.get("actor")==pet.id and hit.get("target")==uid and hit.get("kind") in ["damage","defeat"]:
+					hit.merge({"rank":int(sk.get("rank",1)),"source_id":pet.id,"source_body":pet.source_appearance,"source_pet_key":pet.source_pet_id,"source_pet_uid":str(pet.get("assist_uid","")),"target_body":v.source_appearance},true)
 static func add_percent(amount:int,pct:int,mode:String)->int:
 	var delta=float(amount)*pct*.01
 	return floori(delta) if mode=="floor" else ceili(delta) if mode=="ceil" else roundi(delta)

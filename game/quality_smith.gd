@@ -11,6 +11,14 @@ const Iron=preload("res://game/iron_weapon.gd")
 const School=preload("res://game/school_weapon.gd")
 const BASE="res://rules/quality_policy.json"
 const LOCAL="user://equipment_quality.local.json"
+const BloodLedger=preload("res://game/equipment_attach_smith.gd")
+var socket_proof
+var rng=RandomNumberGenerator.new()
+func _init():rng.randomize()
+func blood_source(deep:=false)->bool:
+	return socket_proof!=null and facts!=null and socket_proof.root==facts.source and socket_proof.materials.get(Addition.BLOOD,{}).get("quality_forge")==true and socket_proof.material_current(Addition.BLOOD,deep)
+func blood_stock(p:Dictionary)->int:return BloodLedger.material_qty(p,Addition.inspect(p),Addition.BLOOD)
+func blood_success(bp:int)->bool:return rng.randi_range(1,10000)<=bp
 var facts
 var armor=Loadout.new()
 var weapon=Weapon.new()
@@ -29,11 +37,12 @@ static func read_policy()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["enabled","stone_silver"]:return {}
+			if k not in ["enabled","stone_silver","blood_enabled","blood_success_bp"]:return {}
 			config[k]=o[k]
-	if not config.get("enabled") is bool or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
+	if not config.get("enabled") is bool or not config.get("blood_enabled") is bool or not Role._exact_int(config.get("blood_success_bp"),1,9999) or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
 	return config
-func setup(f):
+func setup(f,shared_socket=null):
+	socket_proof=shared_socket
 	facts=f;policy=read_policy();cancel();armor=Loadout.new();weapon=Weapon.new();transfer_cache={}
 	if facts!=null and facts.armor_grade.current():armor.load_local(facts.source,facts.armor_grade)
 	if facts!=null and facts.weapon_grade.current():weapon.load_local(facts.source,true,facts.weapon_grade)
@@ -48,8 +57,12 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if op=="buy":
 		if gems>=999999 or p.gold<policy.stone_silver:return no("funds","银两不足，或白碧石数量已满。")
 		return {"ok":true,"op":op,"id":Facts.STONE,"gem_count":int(gems),"gold":int(p.gold),"fee":int(policy.stone_silver),"message":"用%d单机银两购买白碧石一枚；不是原灵石商店价格。"%int(policy.stone_silver)}
-	if op!="mend" or facts.target(id)=="":return no("route","请选择有下一品的背包装备。")
-	if gems<1:return no("gem","改良需要一枚白碧石。")
+	if op not in ["mend","blood_mend"] or facts.target(id)=="":return no("route","请选择有下一品的背包装备。")
+	if op=="blood_mend":
+		if not policy.blood_enabled or not blood_source():return no("source","原血脂石品质改良用途未核或单机关闭。")
+		gems=blood_stock(p)
+		if gems<1:return no("gem","需一枚有真实来源的血脂石；可到开孔/镶嵌处购原石包并拆包。")
+	elif gems<1:return no("gem","改良需要一枚白碧石。")
 	var dest=facts.target(id);var is_armor=facts.armor_id(id);var is_weapon=facts.weapon_id(id)
 	if not facts.entry_current(id) or not facts.entry_current(dest):return no("source","当前原品质谱不可核。")
 	if is_weapon:
@@ -85,7 +98,11 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		worn=p.get("equipped","") if slot=="charm" else slots.get(slot,"")
 		if not worn is String or (worn!="" and (not Gear.owned(p,worn) or Gear.slot_for(worn)!=slot or (worn not in Gear.IDS and not facts.accessory_has(worn)))):return no("slot","佩戴记录或库存不一致。")
 	if worn==dest and not Addition.record(p,id).is_empty():return no("slot","目标ID已有普通副本正在佩戴；先卸下，不能把新标记件暗换至原佩戴位置。")
-	return {"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"weapon":is_weapon,"marker":Addition.record(p,id).duplicate(true),"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
+	var out={"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"weapon":is_weapon,"marker":Addition.record(p,id).duplicate(true),"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
+	if op=="blood_mend":
+		out.chance_bp=int(policy.blood_success_bp)
+		out.message="消耗一枚血脂石，成功率%.2f%%。成功：等级不变、升一品。失败：原件仍在，不变品质、不发经验。确认才扣石。"%[out.chance_bp/100.0]
+	return out
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
 	if not r.ok:return r
@@ -94,7 +111,8 @@ func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.token!=ticket or not writer.is_valid():return no("stale","此确认已失效。")
 	var original=pending.duplicate(true);original.erase("token");cancel()
-	if not facts.current(true) or (original.op=="mend" and (not facts.entry_current(original.id,true) or not facts.entry_current(original.dest,true))):return no("source","本机资料已改变，请重新导入；未支付。")
+	if original.op=="blood_mend" and not blood_source(true):return no("source","血脂石原用途或材料来源变化。")
+	if not facts.current(true) or (original.op in ["mend","blood_mend"] and (not facts.entry_current(original.id,true) or not facts.entry_current(original.dest,true))):return no("source","本机资料已改变，请重新导入；未支付。")
 	var fresh=preview(p,original.op,original.id)
 	if not fresh.ok or fresh!=original:return no("changed","库存、佩戴或配置已变，请重新核对。")
 	var c=p.duplicate(true);var result=Facts.STONE
@@ -102,8 +120,18 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 		c.gold=int(c.gold)-fresh.fee;c.inventory[Facts.STONE]=fresh.gem_count+1
 	else:
 		result=fresh.dest
+		var consume=[Facts.STONE,fresh.id]
+		if fresh.op=="blood_mend":
+			var a=Addition.inspect(c)
+			if not BloodLedger.update_material(c,a,Addition.BLOOD,-1):return no("stock","血脂石与既有打孔/附灵库存不符。")
+			c[Addition.KEY]=a;consume=[fresh.id]
+			if not blood_success(fresh.chance_bp):
+				var saved=writer.call(c.duplicate(true))
+				if not saved is Dictionary or saved.get("ok")!=true:return no("disk","没有保存：未扣石。")
+				p.clear();p.merge(c,true)
+				return {"ok":true,"code":"mend_failed","id":fresh.id,"message":"改良失败：已扣一枚血脂石，原装备仍在，品质、属性、经验不变。"}
 		if not Addition.transfer_marker(c,fresh.id,result):return no("addition","追加个体冲突，未消耗。")
-		for item in [Facts.STONE,fresh.id]:
+		for item in consume:
 			var old=int(c.inventory[item])
 			if old==1:c.inventory.erase(item)
 			else:c.inventory[item]=old-1

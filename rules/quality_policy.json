@@ -1,5 +1,7 @@
 {
-  "schema":"kx.local-accessory-quality/1",
-  "enabled":true,
-  "stone_silver":54
+  "schema": "kx.local-accessory-quality/1",
+  "enabled": true,
+  "stone_silver": 54,
+  "blood_enabled": true,
+  "blood_success_bp": 4500
 }

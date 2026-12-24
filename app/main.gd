@@ -1757,7 +1757,7 @@ func quality_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("quality");header_tag.text="装备品质改良"
 	var pg=preload("res://app/quality_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("quality",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.quality_source)
+	pg.persist_profile=_commit_mode_candidate.bind("quality",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.quality_source,book.socket_source)
 
 func equipment_forge_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return

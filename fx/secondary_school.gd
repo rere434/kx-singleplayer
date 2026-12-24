@@ -60,7 +60,14 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or id in ["400032","200640","400027","400001","500052"]
+## A verified exact-grade spell never falls back to I if its current cache
+## key is absent. This is the same branch used by the arena source receipts.
+static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
+	var route=lookup.call(id,grade)
+	if route.is_empty() and not exact:grade=1;route=lookup.call(id,1)
+	return {"rank":grade,"route":route}
+
 static func _finite_num(v)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v))
 static func _attr_state_ok(id:String,r:Dictionary)->bool:
 	return r.get("scope")==SUPPORT_STATS[id] and int(r.get("turns",0))>0 and int(r.get("percent",0))*ATTR_SIGN[id]>0
@@ -451,6 +458,9 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if dst!=str(cast.get("target","")):continue
 			if id=="400001" and e.get("kind")=="damage" and (e.has("phase") or Native.rank(cast)>1) and e.get("phase")!="initial":continue
 			if (Native.rank(cast)>1 or e.has("source_body")) and e.get("kind")=="damage" and (not e.has("rank") or (not appearances.is_empty() and (e.get("source_body")!=appearances.get(who) or e.get("target_body")!=appearances.get(dst)))):continue
+		if id=="500052" and Native.rank(cast)>1 and e.get("kind") in ["damage","defeat"]:
+			if not e.has("rank") or e.get("source_id")!=result_actor or e.get("source_body")!=cast.get("main_pet_appearance") or e.get("source_pet_key")!=cast.get("main_pet_key") or e.get("source_pet_uid")!=cast.get("main_pet_uid"):continue
+			if not appearances.is_empty() and e.get("target_body")!=appearances.get(dst):continue
 		if id=="400032":
 			if dst not in cast.get("row_targets",[]):continue
 			if e.get("kind")=="damage":

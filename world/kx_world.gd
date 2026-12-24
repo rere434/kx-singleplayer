@@ -89,6 +89,7 @@ var _quest:=Vector2i(-1,-1)
 var _quest_note:=""
 var _direction_wait:=0.0
 var _reachable:=0
+var _scene_fx=preload("res://world/map_scene_effects.gd").new()
 var _cover_strips=preload("res://world/map_covers.gd").new()
 var _epoch:=0.0
 var _tile_water=preload("res://world/original_water.gd").new()
@@ -326,7 +327,9 @@ func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={
 	if _tile_water.status.state=="animated":_notice+=" · 原水面45帧（本机帧速）"
 	elif int(_tile_water.status.placements)>0 and _tile_water.status.get("first",false):_notice+=" · 原水面静帧（动画未开启或未齐）"
 	if _m.get("supplement_count",0)>0:_notice+=" · 补充目录 %d 件"%_m.supplement_count
-	if _ready_play:_rebuild_nodes()
+	if _ready_play:
+		_rebuild_nodes()
+		if int(_scene_fx.audit.get("shown",0))>0:_notice+=" · 原素材场景特效 %d/%d（%s）"%[_scene_fx.audit.shown,_scene_fx.audit.declared,"本机古洞定位预览" if str(_scene_fx.audit.placement).begins_with("cave_") else "本机双点标定"]
 	_update_view()
 	map_changed.emit(id)
 	notice.emit(_notice)
@@ -536,6 +539,7 @@ func _rebuild_nodes()->void:
 	_cover_strips.reset();_cover_strips.registration.start(_loaded_dmap)
 	for data in _m.props:_cover_strips.attach(_s,data,_plane,_xy(data.at),_m.layers[-1] if not _m.layers.is_empty() else {})
 	_cover_strips.registration.images.clear()
+	_scene_fx.start(_s,_m,_loaded_dmap,_plane)
 	if _avatar_enabled and not _root.is_empty() and ResourceLoader.exists("res://units/unit_avatar.gd"):
 		var sc:Script=load("res://units/unit_avatar.gd")
 		if sc and sc.can_instantiate():
@@ -603,6 +607,7 @@ func _process(delta:float)->void:
 	if _m.is_empty() or not _ready_play or not is_visible_in_tree():return
 	_epoch+=delta
 	_cover_strips.step(_epoch)
+	_scene_fx.step(_epoch)
 	_ghoststep_check_elapsed+=delta
 	if _ghoststep_check_elapsed>=1.:
 		_ghoststep_check_elapsed=0.;refresh_ghoststep()
@@ -907,7 +912,7 @@ func _draw_fixture()->void:
 	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"scene_objects_drawn":_cover_strips.audit.get("drawn",0),"scene_animated":_cover_strips.audit.get("animated",0),"source_effect_placements":_m.get("object_scan",{}).get("effects",[]).size(),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"scene_objects_drawn":_cover_strips.audit.get("drawn",0),"scene_animated":_cover_strips.audit.get("animated",0),"source_effect_render":_scene_fx.audit.duplicate(true),"source_effect_placements":_m.get("object_scan",{}).get("effects",[]).size(),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:

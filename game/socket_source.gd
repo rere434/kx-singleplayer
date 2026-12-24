@@ -99,7 +99,7 @@ func load_local(path:String)->bool:
 	if not materials.has(State.DRILL):return fail("开天宝锥原用途无明确首孔证据。")
 	var blood=found.get(State.BLOOD,{})
 	if blood.get("szName")=="血脂石" and blood.get("strTypeDesc")=="宝石" and blood.get("uIDAction")=="0" and blood.get("unMonopoly")=="0" and blood.get("uAmountLimit")=="1" and str(blood.get("strDesc","")).contains("提升装备品质"):
-		materials[State.BLOOD]={"name":blood.szName}
+		materials[State.BLOOD]={"name":blood.szName,"quality_forge":str(blood.strDesc).contains("一定几率使装备品质提升")}
 		for pack in [[State.BLOOD3,"三宝血脂石礼包","96","内含3颗",3],[State.BLOOD10,"至尊血脂石包","64","内装10个",10]]:
 			var r=found.get(pack[0],{})
 			if r.get("szName")==pack[1] and r.get("unMonopoly")==pack[2] and r.get("uIDAction")=="9200000" and r.get("uAmountLimit")=="1" and str(r.get("strDesc","")).contains(pack[3]+"血脂石"):

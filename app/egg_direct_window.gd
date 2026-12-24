@@ -13,6 +13,7 @@ var confirm:Button
 var cancel:Button
 var close_btn:Button
 var quote={}
+var audit_popup:Window
 const INK=Color("#593a29")
 const EDGE=Color("#ad7950")
 static func box(bg:Color,pad:int=5)->StyleBoxFlat:
@@ -30,7 +31,9 @@ func open(p:Dictionary,root:String,births,sink:Callable)->void:
 	close_requested.connect(queue_free)
 	var panel=PanelContainer.new();panel.add_theme_stylebox_override("panel",box(Color("#f8e5bd"),10));add_child(panel);panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var base=VBoxContainer.new();panel.add_child(base);base.add_theme_constant_override("separation",8)
-	var heading=Label.new();heading.text="原蛋货目 · 真实已赚灵石";heading.add_theme_font_size_override("font_size",20);heading.add_theme_color_override("font_color",INK);base.add_child(heading)
+	var top=HBoxContainer.new();base.add_child(top)
+	var heading=Label.new();heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL;heading.text="原蛋货目 · 真实已赚灵石";heading.add_theme_font_size_override("font_size",20);heading.add_theme_color_override("font_color",INK);top.add_child(heading)
+	var check_rows=button(top,"本机全目录 · 查缺项",open_audit);check_rows.name="EggOfferCheck";check_rows.size_flags_horizontal=Control.SIZE_SHRINK_END
 	balance=Label.new();balance.add_theme_color_override("font_color",INK);base.add_child(balance)
 	selection=ItemList.new();selection.name="DirectEggChoices";selection.size_flags_vertical=Control.SIZE_EXPAND_FILL;selection.fixed_icon_size=Vector2i(48,48);selection.max_columns=2;selection.same_column_width=true
 	selection.add_theme_stylebox_override("panel",box(Color("#fff2d5")));selection.add_theme_color_override("font_color",INK);base.add_child(selection)
@@ -73,3 +76,8 @@ func commit_choice()->void:
 	var result=writer.call(q.profile.duplicate(true))
 	if not result is Dictionary or result.get("ok")!=true:refresh("保存失败；实际灵石、蛋库存与收据均未改。");return
 	var e=str(quote.egg);profile.clear();profile.merge(q.profile,true);quote={};refresh(q.message);purchased.emit(q.message,e)
+
+func open_audit():
+	if model==null or is_instance_valid(audit_popup):return
+	model=Packs.source(model.root,model.births,true)
+	var child=load("res://app/egg_offer_audit_window.gd").new();audit_popup=child;add_child(child);child.open(model)

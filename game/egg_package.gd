@@ -73,7 +73,9 @@ func disabled_reason(e:String)->String:
 static func n(v,lo:int=0,hi:int=MAX)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func digest(b:PackedByteArray)->String:
-	var h=HashingContext.new();h.start(HashingContext.HASH_SHA256);h.update(b);return h.finish().hex_encode()
+	var h=HashingContext.new();h.start(HashingContext.HASH_SHA256)
+	if not b.is_empty():h.update(b)
+	return h.finish().hex_encode()
 func read(db,rel:String,cap:int)->PackedByteArray:
 	var b=Role._read(db,rel,cap);var path=db._safe_file(Array(rel.split("/")))
 	files[rel]={"path":path,"size":b.size(),"sha":digest(b),"mtime":FileAccess.get_modified_time(path) if path!="" else 0}
@@ -202,10 +204,14 @@ func prepare(path:String,ledger)->bool:
 		direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
 	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty())
 static func face_path(text:String,look:String)->String:
-	var active=false;var rel=""
+	var active=false;var rel="";var seen=false
 	for line in text.split("\n",false):
 		var t=line.strip_edges().to_lower()
-		if t.begins_with("["):active=t=="[face"+look+"]";continue
+		if t.begins_with("["):
+			active=t=="[face"+look+"]"
+			if active and seen:return ""
+			if active:seen=true
+			continue
 		if active and t.begins_with("frame0="):
 			if rel!="":return ""
 			rel=t.trim_prefix("frame0=").replace("\\","/")

@@ -374,6 +374,8 @@
       "base": "quality_policy.json", "file": "equipment_quality.local.json",
       "fields": {
         "enabled": {"type":"bool","label":"开放本机品质改良","source":"单机开关；不撤销已有装备。"},
+        "blood_enabled": {"type":"bool","label":"使用血脂石改良品质","source":"原材料用途明确，只有已核可玩装备边开放。"},
+        "blood_success_bp": {"type":"int","min":1,"max":9999,"label":"血脂石改良概率（万分）","source":"原官网装备品质改良45%；设置为本机覆盖，不影响白碧石必成。"},
         "stone_silver": {"type":"int","min":1,"max":1000000,"label":"白碧石本机采购单价","source":"离线采购结算使用实战所得银两，非原灵石兑换价。"}
       }
     },
@@ -2334,6 +2336,10 @@
         "fees.300028":{"type":"int","min":0,"max":1000000,"label":"凶兽啸天本机传习银"}
       }
     },
+    "map_scene_effects":{"base":"map_scene_effects.json","file":"map_scene_effects.local.json","fields":{
+      "mode":{"type":"enum","choices":["off","calibrated_only","preview_cave"],"label":"原地图场景特效定位模式","source":"默认必须有用户本地两点标定；preview_cave只对已核哈希的古洞用投影候选偏移，不代表原服画面对点。"},
+      "loop":{"type":"bool","label":"场景特效按本机时钟循环","source":"关则播完停末帧，原时钟、循环/深度顺序及投影尚无原服对照。"}
+    }},
     "map_cover_registration":{"base":"map_cover_registration.json","file":"map_cover_registration.local.json","fields":{
       "enabled":{"type":"bool","label":"原景片与底图对位校准","source":"仅两幅实证能与同版地表匹配的古洞覆盖图；用户本机像素误差也实际下降才使用+16。无效参数/证据不足保留原渲染，不动网格或单位。"}
     }},
@@ -2352,10 +2358,11 @@
       "base":"school_coop_ranks_policy.json","file":"school_coop_ranks.local.json",
       "complete_nested":["pricing"],
       "fields":{
-        "enabled":{"type":"bool","label":"开放已核驭兽、百影、饮血连续升阶"},
+        "enabled":{"type":"bool","label":"开放已核驭兽、暗影、百影、饮血连续升阶"},
         "pricing.100007":{"type":"int_pair","min":0,"max":50000,"label":"驭兽II阶本机银及逐阶加价"},
         "pricing.600007":{"type":"int_pair","min":0,"max":50000,"label":"百影II阶本机银及逐阶加价"},
-        "pricing.600003":{"type":"int_pair","min":0,"max":50000,"label":"饮血II阶本机银及逐阶加价"}
+        "pricing.600003":{"type":"int_pair","min":0,"max":50000,"label":"饮血II阶本机银及逐阶加价"},
+        "pricing.500052":{"type":"int_pair","min":0,"max":50000,"label":"暗影噬魂II阶本机银及逐阶加价"}
       }
     },
     "school_healing_ranks": {

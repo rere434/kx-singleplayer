@@ -16,6 +16,8 @@ var counts:Array=[]
 var source_box:Button
 var target_box:Button
 var gem_box:Button
+var blood_btn:Button
+var blood=false
 var buy_btn:Button
 var mend_btn:Button
 var confirm:Button
@@ -36,8 +38,8 @@ func label_at(parent:Control,s:String,x,y,w,h,fs:=13)->Label:
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return l
 func btn_at(parent:Control,s:String,cb:Callable,x,y,w,h)->Button:
 	var b=art.action(parent,s,cb);art.pos(b,x,y,w,h);return b
-func setup(p:Dictionary,source:String,facts)->void:
-	name="QualitySmith";profile=p;system.setup(facts)
+func setup(p:Dictionary,source:String,facts,shared_socket=null)->void:
+	name="QualitySmith";profile=p;system.setup(facts,shared_socket)
 	art.resolver.root_path=source
 	art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_vertical=SIZE_EXPAND_FILL;size_flags_horizontal=SIZE_EXPAND_FILL
@@ -63,6 +65,7 @@ func setup(p:Dictionary,source:String,facts)->void:
 	var pn=HBoxContainer.new();bag.add_child(pn);art.pos(pn,164,265,172,29)
 	prev=art.action(pn,"‹",turn.bind(-1));page_text=art.txt(pn,"",13,Color("#452d11"));next=art.action(pn,"›",turn.bind(1))
 	var controls=HBoxContainer.new();controls.alignment=BoxContainer.ALIGNMENT_CENTER;add_child(controls)
+	blood_btn=art.action(controls,"改用血脂石",toggle_blood)
 	buy_btn=art.action(controls,"采购白碧石",request.bind("buy"))
 	confirm=art.action(controls,"确认",accept);cancel=art.action(controls,"取消确认",discard)
 	quote_text=art.txt(self,"",15,Color("#ffdb9a"));quote_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;quote_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -80,6 +83,9 @@ func set_item(b:Button,id:String,txt:String):
 	b.icon=art.icon(id) if id!="" else null
 	b.expand_icon=true;b.text=txt if b.icon==null else "";b.tooltip_text=txt
 	art.slotstyle(b,false);b.add_theme_font_size_override("font_size",13)
+func toggle_blood():
+	if token!=0:return
+	blood=not blood;refresh()
 func refresh():
 	var f=system.facts
 	ids=profile.get("inventory",{}).keys().filter(func(k):return k is String and Gear.owned(profile,k))
@@ -92,9 +98,13 @@ func refresh():
 	var target=f.target(chosen)
 	set_item(source_box,chosen,f.label(chosen) if chosen!="" else "放入装备")
 	set_item(target_box,target,f.label(target) if target!="" else "改良预览")
-	set_item(gem_box,Facts.STONE if profile.inventory.get(Facts.STONE,0)>0 else "","白碧石")
+	var mat=system.Addition.BLOOD if blood else Facts.STONE
+	set_item(gem_box,mat if profile.inventory.get(mat,0)>0 else "","血脂石" if blood else "白碧石")
 	gem_text.text="白碧石 ×%d\n耗 1 枚，必成"%int(profile.inventory.get(Facts.STONE,0))
-	var ready=system.preview(profile,"mend",chosen)
+	blood_btn.visible=system.policy.get("blood_enabled",false) and system.blood_source();blood_btn.disabled=token!=0
+	blood_btn.text="改用白碧石（必成）" if blood else "改用血脂石（概率）"
+	if blood:gem_text.text="血脂石 ×%d\n耗1枚，%.2f%%"%[maxi(0,system.blood_stock(profile)),int(system.policy.get("blood_success_bp",0))/100.0]
+	var ready=system.preview(profile,"blood_mend" if blood else "mend",chosen)
 	var buyable=system.preview(profile,"buy")
 	buy_btn.text="单机采购白碧石 · %s两"%str(system.policy.get("stone_silver","—"));buy_btn.disabled=token!=0 or not buyable.ok;buy_btn.tooltip_text=buyable.message
 	mend_btn.disabled=token!=0 or not ready.ok;source_box.disabled=chosen==""
@@ -106,7 +116,7 @@ func refresh():
 	else:detail.text="同等级升一品，不会升装备等级。普通饰品、防具和白品武器可到对应货架购买；主手需已佩戴且有原品质/身份/动作依据。白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
 func request(op:String):
 	if token!=0:return
-	var q=system.quote(profile,op,chosen)
+	var q=system.quote(profile,"blood_mend" if op=="mend" and blood else op,chosen)
 	if q.ok:token=q.token
 	status.text=q.message if not q.ok else "";refresh()
 func discard():
@@ -114,5 +124,5 @@ func discard():
 func accept():
 	var receipt=token;token=0
 	var q=system.commit(profile,receipt,persist_profile)
-	if q.ok and q.code=="mend":chosen=q.id
+	if q.ok and q.code in ["mend","blood_mend"]:chosen=q.id
 	status.text=q.message;refresh()

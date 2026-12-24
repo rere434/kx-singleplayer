@@ -28,6 +28,7 @@ __pycache__/
 *.bmap
 *.pul
 *.scene
+*.msk
 *.ani
 *.gz
 *.tsv

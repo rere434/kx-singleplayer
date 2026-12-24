@@ -207,9 +207,31 @@ def bake(root,extra,cache,signature,skills,portable,recipes):
         try:lk.unlink()
         except FileNotFoundError:pass
 
+def prepare_scene_effects(root,cache,maps,portable=False):
+    # Independent optional scene art: a missing map group cannot prevent
+    # ordinary combat or resource preparation. No automatic network/install.
+    cmd=[sys.executable,'-B',str(HERE/'scene_prepare.py'),'--root',str(root),'--cache',str(cache)]
+    if maps:cmd.extend(['--maps',*maps])
+    if portable:cmd.append('--portable')
+    try:
+        r=subprocess.run(cmd,check=False)
+        if r.returncode:return {'state':'unavailable','exit_code':r.returncode,'cache':str(cache)}
+        report=js(cache/'scene_effects.json')
+        if report.get('schema')!='kx.local.scene-effects/1':raise ValueError('invalid independent scene cache')
+        return {'state':'prepared','cache':str(cache),'coverage':report['coverage']}
+    except (OSError,ValueError,KeyError) as e:return {'state':'unavailable','error':str(e),'cache':str(cache)}
+
 def main(argv=None):
     args=list(sys.argv[1:] if argv is None else argv)
     # Use argparse of the independent read-only route, never fall through to the writer.
+    if '--city-buildings' in args:
+        import city_buildings
+        args.remove('--city-buildings')
+        return city_buildings.main(args)
+    if '--scene-parts' in args:
+        import scene_parts
+        args.remove('--scene-parts')
+        return scene_parts.main(args)
     if '--compare-tree' in args:
         import compare_resource_tree
         args.remove('--compare-tree')
@@ -227,6 +249,8 @@ def main(argv=None):
     ap.add_argument('--codex',action='append',help='可选：本机宝典 xlsx、CSV合集zip或目录；两份可重复传 --codex')
     ap.add_argument('--reviewed-bridges',action='store_true',help='明确使用已人工多源核对的魔灯宝典桥，须同时指定 --codex；默认关闭')
     ap.add_argument('--doctor',action='store_true',help='只读开局体检：显示可尝试的地图、普通斗法、角色和技能缓存；不写索引、不生成素材')
+    ap.add_argument('--city-buildings',action='store_true',help='只查原建筑外观、方向、内景依赖；独立 --city-buildings --help')
+    ap.add_argument('--scene-parts',action='store_true',help='只读建筑/场景部件、ANI、MSK与本机可选像素核对；独立 --scene-parts --help')
     ap.add_argument('--compare-tree',action='store_true',help='只查目标树与本机各份素材文件名和大小；单独使用 --compare-tree --help')
     ap.add_argument('--playcheck',action='store_true',help='可选原生读图到战斗体检；用 --playcheck --help 查看独立的只读参数')
     ap.add_argument('--check-only',action='store_true',help='只生成盘点报告，不更改游戏设置/特效缓存')
@@ -234,6 +258,9 @@ def main(argv=None):
     ap.add_argument('--fx-cache','--cache',dest='fx_cache',help='自定义本地独立特效缓存；默认 KX_FX_CACHE 或 user://kx_fx')
     ap.add_argument('--skills',nargs='+',help='只生成列出的技能ID（必须选独立 --fx-cache）')
     ap.add_argument('--portable',action='store_true',help='使用纯 NumPy 光栅器；Windows 默认')
+    ap.add_argument('--scene-effects',action='store_true',help='同时准备可确切绑定的原DMAP景物组，独立于战斗特效')
+    ap.add_argument('--scene-cache',help='独立地图景物缓存目录，默认 KX_SCENE_FX_CACHE 或 user://kx_scene_fx')
+    ap.add_argument('--scene-maps',nargs='+',help='指定原地图ID（需 --scene-effects）')
     ap.add_argument('--force-index',action='store_true',help='忽略索引缓存，重新读取')
     a=ap.parse_args(argv)
     try:
@@ -241,7 +268,7 @@ def main(argv=None):
         name=a.root or a.source or (select_folder() if a.pick else '')
         if not name:raise ValueError('未选资源目录。用法：Prepare-Local.cmd "D:\\KXClient" ["D:\\补充目录"]')
         if a.doctor:
-            if a.check_only or a.extra or a.supplement or a.codex or a.reviewed_bridges or a.skills or a.data_dir or a.portable or a.force_index:
+            if a.check_only or a.extra or a.supplement or a.codex or a.reviewed_bridges or a.skills or a.data_dir or a.portable or a.force_index or a.scene_effects or a.scene_cache or a.scene_maps:
                 raise ValueError('--doctor 只接受资源根和可选 --fx-cache；它不写索引、补充素材或设置。')
             report=preflight_local.examine(name,preflight_local.DEFAULT_MAPS,a.fx_cache)
             for f in report['player_start']:say(f['feature']+'：'+f['state']+'。'+f['action'])
@@ -249,6 +276,8 @@ def main(argv=None):
             emit(report)
             return report['exit_code']
         if a.skills and (not a.fx_cache or not all(s.isdecimal() for s in a.skills)):raise ValueError('--skills 需数字ID和单独的 --fx-cache，避免覆盖默认全量。')
+        if (a.scene_cache or a.scene_maps) and not a.scene_effects:raise ValueError('--scene-cache / --scene-maps 需 --scene-effects')
+        if a.scene_effects and a.check_only:raise ValueError('--scene-effects 会写独立本地缓存，不能与 --check-only 同时使用')
         root=ab(name)
         books=[ab(x) for x in (a.codex or [])]
         if a.reviewed_bridges and (not books or a.check_only):raise ValueError('--reviewed-bridges 只适用明确的宝典正式导入；先用 import_codex.py --preview-reviewed 只读预览。')
@@ -261,6 +290,11 @@ def main(argv=None):
         data=ab(a.data_dir) if a.data_dir else ab(default_data_dir())
         cache=ab(a.fx_cache or os.environ.get('KX_FX_CACHE') or data/'kx_fx')
         out=data/'kx_catalog'
+        scene_cache=None
+        if a.scene_effects:
+            scene_cache=ab(a.scene_cache or os.environ.get('KX_SCENE_FX_CACHE') or data/'kx_scene_fx')
+            no_source_writes([scene_cache],[root]+([extra] if extra else [])+books)
+            if overlaps(scene_cache,cache) or overlaps(scene_cache,out) or scene_cache==data:raise ValueError('地图景物缓存、战斗缓存、索引和游戏数据根须分开')
         no_source_writes([cache,data,out],[root]+([extra] if extra else [])+books)
         if books and not (HERE/'import_codex.py').is_file():raise ValueError('未找到 tools/import_codex.py；请使用含宝典导入工具的版本，现有宝典未变。')
         if overlaps(out,cache) or data==cache:raise ValueError('特效缓存目录须独立，不能覆盖索引或数据根目录')
@@ -290,6 +324,9 @@ def main(argv=None):
             if cr.returncode:raise ValueError('宝典导入失败（'+str(cr.returncode)+'）；原宝典不被替换。')
             high['codex_cache']=str(data/'kx_codex')
         mode,m=bake(root,ef,cache,sig,a.skills,a.portable,recipes)
+        if scene_cache is not None:
+            say('准备独立的原地图景物缓存；不足组保持不显示。')
+            high['scene_effects']=prepare_scene_effects(root,scene_cache,a.scene_maps,a.portable)
         # Publish settings only after a successful preparation. Never touch the save slot.
         cfg=data/'connection.json'
         prior=js(cfg) if cfg.is_file() else {}

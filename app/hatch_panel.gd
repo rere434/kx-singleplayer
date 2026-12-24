@@ -121,7 +121,7 @@ func build():
 	var content=VBoxContainer.new();content.size_flags_horizontal=SIZE_EXPAND_FILL;sc.add_child(content)
 	counts=lbl(content,"正在核原物种和蛋物品",13)
 	source_label=lbl(content,"原表证据",13)
-	lbl(content,"原版可以批量孵化、赠送、轮回及按系筛选。本机只有1个孵化位，未复刻这些功能；价格及等待时长为单机规则，非原服定价。缺原件保留已购蛋，无联网、无灵石交易。",13,DIM)
+	lbl(content,"原版可以批量孵化、赠送、轮回及按系筛选。本机只有1个孵化位，未复刻这些功能；价格及等待时长为单机规则，非原服定价。缺原件会保留已购蛋。原灵石购蛋只用本机已赚灵石，不联网。",13,DIM)
 	scan_btn=btn(details,"重新检查资料",rescan);scan_btn.name="HatchRescan"
 	details_view.hide()
 func open_direct()->void:

@@ -39,6 +39,6 @@ func run():
 			w._cover_strips.step(span*1.01);var next=a.sprite.texture
 			w._cover_strips.step(span*(a.strip.size()+.01));var again=a.sprite.texture
 			anim.append({"count":a.strip.size(),"period":a.period,"changes":start!=next,"wraps":start==again})
-		report[id]={"ready":true,"objects_status":objects.status,"declared":objects.declared,"typed_records":objects.parsed,"unknown":objects.unknown_type,"invalid":objects.invalid,"cover_placements":objects.covers.size(),"cover_first_on_disk":w._m.objects_found,"runtime_sprites_with_exact_bindings":draws.size(),"render":w._cover_strips.audit.duplicate(),"animation":anim,"first_examples":examples,"type19_placements":objects.effects.size(),"type19_keys":fx,"type19_rendered":0}
+		report[id]={"ready":true,"objects_status":objects.status,"declared":objects.declared,"typed_records":objects.parsed,"unknown":objects.unknown_type,"invalid":objects.invalid,"cover_placements":objects.covers.size(),"cover_first_on_disk":w._m.objects_found,"runtime_sprites_with_exact_bindings":draws.size(),"render":w._cover_strips.audit.duplicate(),"animation":anim,"first_examples":examples,"type19_placements":objects.effects.size(),"type19_keys":fx,"type19_records":objects.effects,"type19_rendered":w._scene_fx.audit.get("shown",0),"type19_audit":w._scene_fx.audit.duplicate(true)}
 	w.free();await process_frame
 	print("MAP_OBJECTS ",JSON.stringify(report));quit(0)

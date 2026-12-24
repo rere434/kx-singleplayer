@@ -935,11 +935,10 @@ func play_events(events:Array)->void:
 			if not exact_grade and fx_rank==2 and e.get("presentation_rank")==1 and sk_fx.describe(s,2).is_empty():fx_rank=1
 			var missing_rank=fx_rank>=3 and not preload("res://game/penglai_upper.gd").cache_matches(e,sk_fx.describe(s,fx_rank))
 			if e.has("source_route"):
-				var rank_checker=preload("res://game/martial_ranks.gd");fx_rank=int(e.get("rank",1))
-				var route=sk_fx.describe(s,fx_rank)
-				# Absent exact-key cache may use explicitly source-identical presentation; malformed data never falls back.
-				if route.is_empty() and not exact_grade:fx_rank=1;route=sk_fx.describe(s,1)
-				missing_rank=not rank_checker.exact_route(e.source_route,route)
+				var rank_checker=preload("res://game/martial_ranks.gd")
+				var chosen_route=SecondarySchool.choose_route_grade(s,int(e.get("rank",1)),exact_grade,sk_fx.describe)
+				fx_rank=chosen_route.rank
+				missing_rank=not rank_checker.exact_route(e.source_route,chosen_route.route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
 			if (SecondarySchool.CAP_STATUS.has(s) or s in ["200640","400027","400001"]) and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
