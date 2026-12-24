@@ -91,6 +91,28 @@
       "reviewed": true,
       "content_sha": "a62ccc248fd262f03ed6066c7531222eb5916015859e8f2c1acbaa861fba2ab3",
       "note": "原表目标、起终点和正文供给方式已复核；现场介绍按本机规则，不写4979原服旗标。"
+    },
+    {
+      "id": "3561",
+      "title": "古洞山泉有时枯",
+      "book": "Questinfo.dat",
+      "start": "[洞外仙 4160 2080 103 166]",
+      "end": "[洞外仙 4160 2080 103 166]",
+      "kind": "waypoint_swap",
+      "objective": "前往[map 西栖潭 2080 174 148]使用无尽水桶（空），获得无尽水桶（满）[chk_item 1 2011209 1]",
+      "waypoint": "[map 西栖潭 2080 174 148]",
+      "previous": "3546",
+      "item": "2011208",
+      "item_name": "无尽水桶（空）",
+      "result_item": "2011209",
+      "result_name": "无尽水桶（满）",
+      "use_action": "9200000",
+      "supply": "npc_grant",
+      "reviewed": true,
+      "content_sha": "e7d3053c873636b221a0d382989acc3b1fea725309afb7bfe584f99048401815",
+      "note": "原任务明确空桶到原水塘装满、向原NPC交付。这里只实现有限本机交换，不运行原uIDAction。原前序3546不可复原时允许独立本机开章。",
+      "allow_same_domain": true,
+      "local_entry_predecessor": true
     }
   ]
 }

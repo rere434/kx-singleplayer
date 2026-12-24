@@ -4,6 +4,7 @@ extends VBoxContainer
 signal claimed(id:String)
 const Hatch=preload("res://game/egg_hatch.gd")
 var service=Hatch.new()
+var fusion_values:Dictionary={} # actual effective host rules; no fallback guess for guests
 var loaded=false
 var quote_data={}
 var buy_btn:Button
@@ -132,6 +133,7 @@ func open_family()->void:
 	w.changed.connect(func(message):
 		service.native=Hatch.Packs.source(service.panel_root,service.ledger)
 		quote_data={};refresh();feedback.text=message)
+	w.fusion_values=fusion_values
 	w.open(service.profile,service.panel_root,service.ledger,service.writer)
 func open_direct()->void:
 	if not loaded or service.panel_loading or not service.writer.is_valid() or service.ledger==null or is_instance_valid(direct_popup):return

@@ -35,6 +35,21 @@ for sid,(lasting,periodic) in GRADED_STATUS.items():
  for grade,turns in enumerate((3,)*12 if sid in ("400001","200115","300072") else (2,2,2,2,2,2,2,3,3,3,3,3) if sid=="300067" else (3,3,3,4,4,4,5,5,5,5,5,5) if sid=="300042" else (2,2,2,2,2,2,3,3,3,3,3,3) if sid=="500006" else GRADE_TURNS,1):
   key=sid if grade==1 else f'{sid}:{grade}'
   STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,periodic,str(turns))
+# Exact original Shura control status rows by ordinary grade. Lockstone
+# uses NULL for all twelve, unlike the other authentic petrify skill.
+CONTROL_GRADE_TURNS=(2,2,2,3,3,3,4,4,4,4,4,4)
+CONTROL_RANKS={
+ '300026':('magic300526_statuslast',GRADE_TURNS),
+ '300526':('magic300526_statuslast',CONTROL_GRADE_TURNS),
+ '300027':('magic_300027_sta',CONTROL_GRADE_TURNS),
+ '300028':('magic_300028_sta',CONTROL_GRADE_TURNS),
+ '300075':('magic_300028_sta',(3,3,3,4,4,4,5,5,5,5,5,5)),
+ '300076':('NULL',(3,3,3,4,4,4,5,5,5,5,5,5)),
+}
+for sid,(lasting,seq) in CONTROL_RANKS.items():
+ for grade,turn in enumerate(seq,1):
+  key=sid if grade==1 else f'{sid}:{grade}'
+  STATUS_SPECS[key]=(f'{sid}{grade:02d}',lasting,'NULL',str(turn))
 # Trap status/event source rows are independent of the grid-trap recipe.
 # Preserve the actual nine grades; never add a made-up NULL resource.
 for sid,lasting,periodic,turns in (

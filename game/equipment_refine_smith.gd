@@ -136,4 +136,7 @@ static func active_bonus(p:Dictionary,b)->Dictionary:
 		var id=pair[0];var row=pair[1];var r=a.pieces.get(id,{}).get("refine",{})
 		if r.is_empty() or row.is_empty() or not b.refine_source.piece_ok(id,r) or not State.usable(p,id,row) or not State.number(p.inventory.get(id),1,999999) or int(p.level)<int(row.get("level",row.get("usRequiredLevel",100000))):continue
 		out[r.stat]+=int(r.value)
+	for pair in preload("res://game/paired_reserve.gd").pairs(p,b.catalog.items):
+		var v=pair[0].get("mark",{}).get("refine",{})
+		if not v.is_empty() and b.refine_source.piece_ok(pair[0].id,v):out[v.stat]+=int(v.value)
 	return out

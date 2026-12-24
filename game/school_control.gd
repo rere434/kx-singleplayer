@@ -82,7 +82,7 @@ func load_control(m)->Array:
 static func state(u:Dictionary,id:String)->Dictionary:
 	var states=u.get(KEY,{})
 	var r=states.get(id,{}) if states is Dictionary else {}
-	return r if r is Dictionary and int(r.get("turns",0))>0 else {}
+	return r if r is Dictionary and int(r.get("turns",0))>0 and proof_for_receiver(r,u) else {}
 static func clear_one(u:Dictionary,id:String):
 	var d=u.get(KEY,{})
 	if d is Dictionary:
@@ -90,49 +90,51 @@ static func clear_one(u:Dictionary,id:String):
 		if d.is_empty():u.erase(KEY)
 static func clear(u:Dictionary):
 	u.erase(KEY)
-	if u.get("shura_sleep_id")=="300026":
-		for k in ["shura_sleep","shura_sleep_id","shura_escape_pct","shura_wake_on_damage"]:u.erase(k)
+	clear_sleep(u)
 static func susceptible_pct(u:Dictionary,sk:Dictionary)->int:
 	# Do not confuse the source of a sprite with owned-pet classification.
 	# Verified wild encounters explicitly mark their original monster rows.
-	var wild=u.get("original_monster_target",false)==true and u.get("side")=="enemy" and str(u.get("source_pet_id",""))==""
+	var wild=wild_target(u)
 	return int(sk.monster_pct if wild else sk.person_pct)
 static func resist_pct(u:Dictionary,id:String)->int:
 	return Resist.native_pct(u,family(id))
 static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk:Dictionary):
 	var kind=family(id)
 	if kind=="":return
-	var picks=[target]
+	var picks=[target];var tier=int(sk.get("rank",1))
 	for uid in legal:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
+	if not e.is_empty() and e[-1].get("kind")=="cast" and e[-1].get("actor")==u.id and e[-1].get("skill")==id:
+		e[-1].merge(control_actor_proof(u,tier),true);e[-1].merge({"control_targets":picks.duplicate(),"target_count":picks.size(),"target_body":str(sim.units[target].get("source_appearance",""))},true)
 	for uid in picks:
 		var v=sim.units[uid];var pct=susceptible_pct(v,sk)
 		var roll=sim.rng.randf()
 		if pct<100 and roll>=pct*.01:
-			sim._ev(e,"resist",u.id,uid,id);e[-1].reason="原中招判定未成功";e[-1].chance_pct=pct;continue
-		# Native initial probability already succeeded. Exactly one common
-		# Core+QA resistance draw (or native-only fallback on old builds).
+			sim._ev(e,"resist",u.id,uid,id);e[-1].reason="原中招判定未成功";attempt_meta(e[-1],u,v,sk,pct);continue
 		if Resist.resists(sim,e,u,v,id,kind):
-			e[-1].chance_pct=pct;continue
+			attempt_meta(e[-1],u,v,sk,pct);continue
 		var old_id=family_id(v,kind);var changed=old_id=="" or sk.refresh
 		if changed:
 			for other in ALL_CONTROL_IDS:
 				if family(other)==kind:clear_one(v,other)
 			if not v.has(KEY):v[KEY]={}
-			v[KEY][id]={"turns":int(sk.turns),"escape_pct":int(sk.escape_pct),"confusion_scope":str(sk.confusion_scope),"include_self":bool(sk.include_self),"rank":int(sk.get("rank",1)),"source_id":str(u.id),"source_body":str(u.get("source_appearance",""))}
-		var active=family_id(v,kind)
-		sim._ev(e,kind,u.id,uid,id,int(state(v,active).turns))
-		e[-1].chance_pct=pct;e[-1].refreshed=changed
-		if id not in CONTROL_IDS or active!=id:e[-1].merge({"active_skill":active,"rank":int(sk.get("rank",1)),"source_body":str(u.get("source_appearance",""))})
+			var row={"turns":int(sk.turns),"escape_pct":int(sk.escape_pct),"confusion_scope":str(sk.confusion_scope),"include_self":bool(sk.include_self)}
+			row.merge(control_state_proof(u,v,id,sk),true);v[KEY][id]=row
+		var active=family_id(v,kind);var actual=state(v,active)
+		sim._ev(e,kind,u.id,uid,id,int(actual.turns))
+		var proof=actual.duplicate(true);proof.erase("turns");proof.erase("escape_pct");proof.erase("confusion_scope");proof.erase("include_self")
+		applied_meta(e[-1],proof,active,tier,changed,pct)
 
 static func advance_control(sim,e:Array,u:Dictionary)->Dictionary:
 	var active={}
 	for id in ALL_CONTROL_IDS:
 		var r=state(u,id)
-		if r.is_empty():continue
+		if r.is_empty():
+			if u.get(KEY,{}) is Dictionary and u.get(KEY,{}).has(id):clear_one(u,id)
+			continue
 		var roll=sim.rng.randf()
 		if int(r.escape_pct)>=100 or roll<float(r.escape_pct)*.01:
-			clear_one(u,id);sim._ev(e,"resist",u.id,u.id,id);e[-1].reason="挣脱";continue
+			clear_one(u,id);sim._ev(e,"resist",u.id,u.id,id);e[-1].reason="挣脱";e[-1].rank=int(r.get("rank",1));e[-1].active_skill=id;continue
 		active[id]=r.duplicate(true);r.turns=int(r.turns)-1
 		if r.turns<=0:clear_one(u,id)
 	return active
@@ -150,6 +152,7 @@ static func forced_attack(sim,e:Array,u:Dictionary,r:Dictionary,spell:String=CON
 		sim._ev(e,"skip",u.id,u.id,spell);return
 	var k=str(choices[sim.rng.randi_range(0,choices.size()-1)])
 	var v=sim.units[k];sim._ev(e,"confusion_attack",u.id,v.id,spell)
+	e[-1].merge({"rank":int(r.get("rank",1)),"active_skill":spell,"status_source_id":str(r.get("source_id","")),"status_source_body":str(r.get("source_body",""))},true)
 	var first=e.size()
 	sim._apply(e,u,v,"attack",sim._damage(u,v,1.))
 	for i in range(first,e.size()):

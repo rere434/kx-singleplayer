@@ -35,6 +35,14 @@ def main():
   controls=['30002601\tMagic300526_StatusLast\tNULL\t2\n','30052601\tMagic300526_StatusLast\tNULL\t2\n','30007501\tmagic_300028_sta\tNULL\t3\n','30007601\tNULL\tNULL\t3\n']
   put(ROWS+controls)
   assert status_dependencies(root,{'300026','300075','300076','300526'})=={'300026':['magic300526_statuslast'],'300526':['magic300526_statuslast'],'300075':['magic_300028_sta'],'300076':[]}
+  families={'300026':('magic300526_statuslast',[2,2,2,3,3,4,4,5,5,5,5,5]),'300526':('magic300526_statuslast',[2]*3+[3]*3+[4]*6),'300027':('magic_300027_sta',[2]*3+[3]*3+[4]*6),'300028':('magic_300028_sta',[2]*3+[3]*3+[4]*6),'300075':('magic_300028_sta',[3]*3+[4]*3+[5]*6),'300076':('NULL',[3]*3+[4]*3+[5]*6)}
+  control_ranks=[f'{sid}{i:02d}\t{group}\tNULL\t{turn}\n' for sid,(group,seq) in families.items() for i,turn in enumerate(seq,1)]
+  put(control_ranks)
+  matched=status_dependencies(root,set(families))
+  assert len(matched)==72 and all(matched[sid if i==1 else sid+':'+str(i)]==([group] if group!='NULL' else []) for sid,(group,seq) in families.items() for i in range(1,13))
+  put([r.replace('30007612\tNULL','30007612\tmagic_300027_sta').replace('30002606\tmagic300526_statuslast\tNULL\t4','30002606\tmagic300526_statuslast\tNULL\t3') for r in control_ranks]+[control_ranks[12]])
+  matched=status_dependencies(root,set(families))
+  assert len(matched)==69 and not {'300076:12','300026:6','300526'}.intersection(matched)
   put(controls+[controls[3]])
   assert '300076' not in status_dependencies(root,set())
   put([controls[3].replace('NULL','magic_300027_sta',1)])

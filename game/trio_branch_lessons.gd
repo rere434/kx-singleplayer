@@ -140,45 +140,80 @@ func unchanged(m)->bool:
 # Isolated effect handling: unlike the existing pet sleep field, this local
 # curse owns its original 2-turn contract, optional escape, and refresh rules.
 # Damage wakeup is a local choice and does not alter old pet control.
+# Wild probability requires a real source monster-table type, a non-owned
+# hostile individual, and the source-confirmed encounter marker. The
+# same monster-shaped sprite on an owned pet never grants wild odds.
+static func wild_target(u:Dictionary)->bool:
+	var kind=str(u.get("source_type",""))
+	return kind.is_valid_int() and int(kind)>0 and u.get("original_monster_target",false)==true and u.get("side")=="enemy" and str(u.get("source_pet_id",""))=="" and str(u.get("original_monster_type",kind))==kind
+static func control_actor_proof(u:Dictionary,tier:int)->Dictionary:
+	return {"rank":tier,"source_id":str(u.id),"source_body":str(u.get("source_appearance","")),"source_appearance":str(u.get("source_appearance","")),"source_pet_key":str(u.get("source_pet_id","")),"source_pet_uid":str(u.get("assist_uid",""))}
+static func control_state_proof(u:Dictionary,v:Dictionary,id:String,sk:Dictionary)->Dictionary:
+	var r=control_actor_proof(u,int(sk.get("rank",1)))
+	var group=str(sk.get("status_group",sk.get("source_status_group",sk.get("source_status","Magic300526_StatusLast" if id in ["300526","300026"] else "NULL"))))
+	if group in ["","NULL"]:group="NULL"
+	else:group=group.to_lower()
+	r.merge({"active_skill":id,"target_body":str(v.get("source_appearance","")),"target_seat":str(v.id),"status_group":group,"tick_group":"NULL"},true);return r
+static func proof_for_receiver(r:Dictionary,v:Dictionary)->bool:
+	return not r.has("target_body") or (r.get("target_body")==str(v.get("source_appearance","")) and r.get("target_seat")==str(v.get("id","")))
+static func sleep_state_proof(u:Dictionary)->Dictionary:
+	var r=u.get("shura_sleep_proof",{})
+	return r if r is Dictionary and int(u.get("shura_sleep",0))>0 and proof_for_receiver(r,u) else {}
+static func actual_sleep(u:Dictionary)->bool:
+	if int(u.get("shura_sleep",0))<=0:return false
+	var proof=u.get("shura_sleep_proof",{})
+	return proof is Dictionary and proof_for_receiver(proof,u)
+static func clear_sleep(u:Dictionary):
+	if u.has("shura_sleep"):u.shura_sleep=0
+	for key in ["shura_sleep_id","shura_escape_pct","shura_wake_on_damage","shura_sleep_proof"]:u.erase(key)
+static func attempt_meta(e:Dictionary,u:Dictionary,v:Dictionary,sk:Dictionary,pct:int):
+	var tier=int(sk.get("rank",1))
+	e.merge(control_actor_proof(u,tier),true)
+	e.merge({"attempt_rank":tier,"target_body":str(v.get("source_appearance","")),"chance_pct":pct},true)
+static func applied_meta(e:Dictionary,proof:Dictionary,id:String,tier:int,changed:bool,pct:int):
+	e.merge(proof,true)
+	e.merge({"active_skill":str(proof.get("active_skill",id)),"attempt_rank":tier,"refreshed":changed,"chance_pct":pct,"source_status_group":proof.get("status_group","NULL"),"source_event_group":proof.get("tick_group","NULL")},true)
 static func sleep_id(u:Dictionary)->String:
 	return "300026" if u.get("shura_sleep_id")=="300026" else "300526"
 static func apply_sleep(sim,e:Array,u:Dictionary,sk:Dictionary,target:String,legal:Array,id:String="300526"):
-	var picks=[target]
+	var picks=[target];var tier=int(sk.get("rank",1))
 	for uid in legal:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
+	if not e.is_empty() and e[-1].get("kind")=="cast" and e[-1].get("actor")==u.id and e[-1].get("skill")==id:
+		e[-1].merge(control_actor_proof(u,tier),true);e[-1].merge({"control_targets":picks.duplicate(),"target_count":picks.size(),"target_body":str(sim.units[target].get("source_appearance",""))},true)
 	for uid in picks:
 		var foe=sim.units[uid]
-		var monster=str(foe.get("source_appearance","")).begins_with("monster_") if id=="300526" else foe.get("original_monster_target",false)==true and foe.get("side")=="enemy" and str(foe.get("source_pet_id",""))==""
-		var pct=int(sk.monster_pct if monster else sk.person_pct)
+		var pct=int(sk.monster_pct if wild_target(foe) else sk.person_pct)
 		var roll=sim.rng.randf()
 		if pct<100 and roll>=pct*.01:
-			sim._ev(e,"resist",u.id,uid,id,0)
-			if id=="300026":e[-1].reason="原中招判定未成功";e[-1].chance_pct=pct
+			sim._ev(e,"resist",u.id,uid,id,0);e[-1].reason="原中招判定未成功";attempt_meta(e[-1],u,foe,sk,pct)
 			continue
 		if Resist.resists(sim,e,u,foe,id,"sleep"):
-			if id=="300026":e[-1].chance_pct=pct
-			continue
-		var changed=sk.sleep_refresh or int(foe.get("shura_sleep",0))<=0
+			attempt_meta(e[-1],u,foe,sk,pct);continue
+		var changed=sk.sleep_refresh or not actual_sleep(foe)
 		if changed:
-			# Two source spells share the same actual sleep family; latest
-			# successful permitted refresh replaces rather than stacks.
 			foe.shura_sleep=int(sk.turns);foe.shura_escape_pct=int(sk.sleep_escape_pct);foe.shura_wake_on_damage=bool(sk.sleep_wake_on_damage)
+			foe.shura_sleep_proof=control_state_proof(u,foe,id,sk)
 			if id=="300026":foe.shura_sleep_id=id
 			else:foe.erase("shura_sleep_id")
+		var active=sleep_id(foe);var proof=sleep_state_proof(foe)
 		sim._ev(e,"sleep",u.id,uid,id,int(foe.shura_sleep))
-		if id=="300026" or sleep_id(foe)!="300526":
-			e[-1].merge({"active_skill":sleep_id(foe),"refreshed":changed,"chance_pct":pct,"rank":1,"source_body":str(u.get("source_appearance",""))})
+		applied_meta(e[-1],proof,active,tier,changed,pct)
 
 # Called once when a *living* recipient reaches its own turn, including when
 # other status will skip it. No extra RNG draws for the previously existing skills.
 static func on_turn(sim,e:Array,u:Dictionary)->bool:
-	if int(u.get("shura_sleep",0))<=0:u.erase("shura_sleep_id");return false
+	if not actual_sleep(u):clear_sleep(u);return false
 	var escape=int(u.get("shura_escape_pct",0));var roll=sim.rng.randf()
 	if escape>=100 or roll<float(escape)*.01:
-		u.shura_sleep=0;sim._ev(e,"resist",u.id,u.id,sleep_id(u),0);u.erase("shura_sleep_id");e[-1].reason="挣脱";return false
+		var id=sleep_id(u);var proof=sleep_state_proof(u).duplicate(true)
+		sim._ev(e,"resist",u.id,u.id,id,0);e[-1].reason="挣脱";e[-1].rank=int(proof.get("rank",1));e[-1].active_skill=id
+		clear_sleep(u);return false
 	u.shura_sleep-=1
+	if u.shura_sleep<=0:clear_sleep(u)
 	return true
 
 static func on_damage(e:Array,u:Dictionary,v:Dictionary,sim,actual:int):
-	if actual>0 and int(v.get("hp",0))>0 and int(v.get("shura_sleep",0))>0 and v.get("shura_wake_on_damage",false):
-		v.shura_sleep=0;sim._ev(e,"resist",v.id,v.id,sleep_id(v),0);v.erase("shura_sleep_id");e[-1].reason="受伤惊醒"
+	if actual>0 and int(v.get("hp",0))>0 and actual_sleep(v) and v.get("shura_wake_on_damage",false):
+		var id=sleep_id(v);var proof=sleep_state_proof(v).duplicate(true)
+		sim._ev(e,"resist",v.id,v.id,id,0);e[-1].reason="受伤惊醒";e[-1].rank=int(proof.get("rank",1));e[-1].active_skill=id;clear_sleep(v)

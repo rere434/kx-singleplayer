@@ -90,10 +90,10 @@ def parse_shop(text):
         store={"shop":"Shop"+r["section"],"npc_id":id,"name":f.get("name",""),"type":"1","item_ids":ids}
         for sku in ids:known[sku].append(store)
     return known,all_seen,bad
-def read_items(src,wanted):
+def read_items(src,wanted,extra_fields=()):
     rel="ini/sdb_tsv/ItemType.tsv";p=choose(src.root,rel)
     if not p or not 0<p.stat().st_size<=128*1024*1024:raise ValueError("缺ItemType.tsv或超限")
-    digest=sha(p);found=collections.defaultdict(list);fields=("uID","szName","strTypeDesc",*PRICES)
+    digest=sha(p);found=collections.defaultdict(list);fields=("uID","szName","strTypeDesc",*PRICES,*extra_fields)
     with p.open(encoding="utf-8-sig",newline="",errors="strict") as f:
         rd=csv.DictReader(f,delimiter="\t",quoting=csv.QUOTE_NONE)
         if not rd.fieldnames or any(rd.fieldnames.count(k)!=1 for k in fields):raise ValueError("物品表关键字段缺失或重复")

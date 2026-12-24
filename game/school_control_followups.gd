@@ -95,7 +95,7 @@ func load_followups(m)->Array:
 	error="；".join(errors);return result
 static func condition_met(v:Dictionary,kind:String)->bool:
 	if int(v.hp)<=0:return false
-	if kind=="sleep":return int(v.get("sleep",0))>0 or int(v.get("shura_sleep",0))>0
+	if kind=="sleep":return int(v.get("sleep",0))>0 or actual_sleep(v)
 	if kind=="stone":return ControlState.family_id(v,"stone")!=""
 	return false
 static func strike(sim,e:Array,u:Dictionary,v:Dictionary,id:String,sk:Dictionary):

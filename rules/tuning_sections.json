@@ -2510,6 +2510,19 @@
         "fees.300042":{"type":"int","min":0,"max":1000000,"label":"血毒术本机传习银"}
       }
     },
+    "shura_control_ranks": {
+      "base":"shura_control_ranks.json","file":"shura_control_ranks.local.json","complete_nested":["pricing"],
+      "fields":{
+        "enabled":{"type":"bool","label":"开放三群三单控制术II至XII"},
+        "upper_conflict":{"type":"enum","choices":["inherit_existing","strict"],"label":"游魂持续／锁石法力冲突：沿用旧版本选择或严格止上阶"},
+        "pricing.300526":{"type":"int_pair","min":0,"max":50000,"label":"凶兽离魂II阶银两/每阶加价"},
+        "pricing.300027":{"type":"int_pair","min":0,"max":50000,"label":"凶兽封灵II阶银两/每阶加价"},
+        "pricing.300028":{"type":"int_pair","min":0,"max":50000,"label":"凶兽啸天II阶银两/每阶加价"},
+        "pricing.300026":{"type":"int_pair","min":0,"max":50000,"label":"游魂术II阶银两/每阶加价"},
+        "pricing.300076":{"type":"int_pair","min":0,"max":50000,"label":"锁石术II阶银两/每阶加价"},
+        "pricing.300075":{"type":"int_pair","min":0,"max":50000,"label":"天魔术II阶银两/每阶加价"}
+      }
+    },
     "zen_conditional_ranks": {
       "base":"zen_conditional_ranks.json","file":"zen_conditional_ranks.local.json","complete_nested":["pricing"],
       "fields":{

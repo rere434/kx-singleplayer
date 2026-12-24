@@ -6,6 +6,7 @@ const Base=preload("res://app/egg_direct_window.gd")
 const Service=preload("res://game/family_incubator.gd")
 const TONES=[Color("#eea577"),Color("#b69bdb"),Color("#8ebecb"),Color("#acd17a")]
 var model
+var fusion_values:Dictionary={}
 var hub=Service.new()
 var profile:Dictionary
 var writer:Callable

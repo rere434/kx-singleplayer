@@ -225,6 +225,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	for k in SecondarySchool.GRADED_STATUS:
 		var ref=graded_status.get(k+":1",{}).get("state",{})
 		if not ref.is_empty():control_refs[k]=ref
+		elif graded_status.get(k+":1",{}).get("null_state",false):null_status_verified[k]=true
 	if not root_path.is_empty() and not tex_flags.get("fallback",false):
 		scenery.music_ref=Scenery.music(root_path,str(scenery.get("id","")),bool(scenery.get("paired",false)))
 		if not scenery.music_ref.is_empty():_music_ok=sk_fx.audio.music(scenery.music_ref)
@@ -942,7 +943,7 @@ func play_events(events:Array)->void:
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
 			if (SecondarySchool.CAP_STATUS.has(s) or s in ["200640","400027","400001"]) and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
-			if s in SecondarySchool.NEW_CONTROL and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
+			if s in SecondarySchool.NEW_CONTROL and not e.has("rank"):missing_rank=true
 			if SecondarySchool.CONDITIONAL.has(s) and not e.has("rank"):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400027","400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
@@ -988,7 +989,7 @@ func play_events(events:Array)->void:
 					if code>0 and not _source_cast(a,code):source_motion=code
 				if SecondarySchool.NAMES.has(s):
 					p=SecondarySchool.plan(events,event_i,r.get("actions",{}),_chest,_foot,actor_sources,source_state)
-					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e)) and p.is_empty():missing_rank=true;fx_rank=-1
+					if (SecondarySchool.strict_shura_cast(s,e) or SecondarySchool.conditional_exact(e) or SecondarySchool.strict_control_cast(e)) and p.is_empty():missing_rank=true;fx_rank=-1
 					more_motions=_secondary_motion(a,p.get("motions",[]),int(flags[a].last_order))
 					if s in SecondarySchool.PET_CONTRIBUTION and not missing_rank and not p.get("effect_time",{}).is_empty():
 						# The original cast names the actual contributing main pet. Its
@@ -1005,7 +1006,8 @@ func play_events(events:Array)->void:
 				if (SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CONDITIONAL.has(s) or (SecondarySchool.CAP_STATUS.has(s) and SecondarySchool.CAP_SIGN[s]<0) or int(SecondarySchool.ATTR_SIGN.get(s,0))<0) and not missing_rank and int(r.get("actions",{}).get("bHasHit",0))==1:
 					var source_hit=int(r.actions.get("uHitAction",0))
 					if source_hit>0:
-						for idx in p.get("effect_time",{}):control_cues[idx]=source_hit
+						for idx in p.get("effect_time",{}):
+								if idx not in p.get("retained_indices",[]):control_cues[idx]=source_hit
 				if (s==SecondarySchool.GRADED_CURSE or s in SecondarySchool.GRADED_POISONS) and not missing_rank:
 					var src_hit=int(r.get("actions",{}).get("uHitAction",0))
 					if src_hit>0:
@@ -1048,7 +1050,8 @@ func play_events(events:Array)->void:
 					if not own_star:details.append("主将原个体、星级或外观不匹配")
 					if SecondarySchool.GRADED_STATUS.has(s):
 						var state_ref=_exact_status_ref(s,fx_rank)
-						if state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
+						if graded_status.get(s+":"+str(fx_rank),{}).get("null_state",false):details.append("原持续状态组空；显示实际状态回合")
+						elif state_ref.is_empty() or not sk_fx.groups.get(state_ref.get("name",""),{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")
 					elif SecondarySchool.CONTROL.has(s) or SecondarySchool.SLEEP_STATUS.has(s) or SecondarySchool.CAP_STATUS.has(s):
 						if null_status_verified.has(s):details.append("原持续状态组空；显示实际状态回合")
 						elif not control_refs.has(s) or not sk_fx.groups.get(control_refs[s].name,{}).has("src"):details.append("缺原持续状态组；显示实际状态回合")

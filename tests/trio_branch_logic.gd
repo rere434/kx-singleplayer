@@ -16,7 +16,7 @@ func go():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--asset-root="):src=a.trim_prefix("--asset-root=")
 	var b=Book.new();b.setup()
-	if not ck(b.load_school_training(src).ok,"actual original skill sources"):finish();return
+	if not ck(b.load_school_training(src).ok and b.pet_arts.load_local(src).ok,"actual original skill sources and unique monster identities"):finish();return
 	var g=Growth.new().setup(b);var role=Role.new();role.load_local(src)
 	var saved={}
 	for sid in [3,4,5]:
@@ -38,7 +38,7 @@ func go():
 		quote=m.quote(p,id);m.cancel();ck(not m.commit(p,quote.token,func(_x):return {"ok":true}).ok and p==prev,"cancelled stale confirm no charge")
 		quote=m.quote(p,id)
 		if not ck(quote.ok and m.commit(p,quote.token,func(_x):return {"ok":true}).ok and int(p.gold)==int(prev.gold)-price and m.granted(p).has(id),"own skill once from original source"):finish();return
-		ck(not m.quote(p,id).ok and not m.commit(p,quote.token,func(_x):return {"ok":true}).ok,"no unsupported rank or duplicate")
+		ck(int(m.read(p).known[id])==1 and not m.commit(p,quote.token,func(_x):return {"ok":true}).ok,"exact first grade and duplicate confirmation refused")
 		p=JSON.parse_string(JSON.stringify(p));saved[sid]=p
 		var sim=Sim.new().setup(b);sim.start(p,82);sim.order=["hero1","hero2","enemy1","enemy2"];focus(sim,"hero1")
 		if not ck(id in sim.units.hero1.skills and not id in sim.units.hero2.skills,"source only owned player ability restored"):finish();return

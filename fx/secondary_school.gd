@@ -62,7 +62,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -165,12 +165,17 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const CONTROL_GRADE_TURNS=[2,2,2,3,3,3,4,4,4,4,4,4]
+const SINGLE_CONTROL_TURNS=[3,3,3,4,4,4,5,5,5,5,5,5]
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
 const ARROW_TURNS=[2,2,2,2,2,2,3,3,3,3,3,3]
 const Native=preload("res://fx/native_pet_presentation.gd")
 static func state_rank(u:Dictionary,id:String)->int:
 	if not GRADED_STATUS.has(id):return 1
+	if CONTROL_KINDS.has(id):
+		var st=control_record(u,id)
+		return Native.rank(st) if not st.is_empty() else 1
 	var states=u.get("school_support_status",{})
 	var st=states.get(id,{}) if states is Dictionary else {}
 	return Native.rank(st) if st is Dictionary else -1
@@ -179,7 +184,7 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		var turns=3 if id in ["400001","300072"] else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
+		var turns=CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072"] else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
 		return [id+"%02d"%grade,raw[0],raw[1],str(turns)]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
@@ -209,7 +214,9 @@ static func graded_status_refs(source:String)->Dictionary:
 	var verified=_match_status_rows(source,specs);var out={}
 	for key in verified:
 		var spec=verified[key]
-		out[key]={"state":{"name":spec[1],"field":"strStatusEffect","anchor":"ground" if str(key).begins_with("500006:") else "target"}}
+		out[key]={}
+		if spec[1]!="NULL":out[key].state={"name":spec[1],"field":"strStatusEffect","anchor":"ground" if str(key).begins_with("500006:") else "target"}
+		else:out[key].null_state=true
 		if spec[2]!="NULL":out[key].event={"name":spec[2],"field":"strEventEffect","anchor":"target"}
 	return out
 
@@ -315,9 +322,52 @@ static func control_label(id:String)->String:return str({"sleep":"睡眠","stone
 static func control_active_id(e:Dictionary)->String:
 	var id=str(e.get("skill",""));var active=str(e.get("active_skill",id))
 	return active if not control_type(id).is_empty() and control_type(active)==control_type(id) else ""
+static func strict_control_cast(c:Dictionary)->bool:
+	return CONTROL_KINDS.has(str(c.get("skill",""))) and (Native.rank(c)>1 or c.has("source_body") or c.has("control_targets"))
+
+static func control_record(u:Dictionary,id:String)->Dictionary:
+	if SLEEP_STATUS.has(id):
+		if u.get("shura_sleep_id","300526")!=id:return {}
+		var p=u.get("shura_sleep_proof",{})
+		return p if p is Dictionary else {}
+	var states=u.get("school_control_status",{})
+	var st=states.get(id,{}) if states is Dictionary else {}
+	return st if st is Dictionary else {}
+
+static func control_state_bound(u:Dictionary,id:String,r:Dictionary)->bool:
+	if not r.has("rank"):return true # older I state without provenance remains legacy
+	if Native.rank(r)<1 or Native.rank(r)>12 or r.get("active_skill")!=id or str(r.get("source_id","")).is_empty() or str(r.get("source_body","")).is_empty() or r.get("source_appearance")!=r.get("source_body") or str(r.get("target_body","")).is_empty() or r.get("target_body")!=u.get("source_appearance") or r.get("target_seat")!=u.get("id"):return false
+	return r.get("status_group")==GRADED_STATUS[id][0] and r.get("tick_group")=="NULL"
+
 static func control_result(e:Dictionary)->bool:
-	var id=str(e.get("skill",""))
-	return CONTROL_KINDS.has(id) and e.get("kind")==CONTROL_KINDS[id] and int(e.get("amount",0))>0 and (id not in NEW_CONTROL or e.has("active_skill")) and not control_active_id(e).is_empty()
+	var id=str(e.get("skill",""));var active=control_active_id(e)
+	if not CONTROL_KINDS.has(id) or e.get("kind")!=CONTROL_KINDS[id] or int(e.get("amount",0))<=0 or (id in NEW_CONTROL and not e.has("active_skill")) or active.is_empty():return false
+	if not e.has("attempt_rank"):return Native.rank(e)==1
+	return e.has("rank") and Native.rank(e)>=1 and Native.rank(e)<=12 and str(e.get("source_id","")).is_empty()==false and str(e.get("source_body","")).is_empty()==false and e.get("source_appearance")==e.get("source_body") and not str(e.get("target_body","")).is_empty() and e.get("source_status_group")==GRADED_STATUS[active][0] and e.get("source_event_group")=="NULL"
+
+static func control_cast_bound(c:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	var who=str(c.get("actor",""));var id=str(c.get("skill",""))
+	if not c.has("rank") or Native.rank(c)<1 or Native.rank(c)>12 or not c.has("source_route") or not c.get("control_targets") is Array or c.get("source_id")!=who or str(c.get("source_body","")).is_empty() or c.get("source_body")!=c.get("source_appearance") or str(c.get("target_body","")).is_empty():return false
+	var picks=c.control_targets;var cap=1 if id in NEW_CONTROL else [2,2,3,3,3,4,4,4,5,5,5,5][Native.rank(c)-1]
+	if picks.is_empty() or picks.size()!=int(c.get("target_count",0)) or picks.size()>cap or picks[0]!=c.get("target") or picks.any(func(v):return not v is String or picks.count(v)!=1):return false
+	if not looks.is_empty() and (looks.get(who)!=c.source_body or looks.get(c.target)!=c.target_body):return false
+	for dst in picks:
+		if not snap.is_empty() and not snap.get("units",[]).any(func(u):return u.get("id")==dst and u.get("side")=="enemy" and int(u.get("hp",0))>0 and (looks.is_empty() or looks.get(dst)==u.get("source_appearance"))):return false
+	return true
+
+static func control_bound_result(c:Dictionary,e:Dictionary,looks:Dictionary,snap:Dictionary)->bool:
+	var id=str(c.get("skill",""));var active=control_active_id(e)
+	if not control_result(e) or int(e.get("attempt_rank",0))!=Native.rank(c) or e.get("target") not in c.control_targets or e.get("actor")!=c.get("actor"):return false
+	if not looks.is_empty() and looks.get(e.target)!=e.target_body:return false
+	if e.get("refreshed",false):return active==id and Native.rank(e)==Native.rank(c) and e.get("source_id")==c.get("source_id") and e.get("source_body")==c.get("source_body")
+	# A retained state can have a different same-kind ID, source and grade.
+	# It remains visible as its previous state but does not start new hit FX.
+	for u in snap.get("units",[]):
+		if u.get("id")!=e.target:continue
+		var r=control_record(u,active)
+		if r.is_empty() or not r.has("rank") or not control_state_bound(u,active,r):return false
+		return Native.rank(r)==Native.rank(e) and ["source_id","source_body","source_appearance","source_pet_key","source_pet_uid","target_body"].all(func(k):return r.get(k)==e.get(k))
+	return false
 
 static func control_states(u:Dictionary)->Dictionary:
 	var out={};var states=u.get("school_control_status",{})
@@ -325,9 +375,9 @@ static func control_states(u:Dictionary)->Dictionary:
 	if states is Dictionary:
 		for id in CONTROL:
 			var st=states.get(id,{})
-			if st is Dictionary and int(st.get("turns",0))>0:out[id]=int(st.turns)
+			if st is Dictionary and int(st.get("turns",0))>0 and control_state_bound(u,id,st):out[id]=int(st.turns)
 	var sleepy=int(u.get("shura_sleep",0));var actual_sleep=str(u.get("shura_sleep_id","300526"))
-	if sleepy>0 and SLEEP_STATUS.has(actual_sleep):out[actual_sleep]=sleepy
+	if sleepy>0 and SLEEP_STATUS.has(actual_sleep) and control_state_bound(u,actual_sleep,control_record(u,actual_sleep)):out[actual_sleep]=sleepy
 	return out
 
 static func conditional_result(id:String,e:Dictionary)->bool:
@@ -406,6 +456,7 @@ static func lasting_result(e:Dictionary)->bool:
 	var id=str(e.get("skill",""))
 	if id==GRADED_CURSE:return shura_curse_result(e) and bool(e.get("refreshed",true))
 	if id in GRADED_POISONS:return dot_status(e) and bool(e.get("refreshed",true))
+	if CONTROL_KINDS.has(id) and e.has("attempt_rank"):return control_result(e) and bool(e.get("refreshed",false))
 	return control_result(e) or dot_status(e) or ((str(e.get("skill","")) in ["200024","200083","200007"] or CAP_STATUS.has(str(e.get("skill",""))) or ATTR_SIGN.has(str(e.get("skill","")))) and support_result(str(e.skill),e))
 
 # A real forced action is accompanied by the simulator's actual attack
@@ -463,10 +514,13 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	var cast:Dictionary=events[idx];var id=str(cast.get("skill",""));var who=str(cast.get("actor",""))
 	if not NAMES.has(id) or cast.get("kind")!="cast" or who=="":return {}
 	if requires_exact_grade(id) and (Native.rank(cast)<1 or Native.rank(cast)>12):return {}
-	if id in NEW_CONTROL and (not cast.has("rank") or not cast.has("source_route") or Native.rank(cast)!=1):return {}
+	if id in NEW_CONTROL and (not cast.has("rank") or not cast.has("source_route")):return {}
+	var strict_control=strict_control_cast(cast)
+	if strict_control and not control_cast_bound(cast,appearances,snapshot):return {}
 	if CONDITIONAL.has(id) and (not cast.has("rank") or not cast.has("source_route") or (conditional_exact(cast) and not conditional_cast_bound(cast,appearances,snapshot))):return {}
 	var result_actor=who;var limit=2 if id=="200640" or CAP_STATUS.has(id) or (ATTR_SIGN.has(id) and Native.rank(cast)==1) else (1 if id in ["300042","500006","400027","400001"] or id in NEW_CONTROL or CONDITIONAL.has(id) else 100)
 	if id in ["400032","200640","400027","400001"] and (not cast.has("rank") or not cast.has("source_route")):return {}
+	if strict_control:limit=cast.control_targets.size()
 	if id=="300054":
 		var cap=2 if Native.rank(cast)<=3 else 3
 		if Native.rank(cast)>1:
@@ -524,12 +578,18 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 		t+=maxi(int(actions.get(p[2],0)),0)*.001
 	var last:=t+maxi(0,beats-1)*gap
 	if int(actions.get("bHasBack",0)) and int(actions.get("uBackAction",0))>0:timeline.append({"at":last,"code":int(actions.uBackAction)})
-	var got={};var dead={};var result={};var extra_status={};var drain=-1
+	var got={};var dead={};var result={};var extra_status={};var retained={};var drain=-1
 	for i in range(idx+1,events.size()):
 		var e:Dictionary=events[i];if e.get("kind")=="cast":break
 		if str(e.get("skill",""))!=id or str(e.get("actor",""))!=result_actor:continue
-		if requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
+		if not strict_control and requires_exact_grade(id) and (e.has("rank") or (Native.rank(cast)>1 and not ((id in ADVANCED_DOT or id in ["400032","200640","400027","400001"]) and e.get("kind")=="defeat"))) and Native.rank(e)!=Native.rank(cast):continue
 		var dst:=str(e.get("target",""));if dst=="":continue
+		if strict_control:
+			if not control_bound_result(cast,e,appearances,snapshot):continue
+			if not e.get("refreshed",false):
+				if not got.has(dst) and not retained.has(dst):retained[dst]=i
+				continue
+			if retained.has(dst):continue
 		if conditional_exact(cast) and (not conditional_bound_result(cast,e) or (e.get("kind")=="defeat" and not got.has(dst))):continue
 		if strict_shura:
 			var kind=str(e.get("kind",""))
@@ -597,6 +657,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 	for dst in got:
 		result[got[dst]]=t if dead.has(dst) else last
 		if extra_status.has(dst) and not dead.has(dst):result[extra_status[dst]]=last
+	for dst in retained:result[retained[dst]]=t
 	if id=="600003" and drain>=0 and (not got.is_empty() or (int(events[drain].get("amount",-1))==0 and int(events[drain].get("actual_initial_loss",-1))==0)):result[drain]=last
 	var pulses:Array=[]
 	for i in beats:
@@ -607,7 +668,7 @@ static func plan(events:Array,idx:int,actions:Dictionary,chest:Callable,foot:Cal
 			if not aim is Vector2:continue
 			entries.append({"id":dst,"pos":aim});mid+=Vector2(foot.call(dst))
 		pulses.append({"contacts":entries,"ground":mid/maxi(1,entries.size())})
-	return {"motions":timeline,"pulses":pulses,"effect_time":result,"first_impact":t}
+	return {"motions":timeline,"pulses":pulses,"effect_time":result,"first_impact":t,"retained_indices":retained.values()}
 
 static func release_effect_time(events:Array,idx:int)->Dictionary:
 	# No release route is recovered. Use local result-label timing ONLY, not the

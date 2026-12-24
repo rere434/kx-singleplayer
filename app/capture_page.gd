@@ -458,7 +458,9 @@ func select_tab(idx:int):
 	tab_idx=idx;confirm_recall=""
 	for i in 5:
 		panels[i].visible=i==idx;tabs[i].disabled=false;tabs[i].set_pressed_no_signal(i==idx)
-	if idx==4 and not hatch_panel.loaded:hatch_panel.setup(user_profile,root_path,birth_ledger,persist_profile,Callable(self,"face_for"),egg_catalog)
+	if idx==4 and not hatch_panel.loaded:
+		hatch_panel.fusion_values=feed_values
+		hatch_panel.setup(user_profile,root_path,birth_ledger,persist_profile,Callable(self,"face_for"),egg_catalog)
 	refresh()
 func on_result(result:Dictionary,show:bool=true):
 	response=result.duplicate(true)

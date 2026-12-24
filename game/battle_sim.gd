@@ -199,7 +199,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
 				_pet_rows[ref_id][art.id]=art
 				if not art.id in u.skills:u.skills.append(art.id)
-		if u.side=="enemy" and visual.begins_with("monster_") and book.pet_arts.monster_types.has(source_type):u.original_monster_target=true
+		if u.side=="enemy" and ref_id=="" and not source_type.is_empty() and book.pet_arts.monster_types.has(source_type):
+			u.original_monster_target=true;u.original_monster_type=source_type
 		if id in ["hero1","hero2"]:u.right_hand=Iron.actor_visual(profile,book.iron_weapon_facts,visual)
 		if not starter_face.is_empty():
 			u.starter_portrait_look=starter_face;book.native_traits.apply_start(u,active)
@@ -491,6 +492,7 @@ func _advance(e:Array):
 		Core.tick(self,e,u)
 		Recovery.tick(self,e,u)
 		var new_control=SchoolControl.advance_control(self,e,u)
+		var sleep_skill=TrioBranch.sleep_id(u);var sleep_proof=TrioBranch.sleep_state_proof(u).duplicate(true)
 		var shura_sleeping=TrioBranch.on_turn(self,e,u)
 		var stunned=int(u.get("pet_stun",0))>0
 		if stunned:u.pet_stun=int(u.pet_stun)-1
@@ -506,14 +508,14 @@ func _advance(e:Array):
 			_ev(e,"skip",actor,actor,"6101342");_age(u);continue
 		if shura_sleeping:
 			Followup.on_control(self,e,u)
-			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,TrioBranch.sleep_id(u));_age(u);continue
+			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,sleep_skill);e[-1].merge({"rank":int(sleep_proof.get("rank",1)),"active_skill":sleep_skill,"status_source_id":str(sleep_proof.get("source_id","")),"status_source_body":str(sleep_proof.get("source_body",""))},true);_age(u);continue
 		if u.sleep>0 or u.bind>0:
 			Followup.on_control(self,e,u)
 			u.sleep=maxi(0,u.sleep-1);u.bind=maxi(0,u.bind-1);_ev(e,"skip",actor,actor,"control");_age(u);continue
 		var active_stone=SchoolControl.active_id(new_control,"stone")
 		var active_confuse=SchoolControl.active_id(new_control,"confusion")
 		if active_stone!="":
-			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,active_stone);_age(u);continue
+			Followup.on_control(self,e,u);_ev(e,"skip",actor,actor,active_stone);var proof=new_control[active_stone];e[-1].merge({"rank":int(proof.get("rank",1)),"active_skill":active_stone,"status_source_id":str(proof.get("source_id","")),"status_source_body":str(proof.get("source_body",""))},true);_age(u);continue
 		if active_confuse!="":
 			Followup.on_control(self,e,u);SchoolControl.forced_attack(self,e,u,new_control[active_confuse],active_confuse);_age(u)
 			if relief!=null:relief.promote(self,e)

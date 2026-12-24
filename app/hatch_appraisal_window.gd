@@ -3,6 +3,7 @@ const A=preload("res://game/hatch_appraisal.gd")
 const Base=preload("res://app/egg_direct_window.gd")
 const N={"hp":"初始生命","mp":"初始法力","atk":"初始攻击","def":"初始防御","agi":"初始敏捷","luck":"幸运"}
 var service=A.new();var parent_view;var guide;var picker:OptionButton;var lookup:LineEdit;var cells:ItemList;var line:Label;var notice:Label;var result:Label
+var forecast:Label
 var fee_btn:Button;var batch_btn:Button;var ok_btn:Button;var cancel_btn:Button;var compare_btn:Button;var area="roster";var quote={};var chosen="";var cell_id="";var projected={}
 func text(n,t:String)->Label:
 	var l=Label.new();l.text=t;l.add_theme_color_override("font_color",Base.INK);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;n.add_child(l);return l
@@ -21,6 +22,7 @@ func open(parent_):
 	var row=HBoxContainer.new();pane.add_child(row)
 	fee_btn=guide.button(row,"鉴定选中双方",preview.bind(false));batch_btn=guide.button(row,"同种成熟蛋批量鉴定",preview.bind(true));compare_btn=guide.button(row,"对比属性",compare)
 	notice=text(pane,"");result=text(pane,"");result.custom_minimum_size.y=65
+	forecast=text(pane,"");forecast.name="HatchFusionProjection"
 	var yes=HBoxContainer.new();pane.add_child(yes);ok_btn=guide.button(yes,"确认扣本机银两",commit_offer);cancel_btn=guide.button(yes,"取消",cancel_offer)
 	refresh(true);popup_centered()
 func _exit_tree():
@@ -29,7 +31,8 @@ func set_area(loc:String):
 	area=loc;chosen="";cell_id="";quote={};refresh(true)
 func find_uid():
 	var x=lookup.text.strip_edges();var all=service.subjects(parent_view.profile)
-	if not all.has(x) or all[x].where not in ["roster","home"]:notice.text="没有在本机身上/仓库查到这只个体。";return
+	if not all.has(x) or all[x].where not in ["roster","home"]:
+		quote={};result.text="";forecast.text="";ok_btn.hide();cancel_btn.hide();notice.text="没有在本机身上/仓库查到这只个体。";return
 	area=all[x].where;chosen=x;cell_id="";quote={};refresh(true)
 func refresh(rebuild:bool):
 	projected=service.subjects(parent_view.profile);var d=service.record(parent_view.profile)
@@ -57,10 +60,10 @@ func refresh(rebuild:bool):
 	if not service.current():line.text+="\n缺原鉴定提示，无法收费或比较。"
 	ok_btn.visible=not quote.is_empty();cancel_btn.visible=not quote.is_empty();compare_btn.disabled=chosen=="" or cell_id==""
 	fee_btn.disabled=compare_btn.disabled or not service.current();batch_btn.disabled=fee_btn.disabled
-	result.text=""
+	result.text="";forecast.text=""
 func cancel_offer():quote={};ok_btn.visible=false;cancel_btn.visible=false;notice.text="已取消，未扣费。"
 func preview(group:bool):
-	quote={};result.text=""
+	quote={};result.text="";forecast.text=""
 	var d=service.record(parent_view.profile);var picks=[]
 	if group:
 		for i in cells.item_count:
@@ -81,9 +84,13 @@ func commit_offer():
 	quote={};refresh(true);notice.text=r.message;parent_view.refresh()
 func compare():
 	quote={};ok_btn.visible=false;cancel_btn.visible=false
-	var r=service.compare(parent_view.profile,chosen,cell_id);result.text="";notice.text=r.message
+	var r=service.compare(parent_view.profile,chosen,cell_id,parent_view.fusion_values);result.text="";notice.text=r.message;forecast.text=""
 	if not r.ok:return
 	var parts=[]
+	var forecast_ok=r.absorption.get("ok",false)
 	for k in A.FIELDS:
-		var v=r.rows[k];parts.append("%s：%d → %d（%+d）"%[N[k],v.main,v.egg,v.diff])
+		var v=r.rows[k];var label="%s：主宠 %d｜成蛋 %d（差 %+d）"%[N[k],v.main,v.egg,v.diff]
+		if forecast_ok:label+="　若幻化 +%d → %d"%[r.absorption.gains[k],r.absorption.after[k]]
+		parts.append(label)
 	result.text="\n".join(parts)
+	forecast.text=("单副宠预估，按本局比例 %.1f%%、各项权重和取整。需先领取，主副宠等级、主宠星级、槽位、当日次数与幸运草等仍以幻化台为准。不是原服评分；未消费，也未改变个体。"%(float(r.absorption.rate)*100.)) if forecast_ok else r.absorption.message

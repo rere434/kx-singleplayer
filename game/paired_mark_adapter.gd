@@ -3,7 +3,7 @@ extends RefCounted
 ## Up to +12, binding, source-eligible normal accessory gems and original attach/soul.
 ## A valid-looking ID alone is not the per-slot original material proof.
 const Add=preload("res://game/addition_state.gd")
-const KEYS=["uid","rank","points","wear","binding","socket","soul","soul_offer","nimbus"]
+const KEYS=["uid","rank","points","wear","binding","socket","soul","soul_offer","nimbus","refine","dragon"]
 static func shape(mark)->bool:
 	if not mark is Dictionary or not Add.number(mark.get("uid"),1,999999999) or not Add.number(mark.get("rank"),0,12) or not Add.number(mark.get("points"),0,71999):return false
 	for key in mark:
@@ -42,6 +42,12 @@ static func native_issue(p:Dictionary,b,id:String,mark:Dictionary,deep:bool)->St
 	if mark.has("soul"):
 		var service=load("res://game/equipment_attach_smith.gd")
 		if not service.ensure_source(b,b.wear_source.root,deep) or not b.attach_source.piece_ok(mark.soul) or (mark.has("soul_offer") and not b.attach_source.piece_ok(mark.soul_offer)):return "未能验证本件原附灵记录或未确认候选。"
+	if mark.has("refine"):
+		var service=load("res://game/equipment_refine_smith.gd")
+		if not service.ensure_source(b,b.wear_source.root,deep) or not b.refine_source.piece_ok(id,mark.refine):return "未核实该实物的原精炼阶、星数或属性列。"
+	if mark.has("dragon"):
+		var service=load("res://game/equipment_dragon_smith.gd")
+		if not service.ensure_source(b,b.wear_source.root,deep) or not b.dragon_source.piece_ok(mark.dragon):return "该实物的原龙魂类型或数值不符。"
 	return ""
 static func kind(id:String)->String:
 	if id.length()!=6 or not id.is_valid_int() or id!=str(int(id)):return ""

@@ -116,11 +116,27 @@ func pay(p:Dictionary,q:Dictionary)->Dictionary:
 	c[KEY]=d;c.gold=int(c.gold)-a.fee
 	if record(c).is_empty():return no("鉴定收据不完整，未扣费。")
 	return {"ok":true,"profile":c,"message":"已鉴定%d只，实际扣%d银两。原UID与出生值均未重抽。"%[a.selected.size(),a.fee]}
-func compare(p:Dictionary,uid:String,cell_uid:String)->Dictionary:
+func compare(p:Dictionary,uid:String,cell_uid:String,live_rules:Dictionary={})->Dictionary:
 	if not current():return no("原对比提示未核实，未生成任何数值。")
 	var a=subjects(p);var d=record(p);var x=a.get(uid,{});var y=a.get(cell_uid,{})
 	if x.is_empty() or y.is_empty() or x.where not in ["roster","home"] or y.where!="cell" or y.due>hub.now() or x.type!=y.type or uid==cell_uid:return no("只能比较身上/仓库与成熟孵化格中的同种不同个体。")
 	if not known(d,x) or not known(d,y):return no("所选的两个个体均须已鉴定。")
 	var rows={}
 	for k in FIELDS:rows[k]={"main":int(x.current[k]),"main_at_birth":int(x.born[k]),"egg":int(y.born[k]),"diff":int(y.born[k])-int(x.current[k])}
-	return {"ok":true,"rows":rows,"type":x.type,"message":"实际个体数值：成蛋出生值 − 比对个体当前初始值（含幸运）。不等于幻化评分；成长率和原版评分公式未核。"}
+	var outcome={"ok":true,"rows":rows,"type":x.type,"message":"实际个体数值：成蛋出生值 − 比对个体当前初始值（含幸运）。不等于幻化评分；成长率和原版评分公式未核。"}
+	# Raw, paid comparison remains useful without a configured actor host. Never
+	# synthesize an item or let a calculation serve as the altar's admission.
+	outcome.absorption=_project_single(p,x,y,live_rules)
+	return outcome
+func _project_single(p:Dictionary,x:Dictionary,y:Dictionary,v:Dictionary)->Dictionary:
+	var births=hub.model.births
+	if p.get("pet_individual_schema")!=births.SCHEMA:return no("此档没有已核六维个体规则；不估算。")
+	if not (v.get("fusion_rate") is int or v.get("fusion_rate") is float) or not is_finite(float(v.fusion_rate)) or v.fusion_rate<0 or v.fusion_rate>1 or v.get("fusion_formula") not in ["difference","diminishing"] or v.get("fusion_rounding") not in ["floor","nearest","ceil"] or not Packs.n(v.get("fusion_curve_scale"),1,100000):return no("未取得有效的本局幻化规则；仅显示已鉴定原数值。")
+	if births.policy.is_empty() or not births.policy.get("rate_weight_percent") is Dictionary or not births.policy.get("combat_per_point") is Dictionary:return no("个体六维规则未核；不估算。")
+	var main=p.pets.get(x.key,{}) if x.where=="roster" else p.get("singleplayer_home",{}).get("pets",{}).get(x.key,{})
+	var egg=p.get(Hub.KEY,{}).get("slots",{}).get(y.key,{}).get("pet",{})
+	if main.get("birth6",{}).get("uid")!=x.uid or egg.get("birth6",{}).get("uid")!=y.uid:return no("两只个体位置或 UID 变化；请重选。")
+	# Exact same read-only projection called by Progression.fusion_preview.
+	var proj=births.preview(main,[egg],v)
+	if not proj.ok:return no(str(proj.message))
+	return {"ok":true,"before":proj.before,"gains":proj.gains,"after":proj.after,"main_uid":x.uid,"aux_uid":y.uid,"rate":v.fusion_rate,"formula":v.fusion_formula,"rounding":v.fusion_rounding}
