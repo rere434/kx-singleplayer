@@ -2,6 +2,7 @@
 """Read-only diagnostic for loose user-supplied KX resources. No conversion, network or original executable."""
 import argparse, functools, json, os, re, stat, struct, sys
 from pathlib import Path
+import plain_config
 TABLES={'MagicType.tsv':['idType','uLevel','strIntoneEffect','strAtkEffect','strHitEffect'],'ItemType.tsv':['uID','szName'],'SkillStatus.tsv':['dwSkillID','strStatusName']}
 DEFAULT_MAPS=('bamboo','southgate','hou-pk01','5topure05-01')
 DOMAINS=('map','ani','data','c3','ini','sound','music')
@@ -33,6 +34,10 @@ class Reader:
     def path(self,rel):
         parts=rel.replace('\\','/').split('/')
         if len(parts)>18 or any(not c or c in {'.','..'} or ':' in c for c in parts):return None
+        if len(parts)>1 and parts[0].casefold()=='ini' and '.' in parts[-1]:
+            try:return plain_config.choose(self.root,'/'.join(parts))
+            except (ValueError,OSError) as exc:
+                self.errors.add('config_path_refused');self.denied.add(rel);return None
         now=self.root
         for s in parts:
             n=self.entries(now).get(s.casefold())
@@ -208,6 +213,7 @@ def _examine_root(path,ids):
         out['source_class']='not_usable_directory';out['next']=['选择含 map、ani、c3、data、ini 的资源文件夹本身，不是 EXE、压缩包、盘符或链接。若是网盘云文件，请先自行离线保存至本机普通文件夹。'];return out
     top=r.entries(root)
     domains=[d for d in DOMAINS if (p:=r.path(d)) and p.is_dir()]
+    if 'ini' not in domains and (p:=r.path(plain_config.OVERLAY)) and p.is_dir():domains.append('ini')
     packed={s:sum(1 for n in top if n.endswith(s)) for s in ('.wdf','.wdb','.dnp','.pak','.zip','.7z','.exe')};packed={k:v for k,v in packed.items() if v}
     out.update(domains=domains,top_name_markers=packed)
     hint=root_hint(r,top,domains)
@@ -233,7 +239,9 @@ def _examine_root(path,ids):
         aud[d]={'named':len(names),'recognized_headers_first_64':sum(header(r,d+'/'+n) for n in sorted(names)[:64]),'sample_limit':64,'playback_tested':False}
     fxp=r.path('c3/effect');fxds=[n for n in r.entries(fxp) if (p:=r.path('c3/effect/'+n)) and p.is_dir()]
     out['source_checks']={'tables':tabs,'alternate_magic_table':alt,'loose_dmap_filenames':len(available),'tested_worlds':work,'unit_recipe_headers':units,'arena_6000_source_headers':arena,'audio':aud,'fx_source_groups_top_dirs':len(fxds),'city_scene':city_scene(r),'fx_cache_baked':None,'workbook_imported':None}
-    if alt=='header_present' and tabs['MagicType.tsv']!='header_present':out['next'].append('发现 ini_明文/sdb_tsv：请选择已按目前工程约定整合成 ini/sdb_tsv 的明文根。此工具不复制不覆盖。')
+    selected={t:(p.relative_to(root).as_posix() if (p:=r.path('ini/sdb_tsv/'+t)) is not None else None) for t in TABLES}
+    out['source_checks']['table_files']=selected
+    if any(v and v.split('/')[0].casefold()==plain_config.OVERLAY for v in selected.values()):out['next'].append('使用已有 ini_明文 中对应的本机配置；未提供的文件仍从 ini 读取，不用覆盖或复制。')
     if not all(v=='header_present' for v in tabs.values()):out['next'].append('缺失或不兼容的外部表见 tables；没有 ini/sdb_tsv/MagicType.tsv 不能新烘技能缓存。')
     if not all(m['grade']=='tile_headers_present' for m in work):out['next'].append('地图缺项见 tested_worlds。若仅竹林缺图，可在 Prepare-Local.cmd 第二个参数给同版本的竹林补充资源；此诊断只统计主根。')
     if any(v['missing_or_invalid'] for v in units.values()):out['next'].append('角色/幻兽外观和动作不足：见 unit_recipe_headers；文件存在也不代表蒙皮相容。')

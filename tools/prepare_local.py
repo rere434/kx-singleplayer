@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, collections, hashlib, importlib.util, json, os, stat, subprocess, sys, tempfile
 from pathlib import Path, PurePosixPath
 sys.dont_write_bytecode = True
-import import_assets
+import import_assets, plain_config
 import preflight_local
 
 HERE=Path(__file__).resolve().parent
@@ -72,13 +72,15 @@ def select_folder():
 def recipe_catalog(catalog):
     """Explicit optional/missing state; refuse ambiguous or unstable recipe entries."""
     found={k:None for k in sorted(import_assets.FX_RECIPE_TABLES)}
+    buckets={}
     for k,v in catalog['entries'].items():
-        name=import_assets.fold(k)
-        if name not in found:continue
-        if found[name] is not None:raise ValueError('配方表大小写有歧义：'+k)
-        digest=v.get('sha256')
-        if v.get('parse') in ('read_error','source_changed'):
-            raise ValueError('配方表读取不稳定：'+k)
+        key=import_assets.fold(plain_config.logical(k))
+        if key in found:buckets.setdefault(key,{}).setdefault(k.split('/')[0].casefold(),[]).append((k,v))
+    for name,by_source in buckets.items():
+        options=by_source.get(plain_config.OVERLAY,by_source.get('ini',[]))
+        if len(options)!=1:raise ValueError('配方表大小写/Unicode有歧义：'+name)
+        k,v=options[0];digest=v.get('sha256')
+        if v.get('parse') in ('read_error','source_changed'):raise ValueError('配方表读取不稳定：'+k)
         if v.get('bytes')==0:digest=hashlib.sha256(b'').hexdigest()
         if not isinstance(digest,str) or len(digest)!=64:raise ValueError('配方表未取得内容哈希：'+k)
         found[name]=[k,digest,v['bytes']]
@@ -88,15 +90,8 @@ def live_recipes(root):
     """Only the defined plain input recipe tables, no broad tree or per-atlas rehash."""
     found={}
     for rel in sorted(import_assets.FX_RECIPE_TABLES):
-        path=root;missing=False
-        for component in PurePosixPath(rel).parts:
-            if not path.is_dir():raise ValueError('配方路径不是目录：'+str(path))
-            matches=[e for e in path.iterdir() if e.name.casefold()==component]
-            if len(matches)>1:raise ValueError('配方路径大小写有歧义：'+str(path/component))
-            if not matches:missing=True;break
-            path=matches[0]
-            if linkish(path):raise ValueError('配方路径含链接，停止：'+str(path))
-        if missing:found[rel]=None;continue
+        path=plain_config.choose(root,rel)
+        if path is None:found[rel]=None;continue
         before=path.stat(follow_symlinks=False)
         if not stat.S_ISREG(before.st_mode):raise ValueError('配方表不是普通文件：'+str(path))
         digest=filehash(path);after=path.stat(follow_symlinks=False)
@@ -112,7 +107,7 @@ def verify_recipes(root,expected):
 def fingerprint(catalog,extra,skills):
     h=hashlib.sha256(b'kx.prepare/3\0'); h.update(str(catalog['root_id']).encode())
     h.update(json.dumps(recipe_catalog(catalog),sort_keys=True,ensure_ascii=True).encode())
-    for src in [HERE/'fx_prepare.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
+    for src in [HERE/'fx_prepare.py',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
         h.update(filehash(src).encode())
     for k,v in sorted(catalog['entries'].items()):
         lower=k.casefold()
@@ -275,14 +270,15 @@ def main(argv=None):
               'root':str(root),'catalog':str(out),'supplement_map':str(sm or ''),'supplement_fx':str(ef or ''),'fx_cache':str(cache)}
         if not r['ok'] or a.check_only:
             high['mode']='check_only';emit(high);return 0 if r['ok'] else 2
-        if not (root/'ini/sdb_tsv/MagicType.tsv').is_file():
+        if plain_config.choose(root,'ini/sdb_tsv/MagicType.tsv') is None:
             raise ValueError('没有已展开的 ini/sdb_tsv/MagicType.tsv；无法生成特效路由。索引已保存；可直接启动游戏，不会尝试读取受保护替代物。')
-        for part in ['ini/sdb_tsv/MagicType.tsv','ini/Action3DEffect.ini','ini/sdb_tsv/SkillStatus.tsv','ini/flyeffect.ini','ini/BattleArray.ini','c3/effect','sound','music']:
+        for part in ['c3/effect','sound','music']:
             source_branch_safe(root,Path(part))
         catalog=js(out/'catalog.json')
         if any(d.get('code')=='link_not_followed' and str(d.get('path','')).casefold().startswith(('c3/effect/','music/','sound/')) for d in catalog.get('diagnostics',[])):
             raise ValueError('特效/音效源含链接；请准备无重解析点、无符号链接的已展开数据目录')
         recipes=recipe_catalog(catalog)
+        high['fx_recipe_files']={k:v[0] if v else None for k,v in recipes.items()}
         verify_recipes(root,recipes)
         sig=fingerprint(catalog,ef,a.skills)
         if books:

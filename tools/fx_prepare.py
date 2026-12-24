@@ -3,6 +3,7 @@ import argparse, csv, json, re, shutil, subprocess, tempfile, sys, os
 from collections import Counter, defaultdict
 from pathlib import Path
 import stat
+from plain_config import choose
 from fx_baker import c3, bake
 
 
@@ -42,14 +43,8 @@ for sid,lasting,periodic,turns in (
 
 def status_dependencies(root, idset):
  """Independent actual status recipes; a missing/changed/duplicate row is not a route."""
- path=root
- for component in ('ini','sdb_tsv','skillstatus.tsv'):
-  if not path.is_dir():return {}
-  options=[q for q in path.iterdir() if q.name.casefold()==component]
-  if len(options)>1:raise ValueError('ambiguous SkillStatus.tsv path')
-  if not options:return {}
-  path=options[0]
-  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked SkillStatus.tsv path')
+ path=choose(root,'ini/sdb_tsv/SkillStatus.tsv')
+ if path is None:return {}
  if not path.is_file() or path.stat().st_size>8388608:return {}
  rows={};seen=set()
  specs={v[0]:(k,v) for k,v in STATUS_SPECS.items() if not idset or k.partition(':')[0] in idset}
@@ -77,14 +72,8 @@ def flight_dependencies(root,indices):
  """Resolve only the original plain flight recipe's direct group names.
  We intentionally do not interpret its movement/timing columns."""
  if not indices:return {}
- path=root
- for comp in ('ini','flyeffect.ini'):
-  if not path.is_dir():return {}
-  options=[q for q in path.iterdir() if q.name.casefold()==comp]
-  if len(options)>1:raise ValueError('ambiguous flyeffect.ini path')
-  if not options:return {}
-  path=options[0]
-  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked flyeffect.ini path')
+ path=choose(root,'ini/FlyEffect.ini')
+ if path is None:return {}
  if not path.is_file() or path.stat().st_size>2097152:return {}
  sections={};seen=set();current=None
  try:
@@ -114,14 +103,8 @@ def flight_dependencies(root,indices):
 
 def array_dependencies(root,ids):
  """Exact BattleArray independent source group links, not placement rules."""
- path=root
- for comp in ('ini','battlearray.ini'):
-  if not path.is_dir():return {}
-  opt=[q for q in path.iterdir() if q.name.casefold()==comp]
-  if len(opt)>1:raise ValueError('ambiguous BattleArray.ini path')
-  if not opt:return {}
-  path=opt[0]
-  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked BattleArray.ini path')
+ path=choose(root,'ini/BattleArray.ini')
+ if path is None:return {}
  if not path.is_file() or path.stat().st_size>2097152:return {}
  rows={};seen=set();current=None
  try:
@@ -155,14 +138,8 @@ def trap_columns(sid,rank):
  return []
 
 def trap_dependencies(root,idset):
- path=root
- for component in ('ini','trapeffect.ini'):
-  if not path.is_dir():return {}
-  options=[q for q in path.iterdir() if q.name.casefold()==component]
-  if len(options)>1:raise ValueError('ambiguous trapeffect.ini path')
-  if not options:return {}
-  path=options[0]
-  if path.is_symlink() or getattr(path.stat(follow_symlinks=False),'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',1024):raise ValueError('linked trapeffect.ini path')
+ path=choose(root,'ini/TrapEffect.ini')
+ if path is None:return {}
  if not path.is_file() or path.stat().st_size>65536:return {}
  out={};seen=set()
  try:
@@ -206,7 +183,9 @@ def main():
   for d in {f.parent for f in s.rglob('*') if f.is_file() and f.suffix.casefold()=='.c3'}:dirs[d.name.casefold()].append((si,d))
  audio={f.relative_to(root).as_posix().casefold():f.relative_to(root).as_posix() for folder in ('music','sound') for f in (root/folder).glob('*') if f.suffix.lower() in ('.wav','.ogg')}
  routes={};idset=set(a.skills or []);needed=set()
- with (root/'ini/sdb_tsv/MagicType.tsv').open(encoding='utf-8-sig') as f:
+ magic=choose(root,'ini/sdb_tsv/MagicType.tsv')
+ if magic is None:p.error('no previously prepared MagicType.tsv in selected resource root')
+ with magic.open(encoding='utf-8-sig') as f:
   for r in csv.DictReader(f,delimiter='\t'):
    sid=r['idType'];lv=r['uLevel']
    if not sid.isdecimal() or not lv.isdecimal():continue
@@ -218,10 +197,7 @@ def main():
  if idset and (absent:=idset-{k.partition(':')[0] for k in routes}):p.error('unknown skill IDs: '+str(sorted(absent)))
  # Exact source model/action 401 associations for the four Bamboo Trial foes.
  # These may not be referenced by MagicType; don't invent a group by appearance.
- action_options=[f for f in (root/'ini').iterdir() if f.name.casefold()=='action3deffect.ini']
- if len(action_options)>1:p.error('ambiguous Action3DEffect.ini')
- action_ini=action_options[0] if action_options else None
- if action_ini is not None and action_ini.is_symlink():p.error('linked Action3DEffect.ini is not accepted')
+ action_ini=choose(root,'ini/Action3DEffect.ini')
  if action_ini is not None and action_ini.is_file() and action_ini.stat().st_size<=2097152:
   keys={look+'.0401.000.999' for look in ('0146','0400','0469','0480')}; found={}; seen=set()
   for line in action_ini.read_text(encoding='ascii',errors='replace').splitlines():

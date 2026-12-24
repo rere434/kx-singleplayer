@@ -1,6 +1,8 @@
 import importlib.util,json,math,os,struct,tempfile,unittest
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
+import sys
+sys.path.insert(0,str(BASE/'tools'))
 spec=importlib.util.spec_from_file_location('kx_asset_scan',BASE/'tools/import_assets.py')
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
 def frame(ms=0,lens=45,x=2):

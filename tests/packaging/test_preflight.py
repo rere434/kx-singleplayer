@@ -2,6 +2,7 @@
 import hashlib,json,os,struct,subprocess,sys,tempfile
 from pathlib import Path
 P=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(P/'tools'))
 def run(tool,*a):
     v=subprocess.run([sys.executable,'-B',str(P/'tools'/tool),*map(str,a)],capture_output=True)
     assert v.stdout, (v.returncode,v.stderr)
@@ -49,8 +50,8 @@ def main():
         ext=d/'new location'/'input';ext.parent.mkdir();r.rename(ext);r=ext
         e,v=test(r);ok(e==0,'relocated identical input (no old drive path dependency)')
         f=r/'ini/sdb_tsv/MagicType.tsv';out=r/'ini_明文/sdb_tsv/MagicType.tsv';out.parent.mkdir(parents=True);f.rename(out)
-        e,v=test(r);ok(e==1 and v['source_checks']['alternate_magic_table']=='header_present','alternate table path flagged not credited')
-        f.write_bytes(b'bad\n');e,v=test(r);ok(v['source_checks']['tables']['MagicType.tsv']=='unsupported_header','incompatible TSV header')
+        e,v=test(r);ok(e==0 and v['source_checks']['tables']['MagicType.tsv']=='header_present' and v['source_checks']['table_files']['MagicType.tsv'].startswith('ini_明文/'),'effective prepared table, not a request to copy')
+        f.write_bytes(b'bad\n');e,v=test(r);ok(v['source_checks']['tables']['MagicType.tsv']=='header_present','base cannot shadow prepared file');out.write_bytes(b'bad\n');e,v=test(r);ok(v['source_checks']['tables']['MagicType.tsv']=='unsupported_header','invalid explicit overlay not silently ignored')
         put(r,'data/x.dds',b'bad');e,v=test(r);m=v['source_checks']['tested_worlds'][0];ok(e==1 and m['layers'][0]['with_image_header']==0 and m['grade']=='tile_images_incomplete','corrupt DDS not counted')
         put(r,'ani/x.ani',b'[Puzzle1]\nFrame0=../out.dds');e,v=test(r);ok(v['source_checks']['tested_worlds'][0]['layers'][0]['with_image_header']==0,'external/traversal reference refused')
         put(r,'map/puzzle/x.pul',b'bad');e,v=test(r);ok(v['source_checks']['tested_worlds'][0]['grade']=='layout_incomplete','unsupported PUL')

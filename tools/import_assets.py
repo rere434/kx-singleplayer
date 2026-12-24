@@ -2,6 +2,7 @@
 """Read-only, offline asset catalog. Never execute inputs; not an unpacker or a server-data reader."""
 import argparse, math, collections, hashlib, json, os, re, stat, struct, sys, tempfile, time, unicodedata, zlib
 from pathlib import Path, PurePosixPath
+import plain_config
 SCHEMA = "kx-local-catalog/1.2"
 ROOT_DIRS = {"ani","map","c3","ini","data","music","sound","ec"}
 # These small, directly consumed FX recipe tables must stay current even if a tool
@@ -126,7 +127,7 @@ def scan(root,out,force=False):
  else:
   try:
    with os.scandir(root) as ds:tops=sorted(ds,key=lambda x:x.name)
-   root_count=len(tops);version=heard_version(root);status='ok';names=[e for e in tops if wanted_dir(e.name)]
+   root_count=len(tops);version=heard_version(root);status='ok';names=[e for e in tops if wanted_dir(e.name) or fold(e.name)==plain_config.OVERLAY]
   except OSError as e:status='unreadable_root';diag.append({'code':type(e).__name__,'path':'.'})
  if idx.exists():
   try:
@@ -146,7 +147,7 @@ def scan(root,out,force=False):
     # All unknown types including DAT/executables are metadata-only; no hashing/inspection.
     meta={'bytes':s.st_size,'mtime_ns':s.st_mtime_ns,'kind':cat(rel)}
     old=prev.get(rel,{});dirty=old.get('parse') in ('read_error','source_changed')
-    if fold(rel) not in FX_RECIPE_TABLES and not dirty and old.get('bytes')==s.st_size and old.get('mtime_ns')==s.st_mtime_ns:rows[rel]=old;cache['reused']+=1
+    if fold(plain_config.logical(rel)) not in FX_RECIPE_TABLES and not dirty and old.get('bytes')==s.st_size and old.get('mtime_ns')==s.st_mtime_ns:rows[rel]=old;cache['reused']+=1
     else:
      try:
       record=camera_probe(Path(ent.path),s) if meta["kind"]=="camera" else parse_bytes(Path(ent.path),s)
@@ -157,12 +158,18 @@ def scan(root,out,force=False):
    else:diag.append({'code':'not_regular','path':rel})
   except OSError as e:diag.append({'code':'unreadable','path':rel,'reason':type(e).__name__})
  for n in names:
-  if n.is_dir(follow_symlinks=False):rootdirs.add(fold(n.name))
+  if n.is_dir(follow_symlinks=False):rootdirs.add('ini' if fold(n.name)==plain_config.OVERLAY else fold(n.name))
   rec(n,n.name)
  canon=collections.defaultdict(list);kinds=collections.Counter();methods=collections.Counter()
  for k,v in rows.items():
   canon[fold(k)].append(k);kinds[v['kind']]+=1;methods[v['parse']]+=1
   if v['parse'] in ('read_error','source_changed','invalid','invalid_or_unknown_header'):diag.append({'code':v['parse'],'path':k})
+ # Physical inventory is never replaced. Logical literal INI dependencies
+ # reflect the actual chosen previously prepared file without counting it twice.
+ effective=dict(canon)
+ for key,paths in canon.items():
+  if key.split('/',1)[0]==plain_config.OVERLAY:
+   effective[fold(plain_config.logical(key))]=paths
  conflicts={k:ls for k,ls in canon.items() if len(ls)>1}
  for ls in conflicts.values():diag.append({'code':'case_or_unicode_collision','paths':ls})
  totals=collections.Counter()
@@ -170,7 +177,7 @@ def scan(root,out,force=False):
   if v.get('refs'):
    row=collections.Counter()
    for ref in v['refs']:
-    opts=canon.get(fold(ref),[]);result='missing' if not opts else 'ambiguous' if len(opts)>1 else 'available'
+    opts=effective.get(fold(ref),[]);result='missing' if not opts else 'ambiguous' if len(opts)>1 else 'available'
     row[result]+=1
     if result!='available':logs.append([k,ref,result])
    totals.update(row);v['dependency_counts']=dict(row)

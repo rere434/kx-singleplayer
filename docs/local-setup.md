@@ -68,3 +68,10 @@ Prepare-Local.cmd --root "D:\KXClient" --data-dir "E:\KX测试\Profile" --fx-cac
 在 Linux 以与 Windows 相同的纯 NumPy 光栅路径验证：不存在目录/空目录返回 2；空目录不修改连接设置。四图原样本（客户端资料版本 5670）索引 15,565 个文件；两招 760023、600006 对应 3 个可用组（共用起手），实际生成 3 个图集，Godot 4.6 的战斗演出调用启动 4 层并各播放一次原 WAV，两招起手与高亮帧像素不同。无头音频采到非零样本，不是 Windows 真机听感验收。Windows CMD 外壳和磁盘选择框本轮未在 Win11 桌面点验。
 
 相同素材第二次运行实测返回 `reused_verified`。同条命令再给真实 CSV 合集，导入 124 只幻兽并复用已核对的特效缓存。随后给不存在的 XLSX，退出码 2，原 `kx_codex/catalog.json` 的 SHA256 保持不变。这只验证本地数据、路径选择及缓存，不证明宝典字段已接入具体战斗判定。
+
+
+### 已有明文配置与原目录并存
+
+选同时包含原地图、模型及配置目录的**资源根**，不用把文件拖进工程，也不要手动覆盖原客户端。若已有同版本 `ini_明文/`，Prepare 按相对路径优先选其中的普通文件；仅当该项缺失时才找 `ini/` 对应文件。比如明文 `ini_明文/sdb_tsv/MagicType.tsv` 与原 `ini/Action3DEffect.ini` 可同时使用。已选文件损坏、同名大小写冲突、链接或重解析点会报告，不静默换另一份。程序不生成明文、不转换不透明 DAT，只读取已有部分。地图和原美术仍由各自原目录提供。
+
+先运行 `Prepare-Local.cmd --doctor "D:\游戏\资源根"`（或 `python tools/preflight_local.py --root "D:\游戏\资源根" --json`）查看 `source_checks.table_files` 的实际来源。正常准备仍用 `Prepare-Local.cmd "D:\游戏\资源根"`；索引保留两边的物理文件，实际特效配方来源记在本机准备报告 `fx_recipe_files`。同字节大小和同修改时间的配方更改也会重建缓存；原目录和存档均不被 Prepare 修改。
