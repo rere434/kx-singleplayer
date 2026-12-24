@@ -20,6 +20,7 @@ var focus:String=""
 var chosen:Array=[]
 var armed:=false
 var armed_individuals:Dictionary={}
+var fee_review:Dictionary={}
 var note:String=""
 var visual:Dictionary={}
 var faces:Dictionary={}
@@ -127,10 +128,10 @@ func rebuild():
 	var row=pad(lead,true);txt(row,"主幻兽",17,GOLD)
 	chooser=OptionButton.new();chooser.custom_minimum_size.x=134;row.add_child(chooser)
 	for k in mains:
-		chooser.add_item(str(host.profile.pets[k].name)+("（储备）" if not host.profile.pets[k].get("deployed",false) else ""));chooser.set_item_metadata(chooser.item_count-1,k)
+		chooser.add_item(preload("res://game/pet_nickname.gd").display(host.profile.pets[k])+("（储备）" if not host.profile.pets[k].get("deployed",false) else ""));chooser.set_item_metadata(chooser.item_count-1,k)
 		if k==focus:chooser.select(chooser.item_count-1)
 	if not host.training and host.has_method("roster_bath_page"):act(row,"清洁 / 洗澡",host.roster_bath_page.bind("menu"))
-	chooser.item_selected.connect(func(i):focus=str(chooser.get_item_metadata(i));chosen=[];armed=false;note="";rebuild())
+	chooser.item_selected.connect(func(i):focus=str(chooser.get_item_metadata(i));chosen=[];armed=false;fee_review={};note="";rebuild())
 	portrait=Control.new();portrait.clip_contents=true;portrait.custom_minimum_size=Vector2(170,154);portrait.size_flags_vertical=Control.SIZE_EXPAND_FILL;lead.add_child(portrait)
 	var base_tex=skin("MainPetPreviewBG")
 	if base_tex!=null:
@@ -166,7 +167,7 @@ func rebuild():
 				txt(portrait,"原头像 · 本体/动作未核实",14,ROSE)
 			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
 	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
-	txt(lead,"%s　Lv.%s　★ %s"%[pet.get("name","未选"),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
+	txt(lead,"%s　Lv.%s　★ %s"%[preload("res://game/pet_nickname.gd").display(pet,str(pet.get("name","未选"))),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
 	var recorded=LocalStar.saved(pet)
 	if not recorded.is_empty():
 		txt(lead,"已确认本机初值 %d分 / %d★；本机门槛 %d★"%[recorded.score,recorded.stars,LocalStar.effective(pet)],13,BLUE)
@@ -189,11 +190,16 @@ func rebuild():
 	for i in maxi(4,cap):
 		var filled=i<chosen.size();var key:String=str(chosen[i]) if filled else ""
 		var t:String=str(host.profile.pets[key].name) if filled else ("未放入" if i<cap else "星级未解锁")
-		var slot=act(grid,"%d  %s"%[i+1,t],func():if key in chosen:chosen.erase(key);armed=false;note="";rebuild())
+		var slot=act(grid,"%d  %s"%[i+1,t],func():if key in chosen:chosen.erase(key);armed=false;fee_review={};note="";rebuild())
 		slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL;slot.custom_minimum_size=Vector2(117,37);slot.disabled=not filled
 		if filled:slot.icon=face(key);slot.expand_icon=true
 	txt(side,"本次幻化效果",16,GOLD)
 	var r:Dictionary=host.growth.fusion_preview(host.profile,focus,chosen,"",star_opt)
+	var direct:Dictionary={}
+	if not host.training and Role.opening_mode(host.profile)=="adventure" and r.get("code")=="grass" and r.get("grass_cost")==1 and r.get("grass_available")==0:
+		direct=host.growth.fusion_preview(host.profile,focus,chosen,"",star_opt,true)
+	var physical=r
+	if direct.get("ok",false):r=direct # show actual unified stat preview for the paid route, too.
 	if r.get("ok",false):
 		if r.get("basis")=="individual6":
 			txt(side,"个体初始　　出生 / 当前 / 副宠最高 → 本次结果",14,BLUE)
@@ -221,10 +227,21 @@ func rebuild():
 	txt(side,"今日已用 %d 次　／　需草 %d（持有 %d）"%[int(r.get("daily_used",0)),int(r.get("grass_cost",0)),int(r.get("grass_available",0))],13)
 	if not host.training and not pet.is_empty() and host.profile.get("fusion_mode","guide")=="guide":
 		star_controls(lead,pet,r)
-	var btn=act(side,"幻化",func():armed_individuals=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen);armed=not armed_individuals.is_empty();note="" if armed else "个体身份未能核实，请重新选择。";rebuild(),true);btn.disabled=not r.get("ok",false)
+	var btn=act(side,"幻化",func():fee_review={};armed_individuals=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen);armed=not armed_individuals.is_empty();note="" if armed else "个体身份未能核实，请重新选择。";rebuild(),true);btn.disabled=not physical.get("ok",false)
+	if not direct.is_empty():
+		var fees=pad(side,true,2)
+		var merit=act(fees,"功德幻化 ·30",func():pass);merit.disabled=true;merit.tooltip_text="原图有此选项；本机未接真实功德账，不可支付。"
+		var paid_button=act(fees,"灵石幻化 ·10",func():
+			if direct.get("ok",false):
+				fee_review=direct.altar_spirit.duplicate(true);armed_individuals=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen);armed=not armed_individuals.is_empty();note="";rebuild(),true)
+		paid_button.disabled=not direct.get("ok",false)
+		paid_button.tooltip_text="直接扣已赚的普通灵石；不占库存、不购买商城草。" if not paid_button.disabled else str(direct.get("message",""))
+		var gift=act(fees,"赠灵石幻化 ·10",func():pass);gift.disabled=true;gift.tooltip_text="原图是独立赠灵石；本机没有此账户，不用普通灵石抵扣。"
+		if paid_button.disabled:txt(side,paid_button.tooltip_text,12,ROSE)
 	if armed and r.get("ok",false):
 		txt(side,"将消耗 "+str(chosen.size())+" 只副幻兽，主宠保留。",14,ROSE)
-		confirmation=act(side,"确认消耗副宠并幻化",perform,true);act(side,"取消",func():armed=false;rebuild())
+		if not fee_review.is_empty():txt(side,"普通灵石 %d → %d；不会发草、不会用功德或仙元。"%[fee_review.before,fee_review.after],14,GOLD)
+		confirmation=act(side,"确认消耗副宠和10普通灵石" if not fee_review.is_empty() else "确认消耗副宠并幻化",perform,true);act(side,"取消",func():armed=false;fee_review={};rebuild())
 	if not note.is_empty():txt(col,note,15,BLUE)
 	var tray=pad(panel(col),false,2);txt(tray,"幻兽栏　｜　点头像放入，再点已放入的格子可撤下",14,GOLD)
 	var scroll=ScrollContainer.new();scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=48;tray.add_child(scroll)
@@ -239,7 +256,7 @@ func rebuild():
 			if k in chosen:chosen.erase(k)
 			elif chosen.size()<cap:chosen.append(k)
 			else:note="副幻兽栏已满，先取下一只。"
-			armed=false;rebuild())
+			armed=false;fee_review={};rebuild())
 		q.set_meta("pet_id",k);q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
 		if adventure and not host.growth.fusion_policy.error.is_empty():q.tooltip_text+=" · 幻化规则待核"
 		elif adventure:
@@ -266,7 +283,7 @@ func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
 	if not preview.get("available",false):
 		if pet.has(LocalStar.RECORD) or star_opt:txt(where,str(preview.get("message","本机评星来源暂不可用；已存记录不重算")),12,ROSE)
 		return
-	var q=act(where,"停用本次单机初值评星" if star_opt else "启用单机初值评星（可选）",func():star_opt=not star_opt;armed=false;note="";rebuild())
+	var q=act(where,"停用本次单机初值评星" if star_opt else "启用单机初值评星（可选）",func():star_opt=not star_opt;armed=false;fee_review={};note="";rebuild())
 	q.tooltip_text="仅在实际正增益且确认保存时记档；取消、开关、无计分增益均不送星。停用不撤销已确认本机星。"
 	txt(where,"单机五项初值 %d次方 / 上限%d分；不是原版综合评分。"%[preview.power,preview.cap],12,BLUE)
 	var first=preview.previous.is_empty()
@@ -274,20 +291,22 @@ func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
 	txt(where,str(preview.message),12,BLUE if preview.write else ROSE)
 	if not preview.previous.is_empty() or LocalStar.mode_enabled(host.profile):txt(where,"停用后不再更新，不撤销已确认本机星。",12)
 func perform():
-	if not armed:return
+	if not armed or host.screen!="pets":return
+	var paid=fee_review.duplicate(true);fee_review={}
+	if host.training and not paid.is_empty():armed=false;return
 	armed=false
 	var actual=host.growth.fusion_policy.confirmation_ids(host.profile,focus,chosen)
 	if actual.is_empty() or actual!=armed_individuals:
 		armed_individuals={};note="主宠或副宠个体已变。请重新选择和确认，未消耗。";rebuild();return
 	armed_individuals={}
 	var candidate=host.profile.duplicate(true)
-	var result=host.growth.fuse(candidate,focus,chosen,"",star_opt)
+	var result=host.growth.fuse(candidate,focus,chosen,"",star_opt,paid)
 	if result.get("ok",false):
 		if host.training:
 			host.profile.clear();host.profile.merge(candidate,true)
 		else:
 			var saved=host._commit_mode_candidate(candidate,"pets",str(host.source))
-			if not saved.get("ok",false):note="未能保存，副宠、幻化草和属性全部保持原样。";rebuild();return
+			if not saved.get("ok",false):note="未能保存；副宠、灵石、幻化草和属性全部保持原样。";rebuild();return
 			host.profile.clear();host.profile.merge(candidate,true)
 	host.tell(str(result.message));host.pet_page()
 func show_bag():

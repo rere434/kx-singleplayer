@@ -123,6 +123,8 @@ func _normal(w:Dictionary)->bool:
 func decision(w,target:String)->Dictionary:
 	var state=w.state()
 	if not needs(state,target):return {"mode":"normal","ok":true}
+	var cargo=w.auxiliary_move_reason("local_story") if w.has_method("auxiliary_move_reason") else ""
+	if cargo!="":return {"mode":"blocked","ok":false,"reason":cargo}
 	if not ready:return {"mode":"blocked","ok":false,"reason":why}
 	if not _normal(state):return {"mode":"blocked","ok":false,"reason":"请在正确原图站定后办理本机行旅。"}
 	var from=domain(state)

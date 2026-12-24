@@ -206,10 +206,11 @@ static func resists_school(sim,e:Array,attacker:Dictionary,target:Dictionary,spe
 		e[-1][group+"_draught_pct"]=extra;e[-1][group+"_resist_pct"]=total
 	return true
 # Only source-backed actual poison admission may call this, after successful
-# initial HP loss and before creating/refreshing a true poison state.
+# initial HP loss for the two school poisons, or successful original
+# application chance for 6101362, before a true poison state.
 # Group injury (300072), ongoing ticks and ordinary direct hits never use it.
 static func resists_poison(sim,e:Array,attacker:Dictionary,target:Dictionary,spell:String,other_pct:int=0)->bool:
-	if spell not in ["300042","300043"]:return false
+	if spell not in ["300042","300043","6101362"]:return false
 	var extra=bonus_pct(target,sim.round_no,POISON);var total=clampi(extra+clampi(other_pct,0,100),0,100)
 	if total<=0:return false
 	var roll=sim.rng.randf()

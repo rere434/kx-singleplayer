@@ -233,18 +233,27 @@ func gather(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 		if int(st.until[x])<=now:st.until.erase(x)
 	st.cargo[k]=int(st.cargo.get(k,0))+e.units;st.until[site]=now+settings.respawn_seconds;st.last=now;n[KEY]=st
 	return {"ok":true,"profile":n,"message":"已装入 %s %d单位原料；去另一处本机加工点。"%[raw[k].name,e.units]}
-func process_cargo(p:Dictionary,now:int)->Dictionary:
+func process_cargo(p:Dictionary,now:int,kind:int=0)->Dictionary:
 	var st=ledger(p)
-	if st.is_empty() or st.cargo.is_empty() or now<int(st.last) or not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("未装原料、时间异常或来源已变。")
-	var n=p.duplicate(true)
+	if kind not in [0,1,2] or st.is_empty() or st.cargo.is_empty() or now<int(st.last) or not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("未装原料、时间异常或来源已变。")
+	# Existing practice processor keeps the whole-cart mode. The two original
+	# city specialists process only their own source family; no transfer of the
+	# other cargo and no refining credit for anything left in the vehicle.
+	var materials={}
 	for k in st.cargo:
-		var id=raw[k].product;var total=int(n.inventory.get(id,0))+int(st.cargo[k])
+		if kind==0 or int(raw[k].kind)==kind:materials[k]=st.cargo[k]
+	if materials.is_empty():return no("没有这位加工师负责的原料；原车载不变。")
+	var n=p.duplicate(true)
+	for k in materials:
+		var id=raw[k].product;var total=int(n.inventory.get(id,0))+int(materials[k])
 		if total>CAP:return no("该成品背包计数超限，原料保留。")
 		n.inventory[id]=total
-	var refined=Refine.record(p,n,st.cargo,source)
+	var refined=Refine.record(p,n,materials,source)
 	if not refined.ok:return no(refined.get("message","提纯原矿账未核，原料保留。"))
-	st.cargo={};st.last=now;n[KEY]=st
-	return {"ok":true,"profile":n,"message":"加工完成：实际原品质1物料已写入背包，车载清空。"}
+	for k in materials:st.cargo.erase(k)
+	st.last=now;n[KEY]=st
+	if ledger(n).is_empty():return no("加工候选车载账未核，保留原料。")
+	return {"ok":true,"profile":n,"message":"加工完成：实际原品质1物料已写入背包，"+("车载清空。" if st.cargo.is_empty() else "其它原料仍留在车载。")}
 func exchange(p:Dictionary,now:int)->Dictionary:
 	var st=ledger(p)
 	if st.is_empty() or now<int(st.last) or not fresh():return no("资料或存档已变。")

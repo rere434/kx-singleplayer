@@ -27,6 +27,7 @@ const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const SpringPresentation=preload("res://fx/pet_spring_heal_presentation.gd")
+const VenomPresentation=preload("res://fx/pet_venom_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
 const Fx=preload("res://fx/skill_fx.gd")
@@ -210,6 +211,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	tex_flags.fx=sk_fx.setup(root_path,fx_cache)
 	var source_skills={JianqiMotion.ID:true,"6101360":true,"100003":true}
 	source_skills.merge(PartyCast.OUTCOME)
+	source_skills["6101362"]=true
 	source_skills.merge(SecondarySchool.STAR_SKILLS)
 	source_skills.merge({"400001":true,"600003":true,"300027":true,"300028":true,"200640":true,"300042":true,"200083":true,"300067":true,"300005":true,"400020":true,"300012":true})
 	source_skills.merge({"300043":true,"500006":true,"400032":true})
@@ -1172,6 +1174,14 @@ func play_events(events:Array)->void:
 				if not ref.is_empty():sk_fx._push_layer(tick_skill,ref,_chest(tick_target))
 				_pop(tick_target,text,Color("#dbbaff"),float(slot%3)*13.),[tick_target])
 			continue
+		if s=="6101362" and (e.get("art_scope")=="owned_divine_venom" or VenomPresentation.owned_context(source_state,a)):
+			if k=="cast":VenomPresentation.present(self,events,event_i)
+			elif e.get("phase")=="venom_tick" and VenomPresentation.tick_ok(source_state,actor_sources,e) and actors.has(dst):
+				var same:String=dst;var label="万毒 −%d"%amount
+				var delay=maxf(.15,float(damage_delays.get(dst,0.))+.12)
+				if e.get("tick_timing")=="immediate":delay=maxf(1.12,delay)
+				_after(delay,func():_pop(same,label,Color("#ffde59")),[same])
+			continue
 		if s=="6101364" and (e.get("art_scope")=="owned_spring_heal" or SpringPresentation.owned_context(source_state,a)):
 			if k=="cast":SpringPresentation.present(self,events,event_i)
 			continue
@@ -1575,6 +1585,8 @@ func paint(c:Node2D,front:bool):
 		var state_labels=[]
 		var native_art_label=preload("res://game/native_divine_art.gd").label(u)
 		if native_art_label!="":state_labels.append(native_art_label)
+		var venom_label=preload("res://game/pet_venom_art.gd").label(u)
+		if venom_label!="":state_labels.append(venom_label)
 		var thorn_label=preload("res://game/pet_thorns_art.gd").label(u)
 		if thorn_label!="":state_labels.append(thorn_label)
 		if int(u.get("local_tempering",{}).get("tier",0))>0:state_labels.append("本机纹%d"%int(u.local_tempering.tier))

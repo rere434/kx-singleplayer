@@ -120,6 +120,8 @@ func mark_selection()->bool:
 		if not r.get("quests",[]).is_empty() or city_keeper or classroom or bath or (world.has_method("native_shop_marker") and world.native_shop_marker(str(r.map_id),id,c)):npc_id=id
 	if r.kind=="原导航点" and r.get("note")=="贩卖各种烹饪材料。" and str(r.get("npc_id","")).is_valid_int() and str(r.map_id)==str(world.state().get("known_travel_domain","")):
 		npc_id=str(r.npc_id) # For adjacent F only; actual sale separately verifies ID, shelf, terrain and cell.
+	if r.kind=="原导航点" and str(r.get("npc_id","")) in ["7316","7317"] and world.has_method("native_shop_marker") and world.native_shop_marker(str(r.map_id),str(r.npc_id),c):
+		npc_id=str(r.npc_id) # Verified route only; actual service requires original logical arrival 1000.
 	point_chosen.emit(r.map_id,c,str(r.label),npc_id)
 	hide()
 	return true

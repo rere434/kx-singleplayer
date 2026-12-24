@@ -10,6 +10,7 @@ const Breeder=preload("res://game/breeder_policy.gd")
 const Wear=preload("res://game/durability_smith.gd")
 const Instance=preload("res://game/addition_state.gd")
 const LocalStar=preload("res://game/local_star_assessment.gd")
+const AltarFee=preload("res://game/altar_spirit_grass.gd")
 const Grass=preload("res://game/fusion_grass.gd")
 const Cultivation=preload("res://game/local_cultivation_rating.gd")
 var book
@@ -244,8 +245,12 @@ func equip(p:Dictionary,item_id:String)->Dictionary:
 func unequip(p:Dictionary,slot:String)->Dictionary:
 	if Gear.worn(p,slot)=="" or not Gear.change(p,slot,""):return {"ok":false,"message":"该部位未装备。"}
 	return {"ok":true,"message":"已卸下，物品仍在背包。"}
-func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
+func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null,spirit:=false)->Dictionary:
 	var r: Dictionary=fusion_policy.qualify(p,main_id,selection,day,initials.root_path)
+	if spirit:
+		var quoted=AltarFee.quote(p,main_id,r,initials)
+		if not quoted.ok:r.ok=false;r.code="altar_fee";r.message=quoted.message;return r
+		r.ok=true;r.code="eligible";r.altar_spirit=quoted
 	if not r.ok: return r
 	var main:Dictionary=p.pets[main_id]
 	var names:Array=[]
@@ -269,6 +274,8 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 		if r.total==0:r.message+="仅增加历练。"
 		if r.mode=="guide" and r.will_consume:
 			r.local_star=star_policy.offer(p,main,initials.inspect(main),r.after,star_choice)
+		if spirit:
+			r.altar_spirit.effects=JSON.stringify([r.before,r.after,r.practice_gain,r.local_star.get("write",false),r.local_star.get("after",{})],"",true).sha256_text()
 		return r
 	r.basis="legacy_panel"
 	var before:Dictionary=main.attrs.duplicate(true);var after:Dictionary=before.duplicate(true);var gains={};var total:=0
@@ -301,14 +308,27 @@ func fusion_preview(p:Dictionary,main_id:String="pet1",selection:Variant="feed1"
 	r.message="可幻化："+ "、".join(names)+" → "+str(main.get("name",main_id))
 	if total==0:r.message+="；本次面板不涨，仅增加历练。"
 	return r
-func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null)->Dictionary:
-	var r:=fusion_preview(p,main_id,selection,day,star_choice)
+func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:String="",star_choice:Variant=null,review:Dictionary={})->Dictionary:
+	var paid=not review.is_empty()
+	var r:=fusion_preview(p,main_id,selection,day,star_choice,paid)
 	if not r.ok:return r
 	var g={}
 	if r.mode=="guide":
-		g=Grass.plan(p,initials.root_path,int(r.grass_cost),main_id,r.day,int(r.daily_used)+1,initials if r.get("basis")=="individual6" else null)
+		g=Grass.plan(p,initials.root_path,0 if paid else int(r.grass_cost),main_id,r.day,int(r.daily_used)+1,initials if r.get("basis")=="individual6" else null)
 		if not g.ok:r.ok=false;r.code="grass";r.message=g.message;return r
-	var c=Cultivation.stage_fusion(p,main_id,r,g,initials)
+	var charge={}
+	if paid:
+		# Re-open the actual individual birth source before this irreversible trade.
+		var fresh=preload("res://game/pet_birth_stats.gd").new()
+		if not fresh.open(initials.root_path,initials.codex_input).ok:r.ok=false;r.code="altar_source";r.message="出生资料无法重新核验。";return r
+		for k in [main_id]+r.aux_ids:
+			var v=fresh.inspect(p.pets[k])
+			if not v.get("ok",false) or v.uid!=p.pets[k].birth6.uid or v.rule_fingerprint!=initials.inspect(p.pets[k]).get("rule_fingerprint"):r.ok=false;r.code="altar_source";r.message="个体出生来源已变。";return r
+		charge=AltarFee.stage(p,r.altar_spirit,review)
+		if not charge.ok:r.ok=false;r.code="altar_fee";r.message=charge.message;return r
+	var accounting=r.duplicate(false)
+	if paid:accounting.grass_cost=0 # no material spent; independent cultivation must not record one.
+	var c=Cultivation.stage_fusion(p,main_id,accounting,g,initials)
 	if not c.ok:r.ok=false;r.code="local_cultivation";r.message=c.message;return r
 	var pet:Dictionary=p.pets[main_id]
 	if r.get("basis")=="individual6":
@@ -329,10 +349,14 @@ func fuse(p:Dictionary,main_id:String="pet1",selection:Variant="feed1",day:Strin
 		Grass.apply(p,g);r.grass_real_used=int(g.real_used)
 	if r.will_consume:
 		for id in r.aux_ids:p.pets.erase(id)
+	if paid:
+		p[AltarFee.Key]=charge.record
+		p["local_spirit_shop"]=charge.wallet
 	if c.write:p[Cultivation.KEY]=c.ledger
 	r.code="applied"
 	r.message="幻化完成，主宠保留原等级。"+("已消耗%d只副宠。"%r.aux_ids.size() if r.will_consume else "体验规则保留副宠。")
-	if r.mode=="guide":r.message+="历练 +%d，幻化草 −%d。"%[r.practice_gain,r.grass_cost]
+	if paid:r.message+="历练 +%d；祭坛直接扣普通灵石10（%d→%d），没有购入或消耗实草。"%[r.practice_gain,r.altar_spirit.before,r.altar_spirit.after]
+	elif r.mode=="guide":r.message+="历练 +%d，幻化草 −%d。"%[r.practice_gain,r.grass_cost]
 	if r.get("local_star",{}).get("write",false):r.message+=" 本机初值评分已确认%d分（本次五项值增量贡献+%d分；新槽下次生效）。"%[r.local_star.after.score,r.local_star.delta]
 	if c.write:r.message+=" 独立本机培养新消耗收据 +%d分（不改普通星）。"%c.points
 	return r

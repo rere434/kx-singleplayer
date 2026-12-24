@@ -34,6 +34,10 @@ class Ring extends Control:
 			draw_polyline(points,Color(Color("#80947c"),.48 if j==0 else .24),1.2,true)
 var pet_arts
 var pet_core
+var book_window:Window
+var book_button:Button
+var rename_button:Button
+var rename_window:Window
 var medal_button:Button
 var core_btn:Button
 var core_dialog:ConfirmationDialog
@@ -268,6 +272,9 @@ func build_roster():
 		on_result(r);refresh())
 	var listbox=card(roster);var rr=hbox(listbox);var lab=lbl("随身幻兽",16,GOLD);lab.size_flags_horizontal=SIZE_EXPAND_FILL;rr.add_child(lab);carry_count=lbl("",13);rr.add_child(carry_count)
 	pet_picker=make_picker(listbox,3);pet_picker.size_flags_vertical=SIZE_EXPAND_FILL;pet_picker.fixed_column_width=72;pet_picker.fixed_icon_size=Vector2i(44,44);pet_picker.item_selected.connect(func(i):picked_pet=str(pet_picker.get_item_metadata(i));confirm_recall="";render_details())
+	rename_button=button("幻兽改名",_rename_individual,listbox);rename_button.name="RenameOwnedPet"
+	book_button=button("兽诀技能",_open_book,listbox);book_button.name="OpenPetBookStudy"
+
 	deputy_button=button("登记为候补副将",_deputy,listbox);first_button=button("登记第一梯队",_first.bind(0),listbox)
 	var foot=card(p);var fl=hbox(foot);pet_stats=prose("",14);pet_stats.size_flags_horizontal=SIZE_EXPAND_FILL;fl.add_child(pet_stats)
 	var ops=VBoxContainer.new();fl.add_child(ops);art_button=button("研习本宠神技",_preview_art,ops)
@@ -449,6 +456,9 @@ func position_actor():
 func setup(p:Dictionary,asset_root:String="",policy=null)->Dictionary:
 	ui_layout()
 	user_profile=p;root_path=asset_root;index_portraits();system=policy if policy!=null else Capture.new()
+	var aa=preload("res://world/source_reader.gd").new();aa.open(root_path)
+	rename_button.icon=preload("res://app/pet_nickname_window.gd").original(aa,"entry")
+	rename_button.tooltip_text="所选出生个体；不更改物种名称。"+("原改名按钮图本机缺件。" if rename_button.icon==null else "")
 	system.egg_catalog=egg_catalog
 	hatch_panel.loaded=false
 	# This original button is assigned in Control.Ani, not inferred from a similar filename.
@@ -546,7 +556,7 @@ func fill_list(where:ItemList,rows:Array,id:String,is_cage:bool)->String:
 	for pet in rows:
 		var role=preload("res://game/role_creation.gd")
 		var tag="笼中" if is_cage else (str(deployed_slots.get(str(pet.id),"出征")) if pet.deployed else ("第%d副将"%int(pet[Relief.KEY]) if role._exact_int(pet.get(Relief.KEY),1,2) else ("第一梯队 %d"%int(pet[Relief.FIRST]) if role._exact_int(pet.get(Relief.FIRST),1,9) else "储备")))
-		var i=where.add_item(str(pet.name).trim_suffix("·副宠"),face_for(pet));where.set_item_metadata(i,str(pet.id));where.set_item_tooltip(i,"%s · Lv.%d · %s · %s"%[pet.name,pet.level,tag,pet.id])
+		var fallback=str(pet.name).trim_suffix("·副宠");var displayed=fallback if is_cage else preload("res://game/pet_nickname.gd").display(user_profile.pets.get(str(pet.id),{}),fallback);var i=where.add_item(displayed,face_for(pet));where.set_item_metadata(i,str(pet.id));where.set_item_tooltip(i,"%s · Lv.%d · %s · %s"%[pet.name,pet.level,tag,pet.id])
 		if str(pet.id)==id:chosen=i
 	if where.item_count==0:return ""
 	if chosen<0:chosen=0
@@ -616,6 +626,8 @@ func render_details():
 	first_button.tooltip_text="可手动召唤替换主战位；不自动接替阵亡主将。不占两个常驻席。先撤下副将或常驻出阵。"
 	deputy_button.text="撤下第%d副将"%(picked_vice+1) if picked_vice>=0 else "登记为候补副将"
 	deputy_button.tooltip_text="不挤占常驻出阵位；普通战主人可召唤，主将阵亡时依序替补。最多两位。"
+	if book_button!=null:book_button.disabled=p.is_empty() or not persist_profile.is_valid() or not preload("res://game/pet_book_study.gd").settings().get("enabled",false)
+	if rename_button!=null:rename_button.disabled=p.is_empty() or not persist_profile.is_valid() or not preload("res://game/pet_nickname.gd").settings().get("enabled",false)
 	care_button.disabled=p.is_empty() or not persist_profile.is_valid()
 	feed_button.disabled=care_button.disabled or feed_values.is_empty()
 	core_btn.visible=pet_core!=null and not p.is_empty() and pet_core.plans.has(p.get("type_id",""))
@@ -641,6 +653,16 @@ func render_details():
 	if p.deployed and redeploy_blocked(p):pet_reason.text+=" 召回后暂不符合再次出征条件。"
 	if not user_profile.pets[p.id].has("loyalty"):pet_reason.text+=" 旧档未记忠诚，以上为本地默认。"
 
+func _open_book()->void:
+	if not attached or not persist_profile.is_valid() or tab_idx!=2 or not user_profile.pets.has(picked_pet) or is_instance_valid(book_window):return
+	book_window=preload("res://app/pet_book_study_window.gd").new();add_child(book_window)
+	book_window.changed.connect(func(msg):refresh();status.text=msg)
+	book_window.open(user_profile,picked_pet,birth_ledger,root_path,persist_profile,pet_core)
+func _rename_individual()->void:
+	if not attached or not persist_profile.is_valid() or tab_idx!=2 or not user_profile.pets.has(picked_pet) or is_instance_valid(rename_window):return
+	rename_window=preload("res://app/pet_nickname_window.gd").new();add_child(rename_window)
+	rename_window.changed.connect(func(msg):refresh();status.text=msg)
+	rename_window.open(user_profile,picked_pet,birth_ledger,root_path,persist_profile)
 func _medals()->void:
 	if not user_profile.get("pets",{}).has(picked_pet):return
 	var w=preload("res://app/pet_stat_medal_window.gd").new();add_child(w);w.open(user_profile,picked_pet,birth_ledger,root_path,face_for(user_profile.pets[picked_pet]))

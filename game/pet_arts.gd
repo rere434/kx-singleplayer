@@ -16,6 +16,8 @@ const Thorns=preload("res://game/pet_thorns_art.gd")
 var thorn=Thorns.new()
 const Spring=preload("res://game/pet_spring_heal_art.gd")
 var spring=Spring.new()
+const Venom=preload("res://game/pet_venom_art.gd")
+var venom=Venom.new()
 var ranks=Ranks.new()
 var monkey_ranks=Ranks.new(Ranks.MONKEY_ID)
 var monkey_species_row=""
@@ -34,7 +36,7 @@ func _policy()->Dictionary:
 		c.merge(patch,true)
 	return c if c.size()==4 and c.get("schema")=="kx.pet-art-lesson/1" and c.get("allow_local_lesson") is bool and Role._exact_int(c.get("required_wins"),0,99999) and Role._exact_int(c.get("silver_fee"),0,1000000) else {}
 func load_local(root_path:String)->Dictionary:
-	native=Native.new();thorn=Thorns.new();spring=Spring.new();ranks.grades={};ranks.policy={};rank_species_row="";monkey_ranks.grades={};monkey_ranks.policy={};monkey_species_row=""
+	native=Native.new();thorn=Thorns.new();spring=Spring.new();venom=Venom.new();ranks.grades={};ranks.policy={};rank_species_row="";monkey_ranks.grades={};monkey_ranks.policy={};monkey_species_row=""
 	path=root_path;rows={};by_type={};monster_types={};cfg=_policy();error=""
 	if cfg.is_empty():error="教学配置不合法，未开放购买。"
 	if not root_path.is_absolute_path():return bad("未载入本机客户端。")
@@ -69,7 +71,7 @@ func load_local(root_path:String)->Dictionary:
 					else:monkey_species_row=stamp
 			off=end+1
 		if count==1:species_names[ident]=nm
-	var desc_need=DEFINITIONS.duplicate();desc_need[Native.ID]=true;desc_need[Thorns.ID]=true;desc_need[Spring.ID]=true
+	var desc_need=DEFINITIONS.duplicate();desc_need[Native.ID]=true;desc_need[Thorns.ID]=true;desc_need[Spring.ID]=true;desc_need[Venom.ID]=true
 	var desc=helper.sections(helper.blob("ini/MagicExplain.ini"),desc_need)
 	var lines=helper.blob("ini/sdb_tsv/MagicType.tsv").get_string_from_utf8().trim_prefix("\uFEFF").split("\n",false)
 	if lines.is_empty():return bad("缺原术法表。")
@@ -95,6 +97,7 @@ func load_local(root_path:String)->Dictionary:
 	native.index(root_path,helper,pet_bytes,desc.get(Native.ID,{}),lines,st_lines)
 	thorn.index(root_path,helper,pet_bytes,desc.get(Thorns.ID,{}),lines,st_lines)
 	spring.index(root_path,helper,pet_bytes,desc.get(Spring.ID,{}),lines,st_lines)
+	venom.index(root_path,helper,pet_bytes,desc.get(Venom.ID,{}),lines,st_lines)
 	ranks.index(rows.get(ranks.ID,{}),desc.get(ranks.ID,{}),lines,st_lines)
 	monkey_ranks.index(rows.get(Ranks.MONKEY_ID,{}),desc.get(Ranks.MONKEY_ID,{}),lines,st_lines)
 	if monkey_ranks.grades.has(1):rows[Ranks.MONKEY_ID]=monkey_ranks.grades[1]
@@ -111,10 +114,11 @@ func rank_context(p:Dictionary):
 	return monkey_ranks if p.get("type_id")==Ranks.MONKEY_TYPE else ranks
 func pet_row(p:Dictionary)->Dictionary:
 	return rank_context(p).trained(_base_row(p),p)
-func has_lesson_type(sid:String)->bool:return by_type.has(sid) or native.species.has(sid) and native.grades.has(1) or thorn.has_species(sid) or spring.has_species(sid)
-func name_for(id:String)->String:return Native.NAME if id==Native.ID else Thorns.NAME if id==Thorns.ID else Spring.NAME if id==Spring.ID else str(rows.get(id,{}).get("name",""))
-func lesson_name(sid:String)->String:return Native.NAME if native.species.has(sid) else Thorns.NAME if thorn.species.has(sid) else Spring.NAME if spring.species.has(sid) else name_for(str(by_type.get(sid,"")))
+func has_lesson_type(sid:String)->bool:return by_type.has(sid) or native.species.has(sid) and native.grades.has(1) or thorn.has_species(sid) or spring.has_species(sid) or venom.has_species(sid)
+func name_for(id:String)->String:return Native.NAME if id==Native.ID else Thorns.NAME if id==Thorns.ID else Spring.NAME if id==Spring.ID else Venom.NAME if id==Venom.ID else str(rows.get(id,{}).get("name",""))
+func lesson_name(sid:String)->String:return Native.NAME if native.species.has(sid) else Thorns.NAME if thorn.species.has(sid) else Spring.NAME if spring.species.has(sid) else Venom.NAME if venom.species.has(sid) else name_for(str(by_type.get(sid,"")))
 func can_show_rank(p:Dictionary)->bool:
+	if venom.species.has(p.get("type_id","")):return p.has(Venom.KEY)
 	if spring.species.has(p.get("type_id","")):return p.has(Spring.KEY)
 	if thorn.species.has(p.get("type_id","")):return p.has(Thorns.KEY)
 	if native.species.has(p.get("type_id","")):return p.has(Native.KEY)
@@ -125,6 +129,7 @@ func next_rank(p:Dictionary,key:String,ledger)->Dictionary:
 	if pet is Dictionary and native.species.has(pet.get("type_id","")):return native.offer(p,key,ledger,cfg)
 	if pet is Dictionary and thorn.species.has(pet.get("type_id","")):return thorn.offer(p,key,ledger,cfg)
 	if pet is Dictionary and spring.species.has(pet.get("type_id","")):return spring.offer(p,key,ledger,cfg)
+	if pet is Dictionary and venom.species.has(pet.get("type_id","")):return venom.offer(p,key,ledger,cfg)
 	if not pet is Dictionary or cfg.is_empty() or not cfg.allow_local_lesson:return bad("本机教学已关闭或名册有误。")
 	if ledger==null or ledger.root_path!=path or not ledger.inspect(pet).get("ok",false):return bad("出生资料与当前本机来源不一致。")
 	if pet.get("type_id")==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("本人真实飞升领取收据不符。")
@@ -141,6 +146,7 @@ func commit_rank(p:Dictionary,q:Dictionary,writer:Callable,ledger)->Dictionary:
 	if now.get("skill")==Native.ID:return fresh.native.commit(p,now,writer)
 	if now.get("skill")==Thorns.ID:return fresh.thorn.commit(p,now,writer)
 	if now.get("skill")==Spring.ID:return fresh.spring.commit(p,now,writer)
+	if now.get("skill")==Venom.ID:return fresh.venom.commit(p,now,writer)
 	var candidate=p.duplicate(true)
 	candidate.gold=int(now.wallet)-int(now.fee)
 	candidate.pets[now.key][ranks.KEY]={"v":ranks.V,"uid":now.uid,"skill":now.skill,"rank":now.rank}
@@ -155,6 +161,7 @@ func offer(p:Dictionary,key:String,ledger=null)->Dictionary:
 	if native.species.has(sid):return native.offer(p,key,ledger,cfg)
 	if thorn.species.has(sid):return thorn.offer(p,key,ledger,cfg)
 	if spring.species.has(sid):return spring.offer(p,key,ledger,cfg)
+	if venom.species.has(sid):return venom.offer(p,key,ledger,cfg)
 	if not sid is String or not by_type.has(sid):return bad("没有这只幻兽的已核一级神技。")
 	var row:Dictionary=rows[by_type[sid]]
 	if sid==Ranks.MONKEY_TYPE and not preload("res://game/ascension_monkey_reward.gd").record_matches(p,pet,path):return bad("须真实本机飞升领取的这只孙悟空；无奖借宠或同样外观不能进修。")
@@ -166,6 +173,11 @@ func offer(p:Dictionary,key:String,ledger=null)->Dictionary:
 	return {"ok":true,"skill":row.id,"key":key,"species":sid,"fee":int(cfg.silver_fee),"wallet":int(p.gold),"message":str(row.name)+" · "+str(row.cost)+"法力。"+HINT}
 func learn(p:Dictionary,quote:Dictionary,writer:Callable,ledger=null)->Dictionary:
 	if not writer.is_valid() or not quote.get("key") is String:return bad("保存不可用。")
+	if quote.get("skill")==Venom.ID:
+		var fresh_venom=get_script().new();fresh_venom.load_local(path);var venom_now=fresh_venom.offer(p,quote.key,ledger)
+		if not venom_now.ok:return venom_now
+		if venom_now!=quote or venom_now.has("rank"):return bad("个体、规则或原资料变化，请重新预览。")
+		return fresh_venom.venom.commit(p,venom_now,writer)
 	if quote.get("skill")==Spring.ID:
 		var fresh_spring=get_script().new();fresh_spring.load_local(path);var spring_now=fresh_spring.offer(p,quote.key,ledger)
 		if not spring_now.ok:return spring_now

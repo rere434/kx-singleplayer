@@ -118,6 +118,8 @@ func domain_ok(w,affirm:bool)->bool:
 	return false
 func source_point(w)->Vector2i:return city_cell if w.state().map==city else hall_cell
 func dispatch(w,affirm:bool)->bool:
+	var cargo=w.auxiliary_move_reason("local_cooking_hall") if w.has_method("auxiliary_move_reason") else ""
+	if cargo!="":return no(cargo)
 	if not fresh() or not domain_ok(w,affirm) or w.state().tour or w.state().engaged or w.state().steps_left!=0 or not w._travel_persist.is_valid():return no("原图、资料、域或角色状态已变，未移动。")
 	var in_city=w.state().map==city
 	var from=city_cell if in_city else hall_cell

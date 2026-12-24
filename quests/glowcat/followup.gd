@@ -213,6 +213,8 @@ func at_station(w,p:Dictionary)->bool:
 	var from=_domain(state);var pt:Vector2i=proof[from].station
 	return from!=s.destination.map and state.cell==[pt.x,pt.y] and state.poi_cell==[pt.x,pt.y] and state.poi_npc_id=="" and state.poi_domain==from
 func transfer(w,p:Dictionary)->bool:
+	var cargo=preload("res://game/cargo_movement.gd").reason(p)
+	if cargo!="":w.notice.emit(cargo);return false
 	if not at_station(w,p) or not fresh() or not w._travel_persist.is_valid():return false
 	var from=_domain(w.state());var destination=status(p).destination.map;var m=maps[destination];var pt:Vector2i=proof[destination].station
 	if w._loaded_dmap!=proof[from].digest or not w._available.has(m.id) or not w._travel_allowed(m.id):return false

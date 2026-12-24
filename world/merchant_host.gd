@@ -2,7 +2,7 @@ extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
-const SHOPS={"fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"stone_xp":"res://app/stone_xp_counter.gd","fish_goods":"res://app/city_fish_counter.gd","city_eggs":"res://app/city_egg_counter.gd","forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -41,7 +41,7 @@ func _here(r:Dictionary)->bool:
 	var s:Dictionary=world.state()
 	if world.is_queued_for_deletion() or not world.is_visible_in_tree() or not s.get("external",false) or s.get("tour",false) or s.map!=r.physical or s.get("source","")!=source or s.engaged or s.steps_left!=0:return false
 	var domain=str(s.get("known_travel_domain",""))
-	if r.get("kind") in ["forge_depot","city_eggs","fish_goods"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
+	if r.get("kind") in ["forge_depot","city_eggs","fish_goods","stone_xp"] and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
 	if domain!="" and domain!=r.domain:return false
 	if s.poi_domain!="" and (s.poi_domain!=r.domain or (s.poi_npc_id!="" and s.poi_npc_id!=r.id)):return false
 	if domain=="" and s.poi_domain=="" and proof.domains.size()!=1:return false
@@ -76,6 +76,7 @@ func offer()->bool:
 	if st.poi_npc_id=="2910" or (proof.records.has("2910") and _here(proof.records["2910"])):kind="forge_depot"
 	if st.poi_npc_id=="4860" or (proof.records.has("4860") and _here(proof.records["4860"])):kind="city_eggs"
 	if proof.records.has("2912") and _here(proof.records["2912"]):kind="fish_goods"
+	if st.poi_npc_id=="4187" or (proof.records.has("4187") and _here(proof.records["4187"])):kind="stone_xp"
 	for id in Proof.ARTISANS:
 		if st.poi_npc_id==id or (proof.records.has(id) and _here(proof.records[id])):
 			kind=Proof.ARTISANS[id][4];break
@@ -146,6 +147,8 @@ func _show_choice()->void:
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
 	if current.kind=="forge_depot":
 		shop.text="买药／修理";help.text="鲁师傅的原货架有七件。零耐久装备不能在普通柜台修。地图图标和此导航点并非同一格。"
+	if current.kind=="stone_xp":
+		shop.text="易气大法";help.text="血脂石、白碧石可兑换经验；人物和元婴分开。先看本次消耗及实际可获经验，再确认。"
 	if current.kind=="fish_goods":
 		shop.text="购买鱼货";help.text="原委托给出的于掌柜位置；并非原导航标记。买鱼不会自动接受或交付委托。";chat.disabled=true;chat.tooltip_text="此处只办买卖。"
 	if current.id in ["8298","2910"]:
@@ -177,10 +180,13 @@ func open_counter(visit:int)->void:
 			service.load_catalog(source,look if look>0 else 1)
 		if service.entries.is_empty():help.text=service.why;return
 	picker.hide();picker.queue_free();picker=null
-	counter=_window(str(r.nickname)+" · "+str(r.label),Vector2i(840,610));var v=_content(counter)
+	var frame_size=Vector2i(610,330) if k=="stone_xp" else Vector2i(840,610)
+	counter=_window(str(r.nickname)+" · "+str(r.label),frame_size);var v=_content(counter)
 	_line(v,"%s · %s　｜　人物停在原格（%d, %d）；关窗返回探索。"%[r.nickname,r.role,at.x,at.y])
 	page=sc.new();v.add_child(page);page.size_flags_horizontal=Control.SIZE_EXPAND_FILL;page.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	if k=="fish_goods":
+	if k=="stone_xp":
+		page.back_requested.connect(close);page.setup(profile,source,source_book,proof,_still.bind(visit,false),_commit.bind(visit))
+	elif k=="fish_goods":
 		page.back_requested.connect(close);page.setup(profile,source,proof,_still.bind(visit,false),_commit.bind(visit))
 	elif k=="city_eggs":
 		page.back_requested.connect(close);page.setup(profile,source,source_book.egg_catalog.ledger,_still.bind(visit,false),_commit.bind(visit))
@@ -200,7 +206,7 @@ func open_counter(visit:int)->void:
 		var result=page.setup(profile,source)
 		if not result.get("ok",false):
 			var reason=str(result.get("message","货架明文或物品表未通过核验。"));close();world.notice.emit(reason);return
-	counter.popup_centered_clamped(Vector2i(840,610),.94)
+	counter.popup_centered_clamped(frame_size,.94)
 # After a face-to-face visit, a distinct button (not the handler for clearing invalid hand records).
 func _mend_weapon(visit:int,wrap:Control)->void:
 	if not is_instance_valid(counter) or not counter.visible or not _still(visit,true) or not is_instance_valid(page) or not is_instance_valid(wrap) or str(current.get("kind",""))!="weapon" or is_instance_valid(weapon_repair):return

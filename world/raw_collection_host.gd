@@ -76,7 +76,9 @@ func setup(hud,world,host):
 	page=PanelContainer.new();page.name="RawCollectionWindow";page.z_index=31;page.mouse_filter=MOUSE_FILTER_STOP;page.add_theme_stylebox_override("panel",style("#d9a778","#995039"));add_child(page);page.hide()
 	var outer=VBoxContainer.new();page.add_child(outer)
 	var header=HBoxContainer.new();outer.add_child(header)
-	title=text_("生产工具背包  /  挖矿与伐木",20);title.size_flags_horizontal=SIZE_EXPAND_FILL;header.add_child(title);header.add_child(btn("RawClose","×",close))
+	title=text_("生产工具背包  /  挖矿与伐木",20);title.size_flags_horizontal=SIZE_EXPAND_FILL;header.add_child(title)
+	var production_trip=preload("res://world/production_travel_host.gd").new();add_child(production_trip);production_trip.setup(app,w,self)
+	header.add_child(btn("OpenProductionTravel","生产行旅",production_trip.open));header.add_child(btn("RawClose","×",close))
 	# Keep the explicit resume/abandon choices visible above a bounded vertical
 	# scroller. Compact viewports must not clip the only way to continue a job.
 	resume_row=HBoxContainer.new();outer.add_child(resume_row);resume_row.hide()

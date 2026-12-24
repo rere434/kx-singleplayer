@@ -107,6 +107,8 @@ func create_modal()->void:
 	bottom.add_child(_style_button("留在此处",close))
 func _why(id:String,q:Dictionary)->String:
 	if id==w._current_id:return "你在这里。"
+	var cargo=w.auxiliary_move_reason("local_travel")
+	if cargo!="":return cargo
 	if not q.ok:return str(q.reason)
 	if not app.journey.can_enter(id):return str(app.journey.entry_status(id).message)
 	if plan.original_precedence(w,id):return "已有可核实原切图点，请使用原图路标 O → R。"

@@ -562,6 +562,9 @@ func enter_world(exact_resume:bool=false)->void:
 			if merchant_script and merchant_script.can_instantiate():
 				var merchant=merchant_script.new();world_view.add_child(merchant)
 				merchant.setup(world_view,profile,source,_commit_world_shop.bind(world_view,profile,source,SLOT),book)
+		if not block_save and not preload("res://game/role_creation.gd").get_role(profile).is_empty():
+			var production=preload("res://world/native_production_host.gd").new();world_view.add_child(production)
+			production.setup(world_view,profile,source,_commit_world_shop.bind(world_view,profile,source,SLOT))
 		journey_caption=hud.qtext;journey_button=hud.qbutton;sync_journey_ui()
 		# Independent task window indexes only local material; missing optional module never blocks walking.
 		var journal_path="res://app/quest_journal_host.gd"
@@ -765,6 +768,13 @@ func _finish_hunt()->void:
 	else:
 		var b=stage.get_node("BattleHUD").ftr.get_node_or_null("RetryHuntReceipt");if b!=null:b.hide()
 func select_world_map(id:String)->bool:
+	if not training:
+		var cargo=preload("res://game/cargo_movement.gd").reason(profile)
+		if cargo!="":
+			# Selecting the currently shown map is a harmless no-op; never
+			# reset the character to its spawn while a loaded cart is present.
+			if is_instance_valid(world_view) and world_view.state().map==id:return true
+			tell("本机地图快捷切换不是原实体门。"+cargo);return false
 	if not training and not journey.can_enter(id):tell(str(journey.entry_status(id).message));sync_journey_ui();return false
 	var ok=world_view.switch_map(id)
 	if ok:capture_world();last_journey_key="";sync_journey_ui()

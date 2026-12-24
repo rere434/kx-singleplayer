@@ -115,8 +115,12 @@ var _travel_domain:=""
 var _merchant:Node
 func set_merchant_host(h:Node)->void:_merchant=h
 func native_shop_marker(domain:String,id:String,cell:Vector2i)->bool:
+	var production=get_node_or_null("NativeProductionHost")
+	if production!=null and production.verified_marker(domain,id,cell):return true
 	return is_instance_valid(_merchant) and _merchant.has_method("verified_marker") and _merchant.verified_marker(domain,id,cell)
-func _merchant_open()->bool:return is_instance_valid(_merchant) and bool(_merchant.blocked())
+func _merchant_open()->bool:
+	var production=get_node_or_null("NativeProductionHost")
+	return (production!=null and production.blocked()) or (is_instance_valid(_merchant) and bool(_merchant.blocked()))
 var _auxiliary_move_guard:Callable
 var _travel_gate:Callable
 var _travel_persist:Callable
@@ -828,6 +832,8 @@ func request_source_quest()->bool:
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	var dispatch=find_child("ReviewedNpcDispatch",true,false)
 	if dispatch!=null and dispatch.pending_at():return _request_original_dialogue()
+	var production=get_node_or_null("NativeProductionHost")
+	if production!=null and production.offer():return true
 	if is_instance_valid(_merchant) and _merchant.offer():return true
 	var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.offer():return true
 	return _request_original_dialogue()

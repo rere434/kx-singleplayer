@@ -123,6 +123,8 @@ static func needs(w:Dictionary,dest:String)->bool:
 func decision(w,target:String)->Dictionary:
 	var state:Dictionary=w.state()
 	if not needs(state,target):return {"mode":"normal","ok":true}
+	var cargo=w.auxiliary_move_reason("local_story") if w.has_method("auxiliary_move_reason") else ""
+	if cargo!="":return {"mode":"blocked","ok":false,"reason":cargo}
 	if not ready:return {"mode":"blocked","ok":false,"reason":why}
 	if state.get("source","")!=root or state.get("supplement_root","").replace("\\","/").trim_suffix("/")!=extra.replace("\\","/").trim_suffix("/") or not state.get("external",false) or state.get("tour",true) or state.get("engaged",false) or state.get("steps_left",-1)!=0:return {"mode":"blocked","ok":false,"reason":"请在原图站定，再办理本机剧情行旅。"}
 	var from=domain(state)

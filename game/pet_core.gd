@@ -131,6 +131,8 @@ func load_local(root:String,traits)->Dictionary:
 		if actual.get(code)!=["1001","E","0","0","0"]:continue
 		var id=str(row.id);var grade=id.substr(1,1).to_int()
 		var kind="";var amount=0;var explanation=""
+		if id=="6100087" and row.name=="1级强化敏捷" and row.desc=="使幻兽自身敏捷属性提升5%。":
+			row.effect="same_book_percent";row.attr="spd";row.amount=5;matched+=1;continue
 		if id.length()==7 and id.begins_with("6") and id.ends_with("97083") and grade>=1 and grade<=8:
 			kind="hp";amount=1000+1000*grade;explanation="被动：可以增加生命上限"+str(amount)
 		elif id.length()==7 and id.begins_with("6") and id.ends_with("97087") and grade>=1 and grade<=7:
@@ -267,6 +269,9 @@ func effects(p:Dictionary,key:String,pet:Dictionary)->Dictionary:
 			if int(row.amount)>int(out[kind]):
 				out[kind]=int(row.amount)
 				if kind in ["evade","regen","reduce"]:out[kind+"_id"]=row.id
+		elif kind=="same_book_percent":
+			if not out.has("book_shared"):out.book_shared={}
+			out.book_shared[row.id]={"attr":row.attr,"percent":row.amount}
 		elif kind=="heal" and (strongest.is_empty() or int(row.amount)>int(strongest.amount)):strongest=row
 		elif kind=="revive" and (out.revive.is_empty() or int(row.amount)>int(out.revive.amount)):out.revive=row.duplicate(true)
 		elif kind in ["revive_active","cleanse"]:
@@ -285,6 +290,11 @@ func apply_start(unit:Dictionary,p:Dictionary,key:String,pet:Dictionary)->Dictio
 	if e.is_empty():return {}
 	unit.max_hp+=int(e.hp);unit.hp+=int(e.hp);unit.spd+=int(e.spd);unit.atk+=int(e.atk);unit.def+=int(e.def)
 	unit.max_mp+=int(e.mp);unit.mp+=int(e.mp)
+	for skill in e.get("book_shared",{}):
+		var row=e.book_shared[skill];var a=str(row.attr);var before=int(unit[a]);var pct=int(row.percent)
+		if not unit.has("native_shared_passives"):unit.native_shared_passives={}
+		if not unit.native_shared_passives.has(skill):
+			unit[a]=before+roundi(before*pct/100.0);unit.native_shared_passives[skill]={"before":before,"after":unit[a],"percent":pct,"origin":"verified_current_dao"}
 	unit.core_sleep_resist=e.sleep;unit.core_stone_resist=e.stone;unit.core_confusion_resist=e.confusion;unit.core_rank=e.rank;unit.core_auto_heal=int(e.auto_heal_below)
 	unit.core_evade=e.evade;unit.core_evade_scope=e.evade_scope;unit.core_evade_id=e.evade_id
 	unit.core_regen=e.regen;unit.core_regen_id=e.regen_id;unit.core_reduce=e.reduce;unit.core_reduce_id=e.reduce_id

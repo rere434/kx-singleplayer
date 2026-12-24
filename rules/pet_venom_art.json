@@ -1,0 +1,1 @@
+{"schema":"kx.pet-venom/1","hp_basis":"current_maximum","chance_scope":"per_target","initial_tick":"next_personal_turn","refresh":"replace","mitigation":"core_and_family","target_order":"seat_order","rounding":"nearest"}

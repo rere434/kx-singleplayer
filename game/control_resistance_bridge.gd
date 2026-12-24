@@ -67,7 +67,7 @@ static func school_negative(sim,e:Array,u:Dictionary,v:Dictionary,spell:String)-
 	school_mark(e[-1],school,0,pct,officer)
 	return true
 static func resists_poison(sim,e:Array,u:Dictionary,v:Dictionary,spell:String)->bool:
-	if spell not in ["300042","300043"]:return false
+	if spell not in ["300042","300043","6101362"]:return false
 	var school=school_pct(v);var officer=office_pct(v);var combined=clampi(school+officer,0,100);var extra=0
 	if available("poison"):
 		var helper=load(DRAUGHT)

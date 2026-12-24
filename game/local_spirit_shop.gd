@@ -33,6 +33,8 @@ var heaven_source=null
 var golden_source=null
 const REFINE_SCRIPT="res://game/equipment_refine_smith.gd"
 const REFINE_SOURCE="res://game/equipment_refine_source.gd"
+var pet_book_source=null
+const PetBook=preload("res://game/pet_book_study.gd")
 var why=""
 var serial=0
 var bound={}
@@ -129,6 +131,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 	if found.size()!=goods.size():return fail("商城有货位缺物品表行；未开放交易。")
 	if not consumers:
 		why="已核原商城目录。";return true
+	var pet_book_policy=PetBook.settings();pet_book_source=PetBook.source(root) if pet_book_policy.get("enabled",false) else null
 	var proof_batch=ProofBatch.new(root)
 	var prior=book.socket_source if book!=null else null
 	var use_prior=proof_batch.socket_reusable(prior)
@@ -162,6 +165,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		if r.price<1 or int(r.uAmountLimit)!=1 or int(r.usRequiredLevel)!=0 or int(r.ucRequiredSex)!=0 or int(r.ucRequiredProfession)!=0 or int(r.unReqStatus)!=0:continue
 		if id=="2001994" and r.price==980 and heaven_source!=null:r.route="heaven_token"
 		elif id=="2002352" and r.price==980 and golden_source!=null:r.route="golden_token"
+		elif pet_book_source!=null and pet_book_source.facts.has(id) and r.price==pet_book_source.facts[id].price:r.route="pet_book"
 		elif id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
@@ -214,7 +218,7 @@ static func ledger(p:Dictionary)->Dictionary:
 		if not a.purchase.is_empty():return {}
 	else:
 		var r=a.purchase
-		if (r.size()!=5 if not r.has("kind") else (r.size()!=6 or r.kind not in ["appearance_portrait","pet_class_fee","depot_expand_local"])) or (r.get("kind")=="depot_expand_local" and (str(r.get("id","")) not in ["1","2","3","4","5"] or not n(r.get("price"),1,1000000))) or (r.get("kind")=="pet_class_fee" and (str(r.get("id","")) not in ["1","2","3","4","5"] or r.get("price")!=10)) or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
+		if (r.size()!=5 if not r.has("kind") else (r.size()!=6 or r.kind not in ["appearance_portrait","pet_class_fee","depot_expand_local","altar_grass_fee"])) or (r.get("kind")=="altar_grass_fee" and (r.get("id")!="8000020" or r.get("price")!=10)) or (r.get("kind")=="depot_expand_local" and (str(r.get("id","")) not in ["1","2","3","4","5"] or not n(r.get("price"),1,1000000))) or (r.get("kind")=="pet_class_fee" and (str(r.get("id","")) not in ["1","2","3","4","5"] or r.get("price")!=10)) or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
 	return a.duplicate(true)
 ## Pure wallet candidate. Callers must first prove an exact original item's
 ## consumer, authoritative price and fresh source. No item is issued here.
@@ -257,6 +261,8 @@ func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 	var c=p.duplicate(true)
 	var a=State.inspect(c)
 	match r.route:
+		"pet_book":
+			if not PetBook.settings().get("enabled",false) or pet_book_source==null or not pet_book_source.current(deep) or not pet_book_source.facts.has(id) or PetBook.wallet(p).is_empty():return no("原书用途或本人购书账本不符。")
 		"socket":
 			if not State.valid_socket_material(c,a) or not socket.facts.current(deep) or not socket.facts.material_current(id,deep) or socket.policy!=Socket.settings() or not socket.policy.enabled:return no("实物材料链不一致或已禁用。")
 			var sup=State.socket_supply(a).duplicate(true);State.supply_set(sup,id,int(qty)+1);a[State.SUPPLY]=sup;c[State.KEY]=a
@@ -318,6 +324,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	var debit=debit_verified(p,q.id,int(q.price),t)
 	if not debit.ok:return debit
 	var c=r.profile;c[KEY]=debit.record
+	if goods[q.id].route=="pet_book" and not PetBook.register_after_debit(p,c,q.id,pet_book_source):return no("原书收据与实物不符，未扣灵石。")
 	var saved=writer.call(c.duplicate(true))
 	if not saved is Dictionary or not saved.get("ok",false):return no("保存失败；灵石、实物和材料账本未变。")
 	p.clear();p.merge(c,true)

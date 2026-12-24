@@ -55,6 +55,7 @@ const XpDraught=preload("res://game/experience_draughts.gd")
 const PetArt=preload("res://game/pet_arts.gd")
 const PetThorns=preload("res://game/pet_thorns_art.gd")
 const PetSpring=preload("res://game/pet_spring_heal_art.gd")
+const PetVenom=preload("res://game/pet_venom_art.gd")
 var thorns_pending:Array=[]
 const RoleCreation=preload("res://game/role_creation.gd")
 const Tamed=preload("res://game/taming_contracts.gd")
@@ -152,7 +153,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id in ["pet1","pet2"] and profile.has("pets"):
 			if not field.has(id):continue
 			active=field[id]
-			ref_id=active.id;disp=str(active.get("name",disp));source_type=str(active.get("type_id",""))
+			ref_id=active.id;disp=preload("res://game/pet_nickname.gd").display(active,str(active.get("name",disp)));source_type=str(active.get("type_id",""))
 			if active.get("origin")=="local_ascension_monkey":
 				var monkey=preload("res://game/ascension_monkey_reward.gd").combat_pet(profile,active,book.pet_core.births)
 				if monkey.is_empty():continue
@@ -248,8 +249,10 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			if _school_rows.has(GhostCurse.ID):GhostCurse.mark_source(u,active,_school_rows[GhostCurse.ID])
 			for family_id in Family.FAMILY_IDS:
 				if _school_rows.has(family_id):Family.apply_start(u,active,_school_rows[family_id])
+			if PetVenom.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetVenom.ID)
 			if PetSpring.SPEC.has(source_type):u.skills=u.skills.filter(func(code):return code!=PetSpring.ID) # never inherit the unrelated sample heal or an unearned divine grade
 			var art=book.pet_arts.spring.combat_row(u,profile,ref_id,active,book.pet_core.births)
+			if art.is_empty():art=book.pet_arts.venom.combat_row(u,profile,ref_id,active,book.pet_core.births)
 			if art.is_empty():art=book.pet_arts.pet_row(active)
 			if not art.is_empty() and art.appearance==visual:
 				if not _pet_rows.has(ref_id):_pet_rows[ref_id]={}
@@ -263,6 +266,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 		if id in ["pet1","pet2"] and not active.is_empty():TemperingBattle.apply_entry(u,profile,ref_id,active,book.pet_core.births,temper_plan)
 		if id=="hero1":Vital.apply_unit(u,vital_snapshot.get("hero",{}),vital_time)
 		elif id in ["pet1","pet2"] and ref_id!="":Vital.apply_unit(u,vital_snapshot.get("pet/"+ref_id,{}),vital_time)
+		if id in ["pet1","pet2"] and active.has("local_learned_books_v1"):preload("res://game/pet_book_study.gd").apply_entry(u,profile,ref_id,active,book.pet_core.births,book.pet_offices.root_path)
 		units[id]=u;order.append(id)
 	counter_rules=Counter.setup(self,profile);RowSkills.setup(self,profile)
 	order.sort_custom(func(a,b):return units[a].spd>units[b].spd if units[a].spd!=units[b].spd else str(a)<str(b))
@@ -364,6 +368,7 @@ func targets(id:String)->Array:
 	if sk.is_empty() or not (id=="attack" or id=="defend" or id in units[actor].skills):return []
 	if cast_obstacle(id,units[actor],sk)!="":return []
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal":return PetSpring.eligible(self,units[actor],sk)
+	if id==PetVenom.ID and sk.get("kind")=="owned_divine_venom":return PetVenom.eligible(self,units[actor],sk)
 	if sk.target_kind=="ground":return Traps.targets(self,units[actor],sk)
 	if sk.target_kind=="self":return [actor]
 	if id==GhostRev.ID:return units.keys().filter(func(k):return GhostRev.eligible(units[k],sk)) if actor=="hero1" else []
@@ -383,6 +388,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id==PetVenom.ID and (sk.get("kind")!="owned_divine_venom" or not PetVenom.stamp_ok(u,sk)):return "本宠万毒攻心实际原本阶或个体不符。"
 	if id==PetSpring.ID and sk.get("kind")=="owned_divine_heal" and not PetSpring.stamp_ok(u,sk):return "本宠春风拂体身份或原本阶不符。"
 	if id==HeavenCut.ID:
 		if not GP.binds(id,sk) or not HeavenCut.row_valid(sk):return "原破仙斩配方或实际天仙资格不符。"
@@ -419,7 +425,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
 	ActiveProtect.death(self,v)
-	Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	PetVenom.clear(v);Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	var survived=Core.try_revive(self,e,v)
 	if not survived and v.get("hp")==0:preload("res://game/grave_potions.gd").mark(self,v)
@@ -598,6 +604,9 @@ func _advance(e:Array):
 		if Injury.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal periodic wound ends this actor turn, even on immediate revival
+		if PetVenom.tick(self,e,u):
+			if relief!=null:relief.promote(self,e)
+			_check_end();continue
 		if Poison.tick(self,e,u):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue # lethal toxins cannot grant a bonus turn to an immediately revived body
@@ -730,6 +739,7 @@ func act(id:String,target:String)->Dictionary:
 		"6197192","6297192":Core.heal(self,e,u,v,sk)
 		"6197191","6197196":Core.cast_recovery(self,e,u,v,sk)
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
+		"6101362":PetVenom.cast(self,e,u,target,sk)
 		"protect":ActiveProtect.install(self,e,u,v)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
@@ -950,6 +960,7 @@ func auto_step()->Dictionary:
 	if templ in ["tamed_local_100110","tamed_local_401800"]:priority=[Tamed.SKILL,"attack"]
 	if templ=="hatched_catalog":priority=([Tamed.SKILL,"attack"] if Tamed.SKILL in u.skills else ["attack"])
 	if u.has(PetSpring.KEY) and PetSpring.ID in u.skills and PetSpring.stamp_ok(u,_skill(PetSpring.ID)):priority=[PetSpring.ID]+priority.filter(func(code):return code!=PetSpring.ID)
+	if u.has(PetVenom.KEY) and PetVenom.ID in u.skills and PetVenom.stamp_ok(u,_skill(PetVenom.ID)) and targets(PetVenom.ID).any(func(k):return PetVenom.state(units[k]).is_empty()):priority=[PetVenom.ID]+priority.filter(func(code):return code!=PetVenom.ID)
 	var heal_threshold=int(u.get("core_auto_heal",0))
 	if heal_threshold>0:
 		var raised=targets("6197191")
@@ -965,6 +976,7 @@ func auto_step()->Dictionary:
 				if float(units[pool[0]].hp)/units[pool[0]].max_hp<heal_threshold*.01:return act(code,pool[0])
 	for id in priority:
 		var sk:=_skill(id);var pool=targets(id)
+		if id==PetVenom.ID:pool=pool.filter(func(k):return PetVenom.state(units[k]).is_empty())
 		if id in ["400306","400304"]:pool=pool.filter(func(x):return ControlFollowups.condition_met(units[x],sk.condition))
 		if id in ["200007","300067","200024"]:pool=pool.filter(func(x):return Support.state(units[x],id).is_empty())
 		if id=="200012":pool=pool.filter(func(x):return not Recovery.removable(units[x],sk.cleanse_bleed).is_empty())

@@ -13,8 +13,8 @@ const ARTISANS={
 	"10706":["童小灵","等级锻造大师","NPCIco_EquipIco","可提升装备等级","level_smith","等级锻造"],
 	"10705":["华宝真人","品质改良大师","NPCIco_TraitIco","可提升装备品质","quality_smith","品质改良"],
 	"1006":["神工","灰熊神工","material1600","可进行装备追加","addition_smith","装备追加"]}
-const SERVICE_KINDS=["gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
-const WITNESS={"fish_begin":["3728","beginnpcid"],"fish_finish":["3728","finishnpcid"],"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
+const SERVICE_KINDS=["stone_xp","gem_worker","nimbus_smith","weapon_holes","mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
+const WITNESS={"4187":["9588","finishnpcid"],"fish_begin":["3728","beginnpcid"],"fish_finish":["3728","finishnpcid"],"1668":["6747","finishnpcid"],"1688":["9134","intention0"],"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
 var reader=Reader.new()
@@ -156,6 +156,7 @@ func load_facts(base:String)->void:
 	if ek and en.get("nickname")=="商半仙" and ef.get("mapid")==DOMAIN and ef.get("ani")=="material1600" and ef.get("tips")=="可用金币购买幻兽" and ed.get("mapid")==DOMAIN and ed.get("npcid")=="4860" and ed.get("type")=="26" and ed.get("mark")=="在商半仙·王老五处可以用金币购买蛋宠" and ec.size()==2 and ep.size()==2 and maxi(absi(ec[0]-ep[0]),absi(ec[1]-ep[1]))<=5:
 		records["4860"]={"id":"4860","nickname":es.name,"domain":DOMAIN,"physical":physical,"cell":ec,"map_pin":ep,"role":en.nickname,"shop":"Shop31","kind":"city_eggs","stock_count":3,"quest":"","label":"金币购买幻兽"}
 	else:issues["4860"]="金币蛋柜台未通过原图标、导航、人物及同号三件货位交叉核实。"
+	_xp_official(n,flags,destinations,quests)
 	var fish=_one(shops,"id","2912");var fish_npc=_one(n,"sect","2912");var fb=[];var ff=[]
 	for witness in quests:
 		if witness.id=="fish_begin":fb.append(witness.v)
@@ -195,19 +196,30 @@ func load_facts(base:String)->void:
 		if id!="8298" and ends!=[expected]:issues[id]="锻造师原任务终点不唯一或与原格不一致";continue
 		records[id]={"id":id,"nickname":npc.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":a[1],"kind":a[4],"quest":WITNESS[id][0] if WITNESS.has(id) else "","label":a[5]}
 		if not approach.is_empty():records[id]["approach"]=approach
+func _xp_official(n:Array,flags:Array,destinations:Array,quests:Array)->void:
+	var npc=_one(n,"sect","4187");var flag=_one(flags,"sect","4187");var arrivals=[]
+	for d in destinations:
+		if d.get("mapid")==DOMAIN and d.get("npcid")=="4187":arrivals.append(d)
+	var ends=[]
+	for q in quests:
+		if q.id=="4187":ends.append(q.v)
+	if arrivals.size()!=1 or npc.get("nickname")!="易灵君" or flag.get("mapid")!=DOMAIN or flag.get("ani")!="material1600" or flag.get("tips")!="可用血脂石换经验" or _cell(str(flag.get("pos","")))!=[277,218] or ends!=["[仙官·易灵君 4187 1000 277 218]"]:return
+	var d=arrivals[0]
+	if d.get("_clash",true) or d.sect!="血脂石兑换经验" or d.get("type")!="31" or _cell(str(d.get("pos","")))!=[280,218] or not str(d.get("mark","")).contains("每天只有一次") or not str(d.get("mark","")).contains("人物或宠物"):return
+	records["4187"]={"id":"4187","nickname":"易灵君","domain":DOMAIN,"physical":physical,"cell":[277,218],"approach":[280,218],"role":"仙官","kind":"stone_xp","quest":"9588","label":"易气大法"}
 func current(deep:=false,kind:String="shop")->bool:
 	var needed=TABLES.duplicate()
 	if kind=="fish_goods":needed.erase("MapFlagNPC.ini") # Two exact original quest endpoints, not a map flag or navigation marker.
 	if kind in SERVICE_KINDS:needed.erase("shop.dat") # no sale; never require or invent matching merchandise
 	if kind in ["gem_worker","forge_depot","city_eggs"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
-	if kind in ["nimbus_smith","weapon_holes","gem_worker","forge_depot","city_eggs"]:needed.append("MapDestination.ini")
+	if kind in ["nimbus_smith","weapon_holes","gem_worker","forge_depot","city_eggs","stone_xp"]:needed.append("MapDestination.ini")
 	for key in needed:
 		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)
 	var files:Dictionary={}
 	for rel in extra_files:
 		if kind=="fish_goods" and rel=="ini/EquipmentName.ini":continue
-		if kind not in SERVICE_KINDS or rel=="map/map/"+physical+".dmap":files[rel]=extra_files[rel]
+		if kind not in SERVICE_KINDS or rel=="map/map/"+physical+".dmap" or (kind=="stone_xp" and rel=="ini/sdb_tsv/ItemType.tsv"):files[rel]=extra_files[rel]
 	for key in needed:files["ini/"+key]=clocks[key]
 	for n in files:
 		var c=files[n];var p=now.locate(n)
