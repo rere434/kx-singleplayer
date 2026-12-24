@@ -1,4 +1,6 @@
 extends Window
+const Policy=preload("res://app/interaction_policy.gd")
+var busy=false;var shown_single={};var shown_batch={}
 ## Separate original "identify a mature egg" action; does not require a reference
 ## individual. Existing M61 handles the separate native same-species comparison.
 const A=preload("res://game/hatch_appraisal.gd")
@@ -13,7 +15,7 @@ var list={};var all={};var selection={};var offer={};var family=""
 func label(t:String,n:int=14)->Label:return parent_view.label(body,t,n)
 func row()->HBoxContainer:
 	var box=HBoxContainer.new();body.add_child(box);return box
-func open(view):
+func open(view,preferred_uid:String=""):
 	parent_view=view;family=parent_view.family;service.open(view.hub)
 	title="幻兽批量孵化所 · 成蛋鉴定";size=Vector2i(630,500);min_size=Vector2i(540,440);transient=true;exclusive=true;close_requested.connect(queue_free)
 	var panel=PanelContainer.new();panel.add_theme_stylebox_override("panel",Base.box(Color("#eabe91"),9));add_child(panel);panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -29,8 +31,10 @@ func open(view):
 	var acts=row();fee=parent_view.button(acts,"鉴定这一个体",preview.bind(false));fee.name="MatureAppraiseOne";group=parent_view.button(acts,"鉴定本系此种未鉴定成蛋",preview.bind(true));group.name="MatureAppraiseSpecies"
 	price=label("");price.custom_minimum_size.y=46
 	var controls=row();commit=parent_view.button(controls,"确认扣本机银两",pay);commit.name="MatureAppraiseConfirm"
-	cancel=parent_view.button(controls,"取消",clear);parent_view.button(controls,"返回孵化所",queue_free)
-	rebuild();popup_centered()
+	cancel=parent_view.button(controls,"取消",cancel_offer);parent_view.button(controls,"返回孵化所",queue_free)
+	focus_exited.connect(func():
+		if not offer.is_empty():cancel_offer())
+	rebuild(preferred_uid);popup_centered()
 func rebuild(keep:String=""):
 	all=service.subjects(parent_view.profile);list={};species.clear()
 	for uid in all:
@@ -39,6 +43,8 @@ func rebuild(keep:String=""):
 		if not list.has(s.type):list[s.type]=[]
 		list[s.type].append(s)
 	var kinds=list.keys();kinds.sort()
+	var wanted=all.get(keep,{})
+	if wanted.is_empty() or wanted.where!="cell" or not str(wanted.key).begins_with(family+":") or wanted.due>parent_view.hub.now():keep=""
 	var want_type=str(all.get(keep,{}).get("type",""))
 	for typ in kinds:
 		list[typ].sort_custom(func(a,b):return int(a.key.get_slice(":",1))<int(b.key.get_slice(":",1)))
@@ -54,9 +60,11 @@ func choose_species(keep:String=""):
 			if s.uid==keep:select.select(select.item_count-1)
 	choose_individual()
 func clear():
-	offer={};commit.visible=false;cancel.visible=false;price.text="预览不会扣费。已鉴定的个体不再重复收费。"
+	offer={};commit.visible=false;cancel.visible=false;price.text="选择只查看；普通低价按所示银费直接鉴定，高价确认一次。已鉴定不再重复收费。"
+func cancel_offer():
+	clear();update_prices()
 func choose_individual():
-	clear();selection={};result.text="";portrait.texture=null;fee.disabled=true;group.disabled=true
+	clear();selection={};shown_single={};shown_batch={};result.text="";portrait.texture=null;fee.disabled=true;group.disabled=true;fee.text="鉴定此枚";group.text="同种批量鉴定"
 	if select.selected<0:
 		hint.text="此系还没有孵化完成的蛋。";return
 	var uid=str(select.get_item_metadata(select.selected));var s=all.get(uid,{});var d=service.record(parent_view.profile)
@@ -64,24 +72,40 @@ func choose_individual():
 	selection=s
 	var bay=parent_view.hub.state(parent_view.profile).slots[s.key];portrait.texture=parent_view.true_face(str(bay.pet.birth6.acquired.egg_item_id))
 	hint.text="%s　%s　%s\n本机个体 UID：%s"%[s.name,s.key,bay.id,uid]
-	fee.disabled=A.known(d,s);group.disabled=list[s.type].all(func(t):return A.known(d,t))
-	if not fee.disabled:result.text="尚未鉴定。出生数值在孵化时已生成；鉴定只揭示，不重掷。";return
+	update_prices()
+	if not A.known(d,s):result.text="尚未鉴定。出生数值在孵化时已生成；鉴定只揭示，不重掷。";return
 	var vals=[]
 	for k in FIELDS.size():vals.append("%s：%d"%[TITLES[k],int(s.born[FIELDS[k]])])
 	result.text="已鉴定 · 本个体出生值\n"+"　".join(vals)+"\n成长率、原服评分未核，不作推算。"
-func preview(batch:bool):
-	clear()
-	if selection.is_empty():return
+func quote_for(batch:bool)->Dictionary:
+	if selection.is_empty():return A.no("未选择成熟成蛋。")
 	var d=service.record(parent_view.profile);var picks=[]
-	for s in list[selection.type]:
+	for s in list.get(selection.type,[]):
 		if (batch or s.uid==selection.uid) and not A.known(d,s):picks.append(s.uid)
-	if picks.is_empty():price.text="所选成蛋均已鉴定，不重复收费。";return
-	var q=service.offer(parent_view.profile,picks);price.text=q.message
-	if not q.ok:return
-	offer=q;commit.visible=true;cancel.visible=true
+	if picks.is_empty():return A.no("所选成蛋均已鉴定，不重复收费。")
+	return service.offer(parent_view.profile,picks)
+func update_prices()->void:
+	var a=quote_for(false);var b=quote_for(true);shown_single=a.duplicate(true);shown_batch=b.duplicate(true)
+	fee.text="鉴定此枚（%d银）"%a.fee if a.ok else "鉴定此枚"
+	group.text="鉴定同种%d枚（%d银）"%[b.selected.size(),b.fee] if b.ok else "同种批量鉴定"
+	fee.disabled=not a.ok or busy or not offer.is_empty();group.disabled=not b.ok or busy or not offer.is_empty()
+	fee.tooltip_text=a.message;group.tooltip_text=b.message
+func preview(batch:bool):
+	if busy or not offer.is_empty() or selection.is_empty():return
+	var q=quote_for(batch);price.text=q.message
+	if not q.ok:update_prices();return
+	if q!=(shown_batch if batch else shown_single):rebuild(selection.uid);price.text="价格、位置或身份已变化，重新核对，未扣费。";return
+	var review=Policy.review("silver",q.fee,["ordinary_buy"])
+	if not review.get("valid",false):price.text=review.reason;return
+	offer=q
+	if review.confirm:commit.visible=true;cancel.visible=true;price.text+="\n"+review.reason;update_prices()
+	else:pay()
 func pay():
-	if offer.is_empty():return
-	var keep=selection.uid;var tx=service.pay(parent_view.profile,offer)
-	if not tx.ok:clear();price.text=tx.message;return
-	if not parent_view.persist(tx):price.text=parent_view.msg.text;return
+	if busy or offer.is_empty():return
+	var keep=selection.uid;var q=offer.duplicate(true);offer={};commit.hide();cancel.hide();busy=true
+	var tx=service.pay(parent_view.profile,q)
+	if not tx.ok:busy=false;rebuild(keep);price.text=tx.message;return
+	var ok=parent_view.persist(tx);busy=false
+	if not ok:
+		var msg=parent_view.msg.text;rebuild(keep);price.text=msg;return
 	parent_view.refresh();rebuild(keep);price.text=tx.message

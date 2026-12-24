@@ -1,6 +1,7 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
 const DialogArt=preload("res://app/npc_dialog_art.gd")
 const Service=preload("res://game/socket_smith.gd")
 const State=preload("res://game/addition_state.gd")
@@ -147,6 +148,8 @@ func request(op:String):
 	if token!=0 or (onsite and op!="fuse"):return
 	var q=system.quote(profile,op,"",input_id())
 	if q.ok:token=q.token
+	if WorkshopAction.direct("gem_fusion",q):accept();return
 	status.text="" if q.ok else q.message;refresh()
 func accept():
+	if token==0:return
 	var t=token;token=0;var r=system.commit(profile,t,persist_profile);status.text=r.message;refresh()

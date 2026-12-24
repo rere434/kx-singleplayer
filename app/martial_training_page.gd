@@ -48,9 +48,9 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 			if n.icon==null:n.text=model.rows[id].name.left(1)
 			board_nodes[id]=n
 	board_caption=label(left,"原术树底板 · 本机核实课程",12,Color("#d7c9ad"))
-
+	_build_course_filter(left)
 	for i in ids:
-		var b=course_button(left,model.rows[i].name,lesson.bind(i));b.icon=skin_for(i);b.add_theme_constant_override("icon_max_width",32);tabs[i]=b
+		var b=course_button(left,model.rows[i].name,lesson.bind(i));b.icon=skin_for(i);b.add_theme_constant_override("icon_max_width",32);tabs[i]=b;fallback[i]=b
 	var right=panel(body,"#38303a");right.get_parent().size_flags_horizontal=SIZE_EXPAND_FILL
 	title=label(right,"",24,Color("#ffe6ab"));desc=label(right,"",17);prerequisite_line=label(right,"",15,Color("#f6d589"));auxiliary_line=label(right,"",14,Color("#d0c7b3"));source_line=label(right,"",13,Color("#c6c7bd"));status=label(right,"",15,Color("#c1e4ec"))
 	var actions=HBoxContainer.new();right.add_child(actions);build_learning_action(actions)

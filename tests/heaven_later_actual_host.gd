@@ -16,7 +16,8 @@ func enter_later()->bool:
 func choose_later(label:String,expect:String="heaven_later")->bool:
 	var page=later_view()
 	if not is_instance_valid(page) or not click(label):return false
-	page.confirm.hide();page.confirm.confirmed.emit();await process_frame;await process_frame
+	if page.confirm.visible:page.confirm.get_ok_button().pressed.emit()
+	await process_frame;await process_frame
 	return ui.screen==expect
 func pay_later(target:int)->bool:
 	var before=disk().profile;var prior=Credit.ledger(before);var wallet=Mall.ledger(before);var model=later_view().model

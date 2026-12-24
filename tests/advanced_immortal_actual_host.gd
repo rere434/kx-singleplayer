@@ -14,7 +14,7 @@ func wait_page()->bool:
 func choose(label:String)->bool:
 	var page=view_()
 	if not is_instance_valid(page) or not click(label):return false
-	page.confirm.hide();page.confirm.confirmed.emit()
+	if page.confirm.visible:page.confirm.get_ok_button().pressed.emit()
 	await process_frame;await process_frame
 	var success=ui.screen=="advanced_immortal" and is_instance_valid(view_())
 	if not success:print("ADV_UI_RETURN ",ui.screen," ",label)
@@ -60,8 +60,12 @@ func enter_higher()->bool:
 	if ui.screen=="formal_ascension" and not click("更高地仙晋升"):return false
 	return await wait_page()
 func fight(label:String,kind:String,accept_loss:bool=false)->bool:
-	var before=disk().profile;var current=view_().model
-	if not ck(click(label) and ui.screen=="battle" and ui.sim.battle_id=="" and not ui.sim.units.is_empty(),"actual local battle opened without ordinary ticket"):return false
+	var before=disk().profile;var page=view_();var current=page.model
+	if not ck(click(label),"current actual phase action"):return false
+	if kind=="trial":
+		if not ck(page.confirm.visible and ui.screen=="advanced_immortal" and Compare.same_data(disk().profile,before),"actual dangerous trial waits for one explicit confirmation"):return false
+		page.confirm.get_ok_button().pressed.emit()
+	if not ck(ui.screen=="battle" and ui.sim.battle_id=="" and not ui.sim.units.is_empty(),"actual local battle opened without ordinary ticket"):return false
 	var original_hp={}
 	for id in ui.sim.units:
 		var u=ui.sim.units[id]

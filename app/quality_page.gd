@@ -1,6 +1,8 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
+const WorkshopDetail=preload("res://app/workshop_slot_detail.gd")
 const Smith=preload("res://game/quality_smith.gd")
 const Facts=preload("res://game/quality_source.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -38,7 +40,7 @@ func label_at(parent:Control,s:String,x,y,w,h,fs:=13)->Label:
 	var l=art.txt(parent,s,fs,Color("#422617"));art.pos(l,x,y,w,h);l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return l
 func btn_at(parent:Control,s:String,cb:Callable,x,y,w,h)->Button:
-	var b=art.action(parent,s,cb);art.pos(b,x,y,w,h);return b
+	var b=WorkshopDetail.button(parent,s,cb);art.pos(b,x,y,w,h);return b
 func setup(p:Dictionary,source:String,facts,shared_socket=null,live_book=null)->void:
 	name="QualitySmith";profile=p;system.setup(facts,shared_socket,live_book)
 	art.resolver.root_path=source
@@ -94,7 +96,7 @@ func refresh():
 	for i in 40:
 		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=f.label(id) if id!="" else ""
 		set_item(b,id,nm.left(2));art.slotstyle(b,id!="" and id==chosen);b.tooltip_text=nm
-		b.disabled=id=="" or not f.supports(id);counts[i].text=str(int(profile.inventory[id])) if id!="" else ""
+		b.disabled=id=="" or not f.supports(id);counts[i].text=str(int(profile.inventory[id])) if id!="" else "";WorkshopDetail.paint(b,profile,id,nm,f.entry(id) if f.supports(id) else {},f)
 	wallet.text=str(int(profile.get("gold",0)));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var target=f.target(chosen)
 	set_item(source_box,chosen,f.label(chosen) if chosen!="" else "放入装备")
@@ -119,10 +121,12 @@ func request(op:String):
 	if token!=0 or (onsite and op!="mend"):return
 	var q=system.quote(profile,"blood_mend" if op=="mend" and blood else op,chosen)
 	if q.ok:token=q.token
+	if WorkshopAction.direct("quality",q):accept();return
 	status.text=q.message if not q.ok else "";refresh()
 func discard():
 	system.cancel();token=0;status.text="已取消，未消耗银两或装备。";refresh()
 func accept():
+	if token==0:return
 	if onsite and system.pending.get("op","") not in ["mend","blood_mend"]:discard();return
 	var receipt=token;token=0
 	var q=system.commit(profile,receipt,persist_profile)

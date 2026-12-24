@@ -1,6 +1,7 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
 const Smith=preload("res://game/equipment_attach_smith.gd")
 const Source=preload("res://game/equipment_attach_source.gd")
 const State=preload("res://game/addition_state.gd")
@@ -110,7 +111,11 @@ func refresh():
 	buy_btn.disabled=not system.preview(profile,"buy").ok or token!=0;confirm.visible=token>0;cancel.visible=token>0
 	notes.text=("当前："+rr.message) if rr.ok else ("已支付候选，选旧或新均不再扣料。" if not offer.is_empty() else ("当前："+rr.message))
 func request(op:String):
+	if token!=0:return
 	if onsite and op=="buy":system.cancel();token=0;status.text="这里不卖材料，请从独立供给渠道获取。";refresh();return
-	var q=system.quote(profile,op,chosen if op!="buy" else "",chosen_material if op=="roll" else "");token=int(q.get("token",0));status.text=q.message;refresh()
+	var q=system.quote(profile,op,chosen if op!="buy" else "",chosen_material if op=="roll" else "");token=int(q.get("token",0));status.text=q.message
+	if WorkshopAction.direct("attach",q):accept();return
+	refresh()
 func accept():
+	if token==0:return
 	var q=system.commit(profile,token,persist_profile);token=0;status.text=q.message;refresh()

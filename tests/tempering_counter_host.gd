@@ -33,6 +33,7 @@ func run():
 	if p.gold==723:
 		var provision=RPage.new();root.add_child(provision);provision.persist_profile=write;provision.setup(p,src,b)
 		if not ck(not provision.onsite and provision.buy.is_visible_in_tree() and not provision.buy.disabled,"separate existing backpack currency path"):done();return
+		if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review old quote test"):done();return
 		provision.buy.pressed.emit()
 		if not ck(provision.token>0 and provision.system.pending.q.fee==54 and p.gold==723,"actual original stone supplemental price 54 local silver; no original spirit wallet fabricated"):done();return
 		provision.confirm.pressed.emit();provision.free()

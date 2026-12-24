@@ -33,9 +33,11 @@ static func actor_key(u:Dictionary)->String:
 		if ref.is_empty():return ""
 		return JSON.stringify(["pet",ref,uid,visual,str(u.get("source_type",""))])
 	return ""
-static func options(sim,u:Dictionary)->Array:
-	# Row names and IDs only, never synthesize skills from a source table
-	# before that actor truly has them. Dynamic cost/target checks stay at act.
+static func options(sim,u:Dictionary,display_rows=null)->Array:
+	# Row names and IDs only in the existing preference contract. Optional
+	# display rows are a separate snapshot; they never grant a skill or act.
+	var want_display=display_rows is Dictionary
+	if want_display:display_rows.clear()
 	var out=[];var found={}
 	if actor_key(u)=="" or not u.get("skills") is Array:return out
 	for id in u.skills:
@@ -45,6 +47,7 @@ static func options(sim,u:Dictionary)->Array:
 		if row.is_empty():row=sim.book.catalog.skills.get(id,{})
 		if row.is_empty() or str(row.get("name","")).is_empty():continue
 		found[id]=true;out.append({"id":str(id),"name":str(row.name)})
+		if want_display:display_rows[str(id)]=row.duplicate(true)
 	return out
 static func clean(sim,proposed:Dictionary)->Dictionary:
 	var result={}

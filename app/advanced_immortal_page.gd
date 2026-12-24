@@ -6,6 +6,7 @@ signal heaven_requested
 signal fight_requested(kind:String)
 const Logic=preload("res://game/local_immortal_progression.gd")
 const Points=preload("res://game/immortal_points.gd")
+const PointDraft=preload("res://app/ascension_point_draft.gd")
 const Source=preload("res://game/immortal_soul_source.gd")
 var model
 var profile:Dictionary
@@ -28,7 +29,7 @@ func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
 	button_(top,"返回飞升",func():back_requested.emit())
 	status=label_(self,"仅本机真实战斗及单次原物品交易；原服务器高级天劫未重建。")
 	confirm=ConfirmationDialog.new();confirm.name="AdvancedImmortalConfirm";add_child(confirm)
-	confirm.confirmed.connect(_commit)
+	confirm.confirmed.connect(_commit);confirm.canceled.connect(func():pending={})
 	var e=model.eligibility(p)
 	if not e.ok:status.text=e.message;return
 	var left=HBoxContainer.new();add_child(left)
@@ -45,16 +46,11 @@ func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
 	var point=Points.status(p,model.source.root)
 	if point.ok:
 		label_(area,"地仙基础属性分配　已用 %d / %d 次，未用 %d（不同于元婴独立点）"%[point.spent,point.limit,point.remaining],18)
-		var points=GridContainer.new();points.columns=3;points.size_flags_horizontal=SIZE_EXPAND_FILL;area.add_child(points)
-		controls={}
-		for k in Points.FIELDS:
-			label_(points,Points.LABEL[k]);label_(points,"已分 %d（每次本机+%d）"%[int(point.record.points[k]),int(point.record.coeff[k])])
-			var n=SpinBox.new();n.min_value=0;n.max_value=point.remaining;n.step=1;n.custom_minimum_size.x=100;n.editable=point.remaining>0;points.add_child(n);controls[k]=n
-		var button=button_(area,"确认分配仙阶属性",func():
-			var delta=Points.empty_vector()
-			for k in controls:delta[k]=int(controls[k].value)
-			ask("points",delta,"确认分配所选次数？不改变元婴属性或原降阶记录。"))
-		button.name="AdvancedImmortalAllocate";button.disabled=point.remaining<=0
+		var draft=PointDraft.new();area.add_child(draft)
+		draft.setup(profile,point,Points.FIELDS,Points.LABEL,"确认分配仙阶属性","AdvancedImmortalAllocate",
+			func():return Points.status(profile,model.source.root),
+			func(delta,old):pending={"kind":"points","value":delta,"before":old};_commit())
+		controls=draft.controls
 	else:label_(area,point.message)
 	var monkey=Monkey.preview(p,model.source.root,births,pool)
 	if e.rank>=19 or p.has(Monkey.KEY):
@@ -62,7 +58,8 @@ func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
 		var gift=button_(area,"我要领取孙悟空（本机0星）",func():ask("monkey",monkey,monkey.message))
 		gift.name="AscensionMonkeyReward";gift.disabled=not monkey.ok;gift.tooltip_text=monkey.message
 		label_(area,monkey.message)
-	if complete:return
+	if complete:
+		status.text="下一步：当前地仙履历完成，可分配独立余点或查看天仙晋升。";return
 	var original=button_(area,"原版妖魂阵/劫星阵（原服务器与原地图缺证，锁定）",func():pass)
 	original.disabled=true
 	var missing=0;var candidate_count=0
@@ -86,6 +83,7 @@ func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
 			button_(area,"确认仅调整未胜渡劫难度",func():ask("retune","retune",retune.message+" 确认保留已耗信物与真实材料，仅更新下一未胜渡劫？"))
 		return
 	if not st.exists:
+		status.text="下一步：明确选择收石阵营。尚未消耗材料；当日/阵营规则仍有效。"
 		var line=HBoxContainer.new();area.add_child(line)
 		var green=button_(line,"选择绿兽（本机替代）",func():ask("open","green","按原绿魄石一次兑换，当前仅真实原种替代，不是原图/原服怪物。"))
 		var blue=button_(line,"选择蓝军（本机替代）",func():ask("open","blue","按原蓝魂石一次兑换，当前仅真实原种替代，不是原图/原服怪物。"))
@@ -99,13 +97,20 @@ func setup(m,p:Dictionary,save_:Callable,births_=null,pool_=null):
 	var b:Button
 	match r.phase:
 		"collect":
+			status.text="下一步：继续实际收石 %d/%d。" %[st.collected,st.cost] if st.collected<st.cost else "下一步：交付 %d 个本轮原石兑换材料。"%st.cost
 			if st.collected<st.cost:b=button_(act,"开始收石斗法",func():fight_requested.emit("collect"))
 			else:b=button_(act,"兑换妖魂材料",func():ask("exchange","exchange","实际支付本阶段%d个同阵营石，换1个%s？"%[st.cost,Source.ITEMS[st.ingredient][0]]))
-		"material":b=button_(act,"师门换渡劫信物",func():ask("exchange","master","交付本次材料，换1个%s？"%Source.ITEMS[st.token][0]))
-		"token":b=button_(act,"使用渡劫信物",func():ask("exchange","use","实际消耗本次信物，进入待渡劫。只消耗一次。"))
-		"ready":b=button_(act,"开始高级本机渡劫",func():fight_requested.emit("trial"))
-		"pending":b=button_(act,"确认高级本机飞升",func():ask("exchange","ascend","根据本机实际已获胜和消耗的真实收据，确认升入%s？不赠神力余额。"%e.next.name))
-	if b!=null:b.disabled=not e.qualified;b.name="AdvancedImmortalPhaseAction"
+		"material":
+			status.text="下一步：交付本轮实际妖魂材料，换一件原渡劫信物。";b=button_(act,"师门换渡劫信物",func():ask("exchange","master","交付本次材料，换1个%s？"%Source.ITEMS[st.token][0]))
+		"token":
+			status.text="下一步：消耗本轮唯一实际原信物；这一步尚不授仙阶。";b=button_(act,"使用渡劫信物",func():ask("exchange","use","实际消耗本次信物，进入待渡劫。只消耗一次。"))
+		"ready":
+			status.text="下一步：已消费真实信物，开始本机高级渡劫。失败/退出不会自动晋升。"
+			b=button_(act,"开始高级本机渡劫",func():ask("start_trial","trial","本轮原信物已真实消费；开始实际本机替代渡劫。失败或中途退出不授下一仙阶，不领取普通奖励。"))
+		"pending":
+			status.text="下一步：已保存真胜，尚未晋升；独立确认实际下一仙阶。";b=button_(act,"确认高级本机飞升",func():ask("exchange","ascend","根据本机实际已获胜和消耗的真实收据，确认升入%s？不赠神力余额。"%e.next.name))
+	if b!=null:b.disabled=not e.qualified;b.name="AdvancedImmortalPhaseAction";b.tooltip_text=status.text
+	if not e.qualified:status.text="当前真实人物/元婴等级或独立次数未达要求，不能执行。 "+status.text
 	var inventory=HBoxContainer.new();inventory.add_theme_constant_override("separation",12);area.add_child(inventory)
 	for id in [st.stone,st.ingredient,st.token]:
 		var cell=HBoxContainer.new();inventory.add_child(cell)
@@ -120,6 +125,8 @@ func ask(kind:String,v,msg:String):
 func _commit():
 	var pr=pending;pending={}
 	if pr.is_empty() or profile!=pr.before:status.text="状态变化，请重新选择。";return
+	if pr.kind=="start_trial":
+		fight_requested.emit("trial");return
 	var q={}
 	match pr.kind:
 		"open":q=model.open(profile,pr.value,"practice")

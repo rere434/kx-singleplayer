@@ -1,6 +1,8 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
+const WorkshopDetail=preload("res://app/workshop_slot_detail.gd")
 const Service=preload("res://game/durability_smith.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -41,7 +43,7 @@ func place(n:Control,x,y,w,h):
 func words(n:Control,s:String,x,y,w,h,sz:=14,color:=Color("#5e351d"))->Label:
 	var l=art.txt(n,s,sz,color);place(l,x,y,w,h);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;return l
 func button(n:Control,s:String,cb:Callable,x,y,w,h)->Button:
-	var b=art.action(n,s,cb);place(b,x,y,w,h);return b
+	var b=WorkshopDetail.button(n,s,cb);place(b,x,y,w,h);return b
 func solid(n:Control,x,y,w,h,bg:Color,edge:Color,stroke:=2)->void:
 	var p=Panel.new();n.add_child(p);place(p,x,y,w,h);p.mouse_filter=MOUSE_FILTER_IGNORE
 	var skin=StyleBoxFlat.new();skin.bg_color=bg;skin.border_color=edge;skin.set_border_width_all(stroke);skin.set_corner_radius_all(5);p.add_theme_stylebox_override("panel",skin)
@@ -106,7 +108,7 @@ func refresh():
 		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i]
 		var nm=str(f.row(id).get("name",f.ore.get("name",id) if id==State.GOLD_ORE else id))
 		icon(b,id,nm.left(2));b.disabled=id=="" or not f.has(id);art.slotstyle(b,id!="" and id==chosen)
-		b.tooltip_text=nm+State.display(profile,id)+" "+State.durability_text(profile,id,f.row(id));badges[i].text=str(profile.inventory[id]) if id!="" else ""
+		b.tooltip_text=nm+State.display(profile,id)+" "+State.durability_text(profile,id,f.row(id));badges[i].text=str(profile.inventory[id]) if id!="" else "";WorkshopDetail.paint(b,profile,id,nm,f.row(id),f.quality)
 	wallet.text=str(profile.get("gold",0));prev.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_text.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var name_=str(f.row(chosen).get("name","放入装备"));icon(gear_slot,chosen,name_);gear_slot.disabled=chosen==""
 	var opts=system.mineral_choices(profile,chosen) if ore_picker.visible else []
@@ -137,8 +139,10 @@ func request(op:String):
 	if token!=0 or (ordinary_shop and op!="normal") or (special_site and op!="special"):return
 	var q=system.quote(profile,op,chosen,selected_mineral if op=="special" else "")
 	if q.ok:token=q.token
+	if WorkshopAction.direct("repair",q):accept();return
 	status.text="" if q.ok else q.message;refresh()
 func accept():
+	if token==0:return
 	var op=system.pending.get("quote",{}).get("op","")
 	if (ordinary_shop and op!="normal") or (special_site and op!="special"):discard();return
 	var t=token;token=0;var r=system.commit(profile,t,persist_profile);status.text=r.message;refresh()

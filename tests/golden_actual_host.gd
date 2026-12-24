@@ -19,7 +19,8 @@ func enter_gold()->bool:
 func choose_gold(label:String,expect:String="golden_ascension")->bool:
 	var page=gold_view()
 	if not is_instance_valid(page) or not click(label):return false
-	page.confirm.hide();page.confirm.confirmed.emit();await process_frame;await process_frame
+	if page.confirm.visible:page.confirm.get_ok_button().pressed.emit()
+	await process_frame;await process_frame
 	return ui.screen==expect
 func gold_world()->bool:
 	if ui.screen=="golden_ascension" and not click("返回天仙"):return false

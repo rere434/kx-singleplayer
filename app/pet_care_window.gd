@@ -2,6 +2,8 @@ extends Window
 ## Independent local medicine supply and original-item administration. No alleged restored bath UI.
 signal updated(message:String)
 const Care=preload("res://game/pet_care.gd")
+const Policy=preload("res://app/interaction_policy.gd")
+var bound_uid="";var legacy_snapshot={};var busy=false
 var service=Care.new()
 var profile:Dictionary={}
 var writer:Callable
@@ -33,7 +35,7 @@ func hbox(p:Node)->HBoxContainer:
 func open(p:Dictionary,key:String,base:String,sink:Callable,face:Texture2D,birth=null)->void:
 	name="PetCareWindow";title="幻兽照料 · 本机补给";min_size=Vector2i(510,376);size=Vector2i(556,414)
 	transient=true;exclusive=true;unresizable=true;close_requested.connect(close)
-	profile=p;picked=key;writer=sink;hygiene_base=base;hygiene_birth=birth;hygiene_face=face;service.load_source(base)
+	profile=p;picked=key;writer=sink;hygiene_base=base;hygiene_birth=birth;hygiene_face=face;service.load_source(base);bind_subject()
 	var pad=MarginContainer.new();pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+edge,12)
 	add_child(pad)
@@ -59,16 +61,18 @@ func open(p:Dictionary,key:String,base:String,sink:Callable,face:Texture2D,birth
 		purchase[id]=button("购入",row,preview.bind(id,"buy"))
 		use[id]=button("服用",row,preview.bind(id,"use"))
 	var sep=HSeparator.new();v.add_child(sep)
-	hint=label("先选择丹药及操作。",v,14,true);hint.custom_minimum_size.y=47
+	hint=label("选定本人幻兽后，普通购入/服用直接一枚；高价再确认一次。",v,14,true);hint.custom_minimum_size.y=47
 	var actions=hbox(v);approve=button("确认操作",actions,commit);cancel=button("取消核对",actions,discard)
 	var spacer=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;actions.add_child(spacer)
 	if hygiene_birth!=null:button("清洁丹",actions,open_hygiene)
 	button("返回出征",actions,close)
+	focus_exited.connect(func():
+		if not closed and not quote.is_empty():discard())
 	refresh()
 	popup_centered()
 func refresh()->void:
 	var who=service.subject(profile,picked)
-	badge.text="未选择有效幻兽" if who.is_empty() else str(who.name)
+	badge.text="未选择有效幻兽" if who.is_empty() else "%s · %s"%[who.name,bound_uid.right(10)]
 	selected_summary.text="" if who.is_empty() else "忠诚 %d / 100　·　出征需 %d　·　%d 银两"%[who.loyalty,who.deploy_min,int(profile.gold)]
 	meter.value=who.get("loyalty",0)
 	for id in Care.IDS:
@@ -77,27 +81,45 @@ func refresh()->void:
 		counts[id].text="未核原丹药" if item.is_empty() else "背包 ×%s　·　%s 银两"%[str(profile.get("inventory",{}).get(id,0)),price]
 		var buy=service.check(profile,picked,id,"buy")
 		var consume=service.check(profile,picked,id,"use")
-		purchase[id].disabled=not buy.ok or not quote.is_empty()
+		purchase[id].text="购一枚（%s银）"%str(price) if not item.is_empty() else "购入"
+		purchase[id].disabled=not buy.ok or not quote.is_empty() or not same_subject()
 		purchase[id].tooltip_text=buy.message
-		use[id].disabled=not consume.ok or not quote.is_empty()
+		use[id].text="服用（%d→%d）"%[consume.who.loyalty,consume.after] if consume.ok else "服用一枚"
+		use[id].disabled=not consume.ok or not quote.is_empty() or not same_subject()
 		use[id].tooltip_text=consume.message
-	approve.disabled=quote.is_empty()
-	cancel.disabled=quote.is_empty()
+	approve.visible=not quote.is_empty();cancel.visible=not quote.is_empty()
+	approve.disabled=quote.is_empty();cancel.disabled=quote.is_empty()
 	if service.why!="":hint.text=service.why
+func bind_subject()->void:
+	var who=service.subject(profile,picked)
+	bound_uid=str(who.get("uid","")) if not who.is_empty() else ""
+	legacy_snapshot={}
+	if not who.is_empty() and bound_uid=="":
+		bound_uid="legacy:"+picked;legacy_snapshot=who.pet.duplicate(true)
+func same_subject()->bool:
+	var who=service.subject(profile,picked)
+	if who.is_empty() or bound_uid=="":return false
+	return who.uid==bound_uid if not bound_uid.begins_with("legacy:") else (who.uid=="" and who.pet==legacy_snapshot)
 func preview(id:String,op:String)->void:
+	if closed or busy or not quote.is_empty() or not same_subject():return
 	quote=service.quote(profile,picked,id,op);hint.text=quote.message
-	if not quote.ok:quote={}
-	refresh()
+	if not quote.ok:quote={};refresh();return
+	var review=Policy.review("silver" if op=="buy" else "none",quote.price if op=="buy" else 0,["ordinary_buy" if op=="buy" else "stack_use"])
+	if not review.get("valid",false):service.cancel();quote={};hint.text=review.reason;refresh();return
+	if review.confirm:hint.text+="\n"+review.reason;refresh()
+	else:commit()
 func discard()->void:
 	service.cancel();quote={};hint.text="已取消，银两、丹药与忠诚不变。";refresh()
 func commit()->void:
-	if quote.is_empty():return
-	var q=quote.duplicate(true);quote={}
-	var r=service.commit(profile,q.token,writer);hint.text=r.message
+	if closed or busy or quote.is_empty():return
+	if not same_subject():discard();hint.text="当前个体已变，未消费；请重新选择。";return
+	var q=quote.duplicate(true);quote={};busy=true
+	var r=service.commit(profile,q.token,writer);busy=false;hint.text=r.message
+	if r.ok:bind_subject()
 	refresh()
 	if r.ok:updated.emit(r.message)
 func open_hygiene()->void:
-	if is_instance_valid(hygiene_popup) or not quote.is_empty():return
+	if closed or busy or is_instance_valid(hygiene_popup) or not quote.is_empty() or not same_subject():return
 	var popup=preload("res://app/pet_hygiene_window.gd").new();hygiene_popup=popup;add_child(popup)
 	popup.updated.connect(func(msg):refresh();updated.emit(msg))
 	popup.open(profile,picked,hygiene_base,hygiene_birth,writer,hygiene_face)

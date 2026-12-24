@@ -3,6 +3,7 @@ signal back_requested
 const Forge=preload("res://game/equipment_forge.gd")
 # Reuse the existing art-only readers, not shop actions or inventory mutations.
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
 var system=Forge.new()
 var art
 var onsite:=false
@@ -100,15 +101,18 @@ func toggle_material()->void:
 func begin()->void:
 	if token!=0 or (onsite and chosen==Forge.STONE):return
 	var r=system.quote(profile,chosen,regular and system.needs_stone(chosen));if r.ok:token=r.token
+	if WorkshopAction.direct("forge",r):pay();return
 	status.text=str(r.message);refresh()
 func begin_stone()->void:
 	if token!=0 or onsite:return
 	var r=system.quote(profile,Forge.STONE)
 	if r.ok:token=r.token
+	if WorkshopAction.direct("forge",r):pay();return
 	status.text=str(r.message);refresh()
 func discard()->void:
 	system.cancel();token=0;status.text="取消确认：没有扣除任何物品。";refresh()
 func pay()->void:
+	if token==0:return
 	if onsite and system.pending.get("op","")=="buy_stone":discard();return
 	var saved=token;token=0;var r=system.commit(profile,saved,persist_profile)
 	if r.ok and r.code!="stone_bought":latest=r.dest;chosen=r.dest

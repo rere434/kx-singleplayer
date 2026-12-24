@@ -20,6 +20,7 @@ func buy_own_robe(shop,id:String)->bool:
 func run():
 	root.size=Vector2i(1280,800);var home=OS.get_environment("HOME").simplify_path()
 	if not ck(home.get_file().begins_with("kx-high-armor-host-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"strictly isolated fresh host"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility test"):finish();return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--asset-root="):external=a.trim_prefix("--asset-root=")
 	if not ck(await launch_new() and await duel() and FileAccess.file_exists(SLOT),"actual formal Shura and first ordinary victory"):finish();return

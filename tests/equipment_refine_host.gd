@@ -14,8 +14,8 @@ func pick_refine(pg,id:String)->bool:
 func purchase_refine(pg)->bool:
 	if pg.buy.disabled:return false
 	pg.buy.pressed.emit()
-	if not pg.confirm.visible:return false
-	pg.confirm.pressed.emit();return pg.status.text.begins_with("已保存")
+	if pg.confirm.visible:pg.confirm.pressed.emit()
+	return pg.status.text.begins_with("已保存")
 func seed_outcome(success:bool)->int:
 	var r=RandomNumberGenerator.new()
 	for i in 1000:

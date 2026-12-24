@@ -68,10 +68,11 @@ func run()->void:
 	var got=disk().profile;ui.refresh_battle();ck(disk().profile==got,"refresh cannot count twice")
 	if not ck(click("返回地图"),"return from bamboo"):finish();return
 	g=book_ui();g.open()
+	var ui_policy="user://interaction_policy.local.json";var policy_writer=FileAccess.open(ui_policy,FileAccess.WRITE);policy_writer.store_string('{"confirm_ordinary":true}');policy_writer.close()
 	if not ck(click_primary(g) and g.ask.visible and ui.world_view.state().map=="bamboo","no forced travel: confirm separate from walking"):finish();return
 	g.ask.canceled.emit();g.ask.hide();ck(R.phase(disk().profile)==2 and ui.world_view.state().map=="bamboo","cancel keeps map and quest")
-	if not ck(click_primary(g) and g.ask.visible,"can reopen travel confirmation"):finish();return
-	g.ask.confirmed.emit();if g.ask.visible:g.ask.hide()
+	DirAccess.remove_absolute(ui_policy)
+	if not ck(click_primary(g) and not g.ask.visible,"default explicit ordinary map choice walks without repeat modal"):finish();return
 	if not ck(await hike() and ui.world_view.state().map=="southgate" and ui.world_view.has_viewable_source_terrain() and ui.world_view.state().cell==[30,34],"actual South Gate partial terrain, nonzero walk to 10107: "+str(ui.world_view.state())):finish();return
 	var w=ui.world_view;reached.append([w.state().map,w.state().cell,w.state().poi_npc_id]);var orig=g.writer
 	var forged=w.state().duplicate(true);forged.known_travel_domain="11330";ck(not g.logic.at(ui.profile,forged,0),"same physical but wrong logical domain blocked")

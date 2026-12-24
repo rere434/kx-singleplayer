@@ -644,7 +644,11 @@ func render_details():
 	if core_btn.visible:
 		var dao=pet_core.view(user_profile,picked_pet)
 		core_btn.disabled=not dao.ok;core_btn.tooltip_text=str(dao.message)
-		if dao.ok:pet_stats.text+="\n内丹修为 %d · %s"%[dao.points,("%d阶"%dao.rank if dao.rank>0 else "未达1阶")]
+		if dao.ok:
+			pet_stats.text+="\n内丹修为 %d · %s"%[dao.points,("%d阶"%dao.rank if dao.rank>0 else "未达1阶")]
+			var detail_="本人未领胜场 %d；本次可领 %d场 → +%d修为"%[int(dao.available),int(dao.use),int(dao.win_gain)]
+			if int(dao.house_available)>0:detail_+="；精修阁待领%d（本次%d）"%[int(dao.house_available),int(dao.house_use)]
+			pet_stats.text+="\n"+detail_;core_btn.tooltip_text=detail_+"\n查看并明确领取；只查看不领取。"
 	art_button.visible=pet_arts!=null and pet_arts.has_lesson_type(str(p.get("type_id","")))
 	if art_button.visible:
 		var advance=_can_show_rank()

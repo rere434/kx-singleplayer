@@ -12,7 +12,7 @@ func run():
 	var w=open_ball(true);if w==null:done();return
 	var q=w.model.check(before,"person","use")
 	if not ck(q.ok and q.daily.human==0 and q.daily.yuan==0 and q.target.body=="hero" and q.added==80,"no silent initial body-usage reset or fabricated stock"):done();return
-	if not ck(press(w.use) and press(w.approve),"actual right-click body use from previously earned stock"):done();return
+	if not ck(press(w.use) and not w.approve.visible and w.pending.is_empty(),"actual right-click body use from previously earned stock"):done();return
 	var expected=before.duplicate(true);var step=int(ui.book.values.level_xp)
 	expected.level=int(before.level)+floori(float(int(before.xp)+80)/step);expected.xp=(int(before.xp)+80)%step
 	expected.inventory.erase(Body.ITEM);var new_day=q.daily.duplicate(true);new_day.human=1;expected[Body.KEY]=new_day

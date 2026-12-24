@@ -1,0 +1,11 @@
+extends SceneTree
+const C0=preload("res://app/body_expball_window.gd")
+const C1=preload("res://app/experience_draughts_window.gd")
+const C2=preload("res://app/martial_training_page.gd")
+const C3=preload("res://app/permanent_draughts_window.gd")
+const C4=preload("res://app/school_training_page.gd")
+const C5=preload("res://tests/body_expball_host.gd")
+const C6=preload("res://tests/body_expball_upgrade.gd")
+const C7=preload("res://tests/experience_draughts_host.gd")
+const C8=preload("res://tests/experience_native_host.gd")
+func _initialize():print("CONSUMABLE_SIMPLE_COMPILE 9");quit(0)

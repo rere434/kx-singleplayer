@@ -15,6 +15,11 @@ var current_info:Label
 var status:Label
 var info:Label
 var token=0
+var shown_quote={}
+var shown_before={}
+var shown_key=""
+var shown_item=""
+var busy=false
 func lab(p:Node,val:String,sz:int=15)->Label:
 	var l=Label.new();l.text=val;l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",Color("#573728"));l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;p.add_child(l);return l
 func btn(p:Node,s:String,cb:Callable)->Button:
@@ -34,7 +39,7 @@ func open(p:Dictionary,service,sink:Callable,selected:String=""):
 	current_info=lab(body,"",14)
 	item_picker=OptionButton.new();item_picker.name="PermanentHeld";body.add_child(item_picker);item_picker.item_selected.connect(func(_i):discard())
 	info=lab(body,"",15);info.custom_minimum_size.y=55
-	var row=HBoxContainer.new();body.add_child(row);request=btn(row,"预览服用",preview);approve=btn(row,"确认服用",finish);cancel_btn=btn(row,"取消",discard);btn(row,"关闭",close)
+	var row=HBoxContainer.new();body.add_child(row);request=btn(row,"服用永久丹",preview);request.name="UsePermanentDose";approve=btn(row,"确认永久服用",finish);approve.name="ConfirmIrreversiblePermanentDose";cancel_btn=btn(row,"取消",discard);btn(row,"关闭",close)
 	status=lab(body,"原每种限使用一次，身体收据独立；幻兽永久丹原暂停，未开放。",13)
 	rebuild(selected);refresh();popup_centered()
 func rebuild(selected:String=""):
@@ -51,13 +56,32 @@ func refresh():
 	var person=model.target(profile,key())
 	current_info.text="尚未分配 %d 点 · 本身体已用 %d 种永久丹"%[person.free,person.total] if person.ok else person.message
 	var r=model.check(profile,key(),item())
-	info.text=r.message if not r.ok else "%s · 原丹药%d级\n%s"%[r.name,model.items[item()].level,r.message]
-	request.disabled=not r.ok or token!=0;approve.visible=token!=0;cancel_btn.visible=token!=0
-func discard():model.cancel();token=0;status.text="已取消，丹药及自由点不变。";refresh()
-func preview():
-	var q=model.quote(profile,key(),item());token=int(q.get("token",0));status.text=q.message;refresh()
-func finish():
-	var id=item();var q=model.commit(profile,token,writer);token=0;status.text=q.message
+	info.text=r.message if not r.ok else "%s · 原丹药%d级\n%s\n永久消耗一枚，不能撤销已服用记录。"%[r.name,model.items[item()].level,r.message]
+	request.disabled=not r.ok or token!=0 or busy;approve.visible=token!=0;cancel_btn.visible=token!=0
+	approve.disabled=token==0;cancel_btn.disabled=token==0
+	if token==0:
+		shown_quote=r.duplicate(true);shown_before=profile.duplicate(true);shown_key=key();shown_item=item()
+func discard():
+	model.cancel();token=0;status.text="已取消，丹药及自由点不变。";refresh()
+func _expired():
+	model.cancel();token=0;refresh();status.text="实际物品、身体或自由点已变化；未服用，请重新核对。"
+func preview()->void:
+	if busy or token!=0 or request.disabled:return
+	if not shown_quote.get("ok",false) or profile!=shown_before or key()!=shown_key or item()!=shown_item:
+		_expired();return
+	var q=model.quote(profile,key(),item())
+	if not q.get("ok",false):model.cancel();refresh();status.text=q.message;return
+	token=int(q.get("token",0));var proof=q.duplicate(true);proof.erase("token")
+	if token<=0 or proof!=shown_quote:_expired();return
+	# Always one actual irreversible review, even for an ordinary-price item.
+	status.text=q.message+" 永久消耗，明确确认一次。";refresh()
+func finish()->void:
+	if busy or token<=0:return
+	var id=item();var tk=token;token=0
+	busy=true
+	var q=model.commit(profile,tk,writer)
+	busy=false;status.text=q.message
 	if q.ok:rebuild(id);updated.emit(q.message)
 	refresh()
-func close():model.cancel();queue_free();hide()
+func close():
+	model.cancel();token=0;queue_free();hide()

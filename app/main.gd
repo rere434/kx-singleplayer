@@ -2034,7 +2034,11 @@ func equipment_page(purchased_id:String="")->void:
 		if page.iron_save.is_valid() and not preload("res://game/role_creation.gd").get_role(profile).is_empty():page.attach_appearance_tab(appearance_page)
 
 	if purchased_id!="":page.show_purchase(purchased_id)
-	var actions=HFlowContainer.new();container.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
+	# The shortcut section has a real clipped viewport and an explicit height;
+	# wrapped rows may never draw over the original equipment scroll area.
+	var action_view=ScrollContainer.new();action_view.name="EquipmentActionsViewport";action_view.custom_minimum_size.y=140
+	action_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;action_view.clip_contents=true;container.add_child(action_view)
+	var actions=preload("res://app/equipment_action_grid.gd").new();action_view.add_child(actions);actions.add_child(btn("返回幻化炉",pet_page));actions.add_child(btn("返回探索",enter_world))
 	if not training and not block_save and scan_result.get("ok",false) and not preload("res://game/role_creation.gd").get_role(profile).is_empty():actions.add_child(btn("副职业 · 烹饪",profession_page))
 	if not training and scan_result.get("ok",false) and ResourceLoader.exists("res://app/jewelry_shop_page.gd"):
 		actions.add_child(btn("饰品铺 · 单机试营业",jewelry_page))
@@ -2072,6 +2076,7 @@ func equipment_page(purchased_id:String="")->void:
 		var deck:Dictionary=ReturnBrief.school(profile)
 		if deck.path!="" and ResourceLoader.exists(deck.path):actions.add_child(btn(deck.label,school_page))
 		elif deck.id>0:actions.add_child(label(str(deck.kind)+"本门法术尚未接入；不授予别派法术。",14))
+	actions.request_fit()
 func _cook_xp_dialog(mode:String,cuisine:int=2)->void:
 	if mode not in ["bun","legacy"] or screen not in ["equipment","profession"] or training or block_save or not scan_result.get("ok",false) or not _wild_slot_current() or get_node_or_null("CuisineXpDialog")!=null:return
 	var d=preload("res://app/cuisine_xp_dialog.gd").new();add_child(d);d.setup(self,mode,cuisine)

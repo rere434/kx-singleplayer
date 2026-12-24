@@ -11,6 +11,7 @@ func pick_worn(pg,id:String)->bool:
 func run():
 	root.size=Vector2i(1280,800);var home=OS.get_environment("HOME")
 	if not ck(home.get_file().begins_with("kx-grocery-mend-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and FileAccess.file_exists(SLOT),"isolated original earned 32-win slot only"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility test"):finish();return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset-root="):external=arg.trim_prefix("--asset-root=")
 	var id="150030";var p=disk().profile;var first=State.record(p,id);var paired=p.get("local_paired_jewelry_v1",{}).duplicate(true);var silver=int(p.gold)

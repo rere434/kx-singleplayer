@@ -102,9 +102,14 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	var act=HBoxContainer.new();base.add_child(act)
 	confirm=button(act,"确认整笔入格",apply);confirm.name="FamilyConfirm";cancel_btn=button(act,"取消确认",cancel_offer)
 	show_family(family);popup_centered()
+func selected_mature_uid()->String:
+	if selected_binding.is_empty() or selected_binding.get("family")!=family:return ""
+	var slot=str(selected_binding.get("slot",""));var j=hub.state(profile).get("slots",{}).get(slot,{})
+	if j.is_empty() or j.get("id")!=selected_binding.get("id") or j.get("pet",{}).get("birth6",{}).get("uid")!=selected_binding.get("uid") or int(j.get("due",4102444800))>hub.now():return ""
+	return str(selected_binding.uid)
 func open_mature_appraiser():
 	if is_instance_valid(mature_appraiser):mature_appraiser.grab_focus();return
-	mature_appraiser=preload("res://app/mature_egg_appraiser.gd").new();add_child(mature_appraiser);mature_appraiser.open(self)
+	mature_appraiser=preload("res://app/mature_egg_appraiser.gd").new();add_child(mature_appraiser);mature_appraiser.open(self,selected_mature_uid())
 func _exit_tree():
 	if is_instance_valid(control):control.free()
 func select_egg()->String:
@@ -253,7 +258,7 @@ func take_bound(binding:Dictionary):
 
 func open_appraisal():
 	if is_instance_valid(appraisal_window):appraisal_window.grab_focus();return
-	appraisal_window=preload("res://app/hatch_appraisal_window.gd").new();add_child(appraisal_window);appraisal_window.open(self)
+	appraisal_window=preload("res://app/hatch_appraisal_window.gd").new();add_child(appraisal_window);appraisal_window.open(self,selected_mature_uid())
 
 
 func use_one_held(item:String,mode:String)->void:

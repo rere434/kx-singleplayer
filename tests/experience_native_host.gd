@@ -30,7 +30,7 @@ func run():
 	if not ck(click("幻兽与装备") and click("装备与战利品") and click("经验值球 · 本机补给"),"actual ordinary backpack XP-ball entry"):finish();return
 	var w=ui.find_child("BodyExpBallWindow",true,false)
 	if not ck(w!=null and not w.buy.disabled and w.model.target(ui.profile,"person").step==57,"original actual item and new threshold in existing UI"):finish();return
-	w.buy.pressed.emit();w.approve.pressed.emit();w.use.pressed.emit();w.approve.pressed.emit()
+	w.buy.pressed.emit();w.use.pressed.emit()
 	p=disk().profile
 	if not ck(p.level==15 and p.xp==23 and p.gold==54 and not p.inventory.has("8003030") and p.body_expball_daily.human==1 and p.pets.starter.level==pet_plan.level,"actual 80 XP ball across next 57 threshold, no extra pet XP/ball duplicate"):finish();return
 	w.close();await process_frame;write_rules(10)

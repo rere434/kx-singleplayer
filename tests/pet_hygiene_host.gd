@@ -87,6 +87,7 @@ func run():
 	var home=OS.get_environment("HOME")
 	if not ck(home.get_file().begins_with("kx-hygiene-host-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT) and FileAccess.file_exists(seed),"isolated cold clone existing real bath slot"):finish();return
 	orig_sha=FileAccess.get_sha256(seed);var f=FileAccess.open(SLOT,FileAccess.WRITE);f.store_buffer(FileAccess.get_file_as_bytes(seed));f.close()
+	put("user://interaction_policy.local.json",'{"confirm_ordinary":true}') # historical preview/cancel scenario
 	put(H.OVER,'{"dirty_per_ordinary_win":1500}')
 	put(Bath.OVER,'{"allow_offsite_test_counter":true,"original_coins_per_local_coin":100}')
 	if not ck(await start_host() and dirty(ui.profile)==0 and Bath.last(ui.profile).n==1 and not ui.profile.pets[key].has(H.FIELD),"old actually paid v2 bath, no retroactive 15 wins"):finish();return

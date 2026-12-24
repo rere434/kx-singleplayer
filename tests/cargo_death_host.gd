@@ -97,15 +97,17 @@ func run():
 		ui.world_view._process(.08)
 		await process_frame
 		if ui.world_view.state().steps_left==0:break
+	var ui_policy="user://interaction_policy.local.json";var pfile=FileAccess.open(ui_policy,FileAccess.WRITE);pfile.store_string('{"confirm_ordinary":true}');pfile.close()
 	if not ck(ui.world_view.state().cell==[cell.x,cell.y] and press(host_.markers[1]) and host_.confirm.visible,"actual foot reached dropped tile and explicit confirm appears"):finish();return
 	var before=FileAccess.get_sha256(SLOT)
 	host_.confirm.get_cancel_button().pressed.emit();host_.confirm.hide();await process_frame
 	if not ck(FileAccess.get_sha256(SLOT)==before and Drop.pending(disk().profile).size()==1,"real cancel leaves original ground cargo"):finish();return
-	if not ck(press(host_.markers[1]) and host_.confirm.visible and DirAccess.make_dir_absolute(lock)==OK,"actual pickup confirmation then isolated lock"):finish();return
-	host_.confirm.get_ok_button().pressed.emit();host_.confirm.hide();DirAccess.remove_absolute(lock);await process_frame
+	DirAccess.remove_absolute(ui_policy)
+	if not ck(DirAccess.make_dir_absolute(lock)==OK and press(host_.markers[1]) and not host_.confirm.visible,"single direct pickup under isolated lock"):finish();return
+	DirAccess.remove_absolute(lock);await process_frame
 	if not ck(FileAccess.get_sha256(SLOT)==before and Move.status(disk().profile).cargo==0 and Drop.pending(disk().profile).size()==1,"actual pickup write denial leaves ground cargo and empty vehicle"):finish();return
-	if not ck(press(host_.markers[1]) and host_.confirm.visible,"actual retry after lock release"):finish();return
-	host_.confirm.get_ok_button().pressed.emit();host_.confirm.hide();await process_frame
+	if not ck(press(host_.markers[1]) and not host_.confirm.visible,"one actual retry after lock release"):finish();return
+	await process_frame
 	var final=disk().profile;var ledger=Drop.inspect(final)
 	if not ck(Drop.pending(final).is_empty() and ledger.entries.size()==1 and ledger.entries[0].state=="picked" and ledger.entries[0].pickup_uid==entry.vehicle_uid and CargoCompare.same_data(final[Raw.KEY].cargo,original[Raw.KEY].cargo) and CargoCompare.same_data(final.inventory,original.inventory) and final.gold==original.gold and final.wins==original.wins,"actual complete original cargo returned same real cart, original items and money; picked once"):finish();return
 	var finalsha=FileAccess.get_sha256(SLOT);host_.request(1)

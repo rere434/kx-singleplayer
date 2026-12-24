@@ -1,6 +1,8 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
+const WorkshopDetail=preload("res://app/workshop_slot_detail.gd")
 const Smith=preload("res://game/addition_smith.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -42,7 +44,7 @@ func place(n:Control,x,y,w,h):
 func words(host:Control,txt:String,x,y,w,h,sz:=14)->Label:
 	var l=art.txt(host,txt,sz,Color("#5b321b"));place(l,x,y,w,h);l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return l
 func button(host:Control,txt:String,cb:Callable,x,y,w,h)->Button:
-	var b=art.action(host,txt,cb);place(b,x,y,w,h);return b
+	var b=WorkshopDetail.button(host,txt,cb);place(b,x,y,w,h);return b
 func setup(p:Dictionary,source:String,proof=null)->void:
 	name="AdditionSmith";profile=p;system.setup(source,proof)
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
@@ -117,7 +119,7 @@ func refresh():
 	ids=profile.get("inventory",{}).keys().filter(func(k):return k is String and Gear.owned(profile,k));ids.sort();page=clampi(page,0,maxi(0,ceili(ids.size()/40.)-1))
 	for i in 40:
 		var id=str(ids[page*40+i]) if page*40+i<ids.size() else "";var b=cells[i];var nm=str(facts.row(id).get("name",facts.materials.get(id,id)))
-		item(b,id,nm.left(2));b.disabled=id=="" or not facts.has(id);art.slotstyle(b,id!="" and id in [chosen,donor]);b.tooltip_text=nm+State.display(profile,id)+("（主件）" if id==chosen and id!="" else ("（永久消耗的副件）" if id==donor and id!="" else ""));badges[i].text=str(profile.inventory[id]) if id!="" else ""
+		item(b,id,nm.left(2));b.disabled=id=="" or not facts.has(id);art.slotstyle(b,id!="" and id in [chosen,donor]);b.tooltip_text=nm+State.display(profile,id)+("（主件）" if id==chosen and id!="" else ("（永久消耗的副件）" if id==donor and id!="" else ""));badges[i].text=str(profile.inventory[id]) if id!="" else "";WorkshopDetail.paint(b,profile,id,nm,facts.row(id),facts.quality)
 	wallet.text=str(profile.get("gold",0));prior.disabled=page==0;next.disabled=(page+1)*40>=ids.size();page_note.text="%d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
 	var old=State.record(profile,chosen);var row=facts.row(chosen);var rank=int(old.get("rank",0));var pts=int(old.get("points",0));var need=int(facts.thresholds.get(str(rank),0))
 	item(left_slot,chosen,str(row.get("name","放入装备"))+" +"+str(rank) if chosen!="" else "主装备")
@@ -143,9 +145,11 @@ func request(op:String):
 	if token!=0 or (onsite and op!="add"):return
 	var r=system.quote(profile,"donor" if op=="add" and material_rank==0 else op,chosen,material_rank,donor)
 	if r.ok:token=r.token
+	if WorkshopAction.direct("addition",r):accept();return
 	status.text="" if r.ok else r.message
 	refresh()
 func accept():
+	if token==0:return
 	if onsite and system.pending.get("quote",{}).get("op","") not in ["add","donor"]:discard();return
 	var t=token;token=0;var r=system.commit(profile,t,persist_profile);status.text=r.message
 	if r.ok and r.code=="donor":donor=""

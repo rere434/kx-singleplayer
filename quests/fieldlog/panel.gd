@@ -1,4 +1,6 @@
 extends Control
+const Interaction=preload("res://app/interaction_policy.gd")
+const Compare=preload("res://quests/bamboo_trial/trial.gd")
 ## Local optional field notebook. All movements begin with a player's action.
 const R=preload("res://quests/fieldlog/route.gd")
 var logic=R.new()
@@ -98,8 +100,8 @@ func refresh()->void:
 	if ws.map=="southgate" and dom not in ["","100"]:status.text="当前是另一逻辑图域，不用共享画面代替南门守将。";primary.text="并非南门100";return
 	if not ws.external or ws.tour or ws.engaged or int(ws.steps_left)!=0:status.text="请在正常探索停稳后操作。";primary.text="等待停稳";return
 	status.text=response;primary.disabled=false
-	if step==0:primary.text="接下兽踪簿" if ws.map=="bamboo" else "回竹林接取"
-	elif step in [1,3]:primary.text="步行至普通遭遇点" if ws.map==R.ROUTE[0 if step==1 else 1] else "前往目标地图"
+	if step==0:primary.text="接下兽踪簿" if ws.map=="bamboo" else "先回竹林（到图接取）"
+	elif step in [1,3]:primary.text="步行至普通遭遇点" if ws.map==R.ROUTE[0 if step==1 else 1] else "前往目标图并走向遭遇点"
 	elif step in [2,4]:
 		var g=0 if step==2 else 1
 		primary.text=("请天将核验" if step==2 else "交簿并领经验") if logic.at(p,ws,g) else ("去第一位守门天将" if step==2 else "去第二位守门天将")
@@ -109,16 +111,25 @@ func act()->void:
 	if not valid() or not win.visible or ask.visible or primary.disabled or not logic.same_route(p):return
 	var step=R.phase(p);var dest="bamboo" if step<2 else "southgate";var ws:Dictionary=world.state()
 	if ws.map!=dest:
-		token={"from":ws.map,"at":ws.cell.duplicate(),"step":step,"to":dest};ask.dialog_text="前往"+("竹林" if dest=="bamboo" else "南门")+"。这是本机导航，不是原服传送；到达后仍须亲自交谈或战斗。";ask.popup_centered(Vector2i(410,155));return
+		token={"from":ws.map,"at":ws.cell.duplicate(),"step":step,"to":dest,"domain":ws.get("known_travel_domain",""),"profile":p.duplicate(true)}
+		var review=Interaction.review("none",0,["ordinary_transfer"])
+		if review.confirm:ask.dialog_text="前往"+("竹林" if dest=="bamboo" else "南门")+"。这是本机导航，不是原服传送；到达后仍须亲自交谈或战斗。 "+review.reason;ask.popup_centered(Vector2i(410,155))
+		else:travel()
+		return
 	perform(step)
 func travel()->void:
 	var q=token;token={}
 	if q.is_empty() or not valid() or not win.visible or R.phase(p)!=q.step:return
 	var ws:Dictionary=world.state()
-	if ws.map!=q.from or ws.cell!=q.at or ws.engaged or int(ws.steps_left)!=0 or not app.journey.can_enter(q.to):return
+	if ws.map!=q.from or ws.cell!=q.at or ws.get("known_travel_domain","")!=q.domain or not Compare.same_data(p,q.profile) or ws.engaged or int(ws.steps_left)!=0 or not app.journey.can_enter(q.to):return
 	if not app.select_world_map(q.to):response="该地图不能进入，没有推进。";refresh();return
 	ask.hide()
 	if not world.has_viewable_source_terrain():response="原地表未能显示，委托不推进；可返回当前已玩的其他图。";refresh();return
+	# Map travel is never an implicit quest acceptance or an already-on-grid
+	# settlement. Even if the native landing happened to be the NPC cell,
+	# show the relevant task action instead of writing it.
+	if q.step==0 or (q.step in [2,4] and logic.at(p,world.state(),0 if q.step==2 else 1)):
+		refresh();return
 	perform(q.step)
 func perform(step:int)->void:
 	if not valid() or not win.visible or not R.eligible(p) or step!=R.phase(p) or not logic.same_route(p):return

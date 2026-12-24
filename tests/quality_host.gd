@@ -23,6 +23,7 @@ func choose(pg,id:String)->bool:
 func run():
 	root.size=Vector2i(1120,665);var home=OS.get_environment("HOME").simplify_path()
 	if not ck(home.get_file().begins_with("kx-quality-host-") and ProjectSettings.globalize_path(SLOT).begins_with(home+"/") and not FileAccess.file_exists(SLOT),"fresh isolated local adventure"):finish();return
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review compatibility test"):finish();return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--asset-root="):external=a.trim_prefix("--asset-root=")
 	if not ck(await launch_new() and await duel() and disk().profile.gold==72 and open_bag() and click("饰品铺 · 单机试营业"),"real creation, ordinary win and normal jewelry shop"):finish();return

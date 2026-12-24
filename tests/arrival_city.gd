@@ -24,11 +24,12 @@ func run()->void:
 	while (not j.newplayer.loaded or g.go.disabled) and Time.get_ticks_msec()<t:await process_frame
 	g.refresh()
 	if not step_(not g.go.disabled and w.state().map=="bamboo","full-source fixture only: proof available with original-ID tagged authored grid/POI; no automatic movement"):notes.append(g.source_note.text);finish_();return
-	var original=w.save_state();g.go.pressed.emit();check(g.confirm_box.visible and w.save_state()==original,"first click only asks")
+	var policy="user://interaction_policy.local.json";var pf=FileAccess.open(policy,FileAccess.WRITE);pf.store_string('{"confirm_ordinary":true}');pf.close()
+	var original=w.save_state();g.go.pressed.emit();check(g.confirm_box.visible and w.save_state()==original,"opt-in first click asks, no move")
 	g.confirm_box.get_cancel_button().pressed.emit();g.confirm_box.canceled.emit();g.confirm_box.hide();g.travel();check(w.save_state()==original and a.profile.xp==12,"cancel preserves previous world")
 	g.request_city();a.profile=a.profile.duplicate(true);g.travel();check(w.save_state()==original,"stale change of character reference invalidates confirmation");a.profile=g.p;g.confirm_box.hide()
-	g.request_city();g.confirm_box.confirmed.emit()
-	if not step_(w.state().map=="centercity03" and j.newplayer.route_pending and not g.win.visible and not a.profile.has(Receipt.KEY),"confirm enters actual authored city, queues path not NPC receipt"):notes.append(g.say.text);finish_();return
+	DirAccess.remove_absolute(policy);g.go.pressed.emit()
+	if not step_(w.state().map=="centercity03" and j.newplayer.route_pending and not g.win.visible and not g.confirm_box.visible and not a.profile.has(Receipt.KEY),"single explicit action enters authored city, queues path not NPC receipt"):notes.append(g.say.text);finish_();return
 	press_f(w);check(not j.page.visible,"no remote F handin")
 	for i in 500:
 		if w.state().steps_left==0:break
@@ -38,6 +39,6 @@ func run()->void:
 	j.story_writer=bad_write;j.newplayer.confirm.pressed.emit();check(not a.profile.has(Receipt.KEY),"failed disk action pays nothing")
 	j.story_writer=save_qa;j.newplayer.confirm.pressed.emit();check(a.profile.has(Receipt.KEY) and a.profile.xp==12 and a.profile.gold==32,"explicit in-person visit only, no original prize")
 	j.page.hide();g.open();g.refresh();check(g.go.disabled and g.source_note.text.contains("已经当面走访"),"one record only; preserve progress after reopening")
-	a.profile.erase(Receipt.KEY);g.close();w.switch_map("bamboo");g.open();g.refresh();g.request_city();put("ini/MapFlagNPC.ini","[1744]\nMapID=1000\nPos=4,2\nTips=引路仙子\n");g.travel()
+	a.profile.erase(Receipt.KEY);g.close();w.switch_map("bamboo");g.open();g.refresh();pf=FileAccess.open(policy,FileAccess.WRITE);pf.store_string('{"confirm_ordinary":true}');pf.close();g.request_city();put("ini/MapFlagNPC.ini","[1744]\nMapID=1000\nPos=4,2\nTips=引路仙子\n");g.travel()
 	check(w.state().map=="bamboo" and not a.profile.has(Receipt.KEY),"actual changed POI file between ask and confirmation: no travel / receipt")
 	notes.append({"fixture_only":true,"start":original.map,"destination":"centercity03","npc":"1744","cell":[4,1],"xp":a.profile.xp,"gold":a.profile.gold});finish_()

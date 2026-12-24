@@ -32,6 +32,7 @@ var stage_art
 var confirmation
 var chooser
 var portrait:Control
+var portrait_identity=[];var main_scroll:ScrollContainer;var aux_scroll:ScrollContainer;var layout_revision=0
 var held_egg_source=null
 var held_egg_faces={}
 func setup(h)->void:
@@ -107,9 +108,22 @@ func frame(id:String)->StyleBox:
 	var s=StyleBoxTexture.new();s.texture=tex;s.content_margin_left=8;s.content_margin_right=8;s.content_margin_top=6;s.content_margin_bottom=5
 	has_source_frame=true;return s
 func rebuild():
+	var pet:Dictionary=host.profile.get("pets",{}).get(focus,{})
+	var appearance_id=appearance.get(str(pet.get("type_id","")),"")
+	var birth=pet.get("birth6",{});var uid=str(birth.get("uid","")) if birth is Dictionary else ""
+	# Selection and confirmation can redraw prices without discarding the actual
+	# original C3 model or animation state of the same visible individual.
+	var identity=[focus,str(host.source),str(pet.get("type_id","")),str(pet.get("avatar","")),uid,appearance_id]
+	var same=identity==portrait_identity
+	var reuse=same and is_instance_valid(portrait) and not portrait.is_queued_for_deletion() and portrait.get_parent()!=null
+	var vpos=int(main_scroll.scroll_vertical) if same and is_instance_valid(main_scroll) else 0
+	var hpos=int(aux_scroll.scroll_horizontal) if same and is_instance_valid(aux_scroll) else 0
+	if reuse:portrait.get_parent().remove_child(portrait)
+	else:stage_art=null
+	portrait_identity=identity;layout_revision+=1
 	for c in get_children():remove_child(c);c.queue_free()
 	add_theme_stylebox_override("panel",frame("BackGroundBG"))
-	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(sc)
+	var sc=ScrollContainer.new();sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(sc);main_scroll=sc
 	var col=pad(sc,false,5);col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;col.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var title=pad(col,true,5);txt(title,"◆  幻化炉　／　属性幻化",22,GOLD)
 	act(title,"装备与战利品",show_bag)
@@ -132,41 +146,41 @@ func rebuild():
 		if k==focus:chooser.select(chooser.item_count-1)
 	if not host.training and host.has_method("roster_bath_page"):act(row,"清洁 / 洗澡",host.roster_bath_page.bind("menu"))
 	chooser.item_selected.connect(func(i):focus=str(chooser.get_item_metadata(i));chosen=[];armed=false;fee_review={};note="";rebuild())
-	portrait=Control.new();portrait.clip_contents=true;portrait.custom_minimum_size=Vector2(170,154);portrait.size_flags_vertical=Control.SIZE_EXPAND_FILL;lead.add_child(portrait)
-	var base_tex=skin("MainPetPreviewBG")
-	if base_tex!=null:
-		var backdrop=TextureRect.new();backdrop.texture=base_tex;backdrop.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;backdrop.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE;portrait.add_child(backdrop);backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if reuse:lead.add_child(portrait)
 	else:
-		var stand=Control.new();portrait.add_child(stand);stand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		stand.mouse_filter=Control.MOUSE_FILTER_IGNORE;stand.resized.connect(stand.queue_redraw)
-		stand.draw.connect(func():
-			var w=stand.size;var c=Vector2(w.x*.5,w.y*.75)
-			for r in [1.0,.92,.72,.56]:
-				var pts=PackedVector2Array()
-				for j in 65:
-					var a=TAU*j/64.;pts.append(c+Vector2(cos(a)*minf(116,w.x*.39)*r,sin(a)*23*r))
-				stand.draw_polyline(pts,Color("#5687b2") if r==1. else Color("#508b9c"),2.,true))
-	var pet:Dictionary=host.profile.get("pets",{}).get(focus,{})
-	var a=appearance.get(str(pet.get("type_id","")),"")
-	if a!="" and host.source!="":
-		var avatar=Avatar.new();portrait.add_child(avatar)
-		if avatar.configure(host.source,a):
-			stage_art=avatar;avatar.set_height_px(148);avatar.set_facing(-1)
-			var center=func():
-				avatar.set_height_px(clampf(portrait.size.y*.65,16.,220.))
-				avatar.position=Vector2(portrait.size.x*.5,portrait.size.y*.75)
-			portrait.resized.connect(center);center.call()
+		portrait=Control.new();portrait.clip_contents=true;portrait.custom_minimum_size=Vector2(170,154);portrait.size_flags_vertical=Control.SIZE_EXPAND_FILL;lead.add_child(portrait)
+		var base_tex=skin("MainPetPreviewBG")
+		if base_tex!=null:
+			var backdrop=TextureRect.new();backdrop.texture=base_tex;backdrop.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;backdrop.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE;portrait.add_child(backdrop);backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		else:
-			avatar.queue_free()
-			var verified_native=Role.unit_pet(pet)
-			var face_tex=Role.png_face(host.source,str(verified_native.look)) if not verified_native.is_empty() else face(focus)
-			if face_tex!=null:
-				var thumbnail=TextureRect.new();thumbnail.name="VerifiedNativePortrait";thumbnail.texture=face_tex;thumbnail.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;thumbnail.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				portrait.add_child(thumbnail);thumbnail.set_anchors_preset(Control.PRESET_CENTER);thumbnail.offset_left=-36;thumbnail.offset_top=-36;thumbnail.offset_right=36;thumbnail.offset_bottom=36;thumbnail.tooltip_text="已核真实幻兽头像；本机缺完整原模型，不画近似生物。"
-				txt(portrait,"原头像 · 本体/动作未核实",14,ROSE)
-			else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
-	else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
+			var stand=Control.new();portrait.add_child(stand);stand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			stand.mouse_filter=Control.MOUSE_FILTER_IGNORE;stand.resized.connect(stand.queue_redraw)
+			stand.draw.connect(func():
+				var w=stand.size;var c=Vector2(w.x*.5,w.y*.75)
+				for r in [1.0,.92,.72,.56]:
+					var pts=PackedVector2Array()
+					for j in 65:
+						var a=TAU*j/64.;pts.append(c+Vector2(cos(a)*minf(116,w.x*.39)*r,sin(a)*23*r))
+					stand.draw_polyline(pts,Color("#5687b2") if r==1. else Color("#508b9c"),2.,true))
+		if appearance_id!="" and host.source!="":
+			var avatar=Avatar.new();portrait.add_child(avatar)
+			if avatar.configure(host.source,appearance_id):
+				stage_art=avatar;avatar.set_height_px(148);avatar.set_facing(-1)
+				var center=func():
+					avatar.set_height_px(clampf(portrait.size.y*.65,16.,220.))
+					avatar.position=Vector2(portrait.size.x*.5,portrait.size.y*.75)
+				portrait.resized.connect(center);center.call()
+			else:
+				avatar.queue_free()
+				var verified_native=Role.unit_pet(pet)
+				var face_tex=Role.png_face(host.source,str(verified_native.look)) if not verified_native.is_empty() else face(focus)
+				if face_tex!=null:
+					var thumbnail=TextureRect.new();thumbnail.name="VerifiedNativePortrait";thumbnail.texture=face_tex;thumbnail.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;thumbnail.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					portrait.add_child(thumbnail);thumbnail.set_anchors_preset(Control.PRESET_CENTER);thumbnail.offset_left=-36;thumbnail.offset_top=-36;thumbnail.offset_right=36;thumbnail.offset_bottom=36;thumbnail.tooltip_text="已核真实幻兽头像；本机缺完整原模型，不画近似生物。"
+					txt(portrait,"原头像 · 本体/动作未核实",14,ROSE)
+				else:txt(portrait,"本机缺少匹配的模型或待机动作",14,ROSE)
+		else:txt(portrait,"尚无可验证的本机模型",14,ROSE)
 	txt(lead,"%s　Lv.%s　★ %s"%[preload("res://game/pet_nickname.gd").display(pet,str(pet.get("name","未选"))),pet.get("level","?"),pet.get("total_stars","?")],16,GOLD)
 	if host.profile.has("local_pet_soul_pact_v1") and pet.get("birth6") is Dictionary:
 		var pact=preload("res://game/pet_soul_pact.gd").ledger(host.profile)
@@ -258,7 +272,7 @@ func rebuild():
 		confirmation=act(side,"确认消耗副宠和10普通灵石" if not fee_review.is_empty() else "确认消耗副宠并幻化",perform,true);act(side,"取消",func():armed=false;fee_review={};rebuild())
 	if not note.is_empty():txt(col,note,15,BLUE)
 	var tray=pad(panel(col),false,2);txt(tray,"幻兽栏　｜　点头像放入，再点已放入的格子可撤下",14,GOLD)
-	var scroll=ScrollContainer.new();scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=48;tray.add_child(scroll)
+	var scroll=ScrollContainer.new();scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=48;tray.add_child(scroll);aux_scroll=scroll
 	var strip=pad(scroll,true,4)
 	var shown=0
 	var adventure=Role.opening_mode(host.profile)=="adventure"
@@ -272,6 +286,8 @@ func rebuild():
 			else:note="副幻兽栏已满，先取下一只。"
 			armed=false;fee_review={};rebuild())
 		q.set_meta("pet_id",k);q.icon=face(k);q.expand_icon=true;q.custom_minimum_size.y=40;q.tooltip_text=str(host.profile.pets[k].name)+"  Lv."+str(host.profile.pets[k].level)
+		var b=host.profile.pets[k].get("birth6",{});var shown_uid=str(b.get("uid","")) if b is Dictionary else ""
+		q.tooltip_text+=" · "+(shown_uid.right(10) if shown_uid!="" else k);q.accessibility_name=q.tooltip_text
 		if adventure and not host.growth.fusion_policy.error.is_empty():q.tooltip_text+=" · 幻化规则待核"
 		elif adventure:
 			var cfg=host.growth.fusion_policy.cfg;var floor_lv=int(cfg.guide.known_aux_level_floor) if LocalStar.effective(pet)>=int(cfg.guide.higher_star_threshold) else int(cfg.local.low_star_aux_floor)
@@ -290,6 +306,12 @@ func rebuild():
 			txt(inv,"总星达到%d且当日已完成%d次后，每次需%d草；在本机免费范围内不耗草。"%[int(cfg.guide.higher_star_threshold),int(cfg.guide.free_per_day),int(cfg.local.grass_per_extra_confirmation)],13)
 		txt(inv,"冒险：普通胜利不补教学副宠/草。可在仙元原价格目录真实兑换12仙元的幻化幸运草，超出免费次数才消耗；原草任务仍待原资料。",13,ROSE)
 	txt(inv,"吸收比例 %d%%　／　按正差计算为单机公式"%roundi(100. * float(host.book.values.fusion_rate)),13,BLUE)
+	_restore_scroll.call_deferred(layout_revision,vpos,hpos)
+func _restore_scroll(epoch:int,vpos:int,hpos:int)->void:
+	await get_tree().process_frame
+	if epoch!=layout_revision or not is_inside_tree():return
+	if is_instance_valid(main_scroll):main_scroll.scroll_vertical=vpos
+	if is_instance_valid(aux_scroll):aux_scroll.scroll_horizontal=hpos
 func star_controls(where:Node,pet:Dictionary,r:Dictionary)->void:
 	var checked=host.growth.initials.inspect(pet)
 	var preview:Dictionary=r.get("local_star",{})

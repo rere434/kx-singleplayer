@@ -23,7 +23,7 @@ func heaven_view():return ui.body.find_child("HeavenAscensionPage",true,false)
 func choose_heaven(label:String,expect:String="heaven_ascension")->bool:
 	var page=heaven_view()
 	if not is_instance_valid(page) or not click(label):return false
-	page.confirm.hide();page.confirm.confirmed.emit()
+	if page.confirm.visible:page.confirm.get_ok_button().pressed.emit()
 	await process_frame;await process_frame
 	return ui.screen==expect
 func heaven_world()->bool:

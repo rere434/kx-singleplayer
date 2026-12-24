@@ -37,7 +37,7 @@ func run():
 	if not ck(FileAccess.get_sha256(SLOT)==old_hash and not ui.profile.has(Appraise.KEY),"cancel is read-only"):done();return
 	a.fee_btn.pressed.emit();lock_now();a.ok_btn.pressed.emit();unlock()
 	if not ck(a.notice.text.contains("保存失败") and FileAccess.get_sha256(SLOT)==old_hash and ui.profile.gold==720 and not ui.profile.has(Appraise.KEY),"failed real disk write keeps 720/unsupported appraisal unpaid"):done();return
-	a.ok_btn.pressed.emit();var actual=disk().profile
+	a.fee_btn.pressed.emit();a.ok_btn.pressed.emit();var actual=disk().profile
 	if not ck(actual.gold==520 and actual[Appraise.KEY].receipts.size()==2 and actual[Family.KEY]==p[Family.KEY] and actual.pets==p.pets and DirectWallet.ledger(actual).balance==14 and FileAccess.get_sha256(SLOT+".bak")==old_hash,"actual atomic 720 -> 520, 14 earned spirit unchanged, original pets/bay not rerolled"):done();return
 	a.compare_btn.pressed.emit();var numbers=a.result.text
 	if not ck(numbers.split("\n").size()==6 and numbers.contains("初始生命") and numbers.contains("幸运") and a.notice.text.contains("不等于幻化评分"),"six signed real deltas, no effect score inventing"):done();return

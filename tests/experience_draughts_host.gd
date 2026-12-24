@@ -10,13 +10,21 @@ func consume(w,key:String,id:String,blocked:bool=false)->bool:
 	if not ck(pick(w.target_picker,key) and pick(w.item_picker,id),"actual owned item and body "+key+" "+id):return false
 	var before=ui.profile.duplicate(true);var raw=FileAccess.get_file_as_bytes(SLOT)
 	if blocked:return ck(w.request.disabled and not press(w.request) and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw,"equal or weaker dose refused "+key)
-	if not ck(press(w.request) and press(w.cancel_btn) and ui.profile==before and raw==FileAccess.get_file_as_bytes(SLOT),"actual preview/cancel no payment"):return false
+	var risky=bool(w.shown_risk.get("confirm",false))
+	if risky:
+		if not ck(press(w.request) and w.approve.visible and press(w.cancel_btn) and ui.profile==before and raw==FileAccess.get_file_as_bytes(SLOT),"actual high chained dose cancel no payment"):return false
+	else:
+		if not ck(w.shown_quote.ok and not w.approve.visible and ui.profile==before and raw==FileAccess.get_file_as_bytes(SLOT),"ordinary visible dose quote is read-only"):return false
 	var lock=ProjectSettings.globalize_path(SLOT)+".writing"
-	if not ck(press(w.request) and DirAccess.make_dir_absolute(lock)==OK,"actual isolated save failure"):return false
-	var confirmed=press(w.approve);DirAccess.remove_absolute(lock)
+	if not ck(DirAccess.make_dir_absolute(lock)==OK,"actual isolated save failure"):return false
+	var confirmed=press(w.request)
+	if risky:confirmed=confirmed and press(w.approve)
+	DirAccess.remove_absolute(lock)
 	if not ck(confirmed and w.status.text.contains("保存失败") and ui.profile==before and raw==FileAccess.get_file_as_bytes(SLOT),"failed payment preserves inventory and timed effects"):return false
 	var who=w.model.target(ui.profile,key);var mode=w.model.cfg.mode;var duration=w.model.cfg.duration_seconds
-	if not ck(press(w.request) and press(w.approve) and not press(w.approve),"actual one confirmed dose"):return false
+	var paid_once=press(w.request)
+	if risky:paid_once=paid_once and press(w.approve)
+	if not ck(paid_once and not w.approve.visible and w.token==0,"actual one ordinary action or one explicit high-tier confirmation"):return false
 	var expected=before.duplicate(true);var left=int(expected.inventory[id])-1
 	if left==0:expected.inventory.erase(id)
 	else:expected.inventory[id]=left

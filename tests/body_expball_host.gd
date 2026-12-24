@@ -33,12 +33,12 @@ func buy(w,lock_test:bool=false)->bool:
 	var before=ui.profile.duplicate(true);var raw=FileAccess.get_file_as_bytes(SLOT)
 	var qty=int(before.inventory.get(Body.ITEM,0))
 	if lock_test:
-		if not ck(press(w.buy) and tab(w,"yuan") and not press(w.approve) and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw and tab(w,"person"),"actual target change cancels buy without debiting"):return false
+		if not ck(tab(w,"yuan") and not w.approve.visible and tab(w,"person") and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw,"actual alternate target selection is read-only, without debiting"):return false
 		var lock=ProjectSettings.globalize_path(SLOT)+".writing"
-		if not ck(press(w.buy) and DirAccess.make_dir_absolute(lock)==OK,"isolated actual purchase lock"):return false
-		var denied=press(w.approve);DirAccess.remove_absolute(lock)
+		if not ck(DirAccess.make_dir_absolute(lock)==OK,"isolated actual purchase lock"):return false
+		var denied=press(w.buy);DirAccess.remove_absolute(lock)
 		if not ck(denied and ui.profile==before and raw==FileAccess.get_file_as_bytes(SLOT) and w.warning.text.contains("保存失败"),"purchase lock no mutation"):return false
-	if not ck(press(w.buy) and press(w.approve) and not press(w.approve),"actual one-time ordinary ball purchase"):return false
+	if not ck(press(w.buy) and not w.approve.visible and w.pending.is_empty(),"actual one-time ordinary ball purchase"):return false
 	var expected=before.duplicate(true);expected.gold=int(before.gold)-18;expected.inventory[Body.ITEM]=qty+1
 	return ck(Compare.same_data(ui.profile,expected) and Compare.same_data(disk().profile,expected),"same physical inventory 8003030, -18 earned silver only")
 func use_ball(w,body:String,human:int,br:int,y:int,lock_test:bool=false)->bool:
@@ -46,12 +46,12 @@ func use_ball(w,body:String,human:int,br:int,y:int,lock_test:bool=false)->bool:
 	var q=w.model.check(before,w.tab,"use")
 	if not ck(q.ok and q.target.body==body and q.added==80,"exact chosen body "+body+" / local80"):return false
 	if lock_test:
-		if not ck(press(w.use) and press(w.cancel) and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw,"actual use cancel no effects"):return false
+		if not ck(w.shown_plans.use.q.ok and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw and not w.approve.visible,"actual displayed use quote is read-only before the explicit one-step use"):return false
 		var lock=ProjectSettings.globalize_path(SLOT)+".writing"
-		if not ck(press(w.use) and DirAccess.make_dir_absolute(lock)==OK,"isolated body use write lock"):return false
-		var denied=press(w.approve);DirAccess.remove_absolute(lock)
+		if not ck(DirAccess.make_dir_absolute(lock)==OK,"isolated body use write lock"):return false
+		var denied=press(w.use);DirAccess.remove_absolute(lock)
 		if not ck(denied and ui.profile==before and FileAccess.get_file_as_bytes(SLOT)==raw and w.warning.text.contains("保存失败"),"use failure does not alter any target or count"):return false
-	if not ck(press(w.use) and press(w.approve) and not press(w.approve),"one confirmed body use"):return false
+	if not ck(press(w.use) and not w.approve.visible and w.pending.is_empty(),"one confirmed body use"):return false
 	var expected=before.duplicate(true);var step=40
 	if body=="hero":expected.level=int(before.level)+floori((int(before.xp)+80)/40.0);expected.xp=(int(before.xp)+80)%step
 	elif body=="breeder":

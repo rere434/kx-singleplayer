@@ -1,5 +1,6 @@
 extends Control
 ## Explicit local labels, since no verified original dropped-cart marker skin was recovered.
+const Interaction=preload("res://app/interaction_policy.gd")
 const Drop=preload("res://game/cargo_loss.gd")
 const Raw=preload("res://game/raw_collection.gd")
 const Compare=preload("res://quests/bamboo_trial/trial.gd")
@@ -50,7 +51,7 @@ func rebuild():
 	if map_proof.is_empty():return
 	for d in active:
 		if not Drop.matching(d,map_proof,false):continue
-		var n=int(d.n);var mark=button_(self,"落货×%d"%Drop.cargo_units(d.cargo),request.bind(n));mark.name="CargoDrop"+str(n);mark.tooltip_text="本机原货落点 · 原图域"+d.domain+"；走到实际格点后确认拾回。"
+		var n=int(d.n);var mark=button_(self,"落货×%d"%Drop.cargo_units(d.cargo),request.bind(n));mark.name="CargoDrop"+str(n);mark.tooltip_text="本机原货落点 · 原图域"+d.domain+"；走到实际格点后点一次拾回。"
 		markers[n]=mark
 func _process(_dt):
 	if not is_instance_valid(open_list_btn):return
@@ -111,7 +112,7 @@ func request(number:int):
 	if not Compare.same_data(d.cell,proved.cell):
 		if w.move_to_cell(cell,false,false):
 			if is_instance_valid(list_window):list_window.queue_free()
-			host.tell("走回该实际格后，再点地面落货标记确认。")
+			host.tell("走回该实际格后，再点地面落货标记拾回。")
 		return
 	if is_instance_valid(list_window):list_window.queue_free()
 	proved=Drop.world_proof(w,host.source,host.supplement)
@@ -127,7 +128,9 @@ func request(number:int):
 	var q=Drop.pickup(host.profile,number,proved,raw)
 	if not q.ok:host.tell(q.message);return
 	pending={"number":number,"before":host.profile.duplicate(true),"proof":proved,"raw":raw,"root":host.source,"slot":host.SLOT}
-	confirm.dialog_text="拾回原格地面的%d单位实际原料到真实运输车？只领一次，不变成已加工成品。"%int(q.units);confirm.popup_centered(Vector2i(460,200))
+	var review=Interaction.review("none",0,["claim"])
+	if review.confirm:confirm.dialog_text="拾回原格地面的%d单位实际原料到真实运输车？只领一次，不变成已加工成品。 "%int(q.units)+review.reason;confirm.popup_centered(Vector2i(460,200))
+	else:commit()
 func commit():
 	if pending.is_empty():return
 	var t=pending;pending={}

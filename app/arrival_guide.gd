@@ -1,5 +1,7 @@
 extends Control
 ## Optional guidance for the real local character, not a second progression or reward system.
+const Interaction=preload("res://app/interaction_policy.gd")
+const Compare=preload("res://quests/bamboo_trial/trial.gd")
 const Role=preload("res://game/role_creation.gd")
 const FirstPet=preload("res://game/first_pet_path.gd")
 const Field=preload("res://game/field_taming.gd")
@@ -162,14 +164,17 @@ func request_city()->void:
 	if not _valid() or not win.visible:return
 	var q=_city();var st:Dictionary=world.state()
 	if not q.has("row") or st.engaged or int(st.steps_left)!=0:return
-	pending={"map":st.map,"cell":st.cell.duplicate(),"stamp":q.row.stamp}
-	confirm_box.dialog_text="将从当前场景前往仙隐城，再步行到实际接引点。此行是单机导航，不是原服传送，也不会代为对话或领取奖励。"
-	confirm_box.popup_centered(Vector2i(430,165))
+	pending={"map":st.map,"cell":st.cell.duplicate(),"stamp":q.row.stamp,"domain":st.get("known_travel_domain",""),"profile":p.duplicate(true)}
+	var review=Interaction.review("none",0,["ordinary_transfer"])
+	if review.confirm:
+		confirm_box.dialog_text="将从当前场景前往仙隐城，再步行到实际接引点。此行是单机导航，不是原服传送，也不会代为对话或领取奖励。 "+review.reason
+		confirm_box.popup_centered(Vector2i(430,165))
+	else:travel()
 func travel()->void:
 	var token=pending;pending={}
 	if token.is_empty() or not _valid() or not win.visible:return
 	var q=_city();var st:Dictionary=world.state()
-	if not q.has("row") or q.row.stamp!=token.stamp or st.map!=token.map or st.cell!=token.cell or st.engaged or int(st.steps_left)!=0:return
+	if not q.has("row") or q.row.stamp!=token.stamp or st.map!=token.map or st.cell!=token.cell or st.get("known_travel_domain","")!=token.domain or not Compare.same_data(p,token.profile) or st.engaged or int(st.steps_left)!=0:return
 	var a=journal.newplayer;var r:Dictionary=q.row
 	if not proof.unchanged() or not a.data.fresh(r):
 		say.text="原文件已变，未移动。重新打开本机首程后核对。";proof=null;a.rescan();return

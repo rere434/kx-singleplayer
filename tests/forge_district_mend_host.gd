@@ -17,6 +17,7 @@ func run():
 	rp.page=int(i/40);rp.refresh();rp.cells[i%40].pressed.emit()
 	if not ck(rp.chosen==id and not rp.normal_button.disabled,"selected real wear candidate "+rp.normal_button.tooltip_text):done();return
 	rp.request("special");ck(rp.token==0 and saves==0,"no special repair at this counter")
+	if not ck(preload("res://tests/vendor_review_fixture.gd").enable(),"explicit ordinary-review old quote test"):done();return
 	rp.normal_button.pressed.emit();ck(rp.token>0 and rp.system.pending.quote.cost==2 and p==old,"existing true two-silver quote, no charge before confirmation")
 	fail_write=true;rp.accept();fail_write=false;ck(saves==0 and p==old and disk().profile.gold==725,"save failure atomic: no repair, money or item lost")
 	rp.discard();rp.normal_button.pressed.emit();rp.accept()

@@ -28,7 +28,7 @@ func run():
 	v.group.pressed.emit();if not ck(v.offer.selected==[uid],"direct one-species batch includes only the sole matching mature individual"):done();return
 	lock_now();v.commit.pressed.emit();unlock()
 	if not ck(v.price.text.contains("保存失败") and FileAccess.get_sha256(SLOT)==oldsha and ui.profile.gold==520,"write failure retains exact unappraised status and all silver"):done();return
-	v.commit.pressed.emit();var actual=disk().profile;var result=v.result.text
+	v.fee.pressed.emit();v.commit.pressed.emit();var actual=disk().profile;var result=v.result.text
 	if not ck(actual.gold==420 and actual[A.KEY].receipts.has(uid) and actual[A.KEY].receipts.size()==p[A.KEY].receipts.size()+1 and DirectWallet.ledger(actual).balance==14 and actual[Family.KEY]==p[Family.KEY] and actual.pets==p.pets and v.fee.disabled and v.group.disabled,"paid once: 520->420 silver, all 9 bays/22 pets/14 earned spirit untouched"):done();return
 	for k in v.FIELDS.size():
 		if not ck(result.contains("%s：%d"%[v.TITLES[k],int(j.pet.birth6.born[v.FIELDS[k]])]),"visible exact six from this egg: "+v.FIELDS[k]):done();return

@@ -25,6 +25,10 @@ var board:TextureRect
 var board_note:Label
 var skill_node:Button
 var tabs={}
+var fallback={}
+var course_search:LineEdit
+var course_filter:OptionButton
+var filter_info:Label
 var tex_cache={}
 var ini_layers={}
 func label(parent:Control,value:String,sz:int,ink:Color=Color("#eadfc7"))->Label:
@@ -51,7 +55,7 @@ func skin_for(k:String)->Texture2D:
 func setup(profile:Dictionary,asset_root:String)->Dictionary:
 	p=profile;var approved=model.load_source(asset_root);token=0;shown_quote={};shown_before={};committing=false
 	for n in get_children():remove_child(n);n.queue_free()
-	pick="200022";tex_cache={};ini_layers={};tabs={};add_theme_constant_override("separation",7)
+	pick="200022";tex_cache={};ini_layers={};tabs={};fallback={};add_theme_constant_override("separation",7)
 	var top=HBoxContainer.new();add_child(top);var headline=label(top,"门 派 法 术　/　蓬莱",23,Color("#ffdb9f"));headline.size_flags_horizontal=Control.SIZE_EXPAND_FILL;button(top,return_caption,func():model.cancel();back_requested.emit())
 	if not approved.ok:label(self,approved.message,18);return approved
 	var keys=["Skill_2-1BG","Skill_2-2BG","Skill_AssistantDepBtn","Skill_CureDepBtn"]
@@ -77,9 +81,10 @@ func setup(profile:Dictionary,asset_root:String)->Dictionary:
 		if texture:
 			b.add_theme_stylebox_override("normal",_style_tex(texture));b.add_theme_color_override("font_color",Color.TRANSPARENT)
 	board_note=label(l,"",12,Color("#d7c9ad"))
+	_build_course_filter(l)
 	for id in model.visible_ids():
 		if id in Model.IDS:continue
-		var b=course_button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b
+		var b=course_button(l,str(model.rows[id].name),lesson.bind(id));b.icon=skin_for(id);b.add_theme_constant_override("icon_max_width",32);tabs[id]=b;fallback[id]=b
 	if not model.support.error.is_empty():label(l,model.support.error,12)
 	if not model.recovery.error.is_empty():label(l,model.recovery.error,12)
 	if not model.offense.error.is_empty():label(l,model.offense.error,12)
@@ -203,7 +208,29 @@ func _bind_course_detail(b,id:String,known:Dictionary)->void:
 		if shown_quote.get("ok",false):lines.append({"label":"本机下一阶费","value":"%d银"%shown_quote.fee})
 		why=str(shown_quote.get("message",""))
 	b.bind_slot({"title":str(model.rows[id].name),"icon":b.icon,"subtitle":"门派课程","rows":lines,"description":str(r.get("description","")),"reason":why,"right_hint":"左键仅选择；学习通过明确价格按钮。"},{"skill_id":id,"learned_rank":rank_})
+## This filters only the auxiliary long list; source tree coordinates, actual
+## selected lesson and eligibility/quote controls are deliberately untouched.
+func _build_course_filter(parent:Control)->void:
+	course_search=LineEdit.new();course_search.name="FallbackSkillSearch";course_search.placeholder_text="名称 / 技能ID";course_search.max_length=80;parent.add_child(course_search)
+	course_filter=OptionButton.new();course_filter.name="FallbackSkillFilter"
+	for text in ["全部列表","已学","未学"]:course_filter.add_item(text)
+	parent.add_child(course_filter)
+	filter_info=label(parent,"",12,Color("#d7c9ad"))
+	course_search.text_changed.connect(func(_s):_apply_course_filter(model.read(p)))
+	course_filter.item_selected.connect(func(_i):_apply_course_filter(model.read(p)))
+func _apply_course_filter(known:Dictionary)->void:
+	if not is_instance_valid(course_search) or not is_instance_valid(course_filter):return
+	var query=course_search.text.strip_edges().to_lower();var mode=course_filter.selected;var count=0
+	var valid=bool(known.get("ok",false));var learned=known.get("known",{})
+	for id in fallback:
+		var name_=str(model.rows.get(id,{}).get("name","")).to_lower()
+		var text_match=query=="" or str(id).to_lower().contains(query) or name_.contains(query)
+		var state_match=mode<=0 or (valid and (learned.has(id) if mode==1 else not learned.has(id)))
+		fallback[id].visible=text_match and state_match
+		if fallback[id].visible:count+=1
+	filter_info.text="列表 %d/%d · 不代表可学；原树不受筛选。"%[count,fallback.size()] if valid or mode<=0 else "当前已学账不可核；不能按已学状态筛选。"
 func _refresh_course_details(known:Dictionary)->void:
+	_apply_course_filter(known)
 	for id in tabs:_bind_course_detail(tabs[id],id,known)
 	_bind_course_detail(skill_node,pick,known)
 func _fresh_display()->bool:

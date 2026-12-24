@@ -20,7 +20,7 @@ func setup(p:Dictionary,base:String):
 	explain=Label.new();explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;wrap.add_child(explain)
 	var actions=HBoxContainer.new();wrap.add_child(actions)
 	check_btn=Button.new();check_btn.text="核验本机天劫原件";check_btn.name="InspectDisasterSource";actions.add_child(check_btn);check_btn.pressed.connect(refresh)
-	var locked=Button.new();locked.text="开始渡劫（未接入）";locked.name="DisasterBeginDisabled";locked.disabled=true;actions.add_child(locked)
+	var locked=Button.new();locked.text="原版直接渡劫（资料未齐）";locked.name="DisasterBeginDisabled";locked.disabled=true;actions.add_child(locked)
 	locked.tooltip_text="未接入全部修真链、真实天劫场景、九战结算；不会消费原版唯一机会。"
 	report=TextEdit.new();report.name="DisasterReportText";report.editable=false;report.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;report.size_flags_vertical=Control.SIZE_EXPAND_FILL;wrap.add_child(report)
 	refresh_levels()
@@ -31,7 +31,7 @@ func refresh_levels():
 	if not eligibility.ok:
 		explain.text=eligibility.message;return
 	var q=eligibility
-	explain.text="人物 Lv.%d / 130　 元婴 Lv.%d / 130　｜　原双等级：%s\n本机预修 %d/%d 场（元婴存活真实胜战）　｜　全部修真：未接完整，待飞升：未开放"%[q.hero_level,q.yuan_level,"已满足" if q.official_levels_met else "未满足",q.practice_count,q.practice_goal]
+	explain.text="人物 Lv.%d / 130　 元婴 Lv.%d / 130　｜　原双等级：%s\n本机预修 %d/%d 场（元婴存活真实胜战）　｜　原完整修真链及场景未证"%[q.hero_level,q.yuan_level,"已满足" if q.official_levels_met else "未满足",q.practice_count,q.practice_goal]
 	if q.adjusted_levels:explain.text+="\n本机准备门槛已调整为 %d/%d，不是原作等级要求。"%q.local_level_targets
 	explain.text+="\n本机准备："+("完成" if q.local_ready else "未完成")+"；不等于通过原作天劫。"
 
@@ -40,7 +40,7 @@ func refresh():
 	if not result.ok:
 		report.text=result.message;return
 	var q=result;var lines:PackedStringArray=[]
-	lines.append("原指南：单次机会，9场连续战斗，成功仅获待飞升；失败另走任务。\n天劫本体没有开放，不登记虚构的尝试或通关；单机九战预演入口在资源台，不改变本资格。")
+	lines.append("原指南：单次机会，9场连续战斗，成功仅获待飞升；失败另走任务。\n原服完整天劫本体仍缺证，不登记虚构的尝试。真实本机晋升有独立资格和持久凭据；九战无奖预演与正式本机资格不同。此原件详情不开始挑战。")
 	lines.append("\n【原九道天雷与敌方数量】")
 	for i in 9:
 		var king="" if Source.KINGS[i]==0 else " + %d天王(%d★)"%[Source.KINGS[i],Source.KING_STARS[i]]

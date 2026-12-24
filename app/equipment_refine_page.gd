@@ -1,6 +1,7 @@
 extends VBoxContainer
 signal back_requested
 const Art=preload("res://app/jewelry_shop_page.gd")
+const WorkshopAction=preload("res://app/workshop_interactions.gd")
 const Smith=preload("res://game/equipment_refine_smith.gd")
 const Source=preload("res://game/equipment_refine_source.gd")
 const State=preload("res://game/addition_state.gd")
@@ -93,8 +94,12 @@ func refresh():
 	detail.text=("%s：+%d → +%d\n原成功率：65%%\n%s"%[Smith.NAMES[stat],int(r.get("value",0)),q.next.value,"攻击原图已核" if stat=="atk" else "其他列暂为本机可配映射"] if q.ok else q.message)
 	refine.disabled=not q.ok or token!=0;buy.disabled=not system.preview(profile,"buy").ok or token!=0;confirm.visible=token>0;cancel.visible=token>0
 func request(op:String):
+	if token!=0:return
 	if onsite and op=="buy":system.cancel();token=0;status.text="这里不卖材料，请从独立供给渠道获取。";refresh();return
 	var q=system.quote(profile,op,chosen if op=="refine" else "")
-	status.text=q.message;token=int(q.get("token",0));refresh()
+	status.text=q.message;token=int(q.get("token",0))
+	if WorkshopAction.direct("refine",q):accept();return
+	refresh()
 func accept():
+	if token==0:return
 	var q=system.commit(profile,token,persist_profile);token=0;status.text=q.message;refresh()
