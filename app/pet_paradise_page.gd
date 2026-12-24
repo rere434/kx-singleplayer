@@ -46,7 +46,7 @@ func _source_texture(section:String,expected:String)->Texture2D:
 	if im==null or im.get_width()>2048 or im.get_height()>2048:return null
 	return ImageTexture.create_from_image(im)
 func setup(p:Dictionary,root:String)->void:
-	name="PetParadisePage";profile=p;root_path=root;logic.prepare(root);reader.open(root)
+	name="PetParadisePage";profile=p;root_path=root;logic=Paradise.shared(root);reader.open(root)
 	var sc=ScrollContainer.new();sc.size_flags_vertical=Control.SIZE_EXPAND_FILL;sc.size_flags_horizontal=Control.SIZE_EXPAND_FILL;add_child(sc)
 	var center=CenterContainer.new();center.size_flags_horizontal=Control.SIZE_EXPAND_FILL;center.size_flags_vertical=Control.SIZE_EXPAND_FILL;sc.add_child(center)
 	var stage=Control.new();stage.custom_minimum_size=Vector2(928,531);center.add_child(stage)

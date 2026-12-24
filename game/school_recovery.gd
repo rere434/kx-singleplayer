@@ -136,6 +136,8 @@ static func cleanse(u:Dictionary,include_bleed:bool)->Array:
 			for suffix in extras.get(k,[]):u.erase(suffix)
 	return removed.filter(func(k):return k not in failed)
 static func clear_on_revive(u:Dictionary):
+	if u.erase("formation_state"):
+		u.erase("formation_speed_pct");u.erase("formation_speed_rounding")
 	Accuracy.clear(u)
 	Dual.clear(u)
 	CapLayer.clear(u)

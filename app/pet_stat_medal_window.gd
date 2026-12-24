@@ -53,4 +53,6 @@ func open(p:Dictionary,seat:String,births,root_path:String,portrait:Texture2D)->
 	var proof=label(v,("依据："+str(fact.source)) if fact.ok else "原档不变。",12);proof.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var n=label(v,"原规：同一属性的初始与成长各满可各得1%。当前无已核个体成长记录，所以不计算第二枚。幸运没有对应已证勋章。",13);n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	artwork_note=label(v,"图标：本机原至尊勋章DDS已核。" if marker!=null else "本机未载入该勋章原图标，以上用文字标记。",12,Color("#77563e"))
+	var extra=preload("res://game/roster_bath.gd").row(pet)
+	label(v,"其他素质　/　清洁度："+str(extra.get("text",extra.get("message","未记录"))),14)
 	var back=Button.new();back.text="返回幻兽名单";back.pressed.connect(queue_free);v.add_child(back);popup_centered()

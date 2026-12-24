@@ -129,6 +129,7 @@ func rebuild():
 	for k in mains:
 		chooser.add_item(str(host.profile.pets[k].name)+("（储备）" if not host.profile.pets[k].get("deployed",false) else ""));chooser.set_item_metadata(chooser.item_count-1,k)
 		if k==focus:chooser.select(chooser.item_count-1)
+	if not host.training and host.has_method("roster_bath_page"):act(row,"清洁 / 洗澡",host.roster_bath_page.bind("menu"))
 	chooser.item_selected.connect(func(i):focus=str(chooser.get_item_metadata(i));chosen=[];armed=false;note="";rebuild())
 	portrait=Control.new();portrait.clip_contents=true;portrait.custom_minimum_size=Vector2(170,154);portrait.size_flags_vertical=Control.SIZE_EXPAND_FILL;lead.add_child(portrait)
 	var base_tex=skin("MainPetPreviewBG")

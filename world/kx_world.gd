@@ -101,6 +101,8 @@ var _arrival_domain:="" # Set only when landing, never by choosing a source gate
 var _travel_domain:=""
 var _merchant:Node
 func set_merchant_host(h:Node)->void:_merchant=h
+func native_shop_marker(domain:String,id:String,cell:Vector2i)->bool:
+	return is_instance_valid(_merchant) and _merchant.has_method("verified_marker") and _merchant.verified_marker(domain,id,cell)
 func _merchant_open()->bool:return is_instance_valid(_merchant) and bool(_merchant.blocked())
 var _travel_gate:Callable
 var _travel_persist:Callable

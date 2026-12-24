@@ -29,6 +29,7 @@ var source_path=""
 var source_sha=""
 var signature=""
 var error=""
+static var hub_cache
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func config()->Dictionary:
 	var b=JSON.parse_string(FileAccess.get_file_as_string(CFG))
@@ -45,6 +46,13 @@ static func config()->Dictionary:
 			b[k]=o[k]
 	if not b.get("enabled") is bool or not Role._exact_int(b.get("gold_divisor"),1,1000000):return {}
 	b.gold_divisor=int(b.gold_divisor);return b
+static func shared(root:String):
+	# A source model only, no role or transaction in cache; every menu entry
+	# rechecks original building/rank SHA, every child rechecks its own source.
+	if hub_cache!=null and hub_cache.root_path==root and hub_cache.fresh():return hub_cache
+	var model=load("res://game/pet_paradise.gd").new()
+	hub_cache=model if model.prepare(root) else null
+	return model
 func _bad(s:String)->bool:error=s;rows={};signature="";return false
 func prepare(root:String)->bool:
 	root_path=root;rows={};source_sha="";signature="";rank_row={};error="";class_source=null;camp_source=null;secret_source=null;forge_source=null
@@ -111,12 +119,13 @@ func barracks_ready()->bool:
 		if not camp_source.prepare(root_path):return false
 	return camp_source.ready()
 func expedition_ready()->bool:
-	if secret_source==null or not secret_source.fresh():
-		secret_source=Expedition.new()
-		if not secret_source.prepare(root_path):return false
+	if secret_source!=null and secret_source.fresh():return secret_source.usable()
+	secret_source=Expedition.new()
+	if not secret_source.prepare(root_path):return false
 	return secret_source.ready()
 func forging_ready()->bool:
 	# Existing receipts can be collected even with new forging disabled.
+	if forge_source!=null and is_same(forge_source.secret,secret_source) and forge_source.fresh():return true
 	if secret_source==null or not secret_source.fresh():
 		secret_source=Expedition.new()
 		if not secret_source.prepare(root_path):return false

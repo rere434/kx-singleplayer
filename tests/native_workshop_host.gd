@@ -39,7 +39,7 @@ func run():
 	var facts=Facts.new();facts.load_facts(original)
 	for v in [["10706",[234,263],"3828"],["10705",[226,280],"6740"],["1006",[217,262],"6494"]]:
 		var r=facts.records.get(v[0],{});if not ck(r.get("cell")==v[1] and r.get("quest")==v[2] and not r.has("shop"),"original nonshop ID/cell/quest "+v[0]):done();return
-	if not ck(not facts.records.has("1668") and not facts.records.has("2910"),"no unrelated socket or repair specialist borrowed"):done();return
+	if not ck(facts.records.get("1668",{}).get("kind")=="nimbus_smith" and not facts.records.has("2910"),"socket service distinct; no unrelated repair specialist borrowed"):done();return
 	var saved=Disk.read_json(args[2]);var initial=Disk.write_first_slot(SLOT,saved.value);if not ck(initial.ok,"copied earned slot"):done();return
 	revision=initial.sha256;p=Disk.unpack_slot(saved.value).profile
 	if not ck(p.wins==35 and p.gold==9026 and p.inventory.get("110010",0)==35 and State.record(p,"150030").uid==14,"true unmodified 35-win inventory and old UID"):done();return

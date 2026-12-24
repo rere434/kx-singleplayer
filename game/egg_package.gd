@@ -2,6 +2,7 @@ extends RefCounted
 ## Actual paid original native packs and held eggs; no direct silver sale.
 const Role=preload("res://game/role_creation.gd")
 const Links=preload("res://game/direct_egg_sources.gd")
+const SourcePathBatch=preload("res://runtime/source_path_batch.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
 const OFFICE="2014804"
@@ -99,20 +100,31 @@ static func digest(b:PackedByteArray)->String:
 	var h=HashingContext.new();h.start(HashingContext.HASH_SHA256)
 	if not b.is_empty():h.update(b)
 	return h.finish().hex_encode()
-func read(db,rel:String,cap:int)->PackedByteArray:
-	var b=Role._read(db,rel,cap);var path=db._safe_file(Array(rel.split("/")))
+var last_strict_scans=0
+var last_strict_entries=0
+var last_prepare_scans=0
+func read(batch,rel:String,cap:int)->PackedByteArray:
+	var path=batch.safe_file(Array(rel.split("/")))
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	var b=PackedByteArray()
+	if f!=null:
+		if f.get_length()<=cap:b=f.get_buffer(f.get_length())
+		f.close()
 	files[rel]={"path":path,"size":b.size(),"sha":digest(b),"mtime":FileAccess.get_modified_time(path) if path!="" else 0}
+	last_prepare_scans=batch.scans
 	return b
 func fresh(deep:bool=false)->bool:
+	# New snapshot for *each* deep confirmation. No directory inventory can
+	# survive from prior UI/quote/transaction; every expected SHA still checked.
+	var batch=SourcePathBatch.new(root)
+	last_strict_scans=0;last_strict_entries=0
 	for k in files:
 		var r=files[k]
-		if r.path=="":
-			var db=DB.new();db.root_path=root
-			if db._safe_file(Array(k.split("/")))!="":return false
-			continue
-		if deep:
-			var db=DB.new();db.root_path=root
-			if db._safe_file(Array(k.split("/")))!=r.path:return false
+		if r.path=="" or deep:
+			var resolved=batch.safe_file(Array(k.split("/")))
+			last_strict_scans=batch.scans;last_strict_entries=batch.entries
+			if resolved!=r.path:return false
+		if r.path=="":continue
 		if not FileAccess.file_exists(r.path) or FileAccess.get_size(r.path)!=r.size or FileAccess.get_modified_time(r.path)!=r.mtime or (deep and FileAccess.get_sha256(r.path)!=r.sha):return false
 	return true
 static func source(path:String,ledger,deep:bool=false):
@@ -181,16 +193,17 @@ func prepare(path:String,ledger)->bool:
 	root=path;births=ledger;facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	if read(db,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
+	var batch=SourcePathBatch.new(root);last_prepare_scans=0
+	if read(batch,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
 	for e in source_defs:type_lookup[source_defs[e].type]=e
-	var br=read(db,"ini/SynPetEgg.ini",1024*1024);var bu=read(db,"ini/BuyEggType.ini",1024*1024)
+	var br=read(batch,"ini/SynPetEgg.ini",1024*1024);var bu=read(batch,"ini/BuyEggType.ini",1024*1024)
 	var checked=Links.parse(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
 	var listing=checked.listing;var explicit=checked.bridge
 	for e in explicit:
 		var r=explicit[e];var sid=str(r[0])
 		if source_defs.has(e) or type_lookup.has(sid) or PACKS.has(e):continue
 		source_defs[e]={"name":listing[e][0],"type":sid,"raw_emoney":listing[e][2]};type_lookup[sid]=e
-	var b=read(db,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
+	var b=read(batch,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
 	if b.is_empty() or b.has(0):return false
 	var lines=b.get_string_from_utf8().split("\n",false)
 	var fields=lines[0].trim_suffix("\r").trim_prefix("\ufeff").split("\t",true);var ix={}
@@ -215,7 +228,7 @@ func prepare(path:String,ledger)->bool:
 		var ok=r.szName==PACKS[id].name and r.strTypeDesc=="物品说明" and guide and r.strDesc.contains("右键") and r.uIDAction=="9200000" and r.uGodBillPrice==str(PACKS[id].price) and r.uAmountLimit=="1" and r.ucPackNumLimit=="99" and r.unMonopoly=="116"
 		for k in ["uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
 		if ok:pack_rows[id]=r
-	var types=read(db,"ini/EudemonType.ini",8*1024*1024);var offset=0;var found={};var dup={}
+	var types=read(batch,"ini/EudemonType.ini",8*1024*1024);var offset=0;var found={};var dup={}
 	while offset<types.size():
 		var end=types.find(10,offset);if end<0:end=types.size()
 		var first=types.find(9,offset)
@@ -225,7 +238,7 @@ func prepare(path:String,ledger)->bool:
 				if found.has(sid):dup[sid]=true
 				found[sid]={"sha":digest(types.slice(offset,end)),"row":db._decode(types.slice(offset,end),false).trim_suffix("\r").split("\t",true)}
 		offset=end+1
-	var faces=read(db,"ani/EudemonFace.ani",8*1024*1024).get_string_from_ascii()
+	var faces=read(batch,"ani/EudemonFace.ani",8*1024*1024).get_string_from_ascii()
 	for id in source_defs:
 		if bad.has(id) or not rows.has(id):continue
 		var r=rows[id];var f=source_defs[id];var sid=f.type;var look=expected_look(sid);var initial=births.rows.get(sid,{})
@@ -237,7 +250,7 @@ func prepare(path:String,ledger)->bool:
 		if not EGGS.has(id) and t.size()>=81 and Links.digits(t[79],4) and t[79]==t[80]:look=t[79]
 		if look=="" or raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
 		var rel=face_path(faces,look);if rel=="":continue
-		var face=read(db,rel,1024*1024);var img=Image.new()
+		var face=read(batch,rel,1024*1024);var img=Image.new()
 		if face.size()<128 or face.slice(0,4).get_string_from_ascii()!="DDS " or face.decode_u32(12)>512 or face.decode_u32(16)>512 or img.load_dds_from_buffer(face)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():continue
 		portraits[id]=rel
 		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
@@ -254,7 +267,7 @@ func prepare(path:String,ledger)->bool:
 			evidence.append(explicit[e])
 		direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
 	# Exact reviewed old control package and new same-description original route.
-	var raw_mapping=read(db,"ini/PackageMapping.ini",1048576)
+	var raw_mapping=read(batch,"ini/PackageMapping.ini",1048576)
 	var mapping={};var repeated={}
 	if not raw_mapping.is_empty() and not raw_mapping.has(0):
 		for l in raw_mapping.get_string_from_ascii().split("\n",false):

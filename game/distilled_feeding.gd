@@ -15,7 +15,7 @@ func preview(p:Dictionary,key:String,uid:String)->Dictionary:
 	var d=food.daily(who)
 	if d.is_empty() or int(d.crystals)>=Feed.LIMIT or int(d.total)>=Feed.TOTAL:return no("个体今日魔晶/共享喂食次数已满，或日限记录异常。")
 	var m=l.pieces[uid]
-	if batch.gear_stamp(m.gear)!=m.row_sha256:return no("原提炼装备行不再一致；保留此颗魔晶。")
+	if (m.has("top_grade_sha") and batch.top.stamp(batch.src,m.gear)!=m.top_grade_sha) or batch.gear_stamp(m.gear)!=m.row_sha256:return no("原提炼装备行不再一致；保留此颗魔晶。")
 	var xp=floori(float(m.energy)/float(food.cfg.energy_divisor))
 	var growth=Feed.Leveling.preview(who.pet,xp,food.values,p)
 	if xp<1 or not growth.ok or int(growth.earned)<=0:return no("没有可实际接受的经验，未消费。")
@@ -28,7 +28,7 @@ func cancel():pending={};bound={}
 func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or pending.token!=ticket or not is_same(bound,p) or not writer.is_valid():return no("这颗魔晶的确认已经失效。")
 	var q=pending.duplicate(true);q.erase("token");cancel()
-	if not batch.current() or food.rules()!=food.cfg or preview(p,q.key,q.crystal_uid)!=q:return no("原物品、日限、宠物或成长规则已变；未消费。")
+	if not batch.current() or (q.origin.has("top_grade_sha") and batch.top.stamp(batch.src,q.origin.gear,true)!=q.origin.top_grade_sha) or food.rules()!=food.cfg or preview(p,q.key,q.crystal_uid)!=q:return no("原物品、日限、宠物或成长规则已变；未消费。")
 	var c=p.duplicate(true);var pet:Dictionary=c.pets[q.key]
 	var g=Feed.Leveling.gain(pet,int(q.growth.earned),food.values,c)
 	if not g.ok or g!=q.growth or not Batch.consume(c,q.crystal_uid):return no("本机成长或逐颗记录不一致。")

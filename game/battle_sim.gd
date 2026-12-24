@@ -28,6 +28,7 @@ const Support=preload("res://game/school_support.gd")
 const Recovery=preload("res://game/school_recovery.gd")
 const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
+const Arrays=preload("res://game/school_shushan_arrays.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
@@ -68,6 +69,7 @@ var thunder_sorted_round:=false
 var opening_events:Array=[]
 var opening_summary:Dictionary={}
 var opening_applied:=false
+var formation_serial:=0
 var formation_used:=false
 var money_formation_used:=false
 var advanced_dot_config:Dictionary={}
@@ -87,7 +89,7 @@ var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
-	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
+	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
 		_school_rows[sid]=book.school_training.current_row(profile,sid) if book.school_training.has_method("current_row") else book.school_training.rows[sid].duplicate(true)
 	_v=book.values.duplicate(true);rng.seed=seed_value;units={};order=[];result="";last_message=""
@@ -321,6 +323,7 @@ func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
+	if id in Arrays.IDS:return Arrays.obstacle(u,sk)
 	if id==GhostRev.ID and (u.id!="hero1" or not units.values().any(func(t):return GhostRev.eligible(t,sk))):return "没有在场已核野鬼个体遗体；不消耗法力。"
 	if GP.binds(id,sk):return GP.obstacle(self,u,sk)
 	if id in Traps.IDS and Traps.targets(self,u,sk).is_empty():return "没有可用空地格、已到本机陷阱上限或当前身体不可摆放。"
@@ -338,7 +341,7 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
-	Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
+	Arrays.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
@@ -348,6 +351,8 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	# not a bonus to HP costs, healing or DoT. One local addition per direct application,
 	# before the existing defender reductions and hit segmentation.
 	if total>0 and u.get("side")!=v.get("side"):total+=int(u.get("socket_weapon_damage",0))
+	var array_adjustment=Arrays.direct(u,v,total)
+	if not array_adjustment.is_empty():total=array_adjustment.after
 	total=Disarm.outgoing(u,total)
 	if int(u.get("penglai_guardians",0))>0:total=roundi(total*(1.+float(u.get("penglai_guardians_pct",10))*.01))
 	total=Family.outgoing(u,total)
@@ -382,6 +387,7 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 		v.hp-=actual
 		_ev(e,"damage",u.id,v.id,id,actual)
 		if not ghost.is_empty():e[-1].merge(ghost,true)
+		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)
 		TrioBranch.on_damage(e,u,v,self,actual)
 		if v.hp==0:
 			_defeat(e,u.id,v,id);break # same landing batch stops even if the pet immediately revives
@@ -390,9 +396,9 @@ func _damage(u:Dictionary,v:Dictionary,ratio:float)->int:
 	var core:=maxf(1.,u.atk*ratio-v.def*_v.defense_weight)
 	if rng.randf()<_v.crit_chance:core*=_v.crit_multiplier
 	core*=rng.randf_range(1.-_v.damage_variation,1.+_v.damage_variation)
-	if u.formation>0:core*=1.+u.get("formation_rate",_v.formation_bonus)
+	if u.formation>0 and Arrays.active(u).is_empty():core*=1.+u.get("formation_rate",_v.formation_bonus)
 	if v.weak>0:core*=1.+_v.weak_bonus
-	if v.formation>0:core*=1.+v.get("formation_rate",_v.formation_bonus)
+	if v.formation>0 and Arrays.active(v).is_empty():core*=1.+v.get("formation_rate",_v.formation_bonus)
 	if v.guard:core*=_v.guard_factor
 	return maxi(1,roundi(core))
 # Host enables only on actual ordinary fights; no trial, borrowed roster or quest seed.
@@ -542,7 +548,7 @@ func _advance(e:Array):
 			if relief!=null:relief.promote(self,e)
 			_check_end();continue
 		break
-func _age(u):
+func _age(u,fresh_array:int=0):
 	# Other consumed actions (medicine, summon) already call this hook.
 	Followup.expire(u,round_no)
 	Support.age(u)
@@ -552,7 +558,7 @@ func _age(u):
 	if int(u.get("hg_turns",0))>0:u.hg_turns-=1
 	Disarm.age(u)
 	if int(u.get("penglai_guardians",0))>0:u.penglai_guardians=maxi(0,int(u.penglai_guardians)-1)
-	u.weak=maxi(0,int(u.weak)-1);u.formation=maxi(0,int(u.formation)-1)
+	u.weak=maxi(0,int(u.weak)-1);Arrays.age(u,fresh_array)
 func _err(message:String)->Dictionary:return {"ok":false,"message":message,"events":[],"result":result}
 func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 	_age(u);last_message=msg
@@ -580,7 +586,7 @@ func act(id:String,target:String)->Dictionary:
 	if id=="attack" and RowSkills.before_attack(self,e,u,v):
 		return finish_ground_action(e,u,str(u.name)+" · 先发制人已中断旧攻击。")
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if GP.binds(id,sk):
@@ -620,11 +626,17 @@ func act(id:String,target:String)->Dictionary:
 					if added>0:e[-1].office_heal_bonus=added;e[-1].office_role="112"
 				else:
 					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
+		"100705","100706","100740","100741":
+			fresh_array=Arrays.cast(self,e,u,target,legal,sk)
+			if u.id=="hero1" and _school_rows.has("100708"):
+				formation_used=true
+				if _school_rows.has(AdvancedLessons.MONEY):money_formation_used=true
 		"100001":
 			if u.id=="hero1" and _school_rows.has("100708"):
 				formation_used=true
 				if u.source_type!="yuan" and _school_rows.has(AdvancedLessons.MONEY):money_formation_used=true
 			for uid in legal:
+				Arrays.clear(units[uid])
 				if sk.has("percent"):units[uid].formation_rate=.01*int(sk.percent)
 				else:units[uid].erase("formation_rate")
 				units[uid].formation=_v.formation_turns;_ev(e,"buff",u.id,uid,id,_v.formation_turns)
@@ -721,7 +733,7 @@ func act(id:String,target:String)->Dictionary:
 			if landed and id=="6101360" and v.hp>0 and not e.any(func(ev):return ev.kind=="revive" and ev.target==v.id) and not ResistBridge.school_negative(self,e,u,v,id):v.bleed=_v.bleed_turns;v.bleed_power=maxi(1,roundi((old_hp-v.hp)*_v.bleed_ratio));v.bleed_from=u.id;_ev(e,"bleed_apply",u.id,v.id,id,v.bleed)
 	# Buff age is by recipient turns. Do not immediately age a freshly self-cast formation.
 	var old_formation=int(u.formation);var fresh_guardians=id=="200005" and e.any(func(x):return x.kind=="buff" and x.target==u.id)
-	_age(u)
+	_age(u,fresh_array)
 	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))

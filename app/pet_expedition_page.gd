@@ -41,7 +41,7 @@ func image_(host:Control,t:Texture2D,x:float,y:float,w:float,h:float,keep:=false
 func fmt(seconds:int)->String:
 	return "%02d:%02d:%02d"%[int(seconds/3600),int(seconds/60)%60,seconds%60]
 func setup(p:Dictionary,root:String,births=null,can_start:bool=true)->void:
-	name="PetExpeditionPage";profile=p;allow_start=can_start;reader.open(root);logic.prepare(root,births)
+	name="PetExpeditionPage";profile=p;allow_start=can_start;reader.open(root);logic=Secret.display_model(root,births)
 	mode="list" if allow_start else "active"
 	var sc=ScrollContainer.new();sc.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sc.size_flags_vertical=Control.SIZE_EXPAND_FILL;add_child(sc)
 	var center=CenterContainer.new();center.size_flags_horizontal=Control.SIZE_EXPAND_FILL;center.size_flags_vertical=Control.SIZE_EXPAND_FILL;sc.add_child(center)
@@ -132,12 +132,13 @@ func _rewards(d:Dictionary)->void:
 	text(wrap,"真实本机石账户："+("；".join(list) if not list.is_empty() else "尚未取得"),31,144,864,38,16)
 	text(wrap,"原成功奖励：未拆包的真实原物品编号（独立秘境仓，不伪装已有普通背包消费者）",31,198,860,31,15)
 	var sc=ScrollContainer.new();place(wrap,sc,31,241,864,192);var col=VBoxContainer.new();sc.add_child(col);col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var eligible=logic.egg_availability(profile)
 	for k in d.parcels:
 		var line=HBoxContainer.new();col.add_child(line)
 		var l=Label.new();l.text="#"+str(k)+"  "+str(logic.items[k])+" ×"+str(int(d.parcels[k]));l.add_theme_color_override("font_color",Color("#754421"));l.size_flags_horizontal=Control.SIZE_EXPAND_FILL;line.add_child(l)
 		if Secret.Eggs.SECRET_ROUTES.has(k):
-			var b=Button.new();b.name="SecretOpenCroc" if k==Secret.Eggs.SECRET_PARCEL else "SecretOpen_"+k;b.text="开启一包（已核本机对应）";b.pressed.connect(_egg.bind(k));line.add_child(b);b.disabled=not logic.egg_quote(profile,k).ok or not persist_profile.is_valid()
-	text(wrap,"十种已核本机对应蛋包可开；诸葛亮、其他包、原星级经验包、石进阶/锻造仍待核。独立币石不混入角色金币。",31,446,858,37,13)
+			var b=Button.new();b.name="SecretOpenCroc" if k==Secret.Eggs.SECRET_PARCEL else "SecretOpen_"+k;b.text="开启一包（已核本机对应）";b.pressed.connect(_egg.bind(k));line.add_child(b);b.disabled=not eligible.get(k,false) or not persist_profile.is_valid()
+	text(wrap,"十种已核本机对应蛋包可开；诸葛亮、其他包、原星级经验包、石进阶仍待核。锻造另使用真实乐园币，不混入角色金币。",31,446,858,37,13)
 	note=text(wrap,feedback,18,500,904,29,13)
 func _start()->void:
 	if start_btn.disabled:return

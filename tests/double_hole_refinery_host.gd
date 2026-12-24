@@ -39,7 +39,7 @@ func run():
 	if not ck(cold.ok and not cold.profile.inventory.has(id) and Batch.inspect(cold.profile).pieces["2"].energy==12100 and Batch.inspect(cold.profile).pieces["2"].enhancement.uid==16 and Marker.inspect(cold.profile).pieces==prior and cold.profile.local_paired_jewelry_v1==pairs and not sys.commit(p,tok,write).ok,"cold unique second crystal #2, exactly one physical #16 gone, others preserved"):end_();return
 	h.close();p=cold.profile
 	var bad=p.duplicate(true);bad[Batch.KEY].pieces["2"].energy=2500
-	if not ck(Batch.inspect(bad).is_empty() and Batch.yield_for(4,0,2)==0 and Batch.yield_for(1,8,2)==0,"illegal 2×1200/unknown top tier/rank8 do not mint"):end_();return
+	if not ck(Batch.inspect(bad).is_empty() and not sys.preview(p,"110014").ok and Batch.yield_for(1,8,2)==0,"illegal 2×1200/unknown top tier/rank8 do not mint"):end_();return
 	food=FoodWindow.new();root.add_child(food);food.open(p,"starter",base,b.values,births,write,null);await process_frame
 	food.distill_tab.pressed.emit();food.crystal_list.item_selected.emit(food.distill_ids.find("2"));food.distill_serve.pressed.emit()
 	if not ck(food.pending.get("crystal_uid")=="2" and food.pending.pet_uid==score.birth6.uid and food.pending.growth.earned==806,"same pet 12100/15 floor = 806 local XP"):end_();return

@@ -2,7 +2,7 @@ extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
-const SHOPS={"crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -45,6 +45,16 @@ func _here(r:Dictionary)->bool:
 	if domain=="" and s.poi_domain=="" and proof.domains.size()!=1:return false
 	var target=Vector2i(r.cell[0],r.cell[1]);var foot=Vector2i(s.cell[0],s.cell[1]);var gap=(foot-target).abs()
 	return gap.x<=1 and gap.y<=1 and world.is_reachable_cell(target) and (foot==target or world._can_step(foot,target))
+func verified_marker(domain:String,id:String,cell:Vector2i)->bool:
+	# Standing in a shared terrain domain is not enough. Only bind a questless pin when its actual
+	# position and independently verified local service source identify the exact NPC.
+	if id!="1688" or domain!=Proof.DOMAIN or not is_instance_valid(world):return false
+	var st=world.state()
+	if not st.get("external",false) or st.get("tour",false) or st.get("source","")!=source:return false
+	var kind=Proof.ARTISANS[id][4]
+	if not loaded or not proof.current(false,kind):proof.load_facts(source);loaded=true
+	var r=proof.records.get(id,{})
+	return proof.installed and r.get("physical","")==st.get("map") and r.get("cell",[])==[cell.x,cell.y] and r.get("kind")==kind
 func offer()->bool:
 	if blocked():return true
 	if not writer.is_valid() or not is_instance_valid(world):return false
@@ -95,10 +105,14 @@ func _show_choice()->void:
 	if current.get("kind","")=="mender":
 		shop.text="请求特修";help.text="归零装备可请求特修；不是一般修理或售矿。与神匠对话不会支付工钱。"
 	if current.kind=="crystal_refinery":
-		shop.text="我要提炼圣兽魔晶";help.text="只消耗已明确选择并确认的普通装备。凡品、穿戴、绑定和有强化的实物不收。";
+		shop.text="我要提炼圣兽魔晶";help.text="普通良品/上品/精品可提炼；可接受的强化/仙品须另外显示并按实物确认。穿戴、绑定或来源不明不收。";
+	if current.kind in ["weapon_holes","nimbus_smith"]:
+		shop.text=str(current.label);help.text="需另备血脂石，只有实际佩戴的主手可办理；此处不出售材料。" if current.kind=="weapon_holes" else "用同类品质装备作副件，确认融合会消耗副件；此处不是武器开洞。"
 	if current.kind in ["quality_smith","level_smith","addition_smith"]:
 		shop.text=str(current.label);help.text="交谈和使用锻造服务分开；先核对实物与材料，确认后才交易。本柜不售石。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
+	if current.id=="1688":
+		chat.disabled=true;chat.tooltip_text="原任务只把此人列为途中对象；未核实这里可接取或交付任务。"
 	if shop.disabled:help.text="这位商人的原图点已核对，但当前没有对应货架页面；不会换用另一家店。"
 	picker.popup_centered_clamped(Vector2i(490,210),.9)
 func _still(visit:int,deep:bool)->bool:
@@ -130,7 +144,7 @@ func open_counter(visit:int)->void:
 		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close);_button(v,"修理",_mend_weapon.bind(visit,v))
 	elif k in ["level_smith","quality_smith","addition_smith"]:
 		page.back_requested.connect(close);page.setup(k,profile,source,source_book,_still.bind(visit,true),_commit.bind(visit))
-	elif k=="crystal_refinery":
+	elif k in ["crystal_refinery","nimbus_smith","weapon_holes"]:
 		page.onsite=true;page.back_requested.connect(close);page.persist_profile=_commit.bind(visit);page.setup(profile,source,source_book)
 	elif k=="mender":
 		page.special_site=true;page.counter_name=str(current.nickname);page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)

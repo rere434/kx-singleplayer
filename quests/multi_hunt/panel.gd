@@ -1,11 +1,13 @@
 extends Node
 const Q=preload("res://quests/multi_hunt/quest.gd")
 const S=preload("res://quests/multi_hunt/source.gd")
+const Link=preload("res://quests/local_routes/desert_story_link.gd")
 const Maps=preload("res://world/map_labels.gd")
 var journal
 var app
 var world
 var q
+var link
 var ids=["3558","3559"]
 var selected="3558"
 var reading=""
@@ -55,10 +57,15 @@ func _read(id:String,root:String,extra:String,allowed:Array,step:int):
 	var m=Maps.new();m.scan(root);var admitted={}
 	for dom in m.maps:
 		if m.maps[dom] in allowed:admitted[dom]=m.maps[dom]
-	var next=Q.new();next.load_local(root,extra,id,admitted,step);return next
+	var next=Q.new();next.load_local(root,extra,id,admitted,step)
+	var bridge=null
+	var evidence=next.src.readiness()
+	if evidence.targets_ready and evidence.entry_ready:
+		bridge=Link.new();bridge.prepare(root,extra,admitted,{Link.C:[S.POINT],Link.D:[Vector2i(103,166)]},next.src.terrains)
+	return {"quest":next,"link":bridge}
 func _single(job:Callable)->void:_ready_read(job.call())
 func _ready_read(next)->void:
-	q=next;reading=""
+	q=next.quest;link=next.link;reading=""
 	if requested!="":_begin()
 	refresh()
 func _put(n:Control,x:int,y:int,w:int,h:int)->void:board.add_child(n);n.position=Vector2(x,y);n.size=Vector2(w,h)
@@ -99,7 +106,10 @@ func open()->void:
 	if a is Dictionary:
 		for id in ids:
 			if a.get(id,{}) is Dictionary and a.get(id,{}).get("accepted",false):selected=id;break
-	list.select(ids.find(selected));read(selected);show_window()
+	list.select(ids.find(selected))
+	if q!=null and q.id==selected and link!=null and q.current() and link.fresh() and reading=="" and requested=="":refresh()
+	else:read(selected)
+	show_window()
 func _state()->Dictionary:return q.status(app.profile) if q!=null and q.id==selected else {}
 func refresh()->void:
 	if not alive() or not is_instance_valid(win):return
@@ -114,7 +124,13 @@ func refresh()->void:
 	terms.text="原人物 %d、元婴 %d；本机人物 +%d；元婴不发。" %[q.src.data.hero_xp,q.src.data.yuan_xp,s.award]
 	if s.blocked!="":info.text+="\n"+s.blocked;hint.text=s.blocked;return
 	var w=world.state();var field=s.mode=="hunt";var dest=S.FIELD if field else S.DESERT;var domain=S.CAVE if field else S.NPC.map
-	if w.map!=dest:
+	if Link.needs(w,domain):
+		var choice=link.decision(world,domain) if link!=null else {"mode":"blocked","ok":false,"reason":"本机剧情行旅未通过。"}
+		go.text={"walk":"走到本机剧情行旅站","cross":"确认本机剧情行旅","via_cave":"先到古洞正常入口"}.get(choice.mode,"原域路线未核")
+		go.disabled=not choice.ok
+		info.text+="\n原跨域锚点编号不互指；本机确认行旅，不假称原服R门。"
+		if not choice.ok:info.text+="\n"+choice.get("reason","当前行旅入口未允许。")
+	elif w.map!=dest:
 		go.text="前往目标图";go.disabled=not app.journey.can_enter(dest) or w.engaged or w.steps_left!=0
 	elif q.src.match_domain(w,domain,dest):
 		go.disabled=not world.is_reachable_cell(S.POINT if field else Vector2i(103,166))
@@ -128,6 +144,21 @@ func navigate()->void:
 	if not s.get("ok",false) or s.blocked!="" or not q.current():message="源件、规则或阶段已变化；请重读。";refresh();return
 	var w=world.state();var dest=S.FIELD if s.mode=="hunt" else S.DESERT
 	contacted=false;routing=""
+	var domain=S.CAVE if s.mode=="hunt" else S.NPC.map
+	if Link.needs(w,domain):
+		if link==null or not link.fresh():message="原本机行旅来源/配置变化，未移动。";refresh();return
+		var choice=link.decision(world,domain)
+		if not choice.ok:message=str(choice.get("reason","行旅入口不允许。"));refresh();return
+		if choice.mode=="walk":
+			if link.route(world,domain):
+				win.hide();app.tell("正在步行到本机剧情行旅站；到站后重新打开本任务确认。")
+			else:message="原站位或步行路线变化，未移动。";refresh()
+			return
+		if choice.mode in ["cross","via_cave"]:
+			pending={"id":selected,"from":w.map,"to":choice.to,"cell":w.cell.duplicate(),"source":app.source,"slot":app.SLOT,"local_link":choice.mode,"domain":domain,"phase":s.mode}
+			confirm.dialog_text="本机剧情行旅（非原服传送）："+("先到原古洞普通入口，再走原锚附近本机站位。" if choice.mode=="via_cave" else "已实际步行到原锚附近站位，明确进入目标逻辑域。不代领、计数或发奖励。")
+			confirm.popup_centered(Vector2i(470,175));return
+		return
 	if w.map!=dest:
 		pending={"id":selected,"from":w.map,"to":dest,"cell":w.cell.duplicate(),"source":app.source,"slot":app.SLOT}
 		confirm.dialog_text="前往原物理图 "+dest+"，不代领/不自动计数，也不是原服传送。";confirm.popup_centered(Vector2i(440,155));return
@@ -139,7 +170,16 @@ func _transfer()->void:
 	var t=pending;pending={};var s=_state()
 	if t.is_empty() or not alive() or not win.visible or t.id!=selected or not s.get("ok",false) or s.blocked!="" or not q.current():return
 	var w=world.state();var dest=S.FIELD if s.mode=="hunt" else S.DESERT
-	if dest!=t.to or w.cell!=t.cell or w.map!=t.from or w.steps_left!=0 or w.engaged or app.source!=t.source or app.SLOT!=t.slot or not app.journey.can_enter(dest):return
+	if w.cell!=t.cell or w.map!=t.from or w.steps_left!=0 or w.engaged or app.source!=t.source or app.SLOT!=t.slot or not app.journey.can_enter(t.to):return
+	if t.has("local_link"):
+		var domain=S.CAVE if s.mode=="hunt" else S.NPC.map
+		if link==null or s.mode!=t.phase or domain!=t.domain or not link.fresh():return
+		var now=link.decision(world,domain)
+		if not now.ok or now.mode!=t.local_link or now.get("to")!=t.to:return
+		var success=app.select_world_map(t.to) if t.local_link=="via_cave" else link.transfer(world,domain)
+		message="已确认本机剧情行旅；前往原目标现场，不自动计数。" if success else "原图或本机写档拒绝；原状态保留。"
+		refresh();return
+	if dest!=t.to:return
 	if app.select_world_map(dest):message="已明确换物理图；仍要原域与现场。";refresh()
 func from_here(logical:String,npc:String,cell:Vector2i)->bool:
 	if not alive() or routing!=selected or q==null or not q.contact(app.profile,world,logical,npc,cell):return false

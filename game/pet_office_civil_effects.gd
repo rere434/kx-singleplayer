@@ -14,6 +14,7 @@ const DEFINITIONS={
 	"8":{"name":"高战军师","species":{"101300":"小龙女","211300":"孙悟空"},"hero":100,"pet":95,"side":"Civil","anchors":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11}},
 	"9":{"name":"总军师","species":{"211700":"诸葛亮"},"hero":0,"pet":0,"side":"Civil","anchors":{1:100,10:300,20:600,30:1000,40:1400}},
 	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS},
+	"111":{"name":"护阵将军","species":{"402700":"雪猿"},"hero":30,"pet":25,"school":1,"side":"Arm","anchors":{0:0,1:0,10:0,20:1,40:2,60:3,70:4}},
 	"112":{"name":"回春将军","species":{"402600":"仙人球"},"hero":30,"pet":25,"school":2,"side":"Arm","anchors":{0:2,1:5,10:50,20:150,40:500,60:1050,70:1400}},
 	"114":{"name":"斗战将军","species":{"402500":"罗汉熊"},"hero":30,"pet":25,"school":4,"side":"Arm","anchors":PERCENT_ANCHORS},
 	"115":{"name":"御战将军","species":{"201600":"飞天"},"hero":30,"pet":25,"school":5,"side":"Arm","anchors":{0:50,10:100,20:130,30:160,40:180,50:200,60:220,70:240}},
@@ -38,11 +39,30 @@ static func chef_typeinfo_ok(text:String)->bool:
 		if values.has(a[0]):return false
 		values[a[0]]=a[1]
 	return values.get("Name")=="厨王军师" and values.get("ConditionIntro")=="任职条件：炒王(身上)" and values.get("ConditionNotFit")=="任命条件:人物等级达到30级" and values.get("EffectStrAmount")=="3" and str(values.get("EffectStr1","")).contains("每次烹饪成功获得厨师与菜肴经验增加") and str(values.get("EffectStr2","")).contains("延长菜肴保质期%d分钟") and str(values.get("EffectStr3","")).contains("增加做菜分数%d分") and str(values.get("Line4","")).contains("10★后开始有效果") and str(values.get("Line8","")).contains("烹饪效果10%，菜保质期增加1分钟") and str(values.get("Line9","")).contains("烹饪效果15%，菜保质期增加1.5分钟") and str(values.get("Line10","")).contains("烹饪效果20%，菜保质期增加2分钟") and str(values.get("Line11","")).contains("烹饪效果30%，菜保质期增加2.5分钟")
+static func array_typeinfo_ok(text:String)->bool:
+	var group="";var values={}
+	for line in text.split("\n"):
+		var q=line.strip_edges()
+		if q.begins_with("[") and q.ends_with("]"):group=q;continue
+		if group!="[111]" or not q.contains("="):continue
+		var a=q.split("=",true,1)
+		if values.has(a[0]):return false
+		values[a[0]]=a[1]
+	return values.get("Name")=="护阵将军" and values.get("ConditionIntro")=="任职条件：雪猿(身上)" and values.get("ConditionNotFit")=="任命条件:人物等级达到30级" and values.get("EffectStrAmount")=="2" and values.get("EffectStr1")=="破阵技抵抗率+%.1f%%" and str(values.get("EffectStr2","")).contains("完全抵抗%d级破阵技") and str(values.get("Line9","")).contains("20★ 破阵技能抵抗率+10% 完全抵抗1级破阵技") and str(values.get("Line14","")).contains("70★ 破阵技能抵抗率+35% 完全抵抗1~4级破阵技")
 static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 	if not DEFINITIONS.has(id):return false
 	for n in DEFINITIONS[id].anchors:
 		if ranks.get(n,[]).is_empty() or int(ranks[n][0])!=int(DEFINITIONS[id].anchors[n]):return false
-	if id=="112":
+	if id=="111":
+		if ranks.size()!=101:return false
+		for n in range(101):
+			if not ranks.has(n) or ranks[n].size()!=2:return false
+			# All 101 exact reviewed row values, not interpolation for missing rows.
+			var grade=0 if n<20 else 1 if n<40 else 2 if n<60 else 3 if n<70 else 4 if n<80 else 5 if n<90 else 6 if n<100 else 7
+			var resistance=2 if n==0 else n*5 if n<=70 else 350+(n-70)*10
+			if ranks[n]!=[grade,resistance]:return false
+		if ranks[0]!=[0,2] or ranks[1]!=[0,5] or ranks[12]!=[0,60] or ranks[15]!=[0,75] or ranks[18]!=[0,90] or ranks[20]!=[1,100] or ranks[40]!=[2,200] or ranks[70]!=[4,350] or ranks[100]!=[7,650]:return false
+	elif id=="112":
 		for n in ranks:
 			if ranks[n].size()!=3:return false
 		if ranks[20]!=[150,100,100] or ranks[70]!=[1400,1100,350]:return false
@@ -104,7 +124,7 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0,"alchemy_quality":0,"soul_bp":0,"soul_cap":0}
 	var use_stars=stars
 	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
-	if id in ["112","102","101","115"] and not settings.general_extended_source:use_stars=mini(stars,70)
+	if id in ["111","112","102","101","115"] and not settings.general_extended_source:use_stars=mini(stars,70)
 	if id=="105" and not settings.general_extended_source:use_stars=mini(stars,80)
 	if id=="131":use_stars=mini(stars,90)
 	if id=="113" and not settings.general_extended_source:use_stars=mini(stars,70)
@@ -130,6 +150,8 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 			if vals.size()==5:out.hp_flat=vals[0];out.mana_flat=vals[1];out.atk=vals[2];out.def=vals[3];out.spd_flat=vals[4]
 		"10":
 			out.spd_bp=first*10;out.spd_flat=high_bonus(stars,[[70,10],[90,20]],settings.mana_high_mode)
+		"111":
+			if vals.size()==2:out.formation_break_immune_grade=vals[0];out.formation_break_resist_bp=int(vals[1])*10
 		"112":
 			if vals.size()==3:
 				out.heal_flat=1050 if best>=70 and not settings.general_extended_source else vals[0];out.revive_flat=vals[1];out.xp_bp=vals[2]*10
@@ -160,6 +182,7 @@ static func describe(e:Dictionary)->String:
 		var label="暗影噬魂协攻伤害 +%.1f%%（%s）"%[float(e.get("assist_out_bp",0))/100.,"本机相对增幅" if e.assist_mode=="relative" else ("本机百分比点" if e.assist_mode=="additive" else "已关闭")]
 		if int(e.stars)<20:label+=" · 20★起生效"
 		return label+"；协防及降防原机制未核，未接入"
+	if e.has("formation_break_resist_bp"):return "护阵资格 %d★；原破阵抵抗 %.1f%% / 完全抵抗%d阶（仅原表预览；破阵触发未接）"%[int(e.stars),float(e.formation_break_resist_bp)/100.,int(e.formation_break_immune_grade)]
 	var s=[]
 	if int(e.get("cook_bp",0))>0:s.append("做菜两类经验 +%.1f%%，保质 +%d秒（不虚算评分）"%[float(e.cook_bp)/100.,int(e.cook_fresh_seconds)])
 	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"],["capture_bp","普通捕兽失败后的辅助概率"],["raw_resist_bp","原不良状态抵抗"],["ball_return_bp","本机普通经验球额外经验"]]:

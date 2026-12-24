@@ -32,6 +32,7 @@ static func xy(g:Dictionary,c:Vector2)->Vector2:
 	return Vector2(g.origin)+Vector2((c.x-c.y)*float(g.step.x),(c.x+c.y)*float(g.step.y))
 static func path(g:Dictionary,start:Vector2i,end:Vector2i)->Array:
 	if not on_mask(g,start) or not on_mask(g,end):return []
+	if int(g.cols)*int(g.rows)>20000:return long_path(g,start,end)
 	var visited={start:start};var queue:Array[Vector2i]=[start];var i=0
 	while i<queue.size() and i<20000 and not visited.has(end):
 		var c=queue[i];i+=1
@@ -42,6 +43,30 @@ static func path(g:Dictionary,start:Vector2i,end:Vector2i)->Array:
 	var result:Array=[end];var at=end
 	while at!=start:at=visited[at];result.push_front(at)
 	return result
+# Packed parents/queue avoid Variant Dictionary footprint and prove actual
+# reachability across full original DMAP dimensions, not a 20k early cutoff.
+static func long_path(g:Dictionary,start:Vector2i,end:Vector2i)->Array:
+	var w=int(g.cols);var h=int(g.rows);var count=w*h
+	if count<1 or count>4000000 or g.grid.size()!=count or not on_mask(g,start) or not on_mask(g,end):return []
+	if start==end:return [end]
+	var first=start.y*w+start.x;var goal=end.y*w+end.x
+	var prev=PackedInt32Array();prev.resize(count);prev.fill(-1)
+	var queue=PackedInt32Array();queue.append(first);prev[first]=first
+	var i=0
+	while i<queue.size() and prev[goal]<0:
+		var idx=int(queue[i]);i+=1
+		var c=Vector2i(idx%w,int(idx/w))
+		for d in DIRS:
+			var n=c+d
+			if n.x<0 or n.y<0 or n.x>=w or n.y>=h:continue
+			var k=n.y*w+n.x
+			if prev[k]>=0 or not can_step(g,c,n):continue
+			prev[k]=idx;queue.append(k)
+	if prev[goal]<0:return []
+	var rev=[];var at=goal
+	while at!=first:
+		rev.append(Vector2i(at%w,int(at/w)));at=int(prev[at])
+	rev.reverse();return rev
 static func nearby(a:Vector2i,b:Vector2i,dist:int=2)->bool:
 	return b.x>=0 and maxi(absi(a.x-b.x),absi(a.y-b.y))<=dist
 func reserved(id:String,g:Dictionary,spawn:Vector2i)->Array:

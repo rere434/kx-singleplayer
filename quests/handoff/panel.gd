@@ -2,6 +2,7 @@ extends Node
 ## Reviewed original NPC handoffs, mounted in the existing historical paper journal.
 ## Checking a record does not accept it, create a token, set a server flag or pay.
 const H=preload("res://quests/handoff/contract.gd")
+const Link=preload("res://quests/local_routes/desert_story_link.gd")
 const Maps=preload("res://world/map_labels.gd")
 const Robber=preload("res://quests/dialogue/robber.gd")
 const CFG="res://rules/local_npc_dispatch.json"
@@ -26,6 +27,7 @@ var contact_phase=-1
 var message=""
 var transition={}
 var checked={}
+var links={}
 var prior_dialogue
 var worker:Thread
 var reading=""
@@ -71,13 +73,22 @@ func _read(id:String,source:String,extra:String,allowed:Array,step:int,prior_ids
 	# is not evidence of choosing its logical domain on an ordinary map jump.
 	var items={};var q=H.new();q.runtime_mounted=true
 	q.load_local(source,extra,id,admitted,step,CFG,LOCAL);items[id]=q
+	var link=null
+	if q.readiness().ok and id in Link.IDS:
+		var goals={Link.C:[],Link.D:[]}
+		for k in ["start","end","waypoint"]:
+			var n=q.facts.get(k,{}).get("npc",{})
+			if goals.has(n.get("map")):
+				var pt=Vector2i(n.cell[0],n.cell[1])
+				if pt not in goals[n.map]:goals[n.map].append(pt)
+		link=Link.new();link.prepare(source,extra,admitted,goals,q.checks)
 	var prev=str(q.plan.get("previous",""))
 	var robber=null
 	if prev=="3603" and prev in prior_ids:
 		robber=Robber.new();robber.load_local(source,step)
 	elif prev in prior_ids and not _plan(prev).is_empty():
 		var p=H.new();p.runtime_mounted=true;p.load_local(source,extra,prev,admitted,step,CFG,LOCAL);items[prev]=p
-	return {"rows":items,"prior_dialogue":robber}
+	return {"rows":items,"prior_dialogue":robber,"link":link,"id":id}
 func _begin_read()->void:
 	if not alive() or worker!=null or reading!="" or requested=="" or _plan(requested).is_empty():return
 	reading=requested;requested="";contact_phase=-1;routing="";transition.clear()
@@ -98,6 +109,8 @@ func _begin_read()->void:
 func _single(job:Callable)->void:_finish_read(job.call())
 func _finish_read(out:Dictionary)->void:
 	for k in out.rows:checked[k]=out.rows[k]
+	if out.get("link")!=null:links[out.id]=out.link
+	else:links.erase(out.id)
 	if out.get("prior_dialogue")!=null:prior_dialogue=out.prior_dialogue
 	reading="";message=""
 	if requested!="":_begin_read()
@@ -162,7 +175,11 @@ func open()->void:
 			for r in plans:
 				var s=a.get(r.id,{})
 				if s is Dictionary and (s.get("phase")==1 or (r.kind=="waypoint_swap" and s.get("phase")==2)):selected=str(r.id);break
-	listing.select(plans.find(_plan(selected)));request(selected);_show()
+	listing.select(plans.find(_plan(selected)))
+	var old=_loaded();var link=links.get(selected)
+	if old!=null and link!=null and old.fresh() and link.fresh() and _pre_fresh(old) and reading=="" and requested=="":refresh()
+	else:request(selected)
+	_show()
 func _state()->Dictionary:
 	var c=_loaded()
 	return {} if c==null else c.status(app.profile,_previous)
@@ -195,7 +212,14 @@ func refresh()->void:
 	if s.phase==0 and c.plan.get("local_entry_predecessor",false) and c.policy.entry_policy=="local_entry":terms.text+="\n本机独立开章，不写原前置3546或4979旗标。"
 	var blocked=str(s.get("blocked",""))
 	if blocked!="":hint.text=blocked;return
-	if w.map!=s.target.physical:
+	var bridge=links.get(selected);var local_link=selected in Link.IDS and Link.needs(w,n.map)
+	if local_link:
+		var choice=bridge.decision(world,n.map) if bridge!=null else {"mode":"blocked","ok":false,"reason":"本机剧情行旅未通过。"}
+		nav.text={"walk":"走到本机剧情行旅站","cross":"确认本机剧情行旅","via_cave":"先到古洞正常入口"}.get(choice.mode,"原域路线未核")
+		nav.disabled=not choice.ok
+		body.text+="\n古洞10089 ↔ 西栖潭2080：原域锚点编号不互指；本机行旅不假称原服R门。"
+		if not choice.ok:body.text+="\n"+choice.get("reason","目标入口不允许。")
+	elif w.map!=s.target.physical:
 		nav.text="前往目标图";nav.disabled=not app.journey.can_enter(s.target.physical) or w.steps_left!=0 or w.engaged
 	elif c._map_matches(w,s.target):
 		nav.disabled=w.steps_left!=0 or w.engaged or not world.is_reachable_cell(Vector2i(n.cell[0],n.cell[1]))
@@ -209,6 +233,21 @@ func go()->void:
 	if not s.get("ok",false) or s.get("done",true) or s.has("blocked") or not c.fresh() or not _pre_fresh(c):message="原资料、规则或前序已经变化，未移动。";refresh();return
 	var w=world.state();var dest=s.target.physical
 	contact_phase=-1;routing=""
+	if selected in Link.IDS and Link.needs(w,s.target.npc.map):
+		var bridge=links.get(selected)
+		if bridge==null or not bridge.fresh():message="原本机行旅来源/配置变化，未移动。";refresh();return
+		var choice=bridge.decision(world,s.target.npc.map)
+		if not choice.ok:message=str(choice.get("reason","本机行旅未核。"));refresh();return
+		if choice.mode=="walk":
+			if bridge.route(world,s.target.npc.map):
+				win.hide();app.tell("正在步行到本机剧情行旅站；到站后重新打开本任务，确认本机跨域行旅。")
+			else:message="原站位或步行路线变化，未移动。";refresh()
+			return
+		if choice.mode in ["cross","via_cave"]:
+			transition={"id":selected,"from":w.map,"cell":w.cell.duplicate(),"to":choice.to,"source":app.source,"slot":app.SLOT,"local_link":choice.mode,"domain":s.target.npc.map,"phase":s.phase}
+			selector.dialog_text="本机剧情行旅（非原服传送）："+("先选择唯一原古洞，再由原锚附近站位进入2080。" if choice.mode=="via_cave" else "已实际步行到站。确认进入目标原逻辑域；不受领/不交付/不发奖励。")
+			selector.popup_centered(Vector2i(480,180));return
+		return
 	if w.map!=dest:
 		if not app.journey.can_enter(dest):message="当前单机入口未放行。";refresh();return
 		transition={"id":selected,"from":w.map,"cell":w.cell.duplicate(),"to":dest,"source":app.source,"slot":app.SLOT}
@@ -219,9 +258,18 @@ func go()->void:
 	else:message="本机原图、路线或现场不可核；未移动。";refresh()
 func _switch()->void:
 	var t=transition;transition={};var c=_loaded();var s=_state()
-	if t.is_empty() or not alive() or not win.visible or t.id!=selected or not s.get("ok",false) or s.get("done",true) or s.has("blocked") or s.target.physical!=t.to or not c.fresh() or not _pre_fresh(c):return
+	if t.is_empty() or not alive() or not win.visible or t.id!=selected or not s.get("ok",false) or s.get("done",true) or s.has("blocked") or not c.fresh() or not _pre_fresh(c):return
 	var w=world.state()
 	if w.map!=t.from or w.cell!=t.cell or w.steps_left!=0 or w.engaged or t.source!=app.source or t.slot!=app.SLOT or not app.journey.can_enter(t.to):return
+	if t.has("local_link"):
+		var bridge=links.get(selected)
+		if bridge==null or s.phase!=t.phase or s.target.npc.map!=t.domain or not bridge.fresh():return
+		var now=bridge.decision(world,t.domain)
+		if not now.ok or now.mode!=t.local_link or now.get("to")!=t.to:return
+		var success=app.select_world_map(t.to) if t.local_link=="via_cave" else bridge.transfer(world,t.domain)
+		message="已确认本机行旅；继续原任务步行/现场确认。" if success else "原图或本机写档拒绝；留在原地，不变更任务。"
+		refresh();return
+	if s.target.physical!=t.to:return
 	if app.select_world_map(t.to):message="已选原物理图；仍须核对逻辑域并前往原NPC。";refresh()
 func pending_at()->bool:
 	if not alive() or selected=="" or routing!=selected:return false

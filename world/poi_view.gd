@@ -111,7 +111,13 @@ func mark_selection()->bool:
 	if not r.reachable or world.state().map!=_key:return false
 	var c=Vector2i(r.cell[0],r.cell[1])
 	if not world.is_reachable_cell(c):return false
-	var npc_id=str(r.get("npc_id","")) if r.kind=="原NPC图标" and (not r.get("quests",[]).is_empty() or (r.get("map_id")=="1000" and r.get("npc_id")=="1670" and r.cell==[301,235] and preload("res://game/city_pet_keeper.gd").npc_identity(_root)) or (r.get("map_id")=="1000" and r.get("npc_id")=="4882" and r.cell==[266,232] and preload("res://game/pet_classroom.gd").npc_identity(_root))) else ""
+	var npc_id=""
+	if r.kind=="原NPC图标":
+		var id=str(r.get("npc_id",""))
+		var city_keeper=r.get("map_id")=="1000" and id=="1670" and r.cell==[301,235] and preload("res://game/city_pet_keeper.gd").npc_identity(_root)
+		var classroom=r.get("map_id")=="1000" and id=="4882" and r.cell==[266,232] and preload("res://game/pet_classroom.gd").npc_identity(_root)
+		var bath=r.get("map_id")=="1000" and id=="4189" and r.cell==[253,218] and preload("res://game/roster_bath.gd").npc_identity(_root)
+		if not r.get("quests",[]).is_empty() or city_keeper or classroom or bath or (world.has_method("native_shop_marker") and world.native_shop_marker(str(r.map_id),id,c)):npc_id=id
 	point_chosen.emit(r.map_id,c,str(r.label),npc_id)
 	hide()
 	return true

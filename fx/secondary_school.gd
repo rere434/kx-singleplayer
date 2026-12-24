@@ -11,6 +11,7 @@ const GRADED_WOUNDS=["300043","500006","400001","300042","300072"]
 const GRADED_CURSE="300067"
 const Compound=preload("res://fx/immortal_compound_presentation.gd")
 const AllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
+const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
 static func selected_row(snap:Dictionary,target:String)->Array:
 	var count_=snap.get("units",[]).filter(func(u):return u.get("side")=="enemy").size()
@@ -64,7 +65,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:

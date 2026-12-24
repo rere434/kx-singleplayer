@@ -25,6 +25,9 @@ var star_effects={}
 var items={}
 var signature=""
 var error=""
+static var display_cache
+static var display_birth_context
+static var display_birth_key=""
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func normalize(p)->Dictionary:
 	if not p is Dictionary or p.size()!=FIELDS.size()+2 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool:return {}
@@ -47,6 +50,20 @@ static func config()->Dictionary:
 			if not b.has(k) or k=="schema":return {}
 			b[k]=q[k]
 	return normalize(b)
+static func birth_key(b)->String:
+	if b==null:return ""
+	var ids=b.rows.keys();ids.sort();var rows_=[]
+	for id in ids:
+		var r=b.rows[id]
+		rows_.append([id,r.get("fingerprint",""),r.get("base_fingerprint","")])
+	return JSON.stringify([b.root_path,b.version,b.codex_input,b.policy,rows_],"",true).sha256_text()
+static func display_model(root:String,births=null):
+	var key=birth_key(births)
+	if display_cache!=null and display_cache.source==root and is_same(display_birth_context,births) and key==display_birth_key and display_cache.fresh():return display_cache
+	var model=load("res://game/pet_expedition.gd").new()
+	var ok=model.prepare(root,births)
+	display_cache=model if ok else null;display_birth_context=births;display_birth_key=key
+	return model
 func fail(s:String)->bool:error=s;rows={};signature="";return false
 func num(t:String,lo:int=0,hi:int=LIMIT)->bool:return t.is_valid_int() and t==str(int(t)) and int(t)>=lo and int(t)<=hi
 func prepare(root:String,births=null)->bool:
@@ -119,7 +136,8 @@ func fresh()->bool:
 		var p=r.locate(k)
 		if p!=seals[k].path or p.is_empty() or FileAccess.get_sha256(p)!=seals[k].sha:return false
 	return true
-func ready()->bool:return settings.get("enabled",false) and camp.ready() and fresh()
+func usable()->bool:return settings.get("enabled",false) and camp!=null and camp.settings.get("enabled",false) and not camp.admitted.is_empty()
+func ready()->bool:return usable() and fresh()
 static func duration(r:Dictionary,p:Dictionary)->int:return maxi(1,ceili(float(r.duration_raw)*float(p.seconds_per_raw)/float(p.time_divisor)))
 static func chance(r:Dictionary,party:Array,p:Dictionary)->int:
 	var raw=int(r.base_chance_raw);var stars=0
@@ -183,6 +201,9 @@ func ledger(p:Dictionary)->Dictionary:
 			if not items.has(k) or not Role._exact_int(q.parcels[k],1,LIMIT):return {}
 	return d.duplicate(true)
 func preview(p:Dictionary,id:String,keys:Array,t:int)->Dictionary:
+	# Empty UI selection cannot authorize any dispatch, so do not run a full
+	# source/portrait/table recheck simply to display "pick a pet".
+	if keys.is_empty():return no("请先选择真实驻营幻兽。")
 	if not ready() or not rows.has(id) or not Role._exact_int(t,1,Rest.MAX_TIME-720000):return no("秘境新派驻关闭、原资料异常或时间不符。")
 	var d=ledger(p);var h=camp.ledger(p);var r=rows[id]
 	if d.is_empty() or h.is_empty() or d.active.size()>=int(settings.max_active) or keys.is_empty() or keys.size()>int(r.max_pets):return no("需要有效兵营/秘境账本及原允许宠数；当前任务数量不可再增。")
@@ -247,6 +268,21 @@ func settle(p:Dictionary,q:Dictionary,t:int,writer:Callable)->Dictionary:
 	var r=writer.call(x)
 	if not r is Dictionary or not r.get("ok",false):return no(str(r.get("message","写档失败。")) if r is Dictionary else "写档失败。")
 	p.assign(x);return {"ok":true,"message":"已按原放弃费终止；无奖励。" if q.abort else ("探索成功：基础币/石以及原成功额外奖励已记入本人仓。" if q.result=="success" else "探索完成：未取得额外奖励，真实基础币/石已记入仓。")}
+
+# Read-only visual admission for all actual unopened parcels with one
+# deep source model and one ledger verification. The click and final CAS
+# still use independent full egg_quote/egg_open; no display proof authorizes spending.
+func egg_availability(p:Dictionary)->Dictionary:
+	var d=ledger(p);var out={}
+	if d.is_empty() or not d.parcels.keys().any(func(k):return Eggs.SECRET_ROUTES.has(k)) or not fresh():return out
+	var model=Eggs.source(source,camp.births,true)
+	if model.ledger(p).is_empty():return out
+	var red=model.secret_supply(p,p.get(Eggs.KEY,{}).get("receipts",{}))
+	if red.is_empty() or red.count>=100000:return out
+	for parcel in d.parcels:
+		var binding=model.secret_bindings.get(parcel,{})
+		if not binding.is_empty() and Eggs.SECRET_ROUTES.has(parcel) and int(d.parcels[parcel])>=1 and int(p.inventory.get(binding.egg,0))<Eggs.STOCK_CAP:out[parcel]=true
+	return out
 
 func egg_quote(p:Dictionary,parcel:String=Eggs.SECRET_PARCEL)->Dictionary:
 	if not fresh():return no("本机原资料已变化；原礼包保留。")

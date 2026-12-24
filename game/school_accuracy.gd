@@ -75,11 +75,18 @@ static func speed_plan(u:Dictionary,next:Dictionary)->Dictionary:
 		var contribution=float(base)*float(r.percent)*.01
 		# Opposite same strengths cancel, also for truncated local rounding.
 		delta+=(roundi(contribution) if r.rounding=="nearest" else int(contribution))
+	var form=u.get("formation_speed_pct",0)
+	if not integer(form,-30,30):return {}
+	if form!=0:
+		if u.get("formation_speed_rounding") not in ["nearest","truncate"]:return {}
+		var raw=float(base)*float(form)*.01
+		delta+=roundi(raw) if u.formation_speed_rounding=="nearest" else int(raw)
+		pct+=int(form)
 	var final=maxi(1,base+added+delta)
 	if final>1000000000:return {}
 	return {"base":base,"absolute":added,"delta":final-base-added,"before_spd":int(current),"after_spd":final,"speed_delta":final-int(current),"percent":pct}
 static func recompose(u:Dictionary,next:Dictionary)->Dictionary:
-	var affected=u.has(UNIT) or SPEED.any(func(id):return next.has(id))
+	var affected=u.has(UNIT) or u.has("formation_speed_pct") or SPEED.any(func(id):return next.has(id))
 	var plan=speed_plan(u,next) if affected else {}
 	if affected and plan.is_empty():return {}
 	if affected:

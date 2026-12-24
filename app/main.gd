@@ -618,6 +618,8 @@ func _commit_world_shop(candidate:Dictionary,expected_world,expected_profile:Dic
 
 func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)->void:
 	if training or block_save or not is_instance_valid(world_view):return
+	if logical_id=="1000" and npc_id=="4189" and source_cell==Vector2i(253,218) and preload("res://game/roster_bath.gd").at_npc(world_view.state(),world_view.can_talk_source_quest(false)):
+		roster_bath_page("npc");return
 	if logical_id=="1000" and npc_id=="1670" and source_cell==Vector2i(301,235) and preload("res://game/city_pet_keeper.gd").at_npc(world_view.state(),world_view.can_talk_source_quest(false)):
 		city_pet_keeper_page("npc");return
 	if logical_id=="1000" and npc_id=="4882" and source_cell==Vector2i(266,232) and world_view.can_talk_source_quest(false) and world_view.state().map=="centercity03" and preload("res://game/pet_classroom.gd").npc_identity(source):
@@ -1909,6 +1911,22 @@ func pet_paradise_page()->void:
 	pg.persist_profile=_commit_mode_candidate.bind("pet_paradise",source)
 	pg.back_requested.connect(pet_page);pg.fusion_requested.connect(pet_page);pg.classroom_requested.connect(pet_classroom_page.bind("remote"));pg.barracks_requested.connect(pet_barracks_page.bind("remote"));pg.expedition_requested.connect(pet_expedition_page.bind("remote"));pg.forging_requested.connect(pet_forging_page);pg.setup(profile,source)
 
+func roster_bath_page(entry:String)->void:
+	if training or block_save or not scan_result.get("ok",false) or not hunt_session.is_empty() or not sparring_backup.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	if body.get_node_or_null("RosterBathDialog")!=null:return
+	var state={};var talk=false;var scene=screen;var root_path=source;var original=profile
+	if entry=="npc" and screen=="world" and is_instance_valid(world_view):
+		state=world_view.state();talk=world_view.can_talk_source_quest(false)
+		if not preload("res://game/roster_bath.gd").at_npc(state,talk):return
+	elif entry=="menu" and screen=="pets":entry="offsite"
+	else:return
+	var pg=preload("res://app/roster_bath_dialog.gd").new();body.add_child(pg)
+	var pay=func(d):
+		if not is_instance_valid(pg) or pg.is_queued_for_deletion() or not pg.visible or not is_same(profile,original):return {"ok":false}
+		if entry=="npc" and (not is_instance_valid(world_view) or not preload("res://game/roster_bath.gd").at_npc(world_view.state(),world_view.can_talk_source_quest(false))):return {"ok":false}
+		return _commit_mode_candidate(d,scene,root_path)
+	pg.setup(profile,source,growth.initials,entry,state,talk,pay)
+
 func city_pet_keeper_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
 	var state={};var talk=false;var back=Callable(self,"pet_page")
@@ -1927,8 +1945,8 @@ func pet_classroom_page(entry:String)->void:
 	var allow=false
 	var back=Callable(self,"pet_page")
 	if entry=="remote" and screen=="pet_paradise":
-		var hub=preload("res://game/pet_paradise.gd").new()
-		if not hub.prepare(source) or not hub.can_open(profile,"2").ok:return
+		var hub=preload("res://game/pet_paradise.gd").shared(source)
+		if not hub.can_open(profile,"2").ok:return
 		allow=true;back=Callable(self,"pet_paradise_page")
 	elif entry=="npc" and screen=="world":
 		var state=world_view.state() if is_instance_valid(world_view) else {}
@@ -1944,8 +1962,8 @@ func pet_barracks_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	var allowed=false;var back=Callable(self,"pet_page")
 	if screen=="pet_paradise" and entry=="remote":
-		var hub=preload("res://game/pet_paradise.gd").new()
-		if not hub.prepare(source) or not hub.can_open(profile,"6").ok:return
+		var hub=preload("res://game/pet_paradise.gd").shared(source)
+		if not hub.can_open(profile,"6").ok:return
 		allowed=true;back=Callable(self,"pet_paradise_page")
 	elif screen=="pets" and entry=="manage" and profile.has("local_pet_barracks_v1"):pass
 	else:return
@@ -1957,8 +1975,8 @@ func pet_expedition_page(entry:String)->void:
 	if training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
 	var allowed=false;var back=Callable(self,"pet_page")
 	if screen=="pet_paradise" and entry=="remote":
-		var hub=preload("res://game/pet_paradise.gd").new()
-		if not hub.prepare(source) or not hub.can_open(profile,"7").ok:return
+		var hub=preload("res://game/pet_paradise.gd").shared(source)
+		if not hub.can_open(profile,"7").ok:return
 		allowed=true;back=Callable(self,"pet_paradise_page")
 	elif screen=="pets" and entry=="manage" and profile.has("local_pet_expedition_v1"):pass
 	else:return
@@ -1968,8 +1986,8 @@ func pet_expedition_page(entry:String)->void:
 
 func pet_forging_page()->void:
 	if screen!="pet_paradise" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return
-	var hub=preload("res://game/pet_paradise.gd").new()
-	if not hub.prepare(source) or not hub.can_open(profile,"5").ok:return
+	var hub=preload("res://game/pet_paradise.gd").shared(source)
+	if not hub.can_open(profile,"5").ok:return
 	shell("pet_forging");header_tag.text="OFFLINE  /  幻兽锻造坊"
 	var pg=preload("res://app/pet_forging_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	pg.back_requested.connect(pet_paradise_page);pg.setup(profile,source,hub,_commit_mode_candidate.bind("pet_forging",source))

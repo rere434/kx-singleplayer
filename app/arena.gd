@@ -20,6 +20,7 @@ const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
 const ImmortalDirect=preload("res://fx/immortal_direct_presentation.gd")
 const ImmortalCompound=preload("res://fx/immortal_compound_presentation.gd")
 const ImmortalAllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
+const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Avatar=preload("res://units/unit_avatar.gd")
@@ -213,6 +214,7 @@ func setup(root_path:String,avatar_ids:Dictionary,snap:Dictionary)->void:
 	source_skills.merge(ImmortalDirect.NAMES)
 	source_skills.merge(ImmortalCompound.NAMES)
 	source_skills.merge(ImmortalAllyCompound.NAMES)
+	source_skills.merge(GuardFormation.NAMES)
 	NativePetPresentation.install(sk_fx,root_path,source_skills)
 	source_cues.setup(root_path)
 	graded_status=SecondarySchool.graded_status_refs(root_path)
@@ -646,6 +648,37 @@ func play_events(events:Array)->void:
 				_after(float(effect_time[event_i]),func():
 					if motion==320:_source_cast(who,motion)
 					_pop(who,caption,JADE),[a,who])
+			continue
+		if GuardFormation.NAMES.has(s):
+			if k=="cast":
+				toast=GuardFormation.NAMES[s];title_time=1.15
+				var fp=GuardFormation.plan(source_state,actor_sources,events,event_i)
+				if fp.is_empty() or not actors.has(a) or not actors.has(dst):
+					toast+=" · 护阵/施法来源或实际阵势收据未核，不播放";continue
+				var grade=NativePetPresentation.rank(e);var route=sk_fx.describe(s,grade)
+				var slots=native_array_refs.get(s+":"+str(grade),[])
+				var play_ok=GuardFormation.original(s,grade,route) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,route) and GuardFormation.match_array_groups(e,slots)
+				toast+=" · %d阶 · 实际护阵%d星"%[grade,int(e.office_stars)]
+				if play_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					var absent=_secondary_motion(a,fp.motions,int(flags[a].last_order))
+					for miss in absent:toast+=" · 缺本人动作%d"%miss
+					sk_fx.play_skill(s,_chest(a),_chest(dst),grade,fp.pulses)
+					var media_note=sk_fx.material_notice(s,grade)
+					toast+=" · 原发动光效（本机锚位）" if media_note.is_empty() else " · "+media_note
+					if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺所属原发动音"
+				else:toast+=" · 缺本阶精确原路线，仅显示实际阵势"
+				if s=="100706" and e.get("first_turn_remaining",[]) is Array and not e.get("first_turn_remaining",[]).is_empty():toast+=" · 本机首回合剩余先行"
+				var known=0
+				for name_ in slots:
+					if sk_fx.groups.get(name_,{}).has("src"):known+=1
+				toast+=(" · 原阵面候选%d/3，生命周期另核，不播"%known if slots.size()==3 else " · 原阵面槽源未核")
+				for j in fp.labels:
+					var who=str(events[j].target)
+					if actors.has(who):_pop(who,str(fp.labels[j]),JADE)
+				elapsed=0.
+			# Actual formation is a state change, never a series of target 320
+			# hits or a made-up persistent array animation.
 			continue
 		if ImmortalAllyCompound.NAMES.has(s):
 			if k=="cast":
@@ -1224,6 +1257,7 @@ func _skill_name(id:String)->String:
 	if ImmortalDirect.NAMES.has(id):return ImmortalDirect.NAMES[id]
 	if ImmortalCompound.NAMES.has(id):return ImmortalCompound.NAMES[id]
 	if ImmortalAllyCompound.NAMES.has(id):return ImmortalAllyCompound.NAMES[id]
+	if GuardFormation.NAMES.has(id):return GuardFormation.NAMES[id]
 	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==GhostRevivalCues.ID:return GhostRevivalCues.NAME
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME

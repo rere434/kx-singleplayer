@@ -4,6 +4,7 @@ const Art=preload("res://app/jewelry_shop_page.gd")
 const Smith=preload("res://game/equipment_nimbus_smith.gd")
 const Source=preload("res://game/equipment_nimbus_source.gd")
 const State=preload("res://game/addition_state.gd")
+var onsite:=false
 var art=Art.new()
 var system=Smith.new()
 var profile={}
@@ -39,7 +40,7 @@ func setup(p:Dictionary,source:String,book)->void:
 	art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	var top=HBoxContainer.new();add_child(top);art.txt(top,"灵宝仙 · 灵气融合",23).size_flags_horizontal=SIZE_EXPAND_FILL
-	art.action(top,"返回人物背包",func():system.cancel();back_requested.emit())
+	art.action(top,"离开灵宝仙" if onsite else "返回人物背包",func():system.cancel();back_requested.emit())
 	var sc=ScrollContainer.new();add_child(sc);sc.size_flags_vertical=SIZE_EXPAND_FILL
 	var content=VBoxContainer.new();sc.add_child(content);content.size_flags_horizontal=SIZE_EXPAND_FILL
 	var center=CenterContainer.new();content.add_child(center)
