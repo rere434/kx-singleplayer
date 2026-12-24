@@ -48,6 +48,7 @@ func run():
 	ck(transact(s,p,"buy_blood10","",w) and transact(s,p,"open_blood10","",w) and transact(s,p,"open_weapon2",first,w) and transact(s,p,"buy_gem","",w,"8001020") and transact(s,p,"inlay",first,w,"8001020",2),"real second blood hole and distinct mana")
 	if not errors.is_empty():finish(raw,f);return
 	p[State.KEY].pieces[first].wear=20
+	ck(q.preview(p,"mend",first).code=="wear" and repair(r,p,"normal",first,w),"repair exact main hand before guaranteed quality")
 	var old=State.record(p,first).duplicate(true);var uid=int(old.uid);var white=model(b,p,svc)
 	var a=q.quote(p,"mend",first);var before=p.duplicate(true)
 	ck(a.ok and not q.commit(p,a.token,failed).ok and p==before,"failed save retains exact actual source, stone and mark")

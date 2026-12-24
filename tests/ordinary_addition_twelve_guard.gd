@@ -22,7 +22,7 @@ func run():
 		ck(facts.thresholds[str(rank)]==step and facts.contributions[str(rank+1)]==cumulative,"matching actual boundary and cumulative grade "+str(rank+1))
 		if rank<11:ck(facts.material_tiers[str(rank+1)].pack==State.pack_id(rank+1) and int(facts.material_tiers[str(rank+1)].points)==cumulative,"actual grade pack source "+str(rank+1))
 	ck(cumulative==144000 and not facts.material_tiers.has("12"),"ordinary to +12; no fabricated +12 stone")
-	var catalog=facts.all_accessory_rows();catalog.merge(facts.armor_rows);catalog.merge(facts.weapon_rows)
+	var catalog=facts.rows.duplicate();catalog.merge(facts.advanced_rows);catalog.merge(facts.armor_rows);catalog.merge(facts.weapon_rows) # Original 220 ordinary families only; converted branches have independent guards.
 	if not ck(catalog.size()==1100 and not facts.has("570070"),"220 actual families x5 grade entries; dagger missing source gate"):finish();return
 	var count=0;var families=0;var valid=true
 	for id in catalog:
@@ -65,7 +65,8 @@ func run():
 	second=add.quote(p,"add",id,11)
 	if not ck(second.ok and add.commit(p,second.token,saved).ok and State.record(p,id).rank==12 and State.record(p,id).points==0 and State.record(p,id).uid==1 and p.inventory[id]==2 and not p.inventory.has(State.STONE) and not State.inspect(p).has(State.GRADE_SUPPLY),"actual capped +12, independent physical UID and ordinary spare"):finish();return
 	ck(buy_open(add,p,1) and not add.preview(p,"add",id,1).ok and State.material_quantity(State.inspect(p),"stones",1)==1,"even real paid stone cannot push past +12")
-	var f=Forge.new();var q=Qual.new().setup(b.quality_source);var m=State.record(p,id).duplicate(true)
+	var f=Forge.new();var q=Qual.new().setup(b.quality_source);var repair_service=preload("res://game/durability_smith.gd").new();var rp_ready=repair_service.setup(src);var rp=repair_service.quote(p,"normal",id);if not ck(q.preview(p,"mend",id).code=="wear" and rp_ready and rp.ok and repair_service.commit(p,rp.token,saved).ok,"pay real repair before changing +12 gear quality"):finish();return
+	var m=State.record(p,id).duplicate(true)
 	if not ck(f.load_local(src).ok and forge(f,p,Forge.STONE) and forge(f,p,id) and Gear.worn(p,"wrist")==level_dest and State.record(p,level_dest)==m and p.inventory[id]==1 and smith(q,p,"buy") and smith(q,p,"mend",level_dest) and Gear.worn(p,"wrist")==grade_dest and State.record(p,grade_dest)==m,"actual high level and quality preserve +12, dual gems and wear"):finish();return
 	var cold=Disk.read_json("user://high-armor-fixture.json").value;var sim=Sim.new().setup(b);sim.start(cold,321);var after=sim.units.hero1
 	ck(State.valid_material(cold,State.inspect(cold)) and Gear.worn(cold,"wrist")==grade_dest and JSON.parse_string(JSON.stringify(State.record(cold,grade_dest)))==JSON.parse_string(JSON.stringify(m)) and after.atk>base.atk and after.max_mp==base.max_mp and XP.capture(cold,b,true).raw_percent==10 and sim.units.hero2.atk==before.units.hero2.atk,"actual cold +12 gains, original gems/companion/legacy material preserved")

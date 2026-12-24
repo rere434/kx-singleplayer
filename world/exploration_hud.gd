@@ -18,6 +18,7 @@ var atlas
 var patrol
 var emotes
 var field_keys
+var flight
 var drawer:=Control.new()
 var native_track:=VBoxContainer.new()
 var shelf:=Control.new()
@@ -237,6 +238,8 @@ func setup(app,world)->void:
 		patrol=preload("res://world/patrol_marker.gd").new();add_child(patrol);patrol.setup(self,w,host)
 	if not host.training and not host.block_save and not preload("res://game/role_creation.gd").get_role(host.profile).is_empty():
 		var stroll=preload("res://world/pet_stroll.gd").new();add_child(stroll);stroll.setup(host,w)
+		if preload("res://game/iron_weapon.gd").eligible(host.profile):
+			flight=preload("res://world/sword_flight.gd").new();add_child(flight);flight.setup(host,w,self);w.sword_flight=flight
 		var trip=preload("res://world/local_travel_host.gd").new();add_child(trip);trip.setup(self,w,host)
 func _layout()->void:
 	if not is_instance_valid(w):return
@@ -352,6 +355,10 @@ func toggle_map()->void:
 	w._update_view();queue_redraw()
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed or e.echo:return
+	if is_instance_valid(flight) and (flight.active or (e.keycode==KEY_F8 and not (is_instance_valid(field_keys) and field_keys.win.visible))):
+		var dialog=get_window().get_last_exclusive_window();var focused=get_viewport().gui_get_focus_owner()
+		if e.keycode==KEY_F8 and (dialog==null or dialog==get_window()) and not (focused is LineEdit or focused is TextEdit or e.ctrl_pressed or e.alt_pressed or e.shift_pressed or e.meta_pressed):flight.toggle();get_viewport().set_input_as_handled();return
+		if flight.active:return
 	if w==null or w._occupied or w.is_jumping() or (is_instance_valid(balloon_host) and balloon_host.opened) or (is_instance_valid(rest_host) and rest_host.opened) or (is_instance_valid(daily_guide) and daily_guide.opened):return
 	var win=get_window()
 	if win and win.get_last_exclusive_window()!=null and win.get_last_exclusive_window()!=win:return

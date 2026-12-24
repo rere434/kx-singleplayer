@@ -52,7 +52,7 @@ func open(op:String)->void:
 	child.persist_profile=_save.bind(visit);child.back_requested.connect(_back.bind(visit))
 	match op:
 		"jewel","fusion":child.setup(p,path,book.socket_source)
-		"quality":child.setup(p,path,book.quality_source,book.socket_source)
+		"quality":child.setup(p,path,book.quality_source,book.socket_source,book)
 		"addition":child.setup(p,path,book.addition_source)
 		_:child.setup(p,path,book)
 func _save(c:Dictionary,visit:int)->Dictionary:

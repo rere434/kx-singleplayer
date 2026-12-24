@@ -106,6 +106,8 @@ var _epoch:=0.0
 var _tile_water=preload("res://world/original_water.gd").new()
 func tile_water_status()->Dictionary:return _tile_water.status.duplicate(true)
 var _route_end:=Vector2i(-1,-1)
+var sword_flight
+func flying()->bool:return is_instance_valid(sword_flight) and sword_flight.active
 var _occupied:=false
 var _travel_key:=""
 var _arrival_domain:="" # Set only when landing, never by choosing a source gate or map pointer.
@@ -259,7 +261,7 @@ func install_tour(check)->bool:
 	_tour=true;_s=check.reader;_root=_s.root;_extra=_s.extra;_available=PackedStringArray([check.id])
 	return _install_map(check.id,check.start,"",check.raw)
 func _install_map(id:String,landing:Vector2i,domain:String,prepared:Dictionary={},commit:Callable=Callable(),prepared_reader=null,expected_local_digest:String="",keep_canonical:bool=false)->bool:
-	if _jump_active:notice.emit("跳跃中，先落地再转场。");return false
+	if _jump_active or flying():notice.emit("在空中，先落地再转场。");return false
 	if id!=FIXTURE and not _available.has(id):return false
 	var result:Dictionary=prepared
 	if result.is_empty():
@@ -577,7 +579,7 @@ func _rebuild_nodes()->void:
 	_update_view()
 
 func leader_next()->void:
-	if _jump_active:return
+	if _jump_active or flying():return
 	end_emote()
 	_avatar_index=1-_avatar_index
 	refresh_ghoststep()
@@ -629,6 +631,7 @@ func _process(delta:float)->void:
 	_ghoststep_check_elapsed+=delta
 	if _ghoststep_check_elapsed>=1.:
 		_ghoststep_check_elapsed=0.;refresh_ghoststep()
+	if flying():sword_flight.step(delta);return
 	if _jump_active:_tick_jump(delta);return
 	if emote_ms>0:
 		if _occupied or not is_instance_valid(_actor) or not str(_actor.action).begins_with("emote:") or emote_ms<=delta:end_emote()
@@ -800,7 +803,7 @@ func use_source_gate()->bool:
 	return true
 
 func can_talk_source_quest(include_singleplayer:bool=true)->bool:
-	if _jump_active:return false
+	if _jump_active or flying():return false
 	if include_singleplayer and not _tour and not _poi_npc.is_empty():
 		var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.can_talk_here():return true
 		var atlas=get_node_or_null("ExplorationHUD/NativeMapAtlas");if atlas!=null and atlas.nearby():return true
@@ -813,7 +816,7 @@ func can_talk_source_quest(include_singleplayer:bool=true)->bool:
 	return _poi_cell==_cell or _can_step(_cell,_poi_cell)
 
 func request_source_quest()->bool:
-	if _jump_active:return false
+	if _jump_active or flying():return false
 	if _tour:return false
 	var survey=get_node_or_null("SouthgateSurvey");if survey!=null and survey.talk_here():return true
 	var dispatch=find_child("ReviewedNpcDispatch",true,false)
@@ -941,12 +944,13 @@ func _draw_fixture()->void:
 	draw_string(get_theme_default_font(),Vector2(30,50),"离线练习场  /  原创测试图",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("c5d5bf"))
 
 func state()->Dictionary:
-	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"scene_objects_drawn":_cover_strips.audit.get("drawn",0),"scene_animated":_cover_strips.audit.get("animated",0),"source_effect_render":_scene_fx.audit.duplicate(true),"source_effect_placements":_m.get("object_scan",{}).get("effects",[]).size(),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
+	return {"map":_current_id,"source":_root,"supplement_root":_extra,"external":_m.get("external",false),"cell":[_cell.x,_cell.y],"position":[_feet.x,_feet.y],"portal":([_entry.x,_entry.y] if has_local_encounter() else []),"encounter_available":has_local_encounter(),"tour":_tour,"spawn":[_spawn.x,_spawn.y],"reachable":_reachable,"raw_walkable":_m.get("walkable",0),"tile_references":_ref_count,"tile_present":_ready_count,"scene_objects":_m.get("object_refs",0),"scene_objects_found":_m.get("objects_found",0),"scene_objects_drawn":_cover_strips.audit.get("drawn",0),"scene_animated":_cover_strips.audit.get("animated",0),"source_effect_render":_scene_fx.audit.duplicate(true),"source_effect_placements":_m.get("object_scan",{}).get("effects",[]).size(),"supplement_files":_m.get("supplement_count",0),"object_section_declared":_m.get("object_section_declared",-1),"source_note":_notice,"quest_cell":[_quest.x,_quest.y] if _quest.x>=0 else [],"quest_note":_quest_note,"poi_cell":[_poi_cell.x,_poi_cell.y] if _poi_cell.x>=0 else [],"known_travel_domain":_arrival_domain,"poi_domain":_poi_domain,"poi_npc_id":_poi_npc,"walk_speed":walk_speed(),"ghoststep_pct":ghoststep_pct(),"steps_left":_route.size()+(1 if _jump_active else 0),"engaged":_occupied or _jump_active,"jumping":_jump_active,"sword_flying":flying(),"avatar":_actor_keys[_avatar_index],"zoom":_zoom}
 
 
 func save_state()->Dictionary:
 	# Deliberately contains no local filesystem paths or unsaved travel target.
-	var data={"map":_current_id,"cell":[_cell.x,_cell.y],"leader":_avatar_index,"zoom":_zoom}
+	var saved:Vector2i=sword_flight.safe if flying() else _cell
+	var data={"map":_current_id,"cell":[saved.x,saved.y],"leader":_avatar_index,"zoom":_zoom}
 	if _arrival_domain!="":data["logical_arrival"]=_arrival_domain
 	return data
 

@@ -151,9 +151,9 @@ def run(args):
         raise RuntimeError("报告异常过大；不写全量数据")
     with output.open("xb") as f:
         f.write(raw)
-    print("剧情资源实查：%d/3地图地表通过；古洞→2080本机路线：%s；角色步行：%s" %
+    print("剧情资源实查：%d/3地图地表通过；古洞→2080本机路线：%s；城区双段：%s；角色步行：%s" %
           (sum(x["terrain"] == "ready" for x in result["maps"].values()),
-           result["local_story_link"]["status"], result["role_walk"]["status"]))
+           result["local_story_link"]["status"], result["local_city_link"]["status"], result["role_walk"]["status"]))
     print("新建小报告：%s（%d B）" % (output.name, len(raw)))
     return 0
 

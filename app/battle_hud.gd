@@ -195,7 +195,7 @@ func open_camera_replay():
 	if art_root=="" or modes!="assist" or cast_lock or auto_on:return
 	if not is_instance_valid(camera_replay):
 		camera_replay=preload("res://app/camera_playback.gd").new();camera_replay.name="SourceCameraReplay";add_child(camera_replay)
-	camera_replay.inspect(art_root,get_parent())
+	camera_replay.inspect(art_root,get_parent(),actions)
 func relief_available()->bool:
 	var chooser=get_node_or_null("PetReliefPicker")
 	return is_visible_in_tree() and snap.get("result","") == "" and snap.get("actor","")=="hero1" and not cast_lock and not auto_on and chooser!=null and chooser.has_method("available") and chooser.available()

@@ -62,6 +62,7 @@ func run():
 	ck(stone(q,p,w) and not q.preview(p,"mend",bad_robe).ok and not q.preview(p,"mend","420001").ok,"foreign school or unimplemented high weapon refused despite bought stone")
 	ck(inlay(s,p,"buy_drill","",w) and inlay(s,p,"open",robe,w) and inlay(s,p,"buy_gem","",w,"8001013") and inlay(s,p,"inlay",robe,w,"8001013") and inlay(s,p,"buy_drill2","",w) and inlay(s,p,"open2",robe,w) and inlay(s,p,"buy_gem","",w,"8001019") and inlay(s,p,"inlay",robe,w,"8001019",2),"two actual permitted gem effects before grade")
 	p[State.KEY].pieces[robe].wear=40
+	ck(q.preview(p,"mend",robe).code=="wear" and qt(repair,p,"normal",robe,w),"native full durability needed before improving robe")
 	var mark=State.record(p,robe).duplicate(true);var quote=q.quote(p,"mend",robe);var old=p.duplicate(true)
 	ck(quote.ok and not q.commit(p,quote.token,fail).ok and p==old,"failed upgrade writer retains stone, both gem sockets, loss and inventory")
 	quote=q.quote(p,"mend",robe)

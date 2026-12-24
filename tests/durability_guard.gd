@@ -45,8 +45,8 @@ func run():
 	ck(r.ok and r.message.contains("耐久") and mark.wear==10 and p.inventory["121000"]==2,"one default displayed point per effective ordinary victory")
 	before=p.duplicate(true);ck(not g.claim_reward(p,snapshot,true).ok and p==before,"receipt replay cannot charge twice")
 	ck(Gear.apply_stats(p,b.catalog.items,[1000,100,200])==old_stats,"nonzero wear has no hidden stat scaling")
-	p.inventory["8003013"]=1;var improve=Quality.new().setup(b.quality_source);var q=improve.quote(p,"mend","121000")
-	ck(q.ok and improve.commit(p,q.token,writer).ok and State.wear_lost(p,"121001")==10 and State.record(p,"121001").uid==mark.uid and State.record(p,"121000").is_empty() and p.inventory["121000"]==1,"actual quality transition carries raw loss and UID, ordinary twin stays pristine")
+	p.inventory["8003013"]=1;var improve=Quality.new().setup(b.quality_source);var rejected=improve.quote(p,"mend","121000");ck(rejected.code=="wear" and transaction(s,p,"normal","121000",writer),"marked copy requires paid full repair, not pristine twin");var q=improve.quote(p,"mend","121000")
+	ck(q.ok and improve.commit(p,q.token,writer).ok and State.wear_lost(p,"121001")==0 and State.record(p,"121001").uid==mark.uid and State.record(p,"121000").is_empty() and p.inventory["121000"]==1,"actual quality transition carries raw loss and UID, ordinary twin stays pristine")
 	# Zero test deliberately sets a fixture, not the host's naturally worn game.
 	p[State.KEY].pieces["121001"].wear=int(s.facts.items["121001"].max)
 	ck(Gear.apply_stats(p,b.catalog.items,[1000,100,200])==[1000,100,200] and not g.equip(p,"121001").ok,"zero entire stat bonus, cannot re-wear")

@@ -51,7 +51,6 @@ func ordinary_training(wanted:int)->bool:
 	if not ck(await play_engine(),"real ordinary battle won through actual auto actions"):return false
 	await process_frame;await process_frame
 	var after=disk().profile
-	if not ck(current.settled and after.has(Higher.KEY) and ((kind=="collect" and after[Higher.KEY].collections.size()==before[Higher.KEY].collections.size()+1) or (kind=="trial" and after[Higher.KEY].phase=="pending")),"actual distinct persisted special receipt, not button only"):return false
 	if not ck(int(after.wins)==int(before.wins)+1 and int(Yuan.status(after).data.level)==wanted and Authority.effective_status(after).rank==Authority.effective_status(before).rank,"actual ordinary victory earns next Yuan target, not a rank"):return false
 	return ck(click("返回地图"),"actual ordinary battle return")
 func enter_higher()->bool:
@@ -91,6 +90,7 @@ func fight(label:String,kind:String,accept_loss:bool=false)->bool:
 		print("ADV_SETTLE_GATE ",JSON.stringify({"result":ui.sim.result,"blocked":ui.battle_presentation_blocked(),"screen":ui.screen,"settled":current.settled,"plan_kind":current.live.kind}));return false
 	await process_frame;await process_frame
 	var after=disk().profile
+	if not ck(current.settled and after.has(Higher.KEY) and ((kind=="collect" and after[Higher.KEY].collections.size()==before[Higher.KEY].collections.size()+1) or (kind=="trial" and after[Higher.KEY].phase=="pending")),"actual distinct persisted special receipt, not button only"):return false
 	if not ck(int(after.wins)==int(before.wins) and after.gold==before.gold and after.get(GP.KEY)==before.get(GP.KEY) and not current.settle(after).ok,"actual alternate settlement gives no normal rewards or duplicate claim"):return false
 	return ck(click("返回地仙进阶") and await wait_page(),"actual return after special battle")
 func run():

@@ -1,0 +1,110 @@
+extends Window
+## Read the client's original depot skin if present. No bundled screenshot, no VIP or shared pet inventory.
+const Depot=preload("res://game/personal_item_depot.gd")
+const Terrain=preload("res://world/map_terrain_check.gd")
+var system=Depot.new()
+var terrain=Terrain.new()
+var visuals=preload("res://app/jewelry_shop_page.gd").new()
+var host_world
+var p:Dictionary
+var write:Callable
+var content:HBoxContainer
+var left:Control
+var shelf=[]
+var item_list:VBoxContainer
+var left_arrow:Button
+var right_arrow:Button
+var group:Label
+var hint:Label
+var approve:Button
+var abort:Button
+var page=0
+var selected=""
+var ticket=0
+var bg_loaded=false
+class BagButton extends Button:
+	var item_id=""
+	var context
+	func _get_drag_data(_position):
+		if disabled or context==null or not context.live():return null
+		var preview=Label.new();preview.text=text;set_drag_preview(preview)
+		return {"item":item_id,"window":context.get_instance_id()}
+class CellButton extends Button:
+	var context
+	var cell=0
+	func _can_drop_data(_position,data)->bool:
+		if context==null or not data is Dictionary or data.get("window")!=context.get_instance_id() or not context.live():return false
+		return context.system.names.has(data.get("item")) and not context.system.state(context.p).get("slots",{}).has(str(context.page*20+cell+1))
+	func _drop_data(_position,data):
+		context.stage("deposit",data.item,context.page*20+cell+1)
+func _exit_tree()->void:
+	if is_instance_valid(visuals):visuals.free()
+func close_panel()->void:
+	system.cancel();ticket=0;hide();queue_free()
+func setup(profile:Dictionary,root_:String,world,save_cb:Callable)->bool:
+	if not is_instance_valid(world) or world.state().get("source")!=root_ or not save_cb.is_valid() or not Depot.onsite(world.state(),world.can_talk_source_quest(false)):return false
+	p=profile;host_world=world;write=save_cb
+	if not system.open(root_):return false
+	name="PersonalItemDepot";title="秦老板 · 个人物品仓库";transient=true;exclusive=true;size=Vector2i(710,408);min_size=Vector2i(690,402)
+	content=HBoxContainer.new();add_child(content);content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);content.add_theme_constant_override("separation",10)
+	left=Control.new();left.custom_minimum_size=Vector2(250,371);content.add_child(left)
+	var texture
+	if system.art.get("bg_present",false):texture=system.source.texture(system.source.locate(system.art.bg_path))
+	if texture!=null:
+		var pic=TextureRect.new();pic.texture=texture;pic.mouse_filter=Control.MOUSE_FILTER_IGNORE;pic.size=texture.get_size();left.add_child(pic);left.clip_contents=true;bg_loaded=true
+	else:
+		var base=ColorRect.new();base.color=Color("#604936");base.size=Vector2(250,371);base.mouse_filter=Control.MOUSE_FILTER_IGNORE;left.add_child(base)
+	var title_=Label.new();title_.text="个人物仓";place(title_,74,10,115,24)
+	var help=Button.new();help.text="?";place(help,13,10,28,23);help.pressed.connect(func():hint.text="常规仓40格。拖背包实物到空格，或先选物品再点空格。点已占仓位可取回。存取需确认。")
+	var exit=Button.new();exit.text="×";place(exit,209,10,28,23);exit.pressed.connect(close_panel)
+	var gold_=Label.new();gold_.text="随身银两  "+str(int(p.get("gold",0)));place(gold_,23,44,201,20)
+	var prior=p.get("beginner_depot_3807",{});var bank_=Label.new();bank_.text="仓内银两  "+(str(int(prior.get("silver",0))) if prior is Dictionary and Depot.Add.number(prior.get("silver",0),0,2147483647) else "未核");place(bank_,23,68,201,20)
+	for v in [["取钱",67,91,34],["存钱",147,91,34],["常规",23,114,55],["烹饪",80,114,55],["草药",136,115,55]]:
+		var b=Button.new();b.text=v[0];b.disabled=true;b.add_theme_font_size_override("font_size",12);b.tooltip_text=("银库仍走既有新手走访窗口。" if v[0] in ["取钱","存钱"] else "常规物仓已开；专属分类未接。");place(b,v[1],v[2],v[3],21)
+	for i in 20:
+		var b=CellButton.new();b.cell=i;b.context=self;b.expand_icon=true;b.add_theme_font_size_override("font_size",11);place(b,21+(i%5)*42,145+int(i/5)*43,38,36);b.pressed.connect(cell_clicked.bind(i));shelf.append(b)
+	group=Label.new();place(group,23,320,101,26);left_arrow=Button.new();left_arrow.text="‹";right_arrow=Button.new();right_arrow.text="›";place(left_arrow,147,320,28,24);place(right_arrow,201,320,28,24)
+	left_arrow.pressed.connect(flip.bind(0));right_arrow.pressed.connect(flip.bind(1))
+	var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_child(right)
+	var name_=Label.new();name_.text="人物背包　·　已核普通饰品";right.add_child(name_)
+	var scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;right.add_child(scroll);item_list=VBoxContainer.new();scroll.add_child(item_list);item_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	hint=Label.new();hint.custom_minimum_size=Vector2(395,72);hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;right.add_child(hint)
+	var actions=HBoxContainer.new();right.add_child(actions);approve=Button.new();approve.text="确认转移";actions.add_child(approve);approve.pressed.connect(confirm_action);abort=Button.new();abort.text="取消";actions.add_child(abort);abort.pressed.connect(clear_action)
+	visuals.resolver.root_path=root_;visuals.item_text=visuals._file(["ani","ItemMinIcon.Ani"],8388608,true)
+	close_requested.connect(close_panel);terrain.begin(world._s,"centercity03");rebuild();popup_centered();set_process(true)
+	return true
+func place(c:Control,x:int,y:int,w:int,h:int)->void:
+	left.add_child(c);c.position=Vector2(x,y);c.size=Vector2(w,h)
+func _process(_delta:float)->void:
+	if terrain.phase=="checking":terrain.step(6,3000);if terrain.phase!="checking":rebuild()
+func live()->bool:
+	return is_instance_valid(host_world) and not host_world.is_queued_for_deletion() and host_world.state().get("source")==system.root and terrain.phase=="ready" and terrain.unchanged() and Depot.onsite(host_world.state(),host_world.can_talk_source_quest(false))
+func flip(to:int)->void:
+	page=clampi(to,0,1);clear_action()
+func clear_action()->void:
+	system.cancel();ticket=0;selected="";rebuild()
+func rebuild()->void:
+	if not is_instance_valid(group):return
+	for child in item_list.get_children():item_list.remove_child(child);child.queue_free()
+	var st=Depot.state(p);var records=st.get("slots",{})
+	var can=live() and not st.is_empty();group.text="%d/40　%d/2"%[records.size(),page+1];left_arrow.disabled=page==0;right_arrow.disabled=page==1
+	for i in 20:
+		var n=page*20+i+1;var row=records.get(str(n),{});var b=shelf[i];b.disabled=not can;b.icon=null
+		b.text=str(n);b.tooltip_text="第%d格 · 空"%n
+		if not row.is_empty():
+			var id=str(row.id);b.icon=visuals.icon(id);b.text=("" if b.icon!=null else str(n)+"·件");b.tooltip_text="%s · UID %d · 磨损 %d"%[system.names.get(id,id),int(row.mark.uid),int(row.mark.wear)]
+	for id in system.options(p):
+		var b=BagButton.new();b.context=self;b.item_id=id;b.text="%s　×%d　[%s]"%[system.names[id],int(p.inventory[id]),id];b.icon=visuals.icon(id);b.expand_icon=true;b.disabled=not can;b.custom_minimum_size.y=32;item_list.add_child(b);b.pressed.connect(choose.bind(id))
+	approve.disabled=ticket==0;abort.disabled=ticket==0 and selected==""
+	if not can:hint.text=terrain.why if terrain.phase=="failed" else ("原地表正在逐块核验…" if terrain.phase=="checking" else "实际NPC、图域、人物或仓位记录不符，不可存取。")
+	else:hint.text="请选择实物再点空格，或拖进仓位；取回点仓内物。扩容未核，不收费。"+("" if bg_loaded else " 本机缺原仓库底图；按原GUI坐标显示。")
+func choose(id:String)->void:
+	system.cancel();ticket=0;selected=id;rebuild();hint.text="已选 "+system.names[id]+"，请点一个空格。"
+func cell_clicked(i:int)->void:
+	var n=page*20+i+1;var row=Depot.state(p).get("slots",{}).get(str(n),{})
+	if not row.is_empty():stage("withdraw",row.id,n)
+	elif selected!="":stage("deposit",selected,n)
+func stage(op:String,id:String,n:int)->void:
+	var q=system.quote(p,op,id,n,live);ticket=int(q.get("token",0));rebuild();hint.text=q.message+(" 点击确认才会写存档。" if q.ok else "")
+func confirm_action()->void:
+	var res=system.commit(p,ticket,live,write);ticket=0;selected="";rebuild();hint.text=res.message

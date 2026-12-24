@@ -6,6 +6,7 @@ const MAX_KEYS=4096
 var root_path:=""
 var entries={}
 var skill_links={}
+var ranked_skill_links={}
 var error:=""
 static func bad(why:String)->Dictionary:return {"ok":false,"why":why}
 static func _relative(raw:String)->bool:
@@ -15,7 +16,7 @@ static func _relative(raw:String)->bool:
 		if not (n>=48 and n<=57 or n>=65 and n<=90 or n>=97 and n<=122 or n in [40,41,45,46,95]):return false
 	return not p[1].begins_with(".")
 func open(path:String)->Dictionary:
-	root_path=path;entries={};skill_links={};error=""
+	root_path=path;entries={};skill_links={};ranked_skill_links={};error=""
 	var route=LocalPath.file(path,"ini/CameraTrack.ini")
 	var h=FileAccess.open(route,FileAccess.READ) if route!="" else null
 	if not h or h.get_length()>262144:error="缺原镜头路线表或超限。";return bad(error)
@@ -29,13 +30,29 @@ func open(path:String)->Dictionary:
 	var spells=LocalPath.file(path,"ini/sdb_tsv/MagicType.tsv");h=FileAccess.open(spells,FileAccess.READ) if spells!="" else null
 	if h and h.get_length()<=16777216:
 		var header=h.get_line().trim_prefix("\ufeff").strip_edges().split("\t",true)
-		var id=header.find("idType");var level=header.find("uLevel");var first=header.find("strCameraTrack_0");var hit=header.find("strCameraTrack_2")
-		if mini(mini(id,level),mini(first,hit))>=0:
+		var required=["idType","uLevel","strCameraTrack_0","strCameraTrack_1","strCameraTrack_2","strCameraTrack_3"]
+		if required.all(func(k):return header.count(k)==1):
+			var cols=required.map(func(k):return header.find(k));var seen={};var tok=RegEx.new();tok.compile("^[A-Za-z0-9_-]{1,64}$")
 			while h.get_position()<h.get_length():
-				var row=h.get_line().strip_edges().split("\t",true)
-				if row.size()<=maxi(maxi(id,level),maxi(first,hit)) or row[id]!="100003" or row[level]!="1":continue
-				if skill_links.has(row[id]):skill_links[row[id]]=[];continue
-				skill_links[row[id]]=[row[first],row[hit]]
+				var line=h.get_line()
+				if line.length()>32768:ranked_skill_links.clear();skill_links.clear();break
+				var row=line.strip_edges().split("\t",true)
+				if row.size()!=header.size():continue
+				var id_=row[cols[0]];var grade_=row[cols[1]]
+				if not id_.is_valid_int() or id_!=str(int(id_)) or int(id_)<1 or id_.length()>10 or not grade_.is_valid_int() or str(int(grade_))!=grade_ or int(grade_)<1 or int(grade_)>12:continue
+				var key=id_+":"+grade_
+				if seen.has(key):ranked_skill_links.erase(key);continue
+				seen[key]=true
+				var links=[]
+				for c in cols.slice(2):
+					var value=str(row[c])
+					if value in ["NULL","0",""]:links.append("")
+					elif tok.search(value)!=null:links.append(value)
+					else:links.append(null)
+				if links.has(null):continue
+				ranked_skill_links[key]=links
+			var sword=ranked_skill_links.get("100003:1",[])
+			if sword.size()==4:skill_links["100003"]=[sword[0],sword[2]]
 	return {"ok":true}
 ## Bounded audit of only the EC paths directly referenced by the supplied local camera table.
 ## A duplicate route is not active merely because both filenames exist.
@@ -55,14 +72,91 @@ func audit_routes()->Dictionary:
 		if decode(f.get_buffer(f.get_length())).ok:good+=1
 		else:invalid.append(rel)
 	return {"route_keys":entries.size(),"unique":unique,"ambiguous":ambiguous,"paths":paths.size(),"valid":good,"missing":missing,"invalid":invalid}
+# Strict per-rank MagicType camera links, all four actual source columns.
+# No lower-rank fallback or automatic choice between variant 1 and 2.
+func skill_route(id:String,grade:int,phase:int,variant:int)->Dictionary:
+	if grade<1 or grade>12 or phase<0 or phase>3 or variant not in [1,2]:return bad("原阶/阶段/分支不合法。")
+	var links=ranked_skill_links.get(id+":"+str(grade),[])
+	if links.size()!=4:return bad("本阶没有唯一原MagicType镜头行，不借其他阶。")
+	var name_=str(links[phase])
+	if name_.is_empty():return bad("本阶该原镜头列为空。")
+	var r=lookup(name_,variant)
+	if not r.ok:return r
+	r.merge({"route":name_,"skill_id":id,"rank":grade,"source_phase":phase,"source_field":"strCameraTrack_"+str(phase),"source_variant":variant},true)
+	return r
+
+func skill_choices(actions:Array)->Array:
+	var out=[];var seen={}
+	# Actions are the current real BattleSim list, not the whole MagicType
+	# table. Require explicit rank when present; no invented other rank.
+	for a in actions:
+		if not a is Dictionary or not a.get("id") is String or not a.has("rank"):continue
+		var id_=str(a.id);var rank_=a.rank
+		if not typeof(rank_) in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(rank_)) or float(rank_)!=floor(float(rank_)) or int(rank_)<1 or int(rank_)>12:continue
+		var key=id_+":"+str(int(rank_))
+		if seen.has(key):continue
+		seen[key]=true
+		var links=ranked_skill_links.get(key,[])
+		if links.size()!=4:continue
+		for phase in range(4):
+			var route=str(links[phase])
+			if route.is_empty():continue
+			for branch in [1,2]:
+				if not entries.has(route+":"+str(branch)):continue
+				var r=skill_route(id_,int(rank_),phase,branch)
+				out.append({"id":id_,"rank":int(rank_),"name":str(a.get("name",id_)).left(32),"source_phase":phase,"source_variant":branch,"route":route,"ok":r.ok,"path":str(r.get("path","")),"why":str(r.get("why","")),"castable_now":a.get("enabled",false)==true})
+	return out
+
+# Catalog source-only coverage. Callers provide independently admitted exact
+# ranks; this is not a declaration either of learned status or valid casting.
+func audit_skill_routes(admitted:Array)->Dictionary:
+	var phases=0;var nulls=0;var rows=0;var missing_rows=[];var unique=0;var ambiguous=0;var missing=0;var paths={};var checked={}
+	for key in admitted:
+		var links=ranked_skill_links.get(key,[])
+		if links.size()!=4:missing_rows.append(key);continue
+		rows+=1
+		for phase in range(4):
+			var route=str(links[phase])
+			if route.is_empty():nulls+=1;continue
+			phases+=1
+			for branch in [1,2]:
+				var candidates=entries.get(route+":"+str(branch),[])
+				if candidates.is_empty():missing+=1;continue
+				if candidates.size()!=1:ambiguous+=1;continue
+				var track_key=route+":"+str(branch)
+				if not checked.has(track_key):checked[track_key]=lookup(route,branch)
+				var r=checked[track_key]
+				if r.ok:unique+=1;paths[r.path]=true
+				else:missing+=1
+	return {"input_ranks":admitted.size(),"exact_rows":rows,"unverified_rows":missing_rows,"non_null_phase_refs":phases,"null_phase_refs":nulls,"ready_variant_refs":unique,"ambiguous_variant_refs":ambiguous,"missing_variant_refs":missing,"unique_paths":paths.keys()}
+
+# Individual named original EC files can be inspected independently even
+# when a source route has several possible files. This never makes the
+# selected file the active variant of an ambiguous skill.
+func raw_files()->Array:
+	var paths={}
+	for row in entries.values():
+		for rel in row:paths[rel]=true
+	var out=paths.keys();out.sort();return out
+
+func raw_file(rel:String)->Dictionary:
+	if not _relative(rel) or rel not in raw_files():return bad("原路线表没有这个明确EC文件；不扫描或借不相关文件。")
+	var r=_read_path(rel)
+	if r.ok:r.source_raw_file=true
+	return r
+
+func _read_path(rel:String)->Dictionary:
+	if not _relative(rel):return bad("不合规原EC路径。")
+	var p=LocalPath.file(root_path,rel);var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
+	if not f or f.get_length()<36 or f.get_length()>4+32*MAX_KEYS:return bad("缺原轨道或字节数不符："+rel)
+	var raw=f.get_buffer(f.get_length());var result=decode(raw)
+	if result.ok:result["path"]=rel
+	return result
+
 func lookup(key:String,variant:int)->Dictionary:
 	var paths=entries.get(key+":"+str(variant),[])
 	if paths.size()!=1:return bad("原表没有唯一的镜头路径；不猜同名候选。")
-	var p=LocalPath.file(root_path,paths[0]);var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
-	if not f or f.get_length()<36 or f.get_length()>4+32*MAX_KEYS:return bad("缺原轨道或字节数不符："+str(paths[0]))
-	var raw=f.get_buffer(f.get_length());var result=decode(raw)
-	if result.ok:result["path"]=str(paths[0])
-	return result
+	return _read_path(str(paths[0]))
 static func decode(data:PackedByteArray)->Dictionary:
 	if data.size()<36:return bad("原轨道太短。")
 	var count=data.decode_u32(0)

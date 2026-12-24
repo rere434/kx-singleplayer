@@ -39,8 +39,8 @@ func label_at(parent:Control,s:String,x,y,w,h,fs:=13)->Label:
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;return l
 func btn_at(parent:Control,s:String,cb:Callable,x,y,w,h)->Button:
 	var b=art.action(parent,s,cb);art.pos(b,x,y,w,h);return b
-func setup(p:Dictionary,source:String,facts,shared_socket=null)->void:
-	name="QualitySmith";profile=p;system.setup(facts,shared_socket)
+func setup(p:Dictionary,source:String,facts,shared_socket=null,live_book=null)->void:
+	name="QualitySmith";profile=p;system.setup(facts,shared_socket,live_book)
 	art.resolver.root_path=source
 	art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
 	size_flags_vertical=SIZE_EXPAND_FILL;size_flags_horizontal=SIZE_EXPAND_FILL
@@ -114,7 +114,7 @@ func refresh():
 	if target!="":
 		detail.text="%s：%s　→　%s：%s\n%s"%[f.label(chosen),f.statline(chosen),f.label(target),f.statline(target),ready.message]
 	elif chosen!="":detail.text=f.label(chosen)+"：本机没有此物的下一档品质。"
-	else:detail.text="同等级升一品，不会升装备等级。普通饰品、防具和白品武器可到对应货架购买；主手需已佩戴且有原品质/身份/动作依据。白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
+	else:detail.text="耐久修满后同等级升一品，不会升装备等级。普通饰品、防具和白品武器可到对应货架购买；主手需已佩戴且有原品质/身份/动作依据。白碧石本机价由设置决定。" if not f.edges.is_empty() else "改良关闭："+f.error
 func request(op:String):
 	if token!=0 or (onsite and op!="mend"):return
 	var q=system.quote(profile,"blood_mend" if op=="mend" and blood else op,chosen)

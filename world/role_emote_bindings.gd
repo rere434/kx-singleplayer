@@ -1,6 +1,8 @@
 extends Control
 const Model=preload("res://game/role_emote_shortcuts.gd")
 const Art=preload("res://app/breeder_art.gd")
+const Pet=preload("res://game/individual_stroll_shortcut.gd")
+const PET_OPTION=10000 # picker-only tag, never stored as an original action ID
 var hud;var host;var w;var launch
 var win=PanelContainer.new();var bar=HBoxContainer.new();var choice=OptionButton.new();var advice=Label.new();var apply=Button.new();var undo=Button.new();var reset=Button.new();var cancel=Button.new()
 var n=1;var slot_icons={};var buttons={};var pending={};var origin="";var busy=false
@@ -38,6 +40,9 @@ func fill():
 		choice.add_item(r.label if proof.ok else r.label+" · 不可用",r.code)
 		choice.set_item_disabled(choice.item_count-1,not proof.ok)
 		choice.set_item_tooltip(choice.item_count-1,r.label+" · "+(proof.src if proof.ok else proof.why))
+	var pet=Pet.current(host,hud.get_node_or_null("StrollControl"))
+	choice.add_item(("遛宠："+pet.name+" · "+pet.ref.id) if pet.ok else "遛宠 · 先放出指定个体",PET_OPTION);choice.set_item_disabled(choice.item_count-1,not pet.ok)
+	choice.set_item_metadata(choice.item_count-1,pet.get("ref",{}).duplicate(true))
 	for i in choice.item_count:
 		if not choice.is_item_disabled(i):choice.select(i);return
 	choice.select(-1)
@@ -48,6 +53,10 @@ func select(slot:int):
 func label_for(s:Dictionary,i:int)->String:
 	if Model.reserved(host.profile,i):return "蜀山御剑飞行原位（保留）"
 	if not s.has(str(i)):return "默认 · "+str(hud.bottom[i-1][2].text)
+	if s[str(i)] is Dictionary:
+		var ref=s[str(i)];var pet=host.profile.get("pets",{}).get(ref.id,{})
+		var known=pet is Dictionary and pet.get("birth6",{}).get("uid")==ref.uid
+		return "遛宠·"+(str(pet.get("name",ref.id)) if known else ref.id+"（未随身）")
 	var code=int(s[str(i)]);return str(w.emote_catalog.by_code.get(code,{}).get("label","缺原表 #"+str(code)))
 func mark_keys():
 	var d=Model.state(host.profile)
@@ -67,13 +76,20 @@ func redraw_state():
 func act(kind:String):
 	if not win.visible or busy or host.screen!="world" or host.world_view!=w or origin!=host.source or host.training or host.block_save:return
 	var code=0 if kind=="clear" else (-1 if kind=="reset" else choice.get_selected_id())
-	if kind=="bind":
+	var pet_slot=kind=="bind" and code==PET_OPTION
+	if pet_slot:
+		var ref=choice.get_item_metadata(choice.selected)
+		if not ref is Dictionary:return
+		var proof=Pet.resolve(host,hud.get_node_or_null("StrollControl"),ref,true)
+		if not proof.ok:pending.clear();redraw_state();advice.text=proof.why;return
+		code=ref
+	elif kind=="bind":
 		var proof=w.emote_catalog.proof(w,code)
 		if not proof.ok:pending.clear();redraw_state();advice.text=proof.why;return
 	var q=Model.propose(host.profile,n,code)
 	if not q.ok:pending.clear();redraw_state();advice.text=q.message;return
 	if pending.get("kind")!=kind or pending.get("slot")!=n or pending.get("code")!=code:
-		pending={"kind":kind,"slot":n,"code":code,"sha":host._wild_slot_sha(),"owner":Model.owner(host.profile),"body":str(w._actor.unit_id),"text":"全部八格恢复默认" if kind=="reset" else ("F%d → %s"%[n,("恢复原菜单" if code==0 else w.emote_catalog.by_code[code].label)])};redraw_state();return
+		pending={"kind":kind,"slot":n,"code":code,"sha":host._wild_slot_sha(),"owner":Model.owner(host.profile),"body":str(w._actor.unit_id),"text":"全部八格恢复默认" if kind=="reset" else ("F%d → %s"%[n,("遛宠 "+str(code.id) if pet_slot else ("恢复原菜单" if code==0 else w.emote_catalog.by_code[code].label))])};redraw_state();return
 	if pending.sha=="" or pending.sha!=host._wild_slot_sha() or pending.sha!=host.slot_revision or pending.owner!=Model.owner(host.profile) or pending.body!=str(w._actor.unit_id):
 		pending.clear();redraw_state();advice.text="角色或存档已改变，没有写入；请重新选择。";return
 	busy=true;host.capture_world();var r=host._commit_mode_candidate(q.candidate,"world",origin);busy=false
@@ -88,6 +104,9 @@ func consume(e:InputEventKey)->bool:
 	var i=int(e.keycode)-int(KEY_F1)+1;var d=Model.state(host.profile)
 	if not d.ok:hud._notice("动作键记录损坏；未调用其他功能。");return true
 	if not d.slots.has(str(i)):return false
-	var r=w.do_emote(int(d.slots[str(i)]))
+	var target=d.slots[str(i)]
+	if target is Dictionary:
+		var p=Pet.fire(host,hud.get_node_or_null("StrollControl"),target);hud._notice(p.why);return true
+	var r=w.do_emote(int(target))
 	if not r.ok:hud._notice(r.why)
 	return true

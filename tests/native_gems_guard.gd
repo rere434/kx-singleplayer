@@ -103,8 +103,8 @@ func run():
 		ck(step.ok and stone.commit(p,step.token,writer).ok,"actual +1 material operation "+op)
 	ck(State.record(p,wrist).rank==1 and State.record(p,wrist).socket.gem2=="8001018" and State.wear_lost(p,wrist)==10 and State.record(p,wrist).uid==uid,"actual +1 on two-hole marked item preserves both socket and durability")
 	p.inventory["8003013"]=1
-	var improve=Quality.new().setup(b.quality_source);var transfer=improve.quote(p,"mend",wrist)
-	ck(transfer.ok and improve.commit(p,transfer.token,writer).ok and State.record(p,"121001").uid==uid and State.record(p,"121001").rank==1 and State.record(p,"121001").socket.gem=="8001021" and State.record(p,"121001").socket.gem2=="8001018" and State.wear_lost(p,"121001")==10 and p.inventory[wrist]==1,"actual two-gem wear marker survives grade without copying twin")
+	var improve=Quality.new().setup(b.quality_source);var repair=preload("res://game/durability_smith.gd").new();var refused=improve.quote(p,"mend",wrist);var prepared=repair.setup(external);var rp=repair.quote(p,"normal",wrist);ck(refused.code=="wear" and prepared and rp.ok and repair.commit(p,rp.token,writer).ok,"pay for full repair on exact two-gem UID");var transfer=improve.quote(p,"mend",wrist)
+	ck(transfer.ok and improve.commit(p,transfer.token,writer).ok and State.record(p,"121001").uid==uid and State.record(p,"121001").rank==1 and State.record(p,"121001").socket.gem=="8001021" and State.record(p,"121001").socket.gem2=="8001018" and State.wear_lost(p,"121001")==0 and p.inventory[wrist]==1,"actual two-gem wear marker survives grade without copying twin")
 	var corrupt=p.duplicate(true);corrupt[State.KEY].pieces["121001"].socket.erase("gem2");ck(State.inspect(corrupt).is_empty(),"invalid 2nd-hole record refused")
 	q=s.quote(p,"buy_gem","", "8001016");before=p.duplicate(true);var path=src.path_join("ini/sdb_tsv/ItemType.tsv");var raw=FileAccess.get_file_as_bytes(path);var changed=raw.duplicate();changed.append_array("\n8001016\tbad\n".to_utf8_buffer());put(path,changed)
 	ck(q.ok and not s.commit(p,q.token,writer).ok and p==before,"stale source refuses same receipt");ck(not s.setup(src),"duplicate source invalid")

@@ -1,5 +1,10 @@
 extends "res://tests/main_hand_quality_guard.gd"
 const Add=preload("res://game/addition_smith.gd")
+func has_normal_ranks(row:Dictionary)->bool:
+	var bonus=row.get("bonus",{})
+	for rank in range(1,13):
+		if not bonus.has(str(rank)):return false
+	return true
 func add(s,p,id:String,w:Callable)->bool:
 	return repair(s,p,"buy","",w) and repair(s,p,"open","",w) and repair(s,p,"add",id,w)
 func run():
@@ -19,7 +24,7 @@ func run():
 		var good=true
 		for k in 5:
 			var row=source.row(str(int(id)+k))
-			if row.get("stat")!="atk" or row.get("kind")!="weapon" or row.get("bonus",{}).size()!=12 or row.quality_rank!=k:good=false;break
+			if row.get("stat")!="atk" or row.get("kind")!="weapon" or not has_normal_ranks(row) or row.quality_rank!=k:good=false;break
 		ck(good,"original weapon all verified low-rank shapes "+id)
 	ck(missing==7 and supports==49,"exact excluded 7 dagger families")
 	for id in source.armor.rows:
@@ -27,7 +32,7 @@ func run():
 		var stat=source.armor.rows[id].stat;var good=true
 		for k in 5:
 			var row=source.row(str(int(id)+k))
-			if row.get("stat")!=stat or row.get("kind")!="armor" or row.get("bonus",{}).size()!=12 or row.quality_rank!=k:good=false;break
+			if row.get("stat")!=stat or row.get("kind")!="armor" or not has_normal_ranks(row) or row.quality_rank!=k:good=false;break
 		ck(good,"original one actual defense or agility per armor family "+id)
 	var shura="431000";var grade="431001";var dst="431011";var robe="133000";var belt="161000";var shoes="181000"
 	ck(source.row(shura).bonus["1"]==[4,4] and source.row(shura).bonus["2"]==[9,8] and source.row(shura).bonus["3"]==[14,12] and source.row("131000").bonus["1"]==[5,3] and source.row("131000").bonus["2"]==[12,7] and source.row("131000").bonus["3"]==[18,10],"actual original low addition attack and defense numbers")
@@ -69,7 +74,7 @@ func run():
 	var armor_base= b.armor.stats(whole,naked.def,naked.spd)
 	ck(after.def==b.armor.stats(p,naked.def,naked.spd,source)[0] and after.def>undef.def and after.spd>undef.spd and b.armor.stats(p,naked.def,naked.spd,source)[1]>b.armor.stats(p,naked.def,naked.spd)[1] and bp>0 and bf>0 and sp[1]>0 and armor_base[0]==naked.def,"actual pooled defense percent and fixed agility source")
 	ck(add(a,p,shura,w) and add(a,p,shura,w) and State.record(p,shura).rank==2 and State.record(p,shura).socket.holes==2,"actual +1→+2 retains other equipment state")
-	p[State.KEY].pieces[shura].wear=20;var mark=State.record(p,shura).duplicate(true)
+	p[State.KEY].pieces[shura].wear=20;ck(q.preview(p,"mend",shura).code=="wear" and repair(r,p,"normal",shura,w),"same physical +2 weapon requires normal repair before change of grade");var mark=State.record(p,shura).duplicate(true)
 	ck(stone(q,p,w) and mend(q,p,shura,w) and State.record(p,grade)==mark and School.hand(p)==grade,"grade migration of same +2/two holes/wear")
 	ck(act(svc,p,"train",w) and f.quote(p,grade).ok,"actual same class training required at next level")
 	var offer=f.quote(p,grade);before=p.duplicate(true)

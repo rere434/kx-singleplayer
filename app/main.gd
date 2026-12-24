@@ -632,6 +632,11 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.show_story_if_routed(logical_id,npc_id,source_cell):return
+	if logical_id=="1000" and npc_id=="914" and source_cell==Vector2i(301,266) and preload("res://game/personal_item_depot.gd").onsite(world_view.state(),world_view.can_talk_source_quest(false)):
+		if is_instance_valid(world_view.get_node_or_null("PersonalItemDepot")):return
+		var depot=preload("res://app/personal_item_depot.gd").new();depot.visible=false;world_view.add_child(depot)
+		if depot.setup(profile,source,world_view,_commit_world_shop.bind(world_view,profile,source,SLOT)):return
+		depot.queue_free()
 	var logic_script=load("res://game/source_quest.gd");var page_script=load("res://app/source_quest_page.gd")
 	if logic_script==null or page_script==null:tell("原任务资料页不可用。");return
 	if local_quest_index==null or local_quest_root!=source:
@@ -1142,7 +1147,7 @@ func _wild_slot_current()->bool:
 	return preload("res://quests/bamboo_trial/trial.gd").same_data(raw.profile,expected)
 func enter_battle(as_quest:bool=false)->void:
 	if xp_source_mismatch and not training:tell("原经验表与此档不符，未保存。");return
-	if screen=="world" and is_instance_valid(world_view) and world_view.is_jumping():tell("跳跃中，请落地后再进入斗法。");return
+	if screen=="world" and is_instance_valid(world_view) and (world_view.is_jumping() or world_view.flying()):tell("在空中，请落地后再进入斗法。");return
 	if sim==null or screen!="world" or not is_instance_valid(world_view):return
 	if not training and screen=="world" and is_instance_valid(world_view) and world_view.has_method("has_local_encounter") and not world_view.has_local_encounter():
 		tell("此图只作原地形游览；没有已配置的普通遭遇。");return
@@ -1863,7 +1868,7 @@ func quality_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("quality");header_tag.text="装备品质改良"
 	var pg=preload("res://app/quality_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
-	pg.persist_profile=_commit_mode_candidate.bind("quality",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.quality_source,book.socket_source)
+	pg.persist_profile=_commit_mode_candidate.bind("quality",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.quality_source,book.socket_source,book)
 
 func equipment_forge_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty():return

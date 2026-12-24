@@ -3,6 +3,7 @@ extends Node
 ## Checking a record does not accept it, create a token, set a server flag or pay.
 const H=preload("res://quests/handoff/contract.gd")
 const Link=preload("res://quests/local_routes/desert_story_link.gd")
+const City=preload("res://quests/local_routes/city_story_link.gd")
 const Maps=preload("res://world/map_labels.gd")
 const Robber=preload("res://quests/dialogue/robber.gd")
 const CFG="res://rules/local_npc_dispatch.json"
@@ -82,6 +83,8 @@ func _read(id:String,source:String,extra:String,allowed:Array,step:int,prior_ids
 				var pt=Vector2i(n.cell[0],n.cell[1])
 				if pt not in goals[n.map]:goals[n.map].append(pt)
 		link=Link.new();link.prepare(source,extra,admitted,goals,q.checks)
+	elif q.readiness().ok and id in City.IDS:
+		link=City.new();link.prepare(source,extra,admitted,q.checks)
 	var prev=str(q.plan.get("previous",""))
 	var robber=null
 	if prev=="3603" and prev in prior_ids:
@@ -183,11 +186,17 @@ func open()->void:
 func _state()->Dictionary:
 	var c=_loaded()
 	return {} if c==null else c.status(app.profile,_previous)
+func needs_bridge(w:Dictionary,target:String)->bool:
+	return (selected in Link.IDS and Link.needs(w,target)) or (selected in City.IDS and City.needs(w,target))
+func city_ready(fresh:bool=false)->bool:
+	if selected not in City.IDS:return true
+	var bridge=links.get(selected)
+	return bridge!=null and bridge.ready and (not fresh or bridge.fresh())
 func refresh()->void:
 	if not alive() or not is_instance_valid(win):return
 	nav.disabled=true;act.disabled=true;act.text="现场确认";nav.text="走到目标";bag.text="空"
 	if reading!="" or requested!="":
-		body.text="正在核对原任务行、起终原NPC、两图原地表及真实前序。";terms.text="尚未写档。";hint.text="只在打开选中记录后解码所需原地图。";return
+		body.text="正在核对原任务行、起终原NPC、实际所需地图原地表及真实前序。";terms.text="尚未写档。";hint.text="只在打开选中记录后解码所需原地图。";return
 	var c=_loaded()
 	if c==null:body.text="请选择原任务。";terms.text="未领取。";hint.text="";return
 	var rd=c.readiness();var s=_state();var f=c.facts
@@ -212,13 +221,21 @@ func refresh()->void:
 	if s.phase==0 and c.plan.get("local_entry_predecessor",false) and c.policy.entry_policy=="local_entry":terms.text+="\n本机独立开章，不写原前置3546或4979旗标。"
 	var blocked=str(s.get("blocked",""))
 	if blocked!="":hint.text=blocked;return
-	var bridge=links.get(selected);var local_link=selected in Link.IDS and Link.needs(w,n.map)
+	var bridge=links.get(selected);var local_link=needs_bridge(w,n.map);var route_hint=""
+	if not city_ready():
+		var reason=bridge.why if bridge!=null else "三图本机城区行旅尚未验证。"
+		body.text+="\n城区路线尚不齐："+reason+"\n不新受领，已有任务袋保持原样。"
+		hint.text=message if message!="" else reason
+		return
 	if local_link:
 		var choice=bridge.decision(world,n.map) if bridge!=null else {"mode":"blocked","ok":false,"reason":"本机剧情行旅未通过。"}
 		nav.text={"walk":"走到本机剧情行旅站","cross":"确认本机剧情行旅","via_cave":"先到古洞正常入口"}.get(choice.mode,"原域路线未核")
 		nav.disabled=not choice.ok
-		body.text+="\n古洞10089 ↔ 西栖潭2080：原域锚点编号不互指；本机行旅不假称原服R门。"
-		if not choice.ok:body.text+="\n"+choice.get("reason","目标入口不允许。")
+		body.text+=("\n古洞10089 ↔ 西栖潭2080 ↔ 仙隐城1000：双段本机城区行旅，非原服R门，城市9000不替代1000。" if selected in City.IDS else "\n古洞10089 ↔ 西栖潭2080：原域锚点编号不互指；本机行旅不假称原服R门。")
+		if choice.ok:
+			route_hint="先在真实地面走到确认站，再重新打开此任务。" if choice.mode=="walk" else ("当前原域不明，需先回唯一古洞正常入图。" if choice.mode=="via_cave" else "已到站，确认这一段本机行旅；到达后仍须现场NPC。")
+			if choice.has("target"):body.text+="\n下一程原域 "+str(choice.target)+" / "+str(choice.to)+"。"
+		else:route_hint=str(choice.get("reason","目标入口不允许。"));body.text+="\n"+route_hint
 	elif w.map!=s.target.physical:
 		nav.text="前往目标图";nav.disabled=not app.journey.can_enter(s.target.physical) or w.steps_left!=0 or w.engaged
 	elif c._map_matches(w,s.target):
@@ -226,14 +243,15 @@ func refresh()->void:
 	else:body.text+="\n此地形被不同原逻辑域共用。当前进图域未核；须经可证原转场进入指定域，不能按相同地景猜。"
 	act.text="使用任务物品" if s.step_kind=="use" else ("当面受领" if s.phase==0 else "交付并结算")
 	act.disabled=(s.step_kind!="use" and contact_phase!=s.phase) or not c._here(world,s.target)
-	hint.text=message if message!="" else ("走到原目标格停下，再打开本页右键空物件或按使用；原目标不是NPC。" if s.step_kind=="use" else "先走到当前原NPC并按F；原任务旗标不执行，仅本机确认与收据。")
+	hint.text=message if message!="" else (route_hint if route_hint!="" else ("走到原目标格停下，再打开本页右键空物件或按使用；原目标不是NPC。" if s.step_kind=="use" else "先走到当前原NPC并按F；原任务旗标不执行，仅本机确认与收据。"))
 func go()->void:
 	if not alive() or not is_instance_valid(win) or not win.visible or nav.disabled:return
 	var c=_loaded();var s=_state()
 	if not s.get("ok",false) or s.get("done",true) or s.has("blocked") or not c.fresh() or not _pre_fresh(c):message="原资料、规则或前序已经变化，未移动。";refresh();return
+	if not city_ready(true):message="三图本机城区来源或规则已变化，未移动/受领；请重开任务核验。";refresh();return
 	var w=world.state();var dest=s.target.physical
 	contact_phase=-1;routing=""
-	if selected in Link.IDS and Link.needs(w,s.target.npc.map):
+	if needs_bridge(w,s.target.npc.map):
 		var bridge=links.get(selected)
 		if bridge==null or not bridge.fresh():message="原本机行旅来源/配置变化，未移动。";refresh();return
 		var choice=bridge.decision(world,s.target.npc.map)
@@ -245,7 +263,7 @@ func go()->void:
 			return
 		if choice.mode in ["cross","via_cave"]:
 			transition={"id":selected,"from":w.map,"cell":w.cell.duplicate(),"to":choice.to,"source":app.source,"slot":app.SLOT,"local_link":choice.mode,"domain":s.target.npc.map,"phase":s.phase}
-			selector.dialog_text="本机剧情行旅（非原服传送）："+("先选择唯一原古洞，再由原锚附近站位进入2080。" if choice.mode=="via_cave" else "已实际步行到站。确认进入目标原逻辑域；不受领/不交付/不发奖励。")
+			selector.dialog_text="本机剧情行旅（非原服传送）："+("先选择唯一原古洞，再按任务的本机中转路线继续。" if choice.mode=="via_cave" else "已实际步行到站。确认本段进入原域 "+str(choice.get("target",""))+" / "+str(choice.to)+"；不受领/不交付/不发奖励。")
 			selector.popup_centered(Vector2i(480,180));return
 		return
 	if w.map!=dest:
@@ -276,13 +294,14 @@ func pending_at()->bool:
 	var c=_loaded();var s=_state()
 	return c!=null and s.get("ok",false) and not s.done and not s.has("blocked") and c._here(world,s.target)
 func from_here(domain:String,npc:String,cell:Vector2i)->bool:
-	if not pending_at():return false
+	if not pending_at() or not city_ready(true):return false
 	var c=_loaded()
 	if not _pre_fresh(c) or not c.contact(app.profile,world,domain,npc,cell,_previous):return false
 	contact_phase=int(_state().phase);routing="";message="";refresh();_show();return true
 func commit()->void:
 	if not alive() or not win.visible or act.disabled:return
 	var c=_loaded()
+	if not city_ready(true):message="三图城区路线源变化，保持现有任务袋；未受领/交付。";refresh();return
 	if not _pre_fresh(c):message="前置原资料变化，收据保留但不推进。";refresh();return
 	var r=c.use_at_point(app.profile,world,_previous,journal.depot_writer) if _state().get("step_kind","")=="use" else c.confirm(app.profile,world,contact_phase,_previous,journal.depot_writer)
 	if r.ok:

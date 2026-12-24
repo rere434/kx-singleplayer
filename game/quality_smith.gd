@@ -12,6 +12,10 @@ const School=preload("res://game/school_weapon.gd")
 const BASE="res://rules/quality_policy.json"
 const LOCAL="user://equipment_quality.local.json"
 const BloodLedger=preload("res://game/equipment_attach_smith.gd")
+const XP=preload("res://game/experience_progression.gd")
+const Breeder=preload("res://game/breeder_policy.gd")
+const Yuan=preload("res://game/yuan_ying.gd")
+var book
 var socket_proof
 var rng=RandomNumberGenerator.new()
 func _init():rng.randomize()
@@ -37,16 +41,23 @@ static func read_policy()->Dictionary:
 		var o=JSON.parse_string(f.get_as_text())
 		if not o is Dictionary:return {}
 		for k in o:
-			if k not in ["enabled","stone_silver","blood_enabled","blood_success_bp"]:return {}
+			if k not in ["enabled","stone_silver","blood_enabled","blood_success_bp","blood_failure_xp"]:return {}
 			config[k]=o[k]
-	if not config.get("enabled") is bool or not config.get("blood_enabled") is bool or not Role._exact_int(config.get("blood_success_bp"),1,9999) or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
+	if not config.get("enabled") is bool or not config.get("blood_enabled") is bool or not Role._exact_int(config.get("blood_success_bp"),1,9999) or not Role._exact_int(config.get("blood_failure_xp"),0,100000) or not Role._exact_int(config.get("stone_silver"),1,1000000):return {}
 	return config
-func setup(f,shared_socket=null):
-	socket_proof=shared_socket
+func setup(f,shared_socket=null,live_book=null):
+	book=live_book;socket_proof=shared_socket
 	facts=f;policy=read_policy();cancel();armor=Loadout.new();weapon=Weapon.new();transfer_cache={}
 	if facts!=null and facts.armor_grade.current():armor.load_local(facts.source,facts.armor_grade)
 	if facts!=null and facts.weapon_grade.current():weapon.load_local(facts.source,true,facts.weapon_grade)
 	return self
+func fail_experience(p:Dictionary)->Dictionary:
+	if book==null or policy.is_empty() or policy!=read_policy():return XP.fail("本体成长来源或当前设置未核。")
+	var breeder=Breeder.state(p)
+	if breeder.is_empty() or breeder.active or not Yuan.status(p).ok:return XP.fail("请先退出育宠修行或核对元婴记录；血脂石没有消耗。")
+	if not XP.source_matches(p,book.experience_source):return XP.fail("存档的经验曲线与本地来源不一致，未消耗血脂石。")
+	# Independent local amount: Help[9] confirms compensation, not any specific number.
+	return XP.hero_preview(p,int(policy.blood_failure_xp),int(book.values.level_xp))
 func cancel()->void:pending={};bound={}
 func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if facts==null or facts.edges.is_empty() or not facts.current():return no("source","未核实原装备、白碧石与改良表，不能操作。")
@@ -58,6 +69,8 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 		if gems>=999999 or p.gold<policy.stone_silver:return no("funds","银两不足，或白碧石数量已满。")
 		return {"ok":true,"op":op,"id":Facts.STONE,"gem_count":int(gems),"gold":int(p.gold),"fee":int(policy.stone_silver),"message":"用%d单机银两购买白碧石一枚；不是原灵石商店价格。"%int(policy.stone_silver)}
 	if op not in ["mend","blood_mend"] or facts.target(id)=="":return no("route","请选择有下一品的背包装备。")
+	if Addition.inspect(p).is_empty():return no("profile","原装备个体记录无效，不能改良。")
+	if Addition.wear_lost(p,id)!=0:return no("wear","品质改良须满耐久；先修理所选的同一件装备。白碧石和血脂石都没有消耗。")
 	if op=="blood_mend":
 		if not policy.blood_enabled or not blood_source():return no("source","原血脂石品质改良用途未核或单机关闭。")
 		gems=blood_stock(p)
@@ -100,8 +113,11 @@ func preview(p:Dictionary,op:String,id:String="")->Dictionary:
 	if worn==dest and not Addition.record(p,id).is_empty():return no("slot","目标ID已有普通副本正在佩戴；先卸下，不能把新标记件暗换至原佩戴位置。")
 	var out={"ok":true,"op":op,"id":id,"dest":dest,"slot":slot,"worn":worn,"armor":is_armor,"weapon":is_weapon,"marker":Addition.record(p,id).duplicate(true),"qty":int(amount),"dest_qty":int(after),"gem_count":int(gems),"gold":int(p.gold),"level":int(p.level),"message":"消耗一枚白碧石、升级一件%s，不收改良费；已佩戴时同槽替换。"%facts.label(id)+Addition.display(p,id)}
 	if op=="blood_mend":
+		var gain=fail_experience(p)
+		if not gain.ok:return no("xp",gain.message)
+		out.xp_gain=gain;out.xp_before=int(p.xp);out.failure_xp=int(policy.blood_failure_xp)
 		out.chance_bp=int(policy.blood_success_bp)
-		out.message="消耗一枚血脂石，成功率%.2f%%。成功：等级不变、升一品。失败：原件仍在，不变品质、不发经验。确认才扣石。"%[out.chance_bp/100.0]
+		out.message="消耗一枚血脂石，成功率%.2f%%。成功：等级不变、升一品。失败：原件仍在；本机补%d人物经验，本次实际可收%d。确认才扣石。"%[out.chance_bp/100.0,out.failure_xp,int(gain.accepted)]
 	return out
 func quote(p:Dictionary,op:String,id:String="")->Dictionary:
 	cancel();var r=preview(p,op,id)
@@ -126,10 +142,12 @@ func commit(p:Dictionary,ticket:int,writer:Callable)->Dictionary:
 			if not BloodLedger.update_material(c,a,Addition.BLOOD,-1):return no("stock","血脂石与既有打孔/附灵库存不符。")
 			c[Addition.KEY]=a;consume=[fresh.id]
 			if not blood_success(fresh.chance_bp):
+				var xp=XP.apply_hero(c,int(fresh.failure_xp),int(book.values.level_xp))
+				if not xp.ok or xp!=fresh.xp_gain:return no("xp","成长预览已改变，未扣血脂石。")
 				var saved=writer.call(c.duplicate(true))
 				if not saved is Dictionary or saved.get("ok")!=true:return no("disk","没有保存：未扣石。")
 				p.clear();p.merge(c,true)
-				return {"ok":true,"code":"mend_failed","id":fresh.id,"message":"改良失败：已扣一枚血脂石，原装备仍在，品质、属性、经验不变。"}
+				return {"ok":true,"code":"mend_failed","id":fresh.id,"accepted_xp":int(xp.accepted),"discarded_xp":int(xp.discarded),"message":"改良失败：实扣一枚血脂石，原装备、孔、品质与耐久不变；本体实收 %d 经验（达上限未收 %d）。"%[int(xp.accepted),int(xp.discarded)]}
 		if not Addition.transfer_marker(c,fresh.id,result):return no("addition","追加个体冲突，未消耗。")
 		for item in consume:
 			var old=int(c.inventory[item])

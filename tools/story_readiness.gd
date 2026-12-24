@@ -7,6 +7,7 @@ const Travel=preload("res://game/local_travel.gd")
 const Native=preload("res://world/native_gate.gd")
 const Labels=preload("res://world/map_labels.gd")
 const Link=preload("res://quests/local_routes/desert_story_link.gd")
+const City=preload("res://quests/local_routes/city_story_link.gd")
 const World=preload("res://world/kx_world.gd")
 const Disk=preload("res://app/persistence.gd")
 const Role=preload("res://game/role_creation.gd")
@@ -176,6 +177,15 @@ func run():
 			for k in link.proof:stations[k]=point(link.proof[k].station)
 	report.local_story_link={"status":"ready_source_local_link" if ok else "blocked","reason":text(link.why),
 		"stations":stations,"is_native_door":false,"model_defaults_only":true,"transfer_executed":false}
+	var city=City.new()
+	if n_acc and labels.fresh() and terrains[City.CITY].phase=="ready":admitted[City.CITY_DOMAIN]=City.CITY
+	var city_ok=city.prepare(source,extra,admitted,terrains);var city_stations={}
+	if city_ok and city.fresh():
+		for k in city.outer.proof:city_stations["cave_pond:"+k]=point(city.outer.proof[k].station)
+		for k in city.inner.proof:city_stations["pond_city:"+k]=point(city.inner.proof[k].station)
+	else:city_ok=false
+	report.local_city_link={"status":"ready_source_local_two_leg_link" if city_ok else "blocked","reason":text(city.why),
+		"stations":city_stations,"is_native_door":false,"model_defaults_only":true,"transfer_executed":false}
 	if changed:quit(3);return
 	report.role_walk=role_walk(str(opts.get("--slot","")),asks,r,terrains,native)
 	var final_reader=Reader.new();final_reader.open(source,extra)

@@ -65,6 +65,8 @@ func run():
 	if not ck(forge(f,p,robe) and p.gold==old.gold and not p.inventory.has(Forge.STONE) and f.stone_stock(p)==0 and p.inventory[robe]==1 and b.armor.worn(p,"robe")==next and State.record(p,next)==m and State.record(p,robe).is_empty(),"Lv60→80 consumes one stone, no money, exact UID/hole/rank/wear and spare preserved"):finish();return
 	sim=Sim.new().setup(b);sim.start(p,177);var up=sim.units.hero1
 	ck(up.def>initial.def and up.max_hp==initial.max_hp and up.max_mp==initial.max_mp,"true combat defense increases, life/mana gemstones retained")
+	if not ck(q.preview(p,"mend",next).code=="wear" and smith(r,p,"normal",next),"real normal repair to full before either quality material"):finish();return
+	m=State.record(p,next).duplicate(true)
 	ck(smith(q,p,"buy") and smith(q,p,"mend",next) and b.armor.worn(p,"robe")=="131042" and State.record(p,"131042")==m,"higher grade still actual quality transaction with marked gear")
 	next="131042"
 	for i in range(4):

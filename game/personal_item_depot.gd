@@ -1,0 +1,177 @@
+extends RefCounted
+## Actual personal storage, not the silver balance, pet keeper, VIP warehouse, or a second inventory.
+const KEY="local_personal_item_depot_v1"
+const Gear=preload("res://game/accessory_catalog.gd")
+const Add=preload("res://game/addition_state.gd")
+const Pair=preload("res://game/paired_reserve.gd")
+const Role=preload("res://game/role_creation.gd")
+const Source=preload("res://world/source_reader.gd")
+const Codec=preload("res://runtime/content_db.gd")
+const DEEP=["version.dat","ini/Helptxt.ini","ini/MapFlagNPC.ini","ini/MapDestination.ini","ini/NpcID.dat","ini/GameMap.dat","ini/EquipmentName.ini","ini/sdb_tsv/ItemType.tsv"]
+const MAX_SLOTS=40
+const BASE="res://rules/personal_item_depot.json"
+const LOCAL="user://personal_item_depot.local.json"
+static func config()->Dictionary:
+	var c=JSON.parse_string(FileAccess.get_file_as_string(BASE))
+	if not c is Dictionary or c.get("schema")!="kx.personal-item-depot/1":return {}
+	var dir=DirAccess.open("user://")
+	if dir==null or dir.is_link(LOCAL.get_file()) or dir.dir_exists(LOCAL.get_file()):return {}
+	if FileAccess.file_exists(LOCAL):
+		var f=FileAccess.open(LOCAL,FileAccess.READ)
+		if f==null or f.get_length()>2048:return {}
+		var o=JSON.parse_string(f.get_as_text())
+		if not o is Dictionary:return {}
+		for k in o:
+			if k not in ["allow_deposit","admission_limit"]:return {}
+			c[k]=o[k]
+	if not c.get("allow_deposit") is bool or not Add.number(c.get("admission_limit"),1,MAX_SLOTS):return {}
+	return c
+var root=""
+var source=Source.new()
+var records={}
+var names={}
+var max_wear={}
+var art={}
+var last_error=""
+var pending={}
+var who:Dictionary={}
+var serial=0
+static func no(text:String)->Dictionary:return {"ok":false,"message":text}
+static func block(text:String,id:String)->String:
+	var selected=false;var hits=0;var lines=PackedStringArray()
+	for l in text.split("\n",false):
+		var t=l.strip_edges()
+		if t.begins_with("[") and t.ends_with("]"):
+			selected=t=="["+id+"]"
+			if selected:hits+=1
+		elif selected:lines.append(t)
+	return "\n".join(lines) if hits==1 else ""
+static func kv(s:String,key:String)->String:
+	var hits=0;var value=""
+	for l in s.split("\n",false):
+		if l.begins_with(key+"="):hits+=1;value=l.substr(key.length()+1)
+	return value if hits==1 else ""
+func stop_(s:String)->bool:last_error=s;records={};names={};return false
+func open(base:String)->bool:
+	root=base;source.open(base);last_error="";records={};names={};max_wear={};art={};cancel()
+	var codec=Codec.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));var rows={}
+	for rel in DEEP:
+		var path=source.locate(rel);var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+		if not f or f.get_length()<1 or f.get_length()>(33554432 if rel.ends_with(".tsv") else 8388608):return stop_("原物仓资料缺失或超限："+rel)
+		var bytes=f.get_buffer(f.get_length());f.close();records[rel]=[path,bytes.size(),FileAccess.get_modified_time(path),FileAccess.get_sha256(path)]
+		if rel in ["ini/Helptxt.ini","ini/MapFlagNPC.ini","ini/MapDestination.ini","ini/NpcID.dat","ini/GameMap.dat"]:rows[rel]=codec._decode(bytes,codec._utf8_probe(bytes))
+		elif rel=="version.dat" and bytes.get_string_from_ascii().strip_edges()!="5670":return stop_("物仓资料版本不是本阶段已核的5670。")
+	var h=block(rows["ini/Helptxt.ini"],"18")
+	for phrase in ["40格物品","最多可扩展至90格","仓库老板","装备或道具","从背包拖放到仓库","单击想要取回的物品"]:
+		if not h.contains(phrase):return stop_("5670仓库容量或存取条款有变。")
+	var flag=block(rows["ini/MapFlagNPC.ini"],"914");var nav=block(rows["ini/MapDestination.ini"],"仓库");var gm=block(rows["ini/GameMap.dat"],"1000")
+	if kv(flag,"mapid")!="1000" or kv(flag,"pos")!="301,266" or kv(flag,"Tips")!="可存取物品和金钱" or kv(flag,"ani")!="NPCIco_DepotIco" or kv(nav,"npcid")!="0914" or kv(nav,"mapid")!="1000" or kv(nav,"pos")!="304,266" or kv(block(rows["ini/NpcID.dat"],"914"),"Nickname")!="秦老板" or kv(gm,"File").replace("\\","/").to_lower()!="map/map/centercity03.dmap":return stop_("秦老板的NPC身份、图域或两份独立坐标不同，未启用。")
+	var g=Gear.read_external(base)
+	if not g.ok:return stop_(g.message)
+	for id in g.items:
+		names[id]=str(g.items[id].szName);max_wear[id]=Add.wear_cap(g.items[id])
+	var gp=source.locate("ini/skin/default/GUI.ini");var ap=source.locate("ani/Control.Ani")
+	if gp!="" and ap!="" and FileAccess.get_size(gp)<=8388608 and FileAccess.get_size(ap)<=4194304:
+		var gb=FileAccess.get_file_as_bytes(gp);var ab=FileAccess.get_file_as_bytes(ap);var gui=codec._decode(gb,codec._utf8_probe(gb));var ani=codec._decode(ab,codec._utf8_probe(ab));var bg=block(gui,"0-161");var cells=block(gui,"161-1625")
+		if kv(bg,"AniSection")=="Depot_DialogDepotBG" and kv(bg,"w")=="250" and kv(bg,"h")=="371" and kv(cells,"x")=="21" and kv(cells,"y")=="145" and kv(cells,"w")=="206" and kv(cells,"h")=="171" and kv(block(gui,"161-1667"),"Helpid")=="18":
+			var path=kv(block(ani,"Depot_DialogDepotBG"),"Frame0").replace("\\","/").to_lower()
+			if path=="data/interface/depot/dialogdepot.dds":art={"gui":true,"bg_path":path,"bg_present":source.locate(path)!=""}
+	return true
+func current(deep:bool)->bool:
+	if profiles_invalid():return false
+	var resolver=Codec.new();resolver.root_path=root
+	for rel in records:
+		var e=records[rel];var file=resolver._safe_file(Array(rel.split("/"))) if deep else source.locate(rel)
+		if file!=e[0] or FileAccess.get_size(file)!=int(e[1]) or FileAccess.get_modified_time(file)!=int(e[2]) or deep and FileAccess.get_sha256(file)!=str(e[3]):return false
+	return true
+func profiles_invalid()->bool:return names.size()!=17 or records.size()!=DEEP.size()
+static func onsite(w:Dictionary,can_talk:bool)->bool:
+	var feet=w.get("cell")
+	return can_talk and w.get("map")=="centercity03" and w.get("known_travel_domain")=="1000" and w.get("external")==true and w.get("tour",true)==false and w.get("engaged",true)==false and w.get("steps_left",-1)==0 and w.get("poi_domain")=="1000" and w.get("poi_npc_id")=="914" and w.get("poi_cell")==[301,266] and feet is Array and feet.size()==2 and Add.number(feet[0],300,302) and Add.number(feet[1],265,267)
+static func owner(p:Dictionary)->Array:
+	var r=Role.get_role(p)
+	return [str(r.name),str(int(r.school_id)),str(int(r.leader)),str(r.starter_type)] if not r.is_empty() else []
+static func plain_mark(m)->bool:
+	if not m is Dictionary or m.size()!=4 or not Add.number(m.get("uid"),1,999999999) or not Add.number(m.get("rank"),0,0) or not Add.number(m.get("points"),0,0) or not Add.number(m.get("wear"),0,100000):return false
+	return true
+static func state(p:Dictionary)->Dictionary:
+	var o=owner(p);var a=Add.inspect(p);var paired=Pair.inspect(p)
+	if o.is_empty() or a.is_empty() or paired.is_empty() or not p.get("inventory") is Dictionary:return {}
+	var st=p.get(KEY,{"schema":1,"owner":o,"rev":0,"slots":{}})
+	if not st is Dictionary or st.size()!=4 or st.get("schema")!=1 or st.get("owner")!=o or not Add.number(st.get("rev"),0,2147483647) or not st.get("slots") is Dictionary or st.slots.size()>MAX_SLOTS:return {}
+	var occupied={}
+	for m in a.pieces.values():
+		occupied[int(m.uid)]=true
+		var donor=m.get("advanced_add",{}).get("promotion",{}).get("donor_uid",0)
+		if int(donor)>0:occupied[int(donor)]=true
+	for j in paired.pieces.values():
+		occupied[int(j.uid)]=true
+		var donor=j.get("mark",{}).get("advanced_add",{}).get("promotion",{}).get("donor_uid",0)
+		if int(donor)>0:occupied[int(donor)]=true
+	for idx in st.slots:
+		var item=st.slots[idx]
+		if not idx is String or not idx.is_valid_int() or idx!=str(int(idx)) or not Add.number(int(idx),1,MAX_SLOTS) or not item is Dictionary or item.size()!=2 or not item.get("id") in Gear.IDS or not plain_mark(item.get("mark")):return {}
+		var uid=int(item.mark.uid)
+		if uid>=int(a.next) or occupied.has(uid):return {}
+		occupied[uid]=true
+	return st
+static func blocked(p:Dictionary)->bool:
+	for key in ["bound_items","item_locks","locked_items","equipment_bindings"]:
+		if p.has(key) and not ((p[key] is Dictionary or p[key] is Array) and p[key].is_empty()):return true
+	return false
+func cancel():pending={};who={}
+func options(p:Dictionary)->Array:
+	var st=state(p);var opts=[]
+	if st.is_empty():return opts
+	for id in Gear.IDS:
+		if names.has(id) and Add.number(p.inventory.get(id),1,999999):opts.append(id)
+	return opts
+func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
+	if not current(false):return no("原资料变化，未存取。")
+	var st=state(p);var a=Add.inspect(p);var c=p.duplicate(true);var cfg=config()
+	if cfg.is_empty():return no("物仓调参无效，请先恢复设置。")
+	if st.is_empty() or st.rev>=2147483647 or blocked(p):return no("人物、背包、物仓、锁定或UID记录异常，不转移。")
+	if not Add.number(idx,1,MAX_SLOTS):return no("仓位必须为1至40。")
+	var key=str(idx);var y=st.duplicate(true);var m={};var after=a.duplicate(true)
+	if op=="deposit":
+		if not cfg.allow_deposit or st.slots.size()>=int(cfg.admission_limit):return no("本机暂停新存入，或已达本机接收上限；已存物品仍可取。")
+		if not names.has(id) or not Add.number(p.inventory.get(id),1,999999) or y.slots.has(key):return no("所选本机可核装备未持有，或目标格已占。")
+		var main=p.get("equipment_slots",{})
+		if not main is Dictionary or not p.get("equipped","") is String or p.get("equipped","")==id or id in main.values():return no("请先卸下该ID的实际佩戴件。")
+		var mark=a.pieces.get(id,{})
+		if not mark.is_empty():
+			if not plain_mark(mark) or int(mark.get("wear",-1))>int(max_wear.get(id,0)):return no("本阶段只收普通或仅有磨损的实物；强化、绑定、镶嵌或封印件留在原处。")
+			m=mark.duplicate(true);after.pieces.erase(id)
+		else:
+			if int(a.next)>=1000000000:return no("实物编号已满。")
+			m={"uid":int(a.next),"rank":0,"points":0,"wear":0};after.next=int(a.next)+1
+		y.slots[key]={"id":id,"mark":m}
+		c.inventory[id]=int(p.inventory[id])-1
+		if c.inventory[id]==0:c.inventory.erase(id)
+	elif op=="withdraw":
+		if not y.slots.has(key) or y.slots[key].id!=id or not names.has(id) or not Add.number(p.inventory.get(id,0),0,999998):return no("所选仓位或背包状态已变，不能取出。")
+		if a.pieces.has(id) or not p.get("equipment_slots",{}) is Dictionary or p.get("equipped","")==id or id in p.get("equipment_slots",{}).values():return no("背包中同ID已有独立标记件或已佩戴；先处理该件，不能覆盖或暗换。")
+		m=y.slots[key].mark.duplicate(true)
+		if int(m.wear)>int(max_wear.get(id,0)):return no("仓中磨损超出这件原装备耐久。")
+		y.slots.erase(key);after.pieces[id]=m
+		c.inventory[id]=int(p.inventory.get(id,0))+1
+	else:return no("未知操作。")
+	c[Add.KEY]=after;y.rev=int(y.rev)+1;c[KEY]=y
+	if state(c).is_empty():return no("个体账不平，未移动。")
+	return {"ok":true,"candidate":c,"uid":int(m.uid),"wear":int(m.wear),"rev":int(st.rev),"message":"%s %s（UID %d，磨损 %d），第%d格。" % [("存入" if op=="deposit" else "取回"),names[id],int(m.uid),int(m.wear),idx]}
+func quote(p:Dictionary,op:String,id:String,idx:int,here:Callable)->Dictionary:
+	cancel()
+	if not here.is_valid() or not here.call():return no("须在实际秦老板柜台。")
+	var v=prepare(p,op,id,idx)
+	if not v.ok:return v
+	serial+=1;who=p;pending={"token":serial,"op":op,"id":id,"idx":idx,"rev":v.rev,"uid":v.uid,"policy":config(),"snapshot":p.duplicate(true)}
+	return {"ok":true,"token":serial,"message":v.message,"uid":v.uid}
+func commit(p:Dictionary,ticket:int,here:Callable,write:Callable)->Dictionary:
+	if not is_same(p,who) or pending.get("token")!=ticket or not here.is_valid() or not write.is_valid():return no("确认已失效。")
+	var t=pending;cancel()
+	if not here.call() or not current(true) or p!=t.snapshot or config()!=t.policy:return no("柜台、原资料或存档已变，未移动。")
+	var v=prepare(p,t.op,t.id,t.idx)
+	if not v.ok or t.rev!=v.rev or t.uid!=v.uid:return no("实际物品已变，未移动。")
+	var saved=write.call(v.candidate.duplicate(true))
+	if not saved is Dictionary or not saved.get("ok",false):return no("写入失败；装备仍留原处。")
+	p.clear();p.merge(v.candidate,true);return {"ok":true,"message":"已保存："+v.message,"uid":v.uid,"wear":v.wear}
