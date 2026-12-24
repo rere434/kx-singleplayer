@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "hatch_repurchase": {"base":"hatch_repurchase.json","file":"hatch_repurchase.local.json","fields":{"mode":{"type":"enum","choices":["reference_only","local_same_species_repurchase"],"label":"孵化所单只同种重购换蛋","source":"默认仅查看；选择本机单只重购使用原孵化所购蛋价格，并非原服轮回价格，不发功德、不批量放生。"}}},
     "equipment_downgrade": {"base":"equipment_downgrade_policy.json","file":"equipment_downgrade.local.json","fields":{"enabled":{"type":"bool","label":"启用五彩石装备降级","source":"原规则证实降一级、须全耐久；本机独立开关。"},"local_counter":{"type":"bool","label":"启用童小灵本机代办柜台","source":"原VIP资格未复现；柜台只收游戏内已赚灵石，非竞技积分。"}}},
     "egg_family_binding": {"base":"local_egg_family.json","file":"egg_family_binding.local.json","fields":{"mode":{"type":"enum","choices":["local_and_reviewed","reviewed_only"],"label":"允许本机新发现的来源完备蛋自动分系，或仅使用历史已审项","source":"原孵化四系与本机宝典多来源对应；不是原PID外键，不影响原价及其他付款条件。"}}},
     "wangyue_office_assist": {"base":"wangyue_office_assist.json","file":"wangyue_office_assist.local.json","fields":{"damage_mode":{"type":"enum","choices":["relative","additive","off"],"label":"御战：暗影噬魂协攻加伤计算","source":"原表第五列确认20星起；对原30%伤害相对乘算或百分比点相加的服务端顺序未证，单机可配。"}}},

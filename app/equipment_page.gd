@@ -87,6 +87,8 @@ var iron_counter
 var weapon_slot:Button
 var breeder_allowed:=false
 var breeder_button:BaseButton
+var paired_layout=preload("res://game/paired_slot_layout.gd").new()
+var secondary_sites:Dictionary={}
 var equip_native:=false
 var bag_native:=false
 
@@ -109,6 +111,7 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 		backgrounds[key]=_texture(rel,true)
 	item_index=_read("ani/ItemMinIcon.Ani")
 	equip_native=backgrounds.equip!=null;bag_native=backgrounds.bag!=null
+	if equip_native:paired_layout.read(source)
 	owned=_inventory()
 	if owned.any(func(k):return Permanent.FACTS.has(k)) and not source.is_empty():permanent_model.load_source(source,growth.book.hero_training)
 	if (profile.has(ExperienceDraught.KEY) or owned.any(func(k):return ExperienceDraught.FACTS.has(k))) and not source.is_empty():experience_model.load_source(source,growth.initials,profile.has(ExperienceDraught.KEY))
@@ -236,11 +239,31 @@ func _build()->void:
 			var t:=TextureRect.new();_place(t,equip_view,Vector2(137,7),Vector2(124,30));t.texture=backgrounds.title;t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.mouse_filter=MOUSE_FILTER_IGNORE
 		else:_label(equip_view,"人物装备",Vector2(162,6),Vector2(130,28),18)
 	# Readable locked slots do not imply that undocumented paper-doll slots are functional.
+	var native_slots=paired_layout.slots.size()==8
+	var logical_sites={6:"charm",7:"wrist",8:"ring",9:"ear"}
+	var armors={1:"robe",2:"belt",3:"boots"}
+	if native_slots:
+		logical_sites={4:"ear",6:"ring",12:"ear_2",14:"ring_2"};armors={9:"robe",10:"belt",15:"boots"}
+		# The paper doll has one generic accessory icon, not two labelled charm and wrist icons.
+		# Retain both already-playable categories outside the original 395x499 graphic.
+		equip_view.custom_minimum_size.y=553
+		_label(equip_view,"单机饰品栏",Vector2(46,507),Vector2(100,35),15)
+		for kind in ["charm","wrist"]:
+			var a=Button.new();_place(a,equip_view,Vector2(158 if kind=="charm" else 223,505),Vector2(46,39))
+			if kind=="charm":a.name="CharmSlot";worn=a
+			else:a.name="wristSlot"
+			slots[kind]=a;a.pressed.connect(_show_slot.bind(kind));_slot(a,true,false)
 	for i in 16:
 		var c:int=i/4;var r:=i%4
 		var x:float=[40.,242.,289.,335.][c]
 		var b:=Button.new();_place(b,equip_view,Vector2(x,51.+r*46),Vector2(39,39))
-		var site: String={6:"charm",7:"wrist",8:"ring",9:"ear"}.get(i,"")
+		var site: String=logical_sites.get(i,"")
+		var kind=str(armors.get(i,"weapon" if i==5 else site))
+		if native_slots and paired_layout.slots.has(kind):
+			var box:Rect2i=paired_layout.slots[kind];b.position=Vector2(box.position);b.size=Vector2(box.size)
+		if site in ["ear_2","ring_2"]:
+			secondary_sites[site]=b;b.name=site+"Slot";b.disabled=true;b.focus_mode=FOCUS_NONE
+			b.tooltip_text=("耳环2" if site=="ear_2" else "指环2")+" · 原槽已定位；当前档尚未开放第二件，不复制已穿实物。";_slot(b,false,equip_native);continue
 		if i==5 and (Iron.eligible(profile) or School.eligible(profile)):
 			# First inner column, second cell: native sword silhouette on Equip_BG.
 			weapon_slot=b;b.name="RightHandWeaponSlot";b.expand_icon=true
@@ -248,8 +271,8 @@ func _build()->void:
 				var id=Iron.hand(profile)
 				if Iron.available_item(profile,id):selected=id;page=maxi(0,owned.find(id)/PER_PAGE);refresh()
 			)
-		elif i in [1,2,3]:
-			var a_slot={1:"robe",2:"belt",3:"boots"}[i];armor_slots[a_slot]=b;b.name="ArmorSlot_"+a_slot
+		elif armors.has(i):
+			var a_slot=armors[i];armor_slots[a_slot]=b;b.name="ArmorSlot_"+a_slot
 			b.pressed.connect(func():
 				var ix=owned.find(growth.book.armor.worn(profile,a_slot))
 				if ix>=0:page=floori(ix/float(PER_PAGE));selected=owned[ix];receipt_item="";refresh()

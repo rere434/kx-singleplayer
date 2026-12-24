@@ -341,3 +341,14 @@ Linux 真实 Godot 4.6 对主场景、输入事件、资源、选敌施放、结
 - [原建筑scene/掩码源证据](docs/local-scene-buildings.md)：2135/2135真实原定义、2428部件，原目标2239个MSK与同名DDS长度匹配是候选，不等于原材质关联。实际原5406 CityBuildingType行→9种Look→14原scene方向绑定，已有原定义；3原室内地图云样本缺。用户全量本机一键按原方向及实际掩码/原图严谨核对，不能凭同名或图标把仙隐城冒作已经完成可走地图。
 
 [原门派主动源与演出审计](docs/school-native-visual-coverage-m58.md)：67根501准入阶，含9阶本机独立原操练。415主动中50全原组可绘、110至少一组可绘、293全缺、12原无组；365阶请求原音，其中119阶所需原文件齐。原C3材质严格审计仍需分别列明来源和缺件；123个可调参数组。未发布用户原素材/原参考图/实际存档；Linux/Web环节验收不冒称Windows实机全面通过。
+
+### M58.1–M66 可玩阶段新增入口及本机准备
+
+- [增量原技能素材准备](docs/fx-incremental.md)：可选 `Prepare-Local.cmd "D:\KXClient" --admitted-only --fx-cache "D:\KX-school-fx"`；第一次依本机拥有的原源及机器，后来以原组、内容签名复用相同缓存。支持中途停止后继续，不发布半成品总清单。原组缺件不会借低阶或别的技能素材。
+- [灵石批量购蛋](docs/spirit-egg-batches.md)、[四系各十格孵化](docs/family-incubator.md)：地图→捕兽与出征→孵化所。真实本机赚得灵石兑换，支持数量快捷键、背包已买真蛋右键入格。原四系同系混孵、每系10格，默认3小时离线绝对时间；旧独立孵化位保留。由原物种、真正关联及宝典同义初始范围确认分系，不能证实的仍显示缺项而不猜开买卖。
+- [成蛋鉴定与同种比较](docs/hatch-appraisal.md)、[没有同种也可独立鉴定](docs/first-mature-egg-appraisal.md)：成熟格可选择首次取得的同种蛋独立鉴定，付费后显示真实六维、领取仍同 UID。原服完整鉴定/评分公式未获；本机换算及费用可配。额外[同种重购换蛋](docs/family-single-repurchase.md)是默认关闭的单机选项，不等于原轮回；仅原价和个体状态都可靠时二次确认，旧UID归档。
+- [生命/法力耳](docs/earned-ear-conversion.md)、[原5670戒转换](docs/native-ring-conversion.md)、[饰品方向边核验](docs/paired-accessory-batch.md)：原180方向边中86可玩，原同级同品质实物转换及增强状态随同UID保留；历史戒属性文字与5670列有冲突时有明确配置。 [五色石原降阶](docs/pavonine-equipment-downgrade.md)和[转换后升级/降阶](docs/converted-accessory-levels.md)接入真实实物与费用；[装备窗口加速](docs/equipment-window-performance.md)复用经深核的当前原表，不跳过付款复核。 [两戒两耳原控件](docs/paired-character-equipment.md)显示真正独立位置，旧版本只有单个实物时副格仍空，此检查点不称已开放双穿。
+- [原地图独立域微缩图](docs/original-local-minimaps.md)、[PUX候选只读比对](docs/puzzle-visual-review.md)：资源台/地图浏览按真实域ID原缩图显示；未经原DMap/原门两端证实不开放传送。不把相似底图当已核原地形。
+- [六属性术I–XII](docs/m59-attribute-ranks-source.md)及[真实端阶表现](docs/attribute-ranked-real-media.md)：蓬莱清风/神目/云体、修罗迟缓/扰心/迷魂新增66阶。当前源准入67技能/567阶（558原正规+9独立本机回魂；481主动、86被动）。旧原MP/说明冲突有显式本机规则，真实六术的双门派I/XII付费、冷读、四场实际胜场；缺原素材明确标注，不借别组。
+
+这些检查点真宿主与受控校验分别记录。云端样本及可用原材料不代表本地全量，也不是整个网游所有系统均已复刻。WIN11用户体验依其原资源与真实实机验收。

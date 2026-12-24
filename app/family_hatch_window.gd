@@ -18,6 +18,7 @@ var cash:Label
 var detail:Label
 var msg:Label
 var cells=[]
+var mature_appraiser
 var faces={}
 var face:TextureRect
 var quote={}
@@ -27,6 +28,7 @@ var preview_exchange:Button
 var confirm:Button
 var cancel_btn:Button
 var claim:Button
+var repurchase_window
 var appraisal_window
 var active_idx=-1
 var painted_at=0
@@ -45,6 +47,7 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	var head=HBoxContainer.new();base.add_child(head)
 	label(head,"幻兽批量孵化所",21).size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	button(head,"鉴定 / 对比",open_appraisal).name="OpenHatchAppraisal"
+	button(head,"成蛋处置",open_repurchase).name="OpenHatchRepurchase"
 	button(head,"返回旧孵化位",queue_free).size_flags_horizontal=Control.SIZE_SHRINK_END
 	var line=HBoxContainer.new();base.add_child(line)
 	for i in Service.E.Categories.size():
@@ -70,12 +73,17 @@ func open(p:Dictionary,path:String,births,sink:Callable)->void:
 	for i in Service.SLOTS:
 		var cell=button(grid,"空位",pick_cell.bind(i));cell.name="FamilyCell"+str(i+1);cell.custom_minimum_size=Vector2(64,58);cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;cell.add_theme_constant_override("icon_max_width",24);cell.expand_icon=false;cells.append(cell)
 	detail=label(right,"点一格查看个体与剩余时间。");detail.custom_minimum_size.y=55
-	claim=button(right,"领取选中成蛋",take);claim.name="FamilyClaim"
+	var bay_actions=HBoxContainer.new();right.add_child(bay_actions)
+	claim=button(bay_actions,"领取选中成蛋",take);claim.name="FamilyClaim"
+	button(bay_actions,"成蛋鉴定（无需对比宠）",open_mature_appraiser).name="FamilyDirectAppraiser"
 	label(right,"扩容需另完成原任务，本版本未开放；旧单枚孵化位与原背包蛋仍可使用。",12)
 	msg=label(base,"");msg.custom_minimum_size.y=40
 	var act=HBoxContainer.new();base.add_child(act)
 	confirm=button(act,"确认整笔入格",apply);confirm.name="FamilyConfirm";cancel_btn=button(act,"取消确认",cancel_offer)
 	show_family(family);popup_centered()
+func open_mature_appraiser():
+	if is_instance_valid(mature_appraiser):mature_appraiser.grab_focus();return
+	mature_appraiser=preload("res://app/mature_egg_appraiser.gd").new();add_child(mature_appraiser);mature_appraiser.open(self)
 func _exit_tree():
 	if is_instance_valid(control):control.free()
 func select_egg()->String:
@@ -175,3 +183,7 @@ func use_one_held(item:String,mode:String)->void:
 	entry.select(match_i);quantity.value=1;refresh();prepare("held")
 	if not quote.is_empty() and mode=="place_one":
 		apply()
+
+func open_repurchase():
+	if is_instance_valid(repurchase_window):repurchase_window.grab_focus();return
+	repurchase_window=preload("res://app/hatch_repurchase_window.gd").new();add_child(repurchase_window);repurchase_window.open(self)
