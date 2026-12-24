@@ -10,9 +10,17 @@ const BASE="res://rules/god_power_policy.json"
 const OVER="user://god_power.local.json"
 const SKILL="600006"
 const COST=300
-const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500}
+const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500,"200113":500,"200114":500}
+const GP_HIGH_KEY="200113:rank1:1000"
 static func binds(id:String,row:Dictionary)->bool:
+	if id in ["200113","200114"]:
+		var mode=row.get("source_mode");var n=row.get("rank")
+		if mode not in ["actual_5670","historical_guide"] or not Role._exact_int(n,1,12):return false
+		if id=="200113":return row.get("gp_cost")==(1000 if n==1 and mode=="actual_5670" else 500) and row.get("cost")==(144 if n==1 and mode=="actual_5670" else 121)
+		return row.get("gp_cost")==500 and row.get("cost")==(121 if n==1 and mode=="actual_5670" else 72)
 	return id in COSTS and row.get("gp_cost")==COSTS[id] and (id!="300000" or row.get("rank")==1)
+static func spend_key(row:Dictionary)->String:
+	return GP_HIGH_KEY if row.get("id")=="200113" and int(row.get("gp_cost",0))==1000 else str(row.get("id",""))
 
 static func no(msg:String)->Dictionary:return {"ok":false,"message":msg}
 static func settings()->Dictionary:
@@ -70,7 +78,8 @@ static func obstacle(sim,u:Dictionary,sk:Dictionary)->String:
 static func spend(sim,e:Array,u:Dictionary,sk:Dictionary)->bool:
 	if obstacle(sim,u,sk)!="" or e.is_empty() or e[-1].kind!="cast" or e[-1].skill!=sk.id:return false
 	var before=int(u.god_power);var cost=int(sk.gp_cost);u.god_power=before-cost;sim.god_context.spend+=cost
-	sim.god_context.spells[sk.id]=int(sim.god_context.spells.get(sk.id,0))+1
+	var key=spend_key(sk)
+	sim.god_context.spells[key]=int(sim.god_context.spells.get(key,0))+1
 	e[-1].merge({"gp_cost":cost,"gp_before":before,"gp_after":u.god_power,"learned_immortal":true,"source_body":str(u.source_appearance),"target_count":int(sk.targets)},true)
 	return true
 static func recover(sim,e:Array,u:Dictionary)->void:
@@ -90,17 +99,18 @@ static func receipt(sim)->Dictionary:
 	if actual.get("source_type")=="yuan" or actual.get("god_rank")!=c.auth.rank or actual.get("max_god_power")!=c.auth.cap or not Role._exact_int(actual.get("god_power"),0,c.auth.cap) or int(c.ledger.gp)+int(c.gain)-int(c.spend)!=int(actual.god_power):return {}
 	return {"schema":"kx.local-god-power-receipt/2","ticket":sim.battle_id,"owner":c.auth.owner.duplicate(true),"source_sha":c.auth.source_sha,"rank":int(c.auth.rank),"before":int(c.ledger.gp),"after":int(actual.god_power),"gain":int(c.gain),"spend":int(c.spend),"spells":c.spells.duplicate(),"actions":int(c.actions),"policy":c.auth.policy.duplicate(true)}
 static func reconcile(counts,spend,actions:int)->bool:
-	if not counts is Dictionary or counts.size()>COSTS.size() or not Role._exact_int(spend,0,actions*500):return false
+	if not counts is Dictionary or counts.size()>COSTS.size()+1 or (counts.has(GP_HIGH_KEY) and counts.has("200113")) or not Role._exact_int(spend,0,actions*1000):return false
 	var visits=0;var total=0
 	for id in counts:
-		if id not in COSTS or not Role._exact_int(counts[id],1,actions):return false
-		visits+=int(counts[id]);total+=int(counts[id])*int(COSTS[id])
+		if (id not in COSTS and id!=GP_HIGH_KEY) or not Role._exact_int(counts[id],1,actions):return false
+		visits+=int(counts[id]);total+=int(counts[id])*(1000 if id==GP_HIGH_KEY else int(COSTS[id]))
 	return visits<=actions and total==spend
 static func stage(before:Dictionary,after:Dictionary,snap:Dictionary,source:String,ordinary:bool)->Dictionary:
 	if not ordinary or not snap.has(RECEIPT):return {"ok":true,"changed":false}
 	var q=snap[RECEIPT];var a=authority(before,source);var l=ledger(before,a)
 	if a.is_empty() or l.is_empty() or not q is Dictionary or q.size()!=12 or q.get("schema")!="kx.local-god-power-receipt/2" or not Yuan.owner_matches(q.get("owner"),a.owner) or q.get("policy")!=a.policy or q.get("rank")!=a.rank or q.get("source_sha")!=a.source_sha or q.get("ticket")!=snap.get("battle_id") or snap.get("result")!="win" or not q.get("ticket") is String or q.ticket=="" or q.ticket in before.claimed or q.ticket not in after.get("claimed",[]) or after.get("claimed",[]).is_empty() or after.claimed.back()!=q.ticket or int(after.wins)!=int(before.wins)+1 or before.get(KEY)!=after.get(KEY):return no("实际神力收据、当前来源或胜场档不匹配，原档不改。")
 	if not Role._exact_int(q.get("actions"),0,10000) or not Role._exact_int(snap.get("round"),1,10000) or q.actions>snap.round or not Role._exact_int(q.get("before"),0,a.cap) or q.before!=l.gp or not Role._exact_int(q.get("after"),0,a.cap) or not Role._exact_int(q.get("gain"),0,int(q.actions)*int(a.policy.recovery_per_action)) or not reconcile(q.get("spells"),q.get("spend"),q.actions) or int(q.before)+int(q.gain)-int(q.spend)!=int(q.after):return no("实际神力行动数或收支不匹配，原档不改。")
+	if q.spells.has(GP_HIGH_KEY) and int(a.owner.school)!=2:return no("原蓬莱一级1000神力消费不属于此本人。")
 	if q.gain==0 and q.spend==0:return {"ok":true,"changed":false}
 	l.gp=int(q.after);l.earned=int(l.earned)+int(q.gain);l.spent=int(l.spent)+int(q.spend);l.last_ticket=q.ticket
 	var trial=after.duplicate(false);trial[KEY]=l

@@ -86,13 +86,18 @@ func fight(label:String,kind:String,accept_loss:bool=false)->bool:
 	if not ck(int(after.wins)==int(before.wins) and after.gold==before.gold and after.get(GP.KEY)==before.get(GP.KEY) and not current.settle(after).ok,"actual alternate settlement gives no normal rewards or duplicate claim"):return false
 	return ck(click("返回地仙进阶") and await wait_page(),"actual return after special battle")
 func run():
-	root.size=Vector2i(1280,800);sid_=3;var h=OS.get_environment("HOME")
+	root.size=Vector2i(1280,800);sid_=2 if "--penglai-six" in OS.get_cmdline_user_args() else 3;var end_rank=16 if sid_==2 else Record.MAX_RANK;var h=OS.get_environment("HOME")
 	if not ck(h.get_file().begins_with("kx-m68-advanced-host-") and ProjectSettings.globalize_path(SLOT).begins_with(h+"/") and FileAccess.file_exists(SLOT),"isolated real previous ascended cold archive"):finish();return
 	# Test-only ordinary XP acceleration. The stage materials, levels, points
 	# and original costs remain strict. Test permits repeated same-day hunts
 	# rather than editing clock or inventing stones.
 	put("user://rules.local.json",{"initial_xp_curve":"flat","level_xp":1,"pet_level_xp":1,"reward_xp":500})
 	var opts={"allow_local":true,"repeat_same_day":true,"collect_slots":6,"exchange_route":"historical_banner"}
+	if sid_==2:
+		# Independent real Penglai journey; explicitly chosen easier local
+		# substitute combat and ordinary contribution test acceleration.
+		opts.merge({"trial_slots_base":2,"hp_base":600,"hp_step":50,"atk_base":100,"atk_step":8,"def_base":50,"def_step":6},true)
+		put(Credit.OVER,{"local_contribution_per_ordinary_win":20})
 	var prior=disk().profile
 	if prior.has(Higher.KEY):
 		# Genuine prior stage's own saved configuration, not a newly edited
@@ -102,8 +107,8 @@ func run():
 	if not ck(await start_host(),"true source cold app"):finish();return
 	var initial=disk().profile
 	var initial_rank=Authority.effective_status(initial).rank
-	if not ck(initial.created_role.school_id==3 and initial_rank>=11 and initial_rank<=Record.MAX_RANK and Yuan.status(initial).data.level>=130 and (("--resume" in OS.get_cmdline_user_args()) or (initial_rank==11 and Yuan.status(initial).data.level==130 and not initial.has(Record.KEY))),"genuine prior earned initial or explicit continued stage file"):finish();return
-	for target in range(initial_rank+1,Record.MAX_RANK+1):
+	if not ck(initial.created_role.school_id==sid_ and initial_rank>=11 and initial_rank<=end_rank and Yuan.status(initial).data.level>=130 and (("--resume" in OS.get_cmdline_user_args()) or (initial_rank==11 and Yuan.status(initial).data.level==130 and not initial.has(Record.KEY))),"genuine prior earned initial or explicit continued stage file"):finish();return
+	for target in range(initial_rank+1,end_rank+1):
 		var before=disk().profile;var cap=Authority.training_cap(before,ui.source)
 		if not ck(cap==Record.need_level(target) and Authority.effective_status(before).rank==target-1,"current original step cap"):finish();return
 		if Yuan.status(before).data.level<cap:
@@ -158,13 +163,13 @@ func run():
 		if not ck(rank.ok and rank.rank==target and rank.history.size()==target-11 and not result.has(Higher.KEY) and new_auth.cap==Authority.CAPS[target-11] and gp1.gp==gp0.gp and gp1.spent==gp0.spent and gp1.earned==gp0.earned and Compare.same_data(rank.history.back().trial.difficulty,pending.trial.difficulty) and not view_().model.exchange(result,"ascend").ok,"actual receipt-derived rank and GP conservation/no duplicate"):finish();return
 		out.append({"rank":target,"hero":result.level,"yuan":Yuan.status(result).data.level,"stones":found,"collect_battles":battles,"trial_foes":pending.trial.foes.size(),"trial_policy":pending.policy,"gp":gp1.gp,"new_cap":new_auth.cap,"wins":result.wins,"slot_sha":FileAccess.get_sha256(SLOT)})
 		grade_save("m68-rank-"+str(target));print("ADVANCED_CHECKPOINT ",JSON.stringify(out.back()))
-		if target==Record.MAX_RANK:
+		if target==end_rank:
 			# The ninth rank adds the final five source-count allocations.
 			var final_points=ImmortalPoints.status(ui.profile,ui.source)
 			if final_points.remaining>0:
 				view_().controls.atk.value=final_points.remaining
-				if not ck(await choose("确认分配仙阶属性") and ImmortalPoints.status(disk().profile,ui.source).remaining==0,"actual final ninth-grade point allowance is usable"):finish();return
-				grade_save("m68-final-rank-points")
+				if not ck(await choose("确认分配仙阶属性") and ImmortalPoints.status(disk().profile,ui.source).remaining==0,"actual final qualified-grade point allowance is usable"):finish();return
+				grade_save("m70-penglai-final-rank-points" if sid_==2 else "m68-final-rank-points")
 			break
 		# Return to ordinary world through actual UI. No profile rewrite.
 		if not ck(click("返回飞升") and click("返回资源台"),"actual advanced return to resource desk"):finish();return
@@ -173,5 +178,5 @@ func run():
 			if b.text.begins_with("进入地图") and not b.disabled and b.is_visible_in_tree():b.pressed.emit();entered=true;break
 		await process_frame;await process_frame
 		if not ck(entered and ui.screen=="world","ordinary world re-entry"):finish();return
-	if not ck(Authority.effective_status(disk().profile).rank==Record.MAX_RANK and await reload_host() and Authority.effective_status(disk().profile,ui.source).rank==Record.MAX_RANK and GP.authority(disk().profile,ui.source).cap==2144 and ImmortalPoints.status(disk().profile,ui.source).remaining==0,"cold actual final rank and original GP cap"):finish();return
+	if not ck(Authority.effective_status(disk().profile).rank==end_rank and await reload_host() and Authority.effective_status(disk().profile,ui.source).rank==end_rank and GP.authority(disk().profile,ui.source).cap==Authority.CAPS[end_rank-11] and ImmortalPoints.status(disk().profile,ui.source).remaining==0,"cold actual final rank and original GP cap"):finish();return
 	finish()

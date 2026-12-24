@@ -1634,6 +1634,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("防具商 · 鞋与腰带",armor_page))
 	if not training and not block_save and scan_result.get("ok",false) and ResourceLoader.exists("res://app/equipment_forge_page.gd"):actions.add_child(btn("等级锻造 · 装备升阶",equipment_forge_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("品质改良 · 装备",quality_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("圣兽魔晶 · 提炼装备",crystal_refinery_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备追加 · 补天石",addition_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备封印 · 幻兽",seal_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备灵气 · 融合",nimbus_page))
@@ -1851,6 +1852,11 @@ func addition_page()->void:
 	var pg=preload("res://app/addition_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("addition",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.addition_source)
 
+func crystal_refinery_page()->void:
+	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
+	shell("crystal_refinery");header_tag.text="圣兽魔晶提炼"
+	var pg=preload("res://app/crystal_refinery_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("crystal_refinery",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func quality_page()->void:
 	if screen!="equipment" or training or block_save or not sparring_backup.is_empty() or not hunt_session.is_empty() or not scan_result.get("ok",false):return
 	shell("quality");header_tag.text="装备品质改良"

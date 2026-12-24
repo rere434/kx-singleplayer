@@ -2,6 +2,8 @@ extends RefCounted
 ## Two combat stats composed atomically from their own permanent bases.
 ## Removing the state does not manufacture healing or a direct wound.
 const ID="300102"
+const POS="200114"
+const ALL=[ID,POS]
 const SKEY="school_support_status"
 const UNIT="school_dual_attribute_delta"
 const STATS=["atk","def"]
@@ -9,24 +11,27 @@ static func integer(v,lo:int,hi:int)->bool:
 	return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=lo and v<=hi
 static func states(u:Dictionary)->Dictionary:
 	return u.get(SKEY,{}) if u.get(SKEY,{}) is Dictionary else {}
-static func valid(r)->bool:
-	return r is Dictionary and r.get("scope")=="attack_defense_pct" and integer(r.get("turns"),1,99) and integer(r.get("percent"),-95,-1) and integer(r.get("rank"),1,12) and r.get("rounding") in ["nearest","truncate"]
-static func state(u:Dictionary)->Dictionary:
-	var r=states(u).get(ID,{})
-	return r if valid(r) else {}
+static func valid(r,id:String=ID)->bool:
+	return id in ALL and r is Dictionary and r.get("scope")=="attack_defense_pct" and integer(r.get("turns"),1,99) and integer(r.get("percent"),1 if id==POS else -95,95 if id==POS else -1) and integer(r.get("rank"),1,12) and r.get("rounding") in ["nearest","truncate"]
+static func state(u:Dictionary,id:String=ID)->Dictionary:
+	var r=states(u).get(id,{})
+	return r if valid(r,id) else {}
 static func plan(u:Dictionary,next:Dictionary)->Dictionary:
 	var old=u.get(UNIT,{})
 	if not old is Dictionary:return {}
-	var r=next.get(ID,{})
-	if next.has(ID) and not valid(r):return {}
+	for id in ALL:
+		if next.has(id) and not valid(next[id],id):return {}
 	var out={}
 	for k in STATS:
 		var cur=u.get(k);var delta=old.get(k,0)
 		if not integer(cur,0,1000000000) or not integer(delta,-1000000000,1000000000):return {}
 		var basis=int(cur)-int(delta)
 		if basis<0:return {}
-		var part=basis*float(r.get("percent",0))*.01
-		var prop=roundi(part) if r.get("rounding","nearest")=="nearest" else int(part)
+		var prop=0
+		for id in ALL:
+			if not next.has(id):continue
+			var r=next[id];var part=basis*float(r.percent)*.01
+			prop+=roundi(part) if r.rounding=="nearest" else int(part)
 		var final=maxi(1 if k=="atk" and basis>0 else 0,basis+prop)
 		out[k]={"base":basis,"delta":final-basis,"before":int(cur),"after":final}
 	return out
@@ -43,25 +48,31 @@ static func recompose(u:Dictionary,next:Dictionary)->Dictionary:
 	if next.is_empty():u.erase(SKEY)
 	else:u[SKEY]=next
 	return {"ok":true,"plans":p}
-static func set_status(u:Dictionary,r:Dictionary,refresh:bool)->Dictionary:
-	if not can_apply(u) or not valid(r):return {}
-	var next=states(u).duplicate(true);var changed=not next.has(ID) or refresh
-	if changed:next[ID]=r.duplicate(true)
+static func set_status(u:Dictionary,r:Dictionary,refresh:bool,id:String=ID)->Dictionary:
+	if id not in ALL or not can_apply(u) or not valid(r,id):return {}
+	var next=states(u).duplicate(true);var changed=not next.has(id) or refresh
+	if changed:next[id]=r.duplicate(true)
 	var q=recompose(u,next)
 	if q.is_empty():return {}
-	return {"ok":true,"refreshed":changed,"state":next[ID],"plans":q.plans}
-static func remove(u:Dictionary)->bool:
+	return {"ok":true,"refreshed":changed,"state":next[id],"plans":q.plans}
+static func remove(u:Dictionary,id:String=ID)->bool:
+	if id not in ALL:return false
 	var next=states(u).duplicate(true)
-	if not next.erase(ID) and not u.has(UNIT):return false
+	if not next.erase(id):return false
 	return recompose(u,next).get("ok",false)
 static func clear(u:Dictionary)->void:
-	if states(u).has(ID) or u.has(UNIT):remove(u)
+	var next=states(u).duplicate(true);var changed=u.has(UNIT)
+	for id in ALL:
+		if next.erase(id):changed=true
+	if changed:recompose(u,next)
 static func age(u:Dictionary)->void:
-	var r=state(u)
-	if r.is_empty():return
-	if int(r.turns)<=1:remove(u)
-	else:r.turns=int(r.turns)-1
+	var next=states(u).duplicate(true);var changed=false
+	for id in ALL:
+		if not next.has(id) or not valid(next[id],id):continue
+		changed=true;next[id].turns=int(next[id].turns)-1
+		if int(next[id].turns)<=0:next.erase(id)
+	if changed:recompose(u,next)
 static func new_body(u:Dictionary)->void:
 	u.erase(UNIT);var next=states(u)
-	next.erase(ID)
+	for id in ALL:next.erase(id)
 	if next.is_empty():u.erase(SKEY)

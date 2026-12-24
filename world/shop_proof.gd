@@ -4,11 +4,12 @@ const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"3":["Shop2","服装商","NPCIco_DressIco","可购买服装","服装店老板",24,"robe"],"5":["Shop4","防具商","NPCIco_DefendIco","可购买防具","防具店老板",16,"armor"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
 const ARTISANS={
+	"1009":["花儿","圣兽魔晶提炼师","material1100","可提炼圣兽魔晶","crystal_refinery","提炼圣兽魔晶"],
 	"10706":["童小灵","等级锻造大师","NPCIco_EquipIco","可提升装备等级","level_smith","等级锻造"],
 	"10705":["华宝真人","品质改良大师","NPCIco_TraitIco","可提升装备品质","quality_smith","品质改良"],
 	"1006":["神工","灰熊神工","material1600","可进行装备追加","addition_smith","装备追加"]}
-const SERVICE_KINDS=["mender","level_smith","quality_smith","addition_smith"]
-const WITNESS={"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
+const SERVICE_KINDS=["mender","crystal_refinery","level_smith","quality_smith","addition_smith"]
+const WITNESS={"1009":["3748","finishnpcid"],"10706":["3828","finishnpcid"],"10705":["6740","finishnpcid"],"1006":["6494","finishnpcid"],"10800":["6741","finishnpcid"],"mender_witness":["6718","intention3"],"1":["3758","finishnpcid"],"2":["3753","finishnpcid"],"3":["3756","finishnpcid"],"5":["3755","finishnpcid"],"4":["3757","finishnpcid"]}
 const TABLES=["GameMap.dat","NpcID.dat","MapFlagNPC.ini","Questinfo.dat","shop.dat"]
 const DOMAIN="1000"
 var reader=Reader.new()

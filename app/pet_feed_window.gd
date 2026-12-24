@@ -3,6 +3,9 @@ extends Window
 ## ball source (jyq_06/07); unsupported hero/Yuan/child tabs are not simulated.
 signal updated(message:String)
 const Feed=preload("res://game/pet_feed.gd")
+const Distill=preload("res://game/distilled_feeding.gd")
+var distill=Distill.new();var distill_tab:Button;var crystal_list:OptionButton;var distill_serve:Button
+var distill_box:HBoxContainer;var distill_uid="";var distill_ids=[]
 const INK=Color("#573728")
 const DULL=Color("#81583b")
 const GOLD=Color("#a86b3d")
@@ -60,7 +63,9 @@ func open(p:Dictionary,id:String,source:String,values:Dictionary,births,save:Cal
 	name="PetFeedWindow";title="幻兽喂食 · 魔晶 / 经验值球";min_size=Vector2i(530,410);size=Vector2i(568,448)
 	transient=true;exclusive=true;unresizable=true;close_requested.connect(close)
 	profile=p;key=id;writer=save;service.setup(source,values,births)
+	if profile.get("inventory",{}).get(Distill.Batch.ITEM,0)>0:distill.setup(service)
 	art={Feed.ITEM:service.icon(Feed.ITEM),Feed.BALL:service.icon(Feed.BALL)}
+	if distill.batch.sha!="":art[Distill.Batch.ITEM]=service.icon(Distill.Batch.ITEM,distill.batch)
 	var pad=MarginContainer.new();pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for e in ["left","right","top","bottom"]:pad.add_theme_constant_override("margin_"+e,10)
 	add_child(pad)
@@ -69,7 +74,8 @@ func open(p:Dictionary,id:String,source:String,values:Dictionary,births,save:Cal
 	var v=VBoxContainer.new();v.add_theme_constant_override("separation",7);frame.add_child(v)
 	var tabs=row(v)
 	crystal_tab=button("圣兽魔晶",tabs,choose.bind(Feed.ITEM));ball_tab=button("经验值球",tabs,choose.bind(Feed.BALL))
-	for b in [crystal_tab,ball_tab]:
+	distill_tab=button("装备炼晶",tabs,choose.bind(Distill.Batch.ITEM));distill_tab.visible=not Distill.Batch.inspect(profile).get("pieces",{}).is_empty()
+	for b in [crystal_tab,ball_tab,distill_tab]:
 		b.toggle_mode=true;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var top=row(v);var left=inset(top);var right=inset(top)
 	left.get_parent().custom_minimum_size.x=168;right.get_parent().custom_minimum_size.x=270
@@ -86,6 +92,9 @@ func open(p:Dictionary,id:String,source:String,values:Dictionary,births,save:Cal
 	crystal_actions=row(right);purchase=button("补给一颗",crystal_actions,preview.bind("buy",Feed.ITEM));feed=button("喂食一颗",crystal_actions,preview.bind("feed",Feed.ITEM))
 	ball_actions=row(right);ball_purchase=button("补给一颗",ball_actions,preview.bind("buy",Feed.BALL));ball_feed=button("使用经验球",ball_actions,preview.bind("feed",Feed.BALL))
 	for b in [purchase,feed,ball_purchase,ball_feed]:b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	distill_box=row(right);crystal_list=OptionButton.new();distill_box.add_child(crystal_list);crystal_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	crystal_list.item_selected.connect(func(i):distill.cancel();pending={};distill_uid=distill_ids[i];refresh())
+	distill_serve=button("喂这颗",distill_box,preview_distill)
 	day_view=label("",v,15,true)
 	label("魔晶原规则：主人20级、喂前≤主人+3级；经验球的本机等级门槛独立可调。每宠共享5次，魔晶至多2次。",v,13,true,DULL)
 	label("银费与XP均为单机规则；此处只接本人幻兽，不冒称原人物/元婴/婴儿功能。",v,13,true,DULL)
@@ -95,8 +104,8 @@ func open(p:Dictionary,id:String,source:String,values:Dictionary,births,save:Cal
 	if service.row.is_empty() and not service.ball_row.is_empty() and service.cfg.get("ball_enabled",false):selected_item=Feed.BALL
 	refresh();popup_centered()
 func choose(id:String)->void:
-	if id not in [Feed.ITEM,Feed.BALL]:return
-	if not pending.is_empty():service.cancel();pending={}
+	if id not in [Feed.ITEM,Feed.BALL,Distill.Batch.ITEM]:return
+	if not pending.is_empty():service.cancel();distill.cancel();pending={}
 	selected_item=id;hint.text="请选择操作，确定后才消耗。";refresh()
 func refresh():
 	var who=service.subject(profile,key)
@@ -106,6 +115,24 @@ func refresh():
 	xp_bar.value=0 if who.is_empty() else int(who.pet.xp)
 	pet_state.text="主人 Lv.%s　·　经验 %s/%d"%[profile.get("level","?"),who.get("pet",{}).get("xp","—"),step]
 	day_view.text="今日魔晶 %d/2　·　共享喂食 %d/5　·　经验球还可用 %d 次"%[int(day.get("crystals",0)),int(day.get("total",0)),Feed.TOTAL-int(day.get("total",0))] if not day.is_empty() else "本个体日限记录未核，不能用药。"
+	var dynamic=selected_item==Distill.Batch.ITEM
+	distill_box.visible=dynamic;distill_tab.set_pressed_no_signal(dynamic)
+	if dynamic:
+		crystal_tab.set_pressed_no_signal(false);ball_tab.set_pressed_no_signal(false);crystal_actions.hide();ball_actions.hide()
+		var ledger=Distill.Batch.inspect(profile);var pieces=ledger.get("pieces",{})
+		distill_ids=pieces.keys();distill_ids.sort_custom(func(a,b):return int(a)<int(b))
+		if distill_uid not in distill_ids:distill_uid=distill_ids[0] if not distill_ids.is_empty() else ""
+		crystal_list.clear()
+		for uid in distill_ids:crystal_list.add_item("#%s · %d能量"%[uid,int(pieces[uid].energy)])
+		if distill_uid!="":crystal_list.select(distill_ids.find(distill_uid))
+		var q=distill.preview(profile,key,distill_uid)
+		var ar=art.get(Distill.Batch.ITEM,{"texture":null,"note":"无本机提炼原物证据"})
+		item_title.text="圣兽魔晶 · 装备提炼";item_graphic.texture=ar.texture;item_graphic.visible=ar.texture!=null;item_title.tooltip_text=ar.note
+		held.text="有提炼记录 %d 颗；不消耗其他来历同名物。"%pieces.size()
+		item_note.text="选择一颗查看实际能量与本宠经验；不从这里购买。"
+		growth_note.text=q.message;distill_serve.disabled=not q.ok or not pending.is_empty();crystal_list.disabled=distill_ids.is_empty() or not pending.is_empty()
+		confirm.disabled=pending.is_empty();cancel.disabled=pending.is_empty()
+		return
 	var ball=selected_item==Feed.BALL
 	crystal_tab.set_pressed_no_signal(not ball);ball_tab.set_pressed_no_signal(ball)
 	crystal_actions.visible=not ball;ball_actions.visible=ball
@@ -131,13 +158,18 @@ func preview(op:String,id:String=Feed.ITEM):
 	pending=service.quote(profile,key,op,id);hint.text=pending.message
 	if not pending.ok:pending={}
 	refresh()
+func preview_distill()->void:
+	if selected_item!=Distill.Batch.ITEM:return
+	pending=distill.quote(profile,key,distill_uid);hint.text=pending.message
+	if not pending.ok:pending={}
+	refresh()
 func discard():
-	service.cancel();pending={};hint.text="已取消，未消费也未增加经验。";refresh()
+	service.cancel();distill.cancel();pending={};hint.text="已取消，未消费也未增加经验。";refresh()
 func commit():
 	if pending.is_empty():return
 	var token=pending.token;pending={}
-	var r=service.commit(profile,token,writer);hint.text=r.message;refresh()
+	var r=distill.commit(profile,token,writer) if selected_item==Distill.Batch.ITEM else service.commit(profile,token,writer);hint.text=r.message;refresh()
 	if r.ok:updated.emit(r.message)
 func close():
 	if closed:return
-	closed=true;service.cancel();pending={};hide();queue_free()
+	closed=true;service.cancel();distill.cancel();pending={};hide();queue_free()

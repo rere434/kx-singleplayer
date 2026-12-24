@@ -7,10 +7,11 @@ const UNIT="school_speed_delta"
 const DIRTY="school_speed_dirty"
 const IDS=["200011","200010","200009","300011","300010","300009"]
 const DUAL="300101"
-const ALL=["200011","200010","200009","300011","300010","300009",DUAL]
+const DUAL_POS="200113"
+const ALL=["200011","200010","200009","300011","300010","300009",DUAL,DUAL_POS]
 const NEGATIVE=["300011","300010","300009",DUAL]
 const SPEED=["200009","300009"]
-const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct"}
+const STAT={"200011":"dodge_pct","200010":"accuracy_pct","200009":"spd_pct","300011":"dodge_pct","300010":"accuracy_pct","300009":"spd_pct",DUAL:"accuracy_evasion_pct",DUAL_POS:"accuracy_evasion_pct"}
 # Do not broaden the legacy native core's physical classification.
 const CORE_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005"]
 const SCHOOL_PHYSICAL=["attack","900003","400032","500021","400028","400027","501001","501003","500006","600008","600005","100007","600007","400001","600003","500052","300072"]
@@ -34,7 +35,7 @@ static func chance_terms(u:Dictionary,v:Dictionary,skill:String)->Dictionary:
 	var conditional=skill in ["400306","400304"] and u.get("conditional_physical",true)
 	if v.get("core_evade_scope","all_direct")=="physical" and skill not in CORE_PHYSICAL and not conditional:core=0
 	var dodge=0.;var accuracy=0.;var used:Array[String]=[]
-	for entry in [[v,"200011","dodge"],[v,"300011","dodge"],[v,DUAL,"dodge"],[u,"200010","accuracy"],[u,"300010","accuracy"],[u,DUAL,"accuracy"]]:
+	for entry in [[v,"200011","dodge"],[v,"300011","dodge"],[v,DUAL,"dodge"],[v,DUAL_POS,"dodge"],[u,"200010","accuracy"],[u,"300010","accuracy"],[u,DUAL,"accuracy"],[u,DUAL_POS,"accuracy"]]:
 		var id:String=entry[1];var r=state(entry[0],id)
 		if r.is_empty() or (r.hit_scope=="physical" and skill not in SCHOOL_PHYSICAL and not conditional) or float(r.scale)==0.:continue
 		var points=float(r.percent)*float(r.scale)

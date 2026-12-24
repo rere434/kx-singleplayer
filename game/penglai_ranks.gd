@@ -3,6 +3,8 @@ extends "res://game/school_training.gd"
 const OriginalVitals=preload("res://game/original_vital_ranks.gd")
 const Positive=preload("res://game/penglai_positive_caps.gd")
 var positive=Positive.new()
+const Compound=preload("res://game/school_penglai_immortal_compound.gd")
+var compound=Compound.new()
 const GP=preload("res://game/god_power.gd")
 const Credit=preload("res://game/equipment_seal_credit.gd")
 var vital_ranks=OriginalVitals.new()
@@ -62,7 +64,7 @@ func text(path:String)->String:
 func load_source(path:String,override_path:String=LOCAL)->Dictionary:
 	read_once={};var result=_load_ranks(path,override_path);read_once=null;return result
 func _load_ranks(path:String,override_path:String)->Dictionary:
-	positive=Positive.new();vital_ranks=OriginalVitals.new();upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new();family=Family.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();family_wind=FamilyWind.new();second={};second_status="未核实二阶资料。";fees2={}
+	positive=Positive.new();vital_ranks=OriginalVitals.new();compound=Compound.new();upper=Upper.new();healing=Healing.new();support=Support.new();recovery=Recovery.new();offense=Offense.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new();family=Family.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();accuracy_ranks=AccuracyRanks.new();family_wind=FamilyWind.new();second={};second_status="未核实二阶资料。";fees2={}
 	var r=super.load_source(path,override_path)
 	if not r.ok:return r
 	for id in IDS:
@@ -117,11 +119,12 @@ func _load_ranks(path:String,override_path:String)->Dictionary:
 	family_wind.parse_ranks(self)
 	for extra in positive.parse_all(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	for extra in vital_ranks.parse_all(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
+	for extra in compound.parse_all(self):rows[extra.id]=extra;cfg.fees[extra.id]=extra.branch_fee
 	healing.parse_healing(self)
 	for extra in row_lessons.parse_all(self,rows.get(Offense.FLAME,{})):rows[extra.id]=extra
 	reward_tiger.parse_ranks(self)
-	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();r.ranks_verified.merge(healing.limit);r.ranks_verified.merge(accuracy_ranks.limit);r.ranks_verified.merge(family_wind.limit);return r
-func course_ids()->Array:return IDS+[OriginalVitals.SPRING]+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]
+	r.count=rows.size();r.ranked=second.size();r.ranks_verified=upper.limit.duplicate();r.ranks_verified.merge(healing.limit);r.ranks_verified.merge(accuracy_ranks.limit);r.ranks_verified.merge(family_wind.limit);r.ranks_verified.merge(compound.limit);return r
+func course_ids()->Array:return IDS+[OriginalVitals.SPRING]+Compound.IDS+Support.PENGLAI+Recovery.RECOVERY_IDS+Offense.LESSONS+[Family.SEA]+Limits.COURSE_IDS[2]+AccuracySkills.COURSE_IDS[2]
 func visible_ids()->Array:return course_ids().filter(func(id):return rows.has(id))
 func ready()->bool:
 	if files.size()!=3 or stamps.size()!=3 or not rows.has("200022") or not rows.has("200005"):return false
@@ -134,8 +137,8 @@ func read(p:Dictionary)->Dictionary:
 	if not s is Dictionary or not s.get("known") is Dictionary:return fail("术修存档损坏，原档不变。")
 	var safe=p.duplicate(false);var sc=s.duplicate(false);sc.known={};safe[KEY]=sc
 	for id in s.known:
-		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS or id in [Offense.FLAME,Offense.XP,OriginalVitals.SPRING] or id in Positive.POSITIVE or id in AccuracySkills.COURSE_IDS[2] or id==Family.SEA else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
-		if (int(s.known[id])>=2 or id==OriginalVitals.SPRING or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2] or id in AccuracySkills.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
+		if id not in course_ids() or not uint(s.known[id],Upper.MAX_RANK if id in IDS or id in Healing.HEAL_IDS or id in [Offense.FLAME,Offense.XP,OriginalVitals.SPRING] or id in Positive.POSITIVE or id in AccuracySkills.COURSE_IDS[2] or id in Compound.IDS or id==Family.SEA else 1) or int(s.known[id])<1:return fail("未知技能等级，原档不变。")
+		if (int(s.known[id])>=2 or id==OriginalVitals.SPRING or id in Compound.IDS or id in Support.PENGLAI or id in Recovery.RECOVERY_IDS or id in Offense.LESSONS or id==Family.SEA or id in Limits.COURSE_IDS[2] or id in AccuracySkills.COURSE_IDS[2]) and identity(p)!="penglai":return fail("非蓬莱二阶记录，原档不变。")
 		sc.known[id]=1
 	var r=super.read(safe)
 	if r.ok:
@@ -145,6 +148,9 @@ func read(p:Dictionary)->Dictionary:
 		r.known=s.known.duplicate()
 	return r
 func rank_row(id:String,rk:int)->Dictionary:
+	if id in Compound.IDS:
+		if not compound.unchanged(self):return {}
+		return rows.get(id,{}) if rk==1 else compound.levels.get(id,{}).get(rk,{})
 	if id in Positive.POSITIVE:
 		if positive.unchanged(self):return positive.levels.get(id,{}).get(rk,{})
 		# The pre-existing verified I remains usable if only upper-tier policy is off.
@@ -171,16 +177,19 @@ func rank_row(id:String,rk:int)->Dictionary:
 	if rk==2:return second.get(id,{})
 	return upper.levels.get(id,{}).get(rk,{})
 func rank_limit(id:String)->int:
+	if id in Compound.IDS:return int(compound.limit.get(id,0)) if compound.unchanged(self) else 0
 	if id==Family.SEA:return int(family_wind.limit.get(id,1)) if family_wind.unchanged(self,id) else 1 if family.unchanged(self) else 0
 	if id in AccuracySkills.COURSE_IDS[2]:return int(accuracy_ranks.limit.get(id,1)) if accuracy_ranks.unchanged(self) else 1 if accuracy_skills.unchanged(self) else 0
 	if id in Positive.POSITIVE:return int(positive.limit.get(id,0)) if positive.unchanged(self) else 1 if limits.unchanged(self) else 0
 	return int(vital_ranks.limit.get(id,0)) if id==OriginalVitals.SPRING and vital_ranks.unchanged(self) else int(reward_tiger.limit.get(id,1) if reward_tiger.unchanged(self) else 1) if id==Offense.XP else int(row_lessons.limit.get(id,1) if row_lessons.unchanged(self) else 1) if id==Offense.FLAME else int(healing.limit.get(id,1) if id in Healing.HEAL_IDS else upper.limit.get(id,1))
 func rank_problem(id:String)->String:
+	if id in Compound.IDS:return str(compound.gap.get(id,"原复合仙术或源模式不符"))
 	if id==Family.SEA:return str(family_wind.gap.get(id,"海纳升阶关闭或原表变化"))
 	if id in AccuracySkills.COURSE_IDS[2]:return str(accuracy_ranks.gap.get(id,"原属性术升阶未启用或资料未核"))
 	if id in Positive.POSITIVE:return str(positive.gap.get(id,"两术升阶未开放或原表已变更"))
 	return str(reward_tiger.gap.get(id,"缺资料")) if id==Offense.XP else str(row_lessons.gap.get(id,"缺资料")) if id==Offense.FLAME else str(healing.gaps.get(id,"缺资料") if id in Healing.HEAL_IDS else upper.problems.get(id,"缺资料"))
 func tuition(id:String,rk:int)->int:
+	if rk>1 and id in Compound.IDS:return compound.fee(id,rk) if compound.unchanged(self) else -1
 	if rk>1 and id==Family.SEA:return family_wind.fee(id,rk) if family_wind.unchanged(self,id) else -1
 	if rk>1 and id in AccuracySkills.COURSE_IDS[2]:return accuracy_ranks.fee(id,rk) if accuracy_ranks.unchanged(self) else -1
 	if rk>1 and id in Positive.POSITIVE:return positive.fee(id,rk) if positive.unchanged(self) else -1
@@ -194,6 +203,7 @@ func current_row(p:Dictionary,id:String)->Dictionary:
 	if not ready() or not s.ok or identity(p)=="other":return {}
 	if id==OriginalVitals.SPRING and (identity(p)!="penglai" or GP.authority(p,root_dir).is_empty()):return {}
 	var n=int(s.known.get(id,0));var row=rank_row(id,n)
+	if id in Compound.IDS and (identity(p)!="penglai" or Compound.eligible(p,root_dir,row).is_empty()):return {}
 	return row.duplicate(true) if not row.is_empty() and p.level>=row.level else {}
 func granted(p:Dictionary)->Array:
 	var a=[]
@@ -201,9 +211,19 @@ func granted(p:Dictionary)->Array:
 		if not current_row(p,id).is_empty():a.append(id)
 	return a
 func check(p:Dictionary,id:String)->Dictionary:
+	if id in Compound.IDS and (not rows.has(id) or rank_limit(id)==0):return fail(rank_problem(id))
 	if not ready() or not rows.has(id):return fail("原资料变更，未扣费。")
 	var s=read(p)
 	if not s.ok:return s
+	if id in Compound.IDS:
+		if identity(p)!="penglai":return fail("须实际蓬莱本人。")
+		var tier=int(s.known.get(id,0))+1;var row=rank_row(id,tier)
+		if row.is_empty():return fail(rank_problem(id))
+		var gate=compound.learning_gate(p,root_dir,row)
+		if not gate.ok:return gate
+		var fee=tuition(id,tier)
+		if int(p.level)<130 or fee<0 or int(p.gold)<fee:return fail("须人物130级及本机传习银%d。"%fee)
+		return {"ok":true,"message":"确认实际支付%d银、原贡献%d，修习%s%d阶；施放原版本神力%d。"%[fee,row.source_contribution,row.name,tier,row.gp_cost]}
 	if id==OriginalVitals.SPRING:
 		if identity(p)!="penglai" or GP.authority(p,root_dir).is_empty():return fail("须本人蓬莱、真实飞升地仙一阶，人物和元婴均达到130级。")
 		var tier=int(s.known.get(id,0))+1;var row=rank_row(id,tier)
@@ -231,10 +251,30 @@ func check(p:Dictionary,id:String)->Dictionary:
 
 func quote(p:Dictionary,id:String)->Dictionary:
 	var q=super.quote(p,id)
+	if q.ok and id in Compound.IDS:
+		var row=rank_row(id,int(pending.known.get(id,0))+1);var gate=compound.learning_gate(p,root_dir,row)
+		if not gate.ok:pending={};return gate
+		pending.compound_gate=gate;pending.compound_policy=compound.frozen.duplicate(true)
 	if q.ok and id==OriginalVitals.SPRING:
 		pending.credit=Credit.ledger(p);pending.rule=vital_ranks.gp_cfg.duplicate(true);pending.vital=vital_ranks.frozen.duplicate(true);pending.cc=Credit.config()
 	return q
 func commit(p:Dictionary,token:int,write:Callable)->Dictionary:
+	if not pending.is_empty() and pending.id in Compound.IDS:
+		if pending.token!=token:return fail("确认已失效。")
+		var q=pending;pending={};var id=str(q.id);var checked=check(p,id)
+		if not checked.ok:return checked
+		var st=read(p);var tier=int(q.known.get(id,0))+1;var row=rank_row(id,tier);var gate=compound.learning_gate(p,root_dir,row)
+		if not gate.ok or q.get("compound_gate")!=gate or q.get("compound_policy")!=compound.frozen or p.gold!=q.gold or p.level!=q.level or q.known!=st.known or q.identity!=identity(p):return fail("人物、贡献、原仙术政策已变化，未扣费。")
+		var after=p.duplicate(true);var known=q.known.duplicate();known[id]=tier
+		after[KEY]={"v":1,"kind":q.identity,"known":known};after.gold=int(p.gold)-tuition(id,tier)
+		if int(row.source_contribution)>0 and compound.frozen.consume_contribution:
+			var l=gate.ledger.duplicate(true);l.spent=int(l.spent)+int(row.source_contribution);after[Credit.KEY]=l
+			if Credit.ledger(after).is_empty():return fail("实际贡献账不符，未扣费。")
+		var ack=write.call(after) if write.is_valid() else null
+		if not ack is Dictionary or ack.get("ok")!=true:return fail("候选未原子保存，银/贡献/技能未改变。")
+		p.gold=after.gold;p[KEY]=after[KEY]
+		if after.has(Credit.KEY):p[Credit.KEY]=after[Credit.KEY]
+		return {"ok":true,"message":"已实际习得%s%d阶，下一场正式斗法按明确版本施放。"%[row.name,tier]}
 	if not pending.is_empty() and pending.id==OriginalVitals.SPRING:
 		if pending.token!=token:return fail("确认已失效。")
 		var q=pending;pending={};var check_=check(p,OriginalVitals.SPRING)

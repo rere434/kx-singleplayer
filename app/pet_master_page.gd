@@ -22,6 +22,7 @@ func setup(profile_:Dictionary,root_:String,need:int,sink:Callable):
 	if pic!=null:
 		var im=TextureRect.new();im.texture=pic;im.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;im.custom_minimum_size=Vector2(95,95);im.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;info.add_child(im)
 	status=line(info,"",19);status.size_flags_horizontal=Control.SIZE_EXPAND_FILL;desc=line(box,"",15)
+	var quest=button(box,"寒云子线索 · 小椰子熊照料",open_course);quest.name="HanyunziCourseOpen"
 	var bar=HBoxContainer.new();box.add_child(bar);join=button(bar,"本机简化入职",ask.bind("join"))
 	enter=Art.control(root_path,"Nazarite_IntoStateBtn","data/interface/nazarite/intostatebtn","进入养宠大师");bar.add_child(enter);enter.pressed.connect(ask.bind("enter"));enter.custom_minimum_size=Vector2(120,32)
 	leave=Art.control(root_path,"Nazarite_CancelStateBtn","data/interface/nazarite/cancelstatebtn","退出养宠大师");bar.add_child(leave);leave.pressed.connect(ask.bind("exit"));leave.custom_minimum_size=Vector2(120,32)
@@ -43,3 +44,7 @@ func ask(op:String):
 func commit():
 	if pending.is_empty() or pending.before!=p or pending.cfg!=M.rules():pending={};msg.text="确认已失效；没有变动。";return
 	var op=str(pending.op);pending={};var r=M.change(p,root_path,op,writer);msg.text=r.message;refresh()
+
+func open_course():
+	if get_node_or_null("HanyunziCare")!=null:return
+	var w=preload("res://app/pet_master_course_window.gd").new();add_child(w);w.setup(p,root_path,writer)

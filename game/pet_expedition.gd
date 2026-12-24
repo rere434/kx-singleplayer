@@ -150,9 +150,16 @@ func ledger(p:Dictionary)->Dictionary:
 		for k in d.parcels:
 			if not ph.received.has(k):return {}
 		for k in ph.opened:
-			if k!=Eggs.SECRET_PARCEL or not ph.received.has(k) or not Role._exact_int(ph.opened[k],1,int(ph.received[k])):return {}
+			if not Eggs.SECRET_ROUTES.has(k) or not ph.received.has(k) or not Role._exact_int(ph.opened[k],1,int(ph.received[k])):return {}
 		var redemption=p.get(Eggs.SECRET_KEY,{})
-		if not redemption is Dictionary or not redemption.get("receipts",{}) is Dictionary or int(ph.opened.get(Eggs.SECRET_PARCEL,0))!=redemption.get("receipts",{}).size():return {}
+		if not redemption is Dictionary or not redemption.get("receipts",{}) is Dictionary:return {}
+		var count={}
+		for a in redemption.get("receipts",{}).values():
+			if not a is Dictionary or not Eggs.SECRET_ROUTES.has(a.get("parcel")):return {}
+			count[a.parcel]=int(count.get(a.parcel,0))+1
+		if count.size()!=ph.opened.size():return {}
+		for k in ph.opened:
+			if int(count.get(k,0))!=int(ph.opened[k]):return {}
 	elif p.has(Eggs.SECRET_KEY):return {}
 	var used={};var tasks={}
 	for id in d.active:
@@ -241,31 +248,32 @@ func settle(p:Dictionary,q:Dictionary,t:int,writer:Callable)->Dictionary:
 	if not r is Dictionary or not r.get("ok",false):return no(str(r.get("message","写档失败。")) if r is Dictionary else "写档失败。")
 	p.assign(x);return {"ok":true,"message":"已按原放弃费终止；无奖励。" if q.abort else ("探索成功：基础币/石以及原成功额外奖励已记入本人仓。" if q.result=="success" else "探索完成：未取得额外奖励，真实基础币/石已记入仓。")}
 
-func egg_quote(p:Dictionary)->Dictionary:
+func egg_quote(p:Dictionary,parcel:String=Eggs.SECRET_PARCEL)->Dictionary:
 	if not fresh():return no("本机原资料已变化；原礼包保留。")
+	if not Eggs.SECRET_ROUTES.has(parcel):return no("尚未有此原奖励包的明确审阅对应；保留原实物。")
 	var d=ledger(p)
-	if d.is_empty() or int(d.parcels.get(Eggs.SECRET_PARCEL,0))<1:return no("没有实际已获得的霸王鳄秘境礼包。")
-	var m=Eggs.source(source,camp.births,true)
-	if m.secret_binding.is_empty() or m.ledger(p).is_empty():return no("原礼包同说明、旧明确映射、原蛋和出生源或旧持蛋账未通过；不拆包。")
-	var stock=int(p.inventory.get(Eggs.SECRET_EGG,0))
+	if d.is_empty() or int(d.parcels.get(parcel,0))<1:return no("没有实际已获得的该原秘境礼包。")
+	var m=Eggs.source(source,camp.births,true);var bind_=m.secret_bindings.get(parcel,{})
+	if bind_.is_empty() or m.ledger(p).is_empty():return no("原礼包同说明、旧明确映射、原蛋和出生源或旧持蛋账未通过；不拆包。")
+	var egg=str(bind_.egg);var stock=int(p.inventory.get(egg,0))
 	if stock>=Eggs.STOCK_CAP:return no("真实持蛋库存已满；保留原礼包。")
 	var red=m.secret_supply(p,p.get(Eggs.KEY,{}).get("receipts",{}))
 	if red.is_empty() or red.count>=100000:return no("独立秘境供给收据不全，保留。")
-	return {"ok":true,"ledger":d,"proof":m.secret_binding.proof,"stock":stock,"redemption":red.record}
+	return {"ok":true,"parcel":parcel,"egg":egg,"ledger":d,"proof":bind_.proof,"stock":stock,"redemption":red.record}
 func egg_open(p:Dictionary,q:Dictionary,t:int,writer:Callable)->Dictionary:
-	if not writer.is_valid() or not q.get("ok",false) or not Role._exact_int(t,1,Rest.MAX_TIME) or egg_quote(p)!=q:return no("礼包确认或原供给源发生变化；不拆包。")
-	var x=p.duplicate(true);var d=q.ledger.duplicate(true)
+	if not writer.is_valid() or not q.get("ok",false) or not Role._exact_int(t,1,Rest.MAX_TIME) or egg_quote(p,str(q.get("parcel","")))!=q:return no("礼包确认或原供给源发生变化；不拆包。")
+	var x=p.duplicate(true);var d=q.ledger.duplicate(true);var parcel=q.parcel;var egg=q.egg
 	if not d.has("parcel_history"):d.parcel_history={"received":d.parcels.duplicate(true),"opened":{}}
-	var left=int(d.parcels[Eggs.SECRET_PARCEL])-1
-	if left==0:d.parcels.erase(Eggs.SECRET_PARCEL)
-	else:d.parcels[Eggs.SECRET_PARCEL]=left
-	d.parcel_history.opened[Eggs.SECRET_PARCEL]=int(d.parcel_history.opened.get(Eggs.SECRET_PARCEL,0))+1
+	var left=int(d.parcels[parcel])-1
+	if left==0:d.parcels.erase(parcel)
+	else:d.parcels[parcel]=left
+	d.parcel_history.opened[parcel]=int(d.parcel_history.opened.get(parcel,0))+1
 	var r=q.redemption.duplicate(true);var nonce=Crypto.new().generate_random_bytes(32).hex_encode()
 	if nonce.length()!=64 or r.receipts.has(nonce):return no("独立领取号生成失败。")
-	r.receipts[nonce]={"parcel":Eggs.SECRET_PARCEL,"egg":Eggs.SECRET_EGG,"proof":q.proof,"time":t,"hatch_serial":0,"hatch_uid":""}
-	x[KEY]=d;x[Eggs.SECRET_KEY]=r;x.inventory[Eggs.SECRET_EGG]=int(q.stock)+1
+	r.receipts[nonce]={"parcel":parcel,"egg":egg,"proof":q.proof,"time":t,"hatch_serial":0,"hatch_uid":""}
+	x[KEY]=d;x[Eggs.SECRET_KEY]=r;x.inventory[egg]=int(q.stock)+1
 	var m=Eggs.source(source,camp.births,true)
 	if ledger(x).is_empty() or m.ledger(x).is_empty():return no("秘境与持蛋守恒不符，原礼包未消耗。")
 	var result=writer.call(x)
 	if not result is Dictionary or not result.get("ok",false):return no(str(result.get("message","保存失败。")) if result is Dictionary else "保存失败。")
-	p.assign(x);return {"ok":true,"message":"已开启一枚真实秘境霸王鳄礼包，取得原10100200蛋×1；无灵石费用，到原孵化位放入。","receipt":nonce}
+	p.assign(x);return {"ok":true,"message":"已开启一枚真实"+items[parcel]+"，取得原"+egg+"蛋×1；无灵石费用，到原孵化位放入。","receipt":nonce}

@@ -97,8 +97,10 @@ func setup(root:String,v:Dictionary,ledger=null,day_source:Callable=Callable(),i
 		return true
 	if row.is_empty() and (ball_row.is_empty() or not cfg.ball_enabled):return bad("两个可核原喂食品项均不可用：魔晶 "+str(item_errors.get(ITEM,"已关闭"))+"；经验值球 "+str(item_errors.get(BALL,"已关闭")))
 	return true
-func icon(id:String=ITEM)->Dictionary:
-	if item(id).is_empty():return {"texture":null,"note":"原物品未核"}
+func icon(id:String=ITEM,original_batch=null)->Dictionary:
+	if id==preload("res://game/distilled_crystal.gd").ITEM:
+		if original_batch==null or original_batch.src!=base or original_batch.sha=="":return {"texture":null,"note":"普通圣兽魔晶原物品未核"}
+	elif item(id).is_empty():return {"texture":null,"note":"原物品未核"}
 	var db=DB.new();db.root_path=base
 	var rel="data/ItemMinIcon/"+("8003030.dds" if id==BALL else "8003033.dds")
 	var ani=db._safe_file(["ani","ItemMinIcon.Ani"]);var f=FileAccess.open(ani,FileAccess.READ) if ani!="" else null

@@ -402,6 +402,7 @@ func _held_egg_name(id:String)->String:
 	if not purchased is Dictionary or not purchased.values().any(func(r):return r is Dictionary and r.get("id")==id):return ""
 	return str(EggPacks.source(source,growth.initials).facts.get(id,{}).get("name",""))
 func _name(id:String)->String:
+	if id==preload("res://game/distilled_crystal.gd").ITEM and not preload("res://game/distilled_crystal.gd").inspect(profile).get("pieces",{}).is_empty():return "圣兽魔晶（提炼记录见幻兽喂食）"
 	if id==Immortal.GRASS:return "幻化幸运草"
 	if vital_rows.has(id):return str(vital_rows[id].name)
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])

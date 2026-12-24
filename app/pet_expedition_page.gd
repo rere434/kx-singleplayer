@@ -135,9 +135,9 @@ func _rewards(d:Dictionary)->void:
 	for k in d.parcels:
 		var line=HBoxContainer.new();col.add_child(line)
 		var l=Label.new();l.text="#"+str(k)+"  "+str(logic.items[k])+" ×"+str(int(d.parcels[k]));l.add_theme_color_override("font_color",Color("#754421"));l.size_flags_horizontal=Control.SIZE_EXPAND_FILL;line.add_child(l)
-		if k==Secret.Eggs.SECRET_PARCEL:
-			var b=Button.new();b.name="SecretOpenCroc";b.text="开启一包（已核本机对应）";b.pressed.connect(_egg);line.add_child(b);b.disabled=not logic.egg_quote(profile).ok or not persist_profile.is_valid()
-	text(wrap,"霸王鳄包已核实本机对应可开；其他包、原星级经验包、石进阶/锻造仍待核。独立币石不混入角色金币。",31,446,858,37,13)
+		if Secret.Eggs.SECRET_ROUTES.has(k):
+			var b=Button.new();b.name="SecretOpenCroc" if k==Secret.Eggs.SECRET_PARCEL else "SecretOpen_"+k;b.text="开启一包（已核本机对应）";b.pressed.connect(_egg.bind(k));line.add_child(b);b.disabled=not logic.egg_quote(profile,k).ok or not persist_profile.is_valid()
+	text(wrap,"十种已核本机对应蛋包可开；诸葛亮、其他包、原星级经验包、石进阶/锻造仍待核。独立币石不混入角色金币。",31,446,858,37,13)
 	note=text(wrap,feedback,18,500,904,29,13)
 func _start()->void:
 	if start_btn.disabled:return
@@ -148,10 +148,10 @@ func _settlement(id:String,abort:bool)->void:
 	var q=logic.settlement_quote(profile,id,abort,now())
 	if not q.ok:feedback=q.message;rebuild();return
 	pending={"op":"settle","q":q};confirm.dialog_text="终止原任务：实际扣%d银两，不发奖励，释放同一营地个体。"%q.fee if abort else "领取这次真正已完成的独立秘境账户奖励？同一任务不可重复领取。";confirm.popup_centered(Vector2i(446,148))
-func _egg()->void:
-	var q=logic.egg_quote(profile)
+func _egg(parcel:String)->void:
+	var q=logic.egg_quote(profile,parcel)
 	if not q.ok:feedback=q.message;rebuild();return
-	pending={"op":"egg","q":q};confirm.dialog_text="开启真实已获原2014870礼包一枚。原说明与旧同名同说明原礼包的明确物种映射、本机原蛋外键共同复核；新秘境包装自身无原外键。获得原10100200霸王鳄蛋一枚，无银/灵石费用，不直接赠出战宠。";confirm.popup_centered(Vector2i(489,205))
+	pending={"op":"egg","q":q};confirm.dialog_text="开启真实已获原%s %s一枚。完整原说明、旧同名同说明原礼包明确物种映射及本机原蛋外键共同复核；新秘境包装自身无原外键。获得原%s蛋一枚，无银/灵石费用，不直接赠出战宠。"%[q.parcel,logic.items[q.parcel],q.egg];confirm.popup_centered(Vector2i(489,205))
 func _commit()->void:
 	var q=pending;pending={}
 	if q.is_empty():return

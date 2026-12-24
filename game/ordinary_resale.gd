@@ -138,6 +138,8 @@ func unit_price(id:String)->int:
 static func wearing_issue(p:Dictionary,id:String)->String:
 	var state=preload("res://game/addition_state.gd")
 	if state.protected_id(p,id) and not state.pure_wear(p,id):return "该ID有追加标记个体或材料；不把它作为普通装备回收。"
+	return wearing_slots_issue(p,id)
+static func wearing_slots_issue(p:Dictionary,id:String)->String:
 	for k in ["equipped","singleplayer_right_hand"]:
 		var v=p.get(k,"")
 		if not v is String:return "佩戴记录异常。"

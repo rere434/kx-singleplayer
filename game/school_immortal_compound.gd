@@ -99,30 +99,41 @@ func learning_gate(p:Dictionary,source:String,row:Dictionary)->Dictionary:
 	var cfg=Credit.config();var ledger=Credit.ledger(p)
 	if cfg.is_empty() or not cfg.enabled or ledger.is_empty() or Credit.balance(ledger)<n:return {"ok":false,"message":"实际师门贡献须180，不赠。"}
 	return {"ok":true,"authority":a,"ledger":ledger,"credit_cfg":cfg,"n":n}
-static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionary)->void:
+static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionary)->bool:
 	var id:String=sk.id
 	var rank_=int(sk.rank);var proof=Support.actor_proof(u,rank_)
-	var picks=[target]
-	for uid in legal:
+	var picks=[target];var ordered=legal.duplicate();var positive=id in ["200113","200114"]
+	if positive:
+		var lineup=sim.units.keys().filter(func(k):return sim.units[k].side==u.side);var center=lineup.find(target)
+		ordered.sort_custom(func(a,b):
+			var ia=lineup.find(a);var ib=lineup.find(b)
+			return absi(ia-center)<absi(ib-center) if absi(ia-center)!=absi(ib-center) else ia<ib)
+	for uid in ordered:
 		if uid!=target and picks.size()<int(sk.targets):picks.append(uid)
 	e[-1].merge(proof,true);e[-1].merge({"learned_immortal":true,"immortal_compound_targets":picks.duplicate(),"target_count":picks.size(),"target_body":str(sim.units[target].source_appearance),"source_visual_beats":1},true)
+	if positive:e[-1].source_mode=str(sk.source_mode)
+	var fresh=false
 	for uid in picks:
 		var v=sim.units[uid]
 		var current=Support.state(v,id)
 		var body=str(v.source_appearance)
-		var next={"skill":id,"turns":int(sk.turns),"percent":int(sk.percent),"compound_stats":sk.compound_stats.duplicate(),"scope":str(sk.scope),"scale":float(sk.scale),"hit_scope":sk.hit_scope,"rounding":sk.rounding,"status_group":"buff507","tick_group":"NULL","target_body":body,"target_seat":uid,"source_seat":str(u.id)}
+		var next={"skill":id,"turns":int(sk.turns),"percent":int(sk.percent),"compound_stats":sk.compound_stats.duplicate(),"scope":str(sk.scope),"scale":float(sk.scale),"hit_scope":sk.hit_scope,"rounding":sk.rounding,"status_group":str(sk.status_group),"tick_group":str(sk.tick_group),"target_body":body,"target_seat":uid,"source_seat":str(u.id)}
 		next.merge(proof,true)
-		if (current.is_empty() or sk.refresh) and Resist.school_negative(sim,e,u,v,id):
+		if positive:next.source_mode=str(sk.source_mode)
+		if not positive and (current.is_empty() or sk.refresh) and Resist.school_negative(sim,e,u,v,id):
 			e[-1].merge(proof,true);e[-1].merge({"target_body":body,"attempt_rank":rank_},true)
 			continue
 		var r={}
 		match id:
-			"300101":r=Accuracy.set_status(v,id,next,sk.refresh)
-			"300102":r=Combat.set_status(v,next,sk.refresh)
+			"300101","200113":r=Accuracy.set_status(v,id,next,sk.refresh)
+			"300102","200114":r=Combat.set_status(v,next,sk.refresh,id)
 			"300103":r=Caps.set_status(v,id,int(sk.turns),int(sk.percent),sk.refresh,next)
 		if not r.get("ok",false):continue
 		var actual=r.state
-		sim._ev(e,"debuff",u.id,uid,id,int(actual.turns))
+		sim._ev(e,"buff" if positive else "debuff",u.id,uid,id,int(actual.turns))
 		e[-1].merge(Support.stored_proof(actual),true)
 		e[-1].merge({"compound_stats":actual.compound_stats.duplicate(),"stat":actual.scope,"percent":int(actual.percent),"refreshed":r.refreshed,"attempt_rank":rank_,"target_body":str(actual.target_body),"target_seat":str(actual.target_seat),"source_status_group":str(actual.status_group),"source_event_group":str(actual.tick_group)},true)
+		if positive:e[-1].source_mode=str(actual.source_mode)
 		if r.has("plans"):e[-1].attribute_changes=r.plans.duplicate(true)
+		if uid==u.id and r.refreshed:fresh=true
+	return fresh

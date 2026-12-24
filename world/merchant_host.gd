@@ -2,7 +2,7 @@ extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
-const SHOPS={"level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -94,6 +94,8 @@ func _show_choice()->void:
 	shop=_button(row,"看货 · "+str(current.label),open_counter.bind(serial));shop.name="InspectStock";shop.disabled=not _has_counter()
 	if current.get("kind","")=="mender":
 		shop.text="请求特修";help.text="归零装备可请求特修；不是一般修理或售矿。与神匠对话不会支付工钱。"
+	if current.kind=="crystal_refinery":
+		shop.text="我要提炼圣兽魔晶";help.text="只消耗已明确选择并确认的普通装备。凡品、穿戴、绑定和有强化的实物不收。";
 	if current.kind in ["quality_smith","level_smith","addition_smith"]:
 		shop.text=str(current.label);help.text="交谈和使用锻造服务分开；先核对实物与材料，确认后才交易。本柜不售石。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
@@ -128,6 +130,8 @@ func open_counter(visit:int)->void:
 		weapon=service;page.setup(profile,weapon,_commit.bind(visit));page.change.hide();_button(v,"返回原地",close);_button(v,"修理",_mend_weapon.bind(visit,v))
 	elif k in ["level_smith","quality_smith","addition_smith"]:
 		page.back_requested.connect(close);page.setup(k,profile,source,source_book,_still.bind(visit,true),_commit.bind(visit))
+	elif k=="crystal_refinery":
+		page.onsite=true;page.back_requested.connect(close);page.persist_profile=_commit.bind(visit);page.setup(profile,source,source_book)
 	elif k=="mender":
 		page.special_site=true;page.counter_name=str(current.nickname);page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
 		page.setup(profile,source)

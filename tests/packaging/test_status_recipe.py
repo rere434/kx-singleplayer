@@ -39,6 +39,16 @@ def main():
   put([r.replace('30010107\tbuff507\tNULL\t3','30010107\tbuff507\tNULL\t2').replace('30010204\tbuff507\tNULL\t3','30010204\tbuff507\tother\t3') for r in compound_rows]+[compound_rows[-1]])
   actual=status_dependencies(root,compound)
   assert len(actual)==33 and all(k not in actual for k in ('300101:7','300102:4','300103:12'))
+  # Positive compound immortals are genuinely NULL for both independent
+  # source status media fields, not a missing row or borrowed negative buff507.
+  ally_compound={'200113','200114'}
+  ally_rows=[f'{sid}{rank:02d}\tNULL\tNULL\t3\n' for sid in sorted(ally_compound) for rank in range(1,13)]
+  put(ally_rows+['20011489\tNULL\tNULL\t3\n'])
+  accepted=status_dependencies(root,ally_compound)
+  assert len(accepted)==24 and all(v==[] for v in accepted.values()) and '200114:89' not in accepted
+  put([r.replace('20011304\tNULL\tNULL\t3','20011304\tbuff507\tNULL\t3').replace('20011412\tNULL\tNULL\t3','20011412\tNULL\tNULL\t4') for r in ally_rows])
+  accepted=status_dependencies(root,ally_compound)
+  assert len(accepted)==22 and '200113:4' not in accepted and '200114:12' not in accepted
   charge_curse=[f'300005{i:02d}\tmagic505_2\tNULL\t{n}\n' for i,n in enumerate([2,2,2,3,3,4,4,5,5,5,5,5],1)]+[f'400020{i:02d}\tMagic400020_StatusLast\tNULL\t0\n' for i in range(1,13)]
   put(charge_curse+['40002089\tMagic400020_StatusLast\tNULL\t0\n'])
   accepted=status_dependencies(root,{'300005','400020'})

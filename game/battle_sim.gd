@@ -314,7 +314,7 @@ func targets(id:String)->Array:
 		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
 		if id in Accuracy.ALL and not Accuracy.can_apply(units[uid],id):continue
 		if id in CapLayer.ALL and not CapLayer.can_apply(units[uid],id):continue
-		if id==Dual.ID and not Dual.can_apply(units[uid]):continue
+		if id in Dual.ALL and not Dual.can_apply(units[uid]):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
@@ -580,7 +580,7 @@ func act(id:String,target:String)->Dictionary:
 	if id=="attack" and RowSkills.before_attack(self,e,u,v):
 		return finish_ground_action(e,u,str(u.name)+" · 先发制人已中断旧攻击。")
 	var cost:int=sk.cost
-	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false
+	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
 	if GP.binds(id,sk):
@@ -637,7 +637,7 @@ func act(id:String,target:String)->Dictionary:
 		"400032":RowSkills.hurricane(self,e,u,target,legal,sk)
 		"600006":Immortal.cast(self,e,u,target,legal,sk)
 		"400040","500055":ImmortalStrikes.cast(self,e,u,v,sk)
-		"300101","300102","300103":ImmortalCompound.cast(self,e,u,target,legal,sk)
+		"300101","300102","300103","200113","200114":fresh_compound=ImmortalCompound.cast(self,e,u,target,legal,sk)
 		"200640":PenglaiOffense.cast(self,e,u,target,legal,sk)
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
@@ -725,6 +725,9 @@ func act(id:String,target:String)->Dictionary:
 	GP.recover(self,e,u)
 	if id=="100001":u.formation=old_formation
 	if fresh_guardians:u.penglai_guardians=int(sk.get("turns",2))
+	if fresh_compound:
+		var st=Support.state(u,id)
+		if not st.is_empty():st.turns=int(sk.turns)
 	if fresh_accuracy:
 		var stat_state=Accuracy.state(u,id)
 		if not stat_state.is_empty():stat_state.turns=int(sk.turns)

@@ -10,6 +10,7 @@ const GRADED_POISONS=["300042","300072"]
 const GRADED_WOUNDS=["300043","500006","400001","300042","300072"]
 const GRADED_CURSE="300067"
 const Compound=preload("res://fx/immortal_compound_presentation.gd")
+const AllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
 static func selected_row(snap:Dictionary,target:String)->Array:
 	var count_=snap.get("units",[]).filter(func(u):return u.get("side")=="enemy").size()
@@ -63,7 +64,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return Compound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -168,7 +169,7 @@ const PERIODIC={"200024":["20002401","buff_624","magic_200024","2"],"200083":["2
 # Each ordinary grade has its own native record. Even where its original
 # references are identical, a missing/changed grade cannot borrow I's row.
 const RECOVERY_GRADED=["200020","200024","200007","200032","200083"]
-const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300101":["buff507","NULL"],"300102":["buff507","NULL"],"300103":["buff507","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"300012":["magic512_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
+const GRADED_STATUS={"200000":["magic600_2","NULL"],"200001":["magic601_2","NULL"],"300000":["magic500_2","NULL"],"300001":["magic501_2","NULL"],"200007":["buff_607","NULL"],"200024":["buff_624","magic_200024"],"200083":["buff_624","magic_200024"],"200009":["magic609_2","NULL"],"200010":["magic610_2","NULL"],"200011":["magic611_2","NULL"],"300009":["magic509_2","NULL"],"300010":["magic510_2","NULL"],"300011":["magic511_2","NULL"],"300043":["magic_300043_sta","NULL"],"300067":["buff507","NULL"],"300101":["buff507","NULL"],"300102":["buff507","NULL"],"300103":["buff507","NULL"],"200113":["NULL","NULL"],"200114":["NULL","NULL"],"300042":["buff_542","NULL"],"300072":["eud_skill_sy_2","NULL"],"300026":["magic300526_statuslast","NULL"],"300526":["magic300526_statuslast","NULL"],"300027":["magic_300027_sta","NULL"],"300028":["magic_300028_sta","NULL"],"300075":["magic_300028_sta","NULL"],"300076":["NULL","NULL"],"300005":["magic505_2","NULL"],"300012":["magic512_2","NULL"],"400020":["magic400020_statuslast","NULL"],"500006":["magic_406_ground","NULL"],"400001":["buff_542","beat_300"]}
 const CONTROL_GRADE_TURNS=[2,2,2,3,3,3,4,4,4,4,4,4]
 const SINGLE_CONTROL_TURNS=[3,3,3,4,4,4,5,5,5,5,5,5]
 const GRADE_TURNS=[2,2,2,3,3,4,4,5,5,5,5,5]
@@ -190,7 +191,7 @@ static func _status_spec(id:String,grade:int)->Array:
 	if GRADED_STATUS.has(id):
 		if grade<1 or grade>12:return []
 		var raw=GRADED_STATUS[id]
-		var turns=0 if id=="400020" else CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072"] or Compound.NAMES.has(id) else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
+		var turns=0 if id=="400020" else CONTROL_GRADE_TURNS[grade-1] if id in ["300526","300027","300028"] else SINGLE_CONTROL_TURNS[grade-1] if id in ["300075","300076"] else 3 if id in ["400001","300072"] or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) else (2 if grade<=7 else 3) if id=="300067" else (3 if grade<=3 else 4 if grade<=6 else 5) if id=="300042" else (ARROW_TURNS if id=="500006" else GRADE_TURNS)[grade-1]
 		return [id+"%02d"%grade,raw[0],raw[1],str(turns)]
 	if grade!=1:return []
 	for table in [CONTROL,SLEEP_STATUS,PERIODIC,DOT_STATUS,CAP_STATUS]:
@@ -511,6 +512,7 @@ static func charge_result(e:Dictionary)->bool:
 static func lasting_states(u:Dictionary)->Dictionary:
 	var out=control_states(u)
 	out.merge(Compound.states(u))
+	out.merge(AllyCompound.states(u))
 	if int(u.get("hp",0))>0:
 		var disarm=u.get("huabing_proof",{})
 		if int(u.get("huabing",0))>0 and int(u.get("huabing_pct",0))>0 and disarm is Dictionary and disarm.has("rank") and shura_state_bound("300005",u,disarm):out["300005"]=int(u.huabing)

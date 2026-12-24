@@ -134,12 +134,13 @@ func refresh():
 	var fee=model.tuition(pick,want)
 	source_line.text=""
 	if not shown.is_empty():source_line.text="原树：Money %d / EMoney %d / NeedExp %d；不折算为银两。"%[shown.source_costs[0],shown.source_costs[1],shown.source_costs[2]]
+	if pick in ["200113","200114"] and not shown.is_empty():source_line.text+="\n原地仙6阶/内部16，当前%s：原表%dMP/%dGP；现行采用%dMP/%dGP，%d名友方+%d%%。原I贡献180。"%[shown.source_mode,shown.source_mp,shown.source_gp,shown.cost,shown.gp_cost,shown.targets,shown.percent]
 	if pick=="200115" and not shown.is_empty():source_line.text+="\n原表施法耗神力500，一级原表72MP、历史指南140MP；本阶原上限+%d%%，官网+%d%%；当前采用+%d%%。地仙1阶。"%[shown.source_percent,shown.guide_percent,shown.percent]
 	if not next.is_empty():
 		source_line.text+="\n"+("本机传习费 %d 两。"%fee if fee>=0 else "本机升阶费未启用。")
 		if got:source_line.text+=" 须已会%d阶。"%tier
 	source_line.text+="\n已核可用最高 %d 阶。"%model.rank_limit(pick)
-	if next.is_empty() and pick in ["200020","200024","200032","200007","200083","200640","200082","200009","200010","200011","200041"] and model.rank_limit(pick)<12:source_line.text+=" "+model.rank_problem(pick)
+	if next.is_empty() and pick in ["200020","200024","200032","200007","200083","200640","200082","200009","200010","200011","200041","200113","200114"] and model.rank_limit(pick)<12:source_line.text+=" "+model.rank_problem(pick)
 	if shown.get("passive",false):source_line.text+=" 被动：只核实际出征相应种族；不作主动施法，不播放原状态占位。"
 	elif not next.is_empty() and int(next.rank)>=3:source_line.text+=" 演出只认本阶；无素材则只结算数值。"
 	btn.visible=token==0;yes.visible=token!=0;no.visible=token!=0
