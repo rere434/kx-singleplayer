@@ -17,7 +17,7 @@ func run():
 	var b=Births.new();var source_ok=b.open(src,"")
 	ck(source_ok.ok,"real original birth table")
 	var m=Packs.source(src,b,true)
-	ck(m.pack_rows.size()==3 and m.facts.size()==21 and Packs.OFFICE_CHOICES.size()==15 and Packs.NATIVE_CHOICES.size()==6,"three paid package definitions and 21 original egg relations")
+	ck(m.pack_rows.size()==3 and (Packs.OFFICE_CHOICES+Packs.NATIVE_CHOICES).all(func(e):return m.facts.has(e)) and Packs.OFFICE_CHOICES.size()==15 and Packs.NATIVE_CHOICES.size()==6,"three paid package definitions and 21 original egg relations")
 	ck(Packs.OFFICE_CHOICES.all(func(e):return e not in Packs.NATIVE_CHOICES and m.facts.has(e) and m.portrait(e)!=null),"all fifteen real source DDS and disjoint package choices")
 	ck(not Packs.PACKS.has("2007986") and not Packs.PACKS.has("2007999") and not Packs.PACKS.has("2007994"),"original fixed zero-coin packs not sale-admitted")
 	var c=Catalog.new();c.configure(src,b)

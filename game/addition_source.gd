@@ -123,7 +123,7 @@ func load_local(path:String,proof=null)->bool:
 		limits[a[0]]=int(a[1]) if not limits.has(a[0]) and a.size()==2 and uint(a[1],100) and int(a[1])>=3 else 0
 	for ln in FileAccess.get_file_as_string(files[3].path).split("\n",false):
 		var a=ln.strip_edges().replace("\t"," ").split(" ",false)
-		if a.size()<2 or not candidates.has(a[0]) or not uint(a[1],thresholds.size()) or int(a[1])<1:continue
+		if a.size()<2 or not candidates.has(a[0]) or not uint(a[1],State.HIGH_MAX) or int(a[1])<1:continue
 		var key=a[0]+"/"+a[1]
 		if reg.has(key):reg[key]=[];continue
 		var k=0 if a[0].left(3) in ["111","120","150"] else (1 if a[0].left(3)=="110" else 2)
@@ -141,7 +141,7 @@ func load_local(path:String,proof=null)->bool:
 	for id in accessory_bases:
 		if not limits.get(id,false) or found.get(id,{}).get("ucAddLevelLimit")!="12" or found[id].ucGem1!="0" or found[id].ucGem2!="0":continue
 		var b=accessory_bases[id];var hist={}
-		for rank in range(1,mini(int(limits.get(id,0)),thresholds.size())+1):
+		for rank in range(1,mini(int(limits.get(id,0)),State.HIGH_MAX)+1):
 			var data=reg.get(id+"/"+str(rank),[])
 			if data.is_empty() or (rank>1 and not hist.has(str(rank-1))):break
 			if rank>1:
@@ -163,7 +163,7 @@ func load_local(path:String,proof=null)->bool:
 		var m=new_base[id];var a=found.get(id,{})
 		if not limits.get(id,false) or not allowed_item(a):continue
 		var hist={}
-		for rank in range(1,mini(int(limits.get(id,0)),thresholds.size())+1):
+		for rank in range(1,mini(int(limits.get(id,0)),State.HIGH_MAX)+1):
 			var v=reg.get(id+"/"+str(rank),[])
 			if v.size()!=2:break
 			if rank>1:
@@ -228,6 +228,9 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
+	if piece.has("advanced_add"):
+		var hs=source_for(path,"res://game/equipment_high_add_source.gd",cache)
+		if hs==null or not hs.current(true) or not hs.piece_ok(src,piece) or not hs.piece_ok(dest,piece):return "高追加原阶、祈祷或当前限制未核，标记件不迁移。"
 	if piece.has("soul_offer"):return "尚有已付费附灵待选择；先确认保留或新属性，不吞个体。"
 	if piece.has("soul"):
 		var spirit=source_for(path,"res://game/equipment_attach_source.gd",cache)

@@ -14,6 +14,7 @@ const SourceCues=preload("res://fx/source_combat_cues.gd")
 const CounterCues=preload("res://fx/native_counter_presentation.gd")
 const TrapCues=preload("res://fx/native_trap_presentation.gd")
 const InitiativeCue=preload("res://fx/initiative_presentation.gd")
+const ImmortalSpring=preload("res://fx/immortal_spring_presentation.gd")
 const ImmortalThunder=preload("res://fx/immortal_thunder_presentation.gd")
 const NativePetPresentation=preload("res://fx/native_pet_presentation.gd")
 const Reader=preload("res://units/c3_reader.gd")
@@ -591,7 +592,7 @@ func present_turn(events:Array,settings:Dictionary={})->Dictionary:
 func play_events(events:Array)->void:
 	if not events.is_empty():finish_entry()
 	var elapsed:=.15
-	var cnts={}
+	var cnts={};var spring_labels={}
 	var counter_results={}
 	var trap_triggers={};var trap_steps={};var trap_cast_delay={};var trap_cancelled={};var trap_burns={};var initiative_wait={};var initiative_results={}
 	var effect_time:Dictionary={};var core_results:Dictionary={};var damage_delays:Dictionary={};var status_delays:Dictionary={};var control_cues:Dictionary={}
@@ -600,11 +601,43 @@ func play_events(events:Array)->void:
 		var a:String=str(e.get("actor",""));var dst:String=str(e.get("target",""));var s:String=str(e.get("skill",""));var k:String=str(e.get("kind",""));var amount:int=int(e.get("amount",0))
 		if k=="god_power_gain":
 			if actors.has(dst):
-				var gp_note=ImmortalThunder.gain_label(source_state,actor_sources,events,event_i)
+				var gp_note=ImmortalSpring.gain_label(source_state,actor_sources,events,event_i)
 				if not gp_note.is_empty():
 					var same_gp:String=dst
 					_after(maxf(.15,elapsed+.12),func():_pop(same_gp,gp_note,Color("#badbff")),[same_gp])
 			continue
+		if s==ImmortalSpring.ID:
+			if k=="cast":
+				toast="春风回阳术";title_time=1.15
+				var plan=ImmortalSpring.plan(source_state,actor_sources,events,event_i)
+				if plan.is_empty() or not actors.has(a):
+					toast+=" · 本次来源/受体/神力收据未通过";continue
+				var grade=int(e.rank);var exact=sk_fx.describe(s,grade)
+				spring_labels.merge(plan.labels,true)
+				var play_ok=ImmortalSpring.native_route(exact) and preload("res://game/martial_ranks.gd").exact_route(e.source_route,exact)
+				var delay=1.8 if play_ok else 0.
+				for index in plan.labels:effect_time[index]=delay
+				if play_ok:
+					flags[a].last_order=int(flags[a].get("last_order",0))+1
+					var absent=_secondary_motion(a,plan.motions,int(flags[a].last_order))
+					var contacts=[]
+					for index in plan.labels:
+						var uid=str(events[index].target);contacts.append({"id":uid,"pos":_chest(uid)})
+					sk_fx.play_skill(s,_chest(a),_chest(dst),grade,[{"contacts":contacts}])
+					for index in plan.labels:control_cues[index]=320
+					toast+=" · %d阶 · 神力−500 · 原表无光效组"%grade
+					for miss in absent:toast+=" · 缺本人动作%d"%miss
+					if not sk_fx.missing_audio_refs(s,grade).is_empty():toast+=" · 缺原音"
+				else:toast+=" · 缺本阶原缓存，仅显示实际变化"
+				elapsed=delay
+			elif k=="buff" and spring_labels.has(event_i) and actors.has(dst):
+				var who=dst;var caption=str(spring_labels[event_i]);var motion=int(control_cues.get(event_i,0))
+				_after(float(effect_time[event_i]),func():
+					if motion==320:_source_cast(who,motion)
+					_pop(who,caption,JADE),[a,who])
+			continue
+		if k=="cast" and s==ImmortalSpring.CURSE and e.has("gp_cost") and not ImmortalSpring.paid(source_state,actor_sources,e):
+			toast="血煞咒 · 本次神力或本人来源未核";title_time=1.15;continue
 		if k=="cast" and s==ImmortalThunder.ID:
 			var lightning=ImmortalThunder.plan(source_state,actor_sources,events,event_i,_chest,_foot)
 			toast="雷霆之刃";title_time=1.15
@@ -889,7 +922,7 @@ func play_events(events:Array)->void:
 				missing_rank=not rank_checker.exact_route(e.source_route,route)
 			if exact_grade and (NativePetPresentation.rank(e)<1 or NativePetPresentation.rank(e)>12):missing_rank=true
 			if formal_sword and not SourceCues.learned_sword(e):missing_rank=true
-			if s in ["200640","400027","400001"] and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
+			if s in ["300000","300001","200640","400027","400001"] and (e.has("source_body") or NativePetPresentation.rank(e)>1) and e.get("source_body")!=actor_sources.get(a):missing_rank=true
 			if (s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and (not e.has("rank") or NativePetPresentation.rank(e)!=1):missing_rank=true
 			if SecondarySchool.NAMES.has(s) and (int(e.get("rank",1))>1 or SecondarySchool.SUPPORT_KINDS.has(s) or s in ["400027","400001","600003","200640","300042","300043","500006"] or SecondarySchool.CONTROL.has(s) or s in SecondarySchool.NEW_CONTROL or SecondarySchool.CONDITIONAL.has(s)) and not e.has("source_route"):missing_rank=true
 			var own_star=not SecondarySchool.STAR_SKILLS.has(s) or SecondarySchool.star_owner(source_state,actor_sources,e)
@@ -1058,6 +1091,7 @@ func play_events(events:Array)->void:
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()
 func _skill_name(id:String)->String:
+	if id==ImmortalSpring.ID:return "春风回阳术"
 	if id==ImmortalThunder.ID:return ImmortalThunder.NAME
 	if NativePetPresentation.NAMES.has(id):return str(NativePetPresentation.NAMES[id])
 	if PartyCast.CORE_ACTIVE.has(id):return str(PartyCast.CORE_ACTIVE[id])

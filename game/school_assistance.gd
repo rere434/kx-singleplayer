@@ -98,6 +98,22 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 static func add_percent(amount:int,pct:int,mode:String)->int:
 	var delta=float(amount)*pct*.01
 	return floori(delta) if mode=="floor" else ceili(delta) if mode=="ceil" else roundi(delta)
+static func healer_synergy_pct(stars:int)->int:
+	return 100 if stars>=40 else (75 if stars>=20 else (50 if stars>=10 else 0))
+static func healer_reward_synergy(p:Dictionary,res:Dictionary,book,ordinary:bool,earned:int,rounding:String)->Dictionary:
+	var office=preload("res://game/pet_offices.gd")
+	var config=office.cfg()
+	if not ordinary or config.is_empty() or not config.enabled or not config.healer_passive_synergy or not res.has(office.XP_RECEIPT):return {"ok":true,"extra":0}
+	# Source-backed start-of-battle receipt is validated again against current
+	# real named owner, UID, level, effective stars, source and rule.
+	var check=book.pet_offices.reward(p,res,ordinary,0,false)
+	if not check.ok:return check
+	var raw=res[office.XP_RECEIPT]
+	if raw.get("schema")=="kx.civil-office-xp/2":
+		for part in raw.parts:
+			if part.role=="112":
+				return {"ok":true,"extra":add_percent(earned,healer_synergy_pct(int(part.stars)),rounding)}
+	return {"ok":true,"extra":0}
 static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->Dictionary:
 	var xp=int(book.values.reward_xp);var gold=int(book.values.reward_gold)
 	var out={"ok":true,"xp":xp,"gold":gold,"bonus_xp":0,"bonus_gold":0,"bonus_skill":""}
@@ -119,7 +135,13 @@ static func reward_adjustment(p:Dictionary,res:Dictionary,book,ordinary:bool)->D
 	if row.get("rounding")!=proof.rounding:return {"ok":false,"message":"门派奖励规则在战斗途中变化；没有重复发奖。"}
 	out.bonus_skill=skill
 	if skill in ["100708","200082"]:
-		out.bonus_xp=add_percent(xp,int(row.percent),proof.rounding);out.xp+=out.bonus_xp
+		out.bonus_xp=add_percent(xp,int(row.percent),proof.rounding)
+		if skill=="200082":
+			var plus=healer_reward_synergy(p,res,book,ordinary,out.bonus_xp,proof.rounding)
+			if not plus.ok:return plus
+			out.healer_synergy_xp=int(plus.extra)
+			out.bonus_xp+=int(plus.extra)
+		out.xp+=out.bonus_xp
 	else:
 		out.bonus_gold=add_percent(gold,int(row.percent),proof.rounding);out.gold+=out.bonus_gold
 	if proof.has("money_skill"):

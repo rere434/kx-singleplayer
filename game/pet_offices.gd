@@ -32,7 +32,7 @@ static func cfg()->Dictionary:
 		for k in q:
 			if not p.has(k):return {}
 			p[k]=q[k]
-	if p.size()!=16 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or not p.get("general_extended_source") is bool or p.get("opposite_mode") not in ["closest_lane","off"] or not p.get("hot_heal_ticks") is bool or not p.get("heal_above_cap") is bool or p.get("ball_return_scope") not in ["person_only","selected","off"] or p.get("ball_return_rounding") not in ["nearest","floor","ceil"] or p.get("herb_quality_mode") not in ["minimum","off"] or p.get("herb_quality_index") not in ["zero_based","one_based"] or p.get("resist_rounding") not in ["nearest","floor","ceil"] or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
+	if p.size()!=18 or p.get("schema")!=SCHEMA or not p.get("enabled") is bool or not p.get("power_extended_source") is bool or not p.get("percent_extended_source") is bool or not p.get("general_extended_source") is bool or p.get("opposite_mode") not in ["closest_lane","off"] or not p.get("hot_heal_ticks") is bool or not p.get("heal_above_cap") is bool or not p.get("healer_passive_synergy") is bool or p.get("alchemy_quality_mode") not in ["minimum","off"] or p.get("ball_return_scope") not in ["person_only","selected","off"] or p.get("ball_return_rounding") not in ["nearest","floor","ceil"] or p.get("herb_quality_mode") not in ["minimum","off"] or p.get("herb_quality_index") not in ["zero_based","one_based"] or p.get("resist_rounding") not in ["nearest","floor","ceil"] or p.get("xp_rounding") not in ["nearest","floor","ceil"] or p.get("mana_rounding") not in ["nearest","floor","ceil"] or p.get("mana_high_mode") not in ["incremental","current_band"]:return {}
 	return p
 func fail(msg:String)->bool:
 	issue=msg;admitted.clear();return false
@@ -78,6 +78,7 @@ func load_original(path:String,ledger)->bool:
 	for id in VERIFIED:
 		var f=VERIFIED[id]
 		if names.get(id)!=f.name or not rows.has(id):continue
+		if id=="130" and not Civil.chef_typeinfo_ok(texts[2]):continue
 		var pos=positions.filter(func(x):return x.id==id and x.side==f.side and x.hero==f.get("gui_hero",f.hero) and x.pet==f.get("gui_pet",f.pet) and x.school==f.get("school",0))
 		if pos.size()!=1:continue
 		var valid_species={}

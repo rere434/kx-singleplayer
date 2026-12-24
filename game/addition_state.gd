@@ -12,6 +12,7 @@ const DRAGON_PROTECTION="dragon_protection"
 const REFINE_SUPPLY="refine_stones"
 const REFINE_STONE="8003070"
 const NORMAL_MAX=12
+const HIGH_MAX=14
 # Version-5670 ordinary transition thresholds; the actual source is checked
 # independently before a transaction. A cold save may retain a rank even if
 # source is absent, but it must never receive unverifiable effects.
@@ -56,10 +57,10 @@ static func inspect(p:Dictionary)->Dictionary:
 	var used={};var sealed_uids={}
 	for id in a.pieces:
 		var v=a.pieces[id]
-		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7,8,9,10,11,12] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,NORMAL_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus") and not v.has("binding") and not v.has("refine") and not v.has("dragon") and not v.has("soul") and not v.has("soul_offer")) or not number(p.inventory.get(id),1,999999):return {}
-		if (int(v.rank)==NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
+		if not id is String or id.length()!=6 or not id.is_valid_int() or str(int(id))!=id or not v is Dictionary or v.size() not in [3,4,5,6,7,8,9,10,11,12,13] or not number(v.get("uid"),1,int(a.next)-1) or used.has(int(v.uid)) or not number(v.get("rank"),0,HIGH_MAX) or not number(v.get("points"),0,71999) or (v.rank==0 and v.points==0 and not v.has("socket") and not v.has("wear") and not v.has("seal") and not v.has("nimbus") and not v.has("binding") and not v.has("refine") and not v.has("dragon") and not v.has("soul") and not v.has("soul_offer")) or not number(p.inventory.get(id),1,999999):return {}
+		if (int(v.rank)>=NORMAL_MAX and int(v.points)!=0) or (int(v.rank)<NORMAL_MAX and int(v.points)>=THRESHOLDS[int(v.rank)]):return {}
 		for k in v:
-			if k not in ["uid","rank","points","socket","wear","seal","nimbus","binding","refine","dragon","soul","soul_offer"]:return {}
+			if k not in ["uid","rank","points","socket","wear","seal","nimbus","binding","refine","dragon","soul","soul_offer","advanced_add"]:return {}
 		if v.has("wear") and not number(v.wear,0,100000):return {}
 		if v.has("socket"):
 			var hole=v.socket
@@ -71,6 +72,8 @@ static func inspect(p:Dictionary)->Dictionary:
 				if hole.size()!=(5 if weapon else 4) or not number(hole.get("spirit"),0 if weapon else 24000,0 if weapon else 24000) or not gem_slot(hole.get("gem2")):return {}
 			for k in hole:
 				if k not in ["holes","spirit","gem","gem2","method"] or (k=="method" and not weapon) or (k=="gem2" and int(hole.holes)!=2):return {}
+		if int(v.rank)>NORMAL_MAX and not v.has("advanced_add"):return {}
+		if v.has("advanced_add") and not advanced_record_valid(v.advanced_add,int(v.rank),int(v.uid),int(a.next)):return {}
 		if v.has("soul") and not soul_record_valid(v.soul):return {}
 		if v.has("soul_offer") and (not v.has("soul") or not soul_record_valid(v.soul_offer)):return {}
 		if v.has("dragon"):
@@ -104,6 +107,15 @@ static func inspect(p:Dictionary)->Dictionary:
 	return a
 ## A sealed pet is a full owned record removed from the usable roster, not a
 ## species template or a copy. Source row and birth checks live in the smith.
+static func advanced_record_valid(x,rank:int,uid:int,next_uid:int)->bool:
+	if not x is Dictionary or x.size()!=6 or x.get("schema")!=1 or rank<12 or rank>HIGH_MAX or x.get("stage")!=rank or not number(x.get("failures"),0,1000000) or not number(x.get("issued"),0,4102444800) or not number(x.get("until"),0,4102444800) or not x.get("promotion") is Dictionary:return false
+	if int(x.until)!=0:
+		if int(x.issued)<1 or int(x.until)<=int(x.issued) or int(x.until)-int(x.issued)>2592000 or int(x.failures)<1:return false
+	elif int(x.issued)!=0:return false
+	if rank==12:return x.promotion.is_empty() and int(x.failures)>0
+	if rank==HIGH_MAX and (int(x.failures)!=0 or int(x.issued)!=0):return false
+	var p=x.promotion
+	return p.size()==5 and p.get("from_rank")==rank-1 and number(p.get("prior_failures"),0,1000000) and p.get("bond_sha") is String and p.bond_sha.length()==64 and p.get("donor_id") is String and p.donor_id.length()==6 and p.donor_id.is_valid_int() and number(p.get("donor_uid"),1,next_uid-1) and int(p.donor_uid)!=uid
 static func soul_record_valid(x)->bool:
 	if not x is Dictionary or x.size()!=6 or x.get("schema")!=1 or x.get("material") not in [SOUL_BASIC,"8003003","8003010","8003013","2001101","2001102"] or not number(x.get("double_bp"),1,10000) or not x.get("attrs") is Array or x.attrs.size() not in [1,2] or not x.get("material_sha") is String or x.material_sha.length()!=64 or not x.get("receipt") is String or x.receipt.length()!=64:return false
 	var seen={}
@@ -269,6 +281,7 @@ static func display(p:Dictionary,id:String)->String:
 	if info.has("dragon"):extra+="，镶嵌%d阶龙魂"%info.dragon.rank
 	if info.has("soul"):extra+="，已附灵（%d属性）"%info.soul.attrs.size()
 	if info.has("soul_offer"):extra+="，有待选择的已付费附灵"
+	if info.has("advanced_add") and int(info.advanced_add.failures)>0:extra+="，高追加祈祷%d次"%info.advanced_add.failures
 	if info.has("binding"):
 		extra+="，装备绑定：已签订" if int(info.binding.release_at)==0 else "，绑定待解除："+Time.get_datetime_string_from_unix_time(int(info.binding.release_at),true)+" UTC"
 	if info.has("nimbus"):extra+="，累计灵气%d/18000"%int(info.nimbus.points)

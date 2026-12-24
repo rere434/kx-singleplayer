@@ -4,6 +4,9 @@ const Role=preload("res://game/role_creation.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Rest=preload("res://game/local_rest.gd")
 const OFFICE="2014804"
+const DIRECT_KEY="local_spirit_egg_purchases"
+const DIRECT_CHOICES=["10200600","10202040","10403000","10403100","10201800","10200800"]
+const SPIRIT="res://game/local_spirit_shop.gd"
 const NATIVE_CHOICES=["10201600","10301800","10312000","10402500","10402600","10402700"]
 const OFFICE_CHOICES=["10402900","10402100","10401700","10101000","10100200","10100700","10200110","10401600","10300400","10201100","10201700","10300510","10401800","10101300","10200300"]
 const PACKS={
@@ -27,19 +30,27 @@ const EGGS={
 	"10300510":{"type":"300510","name":"小骷髅","look":"437"},
 	"10401800":{"type":"401800","name":"酋长","look":"480","raw_emoney":"3"},
 	"10101300":{"type":"101300","name":"小龙女","look":"444"},
-	"10200300":{"type":"200300","name":"蛇女","look":"117"}
+	"10200300":{"type":"200300","name":"蛇女","look":"117"},
+	"10200600":{"type":"200600","name":"炒王","look":"114"},
+	"10202040":{"type":"202040","name":"丹童子","look":"495"},
+	"10403000":{"type":"403000","name":"小啵猴","look":"501"},
+	"10403100":{"type":"403100","name":"蝴蝶宠","look":"468","raw_emoney":"10"},
+	"10201800":{"type":"201800","name":"灯神蓝波","look":"448","raw_emoney":"10"},
+	"10200800":{"type":"200800","name":"贪官","look":"111","raw_emoney":"5"}
 }
 const KEY="local_native_egg_packages"
 const MAX=100000000
 const STOCK_CAP=999999
 const VESSEL="res://game/immortal_vessel.gd"
 static var cache
+static var spirit_source_cache
 var root=""
 var births
 var facts={}
 var files={}
 var pack_rows={}
 var portraits={}
+var direct_rows={}
 static func n(v,lo:int=0,hi:int=MAX)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
 static func digest(b:PackedByteArray)->String:
@@ -74,6 +85,12 @@ static func expected_look(sid:String)->String:
 	var e=egg_for(sid)
 	return str(EGGS[e].get("look",Role.NATIVE.get(sid,""))) if e!="" else ""
 static func payment_nonce(p:Dictionary,egg:String)->String:
+	if egg in DIRECT_CHOICES:
+		var found="";var highest=0
+		for serial in p.get(DIRECT_KEY,{}).get("receipts",{}):
+			var r=p[DIRECT_KEY].receipts[serial]
+			if r.get("id")==egg and int(serial)>highest:highest=int(serial);found=str(r.get("uid",""))
+		return found
 	var key="local_immortal_office_pack_purchases" if egg in OFFICE_CHOICES else "local_immortal_pack_purchases"
 	return str(p.get(key,{}).get("last",{}).get("uid",""))
 func portrait(egg:String)->Texture2D:
@@ -83,7 +100,7 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;facts={};files={};pack_rows={};portraits={}
+	root=path;births=ledger;facts={};files={};pack_rows={};portraits={};direct_rows={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	if read(db,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
@@ -134,7 +151,21 @@ func prepare(path:String,ledger)->bool:
 		if face.size()<128 or face.slice(0,4).get_string_from_ascii()!="DDS " or face.decode_u32(12)>512 or face.decode_u32(16)>512 or img.load_dds_from_buffer(face)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():continue
 		portraits[id]=rel
 		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
-	return not facts.is_empty() and not pack_rows.is_empty()
+	# The original dedicated incubator buy list is distinct from EmoneyShop.dat.
+	# Do not admit a price from the generic item table alone, nor fabricate a row.
+	var buy=read(db,"ini/BuyEggType.ini",1024*1024);var listing={};var listbad={}
+	if not buy.is_empty() and not buy.has(0):
+		for ln in db._decode(buy,db._utf8_probe(buy)).split("\n",false):
+			var cols=ln.strip_edges().split(" ",false)
+			if cols.size()!=3 or cols[1] not in DIRECT_CHOICES:continue
+			var e=cols[1]
+			if listing.has(e):listbad[e]=true
+			listing[e]=Array(cols)
+		for e in DIRECT_CHOICES:
+			var fact=facts.get(e,{});var row=listing.get(e,[])
+			if listbad.has(e) or fact.is_empty() or row.size()!=3 or row[0]!=fact.name or row[2]!=fact.raw_emoney or not row[2].is_valid_int() or int(row[2])<1:continue
+			direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify([row,fact.fingerprint]).sha256_text()}
+	return not facts.is_empty() and (not pack_rows.is_empty() or not direct_rows.is_empty())
 static func face_path(text:String,look:String)->String:
 	var active=false;var rel=""
 	for line in text.split("\n",false):
@@ -165,9 +196,13 @@ func ledger(p:Dictionary)->Dictionary:
 		var q=bought(p,id)
 		var opened=0;for c in d.opened.get(id,{}).values():opened+=int(c)
 		if q<0:
-			if id==OFFICE and not p.has("local_immortal_office_pack_purchases") and opened==0 and p.inventory.get(id,0)==0:q=0
+			var key="local_immortal_office_pack_purchases" if id==OFFICE else "local_immortal_pack_purchases"
+			if not p.has(key) and opened==0 and p.inventory.get(id,0)==0:q=0
 			else:return {}
 		if opened>q or not n(p.inventory.get(id,0),0,99) or int(p.inventory.get(id,0))!=q-opened:return {}
+	var bought_direct=direct_ledger(p)
+	if bought_direct.is_empty():return {}
+	for e in bought_direct.counts:earned[e]=int(earned.get(e,0))+int(bought_direct.counts[e])
 	var used={}
 	for serial in d.receipts:
 		var r=d.receipts[serial]
@@ -222,7 +257,7 @@ func start(p:Dictionary,e:String,serial:int,uid:String,binding:String)->bool:
 	take(p,e);d.started[e]=int(d.started.get(e,0))+1;d.receipts[str(serial)]={"egg":e,"uid":uid,"binding":binding};p[KEY]=d
 	return not ledger(p).is_empty()
 func held(p:Dictionary)->Array:
-	if not p.has(KEY) or ledger(p).is_empty():return []
+	if (not p.has(KEY) and not p.has(DIRECT_KEY)) or ledger(p).is_empty():return []
 	var out=[]
 	for e in facts:
 		if int(p.inventory.get(e,0))>0:out.append(facts[e].duplicate(true))
@@ -233,3 +268,61 @@ func receipt_valid(p:Dictionary,j:Dictionary)->bool:
 	var a=j.pet.birth6.acquired;var r=d.receipts.get(serial,{})
 	var f=facts.get(str(a.get("egg_item_id","")),{})
 	return not f.is_empty() and j.pet.name==f.name and j.pet.avatar==f.avatar and j.pet.type_id==f.type_id and j.fingerprint==f.fingerprint and r=={"egg":a.get("egg_item_id"),"uid":j.pet.birth6.uid,"binding":a.get("egg_binding")} and f.fingerprint==a.get("egg_binding")
+
+
+# Direct dedicated original BuyEggType route. One paid real item per wallet
+# receipt, no fee inferred from another shop or repeat spending on hatch.
+func wallet_ready(deep:bool=false)->bool:
+	var api=load(SPIRIT)
+	if spirit_source_cache==null or spirit_source_cache.root!=root or not spirit_source_cache.fresh():
+		spirit_source_cache=api.new()
+		if not spirit_source_cache.prepare(root,false):return false
+	return spirit_source_cache.fresh(deep)
+func direct_ledger(p:Dictionary)->Dictionary:
+	var owner=Rest.owner(p)
+	if owner=="":return {}
+	var state=p.get(DIRECT_KEY,{"schema":1,"owner":owner,"receipts":{},"spent":0})
+	if not state is Dictionary or state.size()!=4 or state.get("schema")!=1 or state.get("owner")!=owner or not state.get("receipts") is Dictionary or state.receipts.size()>100000 or not n(state.get("spent"),0,1000000000):return {}
+	# Having no dedicated receipts does not need the unrelated local spirit
+	# system to be enabled; a malformed, explicitly stored ledger is rejected.
+	if state.receipts.is_empty():
+		if state.spent!=0 or p.has(DIRECT_KEY):return {}
+		return {"record":state.duplicate(true),"counts":{}}
+	var w=load(SPIRIT).ledger(p)
+	if w.is_empty() or int(w.count)<state.receipts.size():return {}
+	var counts={};var total=0;var nonce={}
+	for serial in state.receipts:
+		var r=state.receipts[serial]
+		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1,int(w.count)) or not r is Dictionary or r.size()!=5 or not direct_rows.has(r.get("id","")) or not n(r.get("time"),1,int(w.last)) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number() or nonce.has(r.uid):return {}
+		var fact=direct_rows[r.id]
+		if not n(r.get("price"),fact.price,fact.price) or r.get("binding")!=fact.binding:return {}
+		if int(serial)==int(w.count):
+			var last=w.purchase
+			if last.get("id")!=r.id or last.get("price")!=r.price or last.get("time")!=r.time or last.get("uid")!=r.uid:return {}
+		total+=int(r.price);counts[r.id]=int(counts.get(r.id,0))+1;nonce[r.uid]=true
+	if total!=int(state.spent) or total>int(w.spent):return {}
+	return {"record":state.duplicate(true),"counts":counts}
+func quote_direct(p:Dictionary,e:String)->Dictionary:
+	if not direct_rows.has(e) or not facts.has(e):return no("原购蛋目录、物种或头像未核。")
+	var cfg=load("res://game/egg_hatch.gd").rules()
+	if cfg.is_empty() or not cfg.enabled or not wallet_ready():return no("本机孵化或真实已赚灵石体系未就绪。")
+	var own=ledger(p);var d=direct_ledger(p);var w=load(SPIRIT).ledger(p);var r=direct_rows[e]
+	if own.is_empty() or d.is_empty() or w.is_empty():return no("原实物或已赚灵石账本不一致，未消费。")
+	if Rest.now()<int(w.last) or int(w.balance)<r.price or int(w.count)>=1000000000 or int(p.inventory.get(e,0))>=STOCK_CAP or d.record.receipts.size()>=100000:return no("真实灵石不足、库存已满或时间不符。")
+	return {"ok":true,"egg":e,"price":r.price,"binding":r.binding,"serial":int(w.count),"stock":int(p.inventory.get(e,0)),"message":"确认用已赚灵石%d购%s蛋×1，再持蛋孵化；无银两费用。"%[r.price,facts[e].name]}
+func purchase_direct(p:Dictionary,q:Dictionary)->Dictionary:
+	if not fresh(true) or not wallet_ready(true):return no("原购蛋或钱包源发生变化；未扣灵石。")
+	var current=quote_direct(p,str(q.get("egg","")))
+	if not current.ok:return current
+	for k in ["price","binding","serial","stock"]:
+		if q.get(k)!=current[k]:return no("原灵石购蛋确认已过期。")
+	var wallet=load(SPIRIT);var d=direct_ledger(p).record
+	var tx=wallet.debit_verified(p,current.egg,int(current.price),Rest.now())
+	if not tx.ok:return tx
+	var c=p.duplicate(true);c[wallet.KEY]=tx.record
+	var r=tx.record.purchase
+	d.receipts[str(int(r.serial))]={"id":r.id,"price":r.price,"time":r.time,"uid":r.uid,"binding":current.binding}
+	d.spent=int(d.spent)+int(r.price);c[DIRECT_KEY]=d
+	c.inventory[current.egg]=int(c.inventory.get(current.egg,0))+1
+	if ledger(c).is_empty():return no("候选原灵石购蛋账本不一致。")
+	return {"ok":true,"profile":c,"message":"已扣实际已赚灵石%d，取得原%s蛋×1。持蛋孵化不再收费。"%[r.price,facts[current.egg].name]}

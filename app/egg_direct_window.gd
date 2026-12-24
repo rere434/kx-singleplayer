@@ -1,0 +1,75 @@
+extends Window
+## Actual dedicated original BuyEggType rows, not fabricated EmoneyShop merchandise.
+signal purchased(message:String,egg:String)
+const Packs=preload("res://game/egg_package.gd")
+var profile:Dictionary
+var model
+var writer:Callable
+var selection:ItemList
+var balance:Label
+var feedback:Label
+var preview:Button
+var confirm:Button
+var cancel:Button
+var close_btn:Button
+var quote={}
+const INK=Color("#593a29")
+const EDGE=Color("#ad7950")
+static func box(bg:Color,pad:int=5)->StyleBoxFlat:
+	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=EDGE;s.set_border_width_all(1);s.set_corner_radius_all(5)
+	s.content_margin_left=pad;s.content_margin_top=pad;s.content_margin_right=pad;s.content_margin_bottom=pad
+	return s
+func button(host:Node,label_:String,cb:Callable)->Button:
+	var b=Button.new();b.text=label_;b.custom_minimum_size.y=32;host.add_child(b);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	b.add_theme_color_override("font_color",INK);b.add_theme_color_override("font_hover_color",INK);b.add_theme_color_override("font_pressed_color",INK);b.add_theme_color_override("font_focus_color",INK)
+	b.add_theme_stylebox_override("normal",box(Color("#ecd0a2")));b.add_theme_stylebox_override("hover",box(Color("#ffe0ac")));b.add_theme_stylebox_override("pressed",box(Color("#d9b17a")));b.add_theme_stylebox_override("disabled",box(Color("#ceb99b")))
+	b.pressed.connect(cb);return b
+func open(p:Dictionary,root:String,births,sink:Callable)->void:
+	profile=p;writer=sink;model=Packs.source(root,births,true)
+	title="原灵石购蛋 · 孵化所";size=Vector2i(540,430);min_size=Vector2i(390,320);transient=true;exclusive=true
+	close_requested.connect(queue_free)
+	var panel=PanelContainer.new();panel.add_theme_stylebox_override("panel",box(Color("#f8e5bd"),10));add_child(panel);panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var base=VBoxContainer.new();panel.add_child(base);base.add_theme_constant_override("separation",8)
+	var heading=Label.new();heading.text="原蛋货目 · 真实已赚灵石";heading.add_theme_font_size_override("font_size",20);heading.add_theme_color_override("font_color",INK);base.add_child(heading)
+	balance=Label.new();balance.add_theme_color_override("font_color",INK);base.add_child(balance)
+	selection=ItemList.new();selection.name="DirectEggChoices";selection.size_flags_vertical=Control.SIZE_EXPAND_FILL;selection.fixed_icon_size=Vector2i(48,48);selection.max_columns=2;selection.same_column_width=true
+	selection.add_theme_stylebox_override("panel",box(Color("#fff2d5")));selection.add_theme_color_override("font_color",INK);base.add_child(selection)
+	for e in Packs.DIRECT_CHOICES:
+		var r=model.direct_rows.get(e,{});var f=model.facts.get(e,{})
+		var icon=model.portrait(e) if not f.is_empty() else null
+		var i=selection.add_item(str(Packs.EGGS[e].name)+(" · %d灵石"%r.price if not r.is_empty() else " · 缺原件"),icon)
+		selection.set_item_metadata(i,e);selection.set_item_disabled(i,r.is_empty());selection.set_item_tooltip(i,"原BuyEggType 与原物品价吻合；实际原头像。缺原3D仍作储备。")
+	selection.item_selected.connect(func(_i):quote={};refresh())
+	feedback=Label.new();feedback.add_theme_color_override("font_color",INK);feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;feedback.custom_minimum_size.y=48;base.add_child(feedback)
+	var actions=HBoxContainer.new();base.add_child(actions)
+	preview=button(actions,"核对购蛋",check);preview.name="DirectEggPreview"
+	confirm=button(actions,"确认扣灵石",commit_choice);confirm.name="DirectEggConfirm"
+	cancel=button(actions,"取消确认",cancel_choice);cancel.name="DirectEggCancel"
+	close_btn=button(actions,"返回孵化所",queue_free);close_btn.name="DirectEggClose"
+	refresh();popup_centered()
+func refresh(msg:String="")->void:
+	var w=load(Packs.SPIRIT).ledger(profile)
+	balance.text="持有实际已赚灵石：%d（不联网、不充值）"%int(w.get("balance",0))
+	var ids=selection.get_selected_items()
+	preview.disabled=ids.is_empty();preview.visible=quote.is_empty()
+	confirm.disabled=quote.is_empty();confirm.visible=not quote.is_empty();cancel.disabled=quote.is_empty();cancel.visible=not quote.is_empty()
+	feedback.text=msg if msg!="" else (str(quote.message) if not quote.is_empty() else "按原购蛋表与物品表的同价，买到实际持蛋；回孵化位逐枚使用，不再扣银两。")
+func check()->void:
+	var ids=selection.get_selected_items();if ids.is_empty():return
+	var q=model.quote_direct(profile,str(selection.get_item_metadata(ids[0])))
+	if not q.ok:refresh(q.message);return
+	quote=q;refresh();cancel.grab_focus()
+func cancel_choice()->void:
+	quote={};refresh("已取消；原灵石和蛋库存未改。")
+func _unhandled_key_input(event:InputEvent)->void:
+	if event.is_action_pressed("ui_cancel"):
+		if not quote.is_empty():cancel_choice()
+		else:queue_free()
+		set_input_as_handled()
+func commit_choice()->void:
+	if quote.is_empty() or not writer.is_valid():return
+	var q=model.purchase_direct(profile,quote)
+	if not q.ok:quote={};refresh(q.message);return
+	var result=writer.call(q.profile.duplicate(true))
+	if not result is Dictionary or result.get("ok")!=true:refresh("保存失败；实际灵石、蛋库存与收据均未改。");return
+	var e=str(quote.egg);profile.clear();profile.merge(q.profile,true);quote={};refresh(q.message);purchased.emit(q.message,e)

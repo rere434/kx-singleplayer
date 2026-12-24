@@ -15,7 +15,7 @@ func go():
 	var g=Growth.new().setup(b);var role=Role.new();role.load_local(src)
 	var fx=JSON.parse_string(FileAccess.get_file_as_string(cache.path_join("effects.json")));var profiles={}
 	var strict=b.combat_school_advanced[3]
-	if not ck(not strict.rows.has("300000") and not strict.rows.has("300001") and "500神力" in strict.limits.error,"default original GP requirement and dependent skill locked"):finish();return
+	if not ck(strict.rank_row("300000",1).get("gp_cost")==500 and strict.rank_row("300001",1).get("gp_cost")==0,"default original GP requirement and dependent skill locked"):finish();return
 	for sid in [2,3]:
 		if sid==3:
 			var chosen=FileAccess.open(Limit.LOCAL,FileAccess.WRITE);chosen.store_string('{"shura_curse_mode":"guide_ordinary"}');chosen.close()

@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "local_base_bp": {"12": 3000, "13": 2500},
+  "purification_seconds": 300,
+  "attempt_silver_multiplier": 1,
+  "clear_silver": 54
+}

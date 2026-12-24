@@ -8,6 +8,7 @@ var seal_source=preload("res://game/equipment_seal_source.gd").new()
 var refine_source=preload("res://game/equipment_refine_source.gd").new()
 var dragon_source=preload("res://game/equipment_dragon_source.gd").new()
 var attach_source=preload("res://game/equipment_attach_source.gd").new()
+var high_add_source=preload("res://game/equipment_high_add_source.gd").new()
 var socket_source=preload("res://game/socket_source.gd").new()
 var wear_source=preload("res://game/durability_source.gd").new()
 var accessory_status={"ok":false,"count":0,"message":"未载入扩展装备。"}
@@ -48,6 +49,7 @@ func snapshot_for_battle(target)->void:
 	target.refine_source=refine_source
 	target.dragon_source=dragon_source
 	target.attach_source=attach_source
+	target.high_add_source=high_add_source
 	target.socket_source=socket_source
 	target.wear_source=wear_source
 	target.accessory_status=accessory_status.duplicate(true)
@@ -175,6 +177,7 @@ func load_accessories(source:String)->Dictionary:
 	refine_source=preload("res://game/equipment_refine_source.gd").new();refine_source.root=source
 	dragon_source=preload("res://game/equipment_dragon_source.gd").new();dragon_source.root=source
 	attach_source=preload("res://game/equipment_attach_source.gd").new();attach_source.root=source
+	high_add_source=preload("res://game/equipment_high_add_source.gd").new();high_add_source.root=source
 	seal_source=preload("res://game/equipment_seal_source.gd").new();seal_source.load_local(source)
 	wear_source=preload("res://game/durability_source.gd").new()
 	socket_source=preload("res://game/socket_source.gd").new()

@@ -35,6 +35,8 @@ var pet_name:Label
 var pet_status:Label
 var purchase_hint:Label
 var balance:Label
+var spirit_btn:Button
+var direct_popup:Window
 const INK=Color("#593a29")
 const DIM=Color("#7f5840")
 const LIGHT=Color("#f6e2bd")
@@ -72,6 +74,7 @@ func build():
 	add_theme_constant_override("separation",5)
 	var header=row(self);title=lbl(header,"幻兽孵化所 · 单机",21,GOLD,false);title.size_flags_horizontal=SIZE_EXPAND_FILL
 	summary_hint=lbl(header,"核对中",13,GOLD,false);summary_hint.custom_minimum_size.x=138;summary_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	spirit_btn=btn(header,"原灵石购蛋",open_direct);spirit_btn.name="HatchSpiritShop"
 	details_btn=btn(header,"资料详情",toggle_details);details_btn.name="HatchDetails"
 	body_view=row(self)
 	var left=styled(body_view);left.custom_minimum_size.x=274
@@ -121,6 +124,18 @@ func build():
 	lbl(content,"原版可以批量孵化、赠送、轮回及按系筛选。本机只有1个孵化位，未复刻这些功能；价格及等待时长为单机规则，非原服定价。缺原件保留已购蛋，无联网、无灵石交易。",13,DIM)
 	scan_btn=btn(details,"重新检查资料",rescan);scan_btn.name="HatchRescan"
 	details_view.hide()
+func open_direct()->void:
+	if not loaded or service.panel_loading or not service.writer.is_valid() or service.ledger==null or is_instance_valid(direct_popup):return
+	var w=preload("res://app/egg_direct_window.gd").new();direct_popup=w;add_child(w)
+	w.purchased.connect(func(message,egg):
+		service.native=preload("res://game/egg_package.gd").source(service.panel_root,service.ledger)
+		if service.index!=null and service.index.phase=="error":service._fallback_held()
+		var r=service.native.facts.get(egg,{})
+		if not r.is_empty():
+			service.panel_default=false;service.select_species(str(r.type_id),true);quote_data={};chosen=service.choice_detail(service.selected);choice_key=egg;fill_species();update_choice();refresh()
+		feedback.text=message
+	)
+	w.open(service.profile,service.panel_root,service.ledger,service.writer)
 func toggle_details():
 	var show=not details_view.visible
 	details_view.visible=show;body_view.visible=not show
@@ -237,7 +252,7 @@ func _process(dt:float):
 func refresh():
 	if not loaded:return
 	var j=service.job();var q=service.quote()
-	scan_btn.disabled=service.panel_loading
+	scan_btn.disabled=service.panel_loading;spirit_btn.disabled=service.panel_loading or not service.writer.is_valid()
 	if service.panel_loading:
 		summary_hint.text="核对本机原件中"
 		counts.text="正在后台核对本机原物种、蛋表及选中动作；可离开页面。"

@@ -134,6 +134,7 @@ func refresh():
 	var fee=model.tuition(pick,want)
 	source_line.text=""
 	if not shown.is_empty():source_line.text="原树：Money %d / EMoney %d / NeedExp %d；不折算为银两。"%[shown.source_costs[0],shown.source_costs[1],shown.source_costs[2]]
+	if pick=="200115" and not shown.is_empty():source_line.text+="\n原表施法耗神力500，一级原表72MP、历史指南140MP；本阶原上限+%d%%，官网+%d%%；当前采用+%d%%。地仙1阶。"%[shown.source_percent,shown.guide_percent,shown.percent]
 	if not next.is_empty():
 		source_line.text+="\n"+("本机传习费 %d 两。"%fee if fee>=0 else "本机升阶费未启用。")
 		if got:source_line.text+=" 须已会%d阶。"%tier

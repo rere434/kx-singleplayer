@@ -103,7 +103,8 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	new.name="元婴（原头像）";new.source_appearance=FACE;new.source_type="yuan"
 	new.right_hand="";new.auto_template="hero1"
 	# Immortal body and origin of god power are independent; no transfer.
-	new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006")
+	new.erase("god_rank");new.erase("max_god_power");new.erase("god_power");new.skills.erase("600006");new.skills.erase("200115")
+	if hero.get("shura_gp_locked_body",false):new.skills.erase("300000")
 	# Main-body socket reductions and recorded source power are equipment-specific.
 	new.erase("socket_reduce_pct");new.erase("socket_recorded_power");new.erase("socket_weapon_damage");new.erase("socket_experience_proof")
 	for k in st:new[k]=st[k]
@@ -114,7 +115,7 @@ static func hero_body(hero:Dictionary,auth:Dictionary)->Dictionary:
 	preload("res://game/school_accuracy.gd").new_body(new)
 	var states=new.get("school_support_status",{})
 	if states is Dictionary:
-		for key in ["200000","200001","300000","300001"]:states.erase(key)
+		for key in ["200000","200001","300000","300001","200115"]:states.erase(key)
 		if states.is_empty():new.erase("school_support_status")
 	return new
 # Selected-at-settlement rule is local. Body cap follows 5670 GodLevelType rows.

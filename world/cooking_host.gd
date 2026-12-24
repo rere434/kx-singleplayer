@@ -166,6 +166,8 @@ func _recipe():
 		var count=int(r.ingredients[k]);var have=mini(count,int(host.profile.inventory.get(k,0)));var missing=count-have;cost+=missing*logic.items[k].price
 		text_.append("%s    %d / %d / %d"%[logic.items[k].name,count,have,missing])
 	text_.append("补购需 %d 本机银（原表价格折算）"%ceili(float(cost)/logic.settings.price_divisor))
+	var bonus=Cook.ChefOfficer.capture(host.profile,host.book.pet_offices) if logic.settings.allow_office_chef else {}
+	if not bonus.is_empty():text_.append(Cook.ChefOfficer.benefit_text(bonus))
 	details.text="\n".join(text_)
 	_buttons()
 func _foods():
@@ -201,8 +203,8 @@ func _operate(op:String):
 	var r={}
 	match op:
 		"learn":r=logic.learn(host.profile,selected)
-		"start":r=logic.start(host.profile,selected,station_key)
-		"finish":r=logic.finish(host.profile,station_key)
+		"start":r=logic.start(host.profile,selected,station_key,host.book.pet_offices)
+		"finish":r=logic.finish(host.profile,station_key,host.book.pet_offices)
 		"eat","discard":
 			if food.selected<0:return
 			r=logic.eat(host.profile,int(food.get_item_metadata(food.selected)),int(host.book.values.level_xp),op=="discard")

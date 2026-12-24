@@ -46,7 +46,7 @@ func setup(p:Dictionary,model,source:String,save_:Callable)->void:
 	diagnostics={"native_skin":bg!=null,"catalogue_rows":0,"raw_positions":service.positions.size(),"quarantined":service.invalid_rows.size(),"supported":service.admitted.keys()}
 	for id in service.rows:
 		for sid in service.rows[id]:diagnostics.catalogue_rows+=service.rows[id][sid].size()
-	var expl=note(stage,"不同官职提供不同加成；任职须为确实持有幻兽。当前开放十种圣使、七位已核灵将；其余效果未接入。",13);expl.position=Vector2(24,38);expl.size=Vector2(397,52)
+	var expl=note(stage,"不同官职提供不同加成；任职须为确实持有幻兽。当前开放十种圣使、九位已核灵将；其余效果未接入。",13);expl.position=Vector2(24,38);expl.size=Vector2(397,52)
 	for x in [28,228]:
 		var heading=note(stage,"幻兽圣使" if x==28 else "幻兽灵将",16,"#8c4728");heading.position=Vector2(x,96)
 		var list=ScrollContainer.new();stage.add_child(list);list.position=Vector2(x-7,126);list.size=Vector2(198,423);list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED

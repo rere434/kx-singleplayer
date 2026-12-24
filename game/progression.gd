@@ -176,6 +176,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	if int(bless_xp.daily)>0:msg+=" · 今日祝福双倍额外 +%d"%int(bless_xp.daily)
 	if int(office_xp.bonus)>0:msg+=" · 官职本人人物经验额外 +%d"%int(office_xp.bonus)
 	if int(award.bonus_xp)>0:msg+=" · %s经验池额外 +%d"%["灵兽心诀" if award.bonus_skill=="200082" else "天机",int(award.bonus_xp)]
+	if int(award.get("healer_synergy_xp",0))>0:msg+="（回春增益 +%d）"%int(award.healer_synergy_xp)
 	if int(award.bonus_gold)>0:msg+=" · "+("千金聚散" if award.get("bonus_gold_skill")=="100709" else "探云手")+"额外银 +%d"%int(award.bonus_gold)
 	if xp_route.bound:msg+=" · 元婴经验 +%d"%xp_route.yuan
 	msg+=preload("res://game/equipment_seal_credit.gd").settle(p,ordinary_breeder,res)
@@ -187,6 +188,7 @@ func claim_reward(p:Dictionary,res:Dictionary,ordinary_breeder:bool=false,comple
 	var reward={"ok":true,"gold":int(award.gold),"xp":hero_xp,"socket_xp_bonus":xp_gem.bonus,"rest_bonus_xp":rest_bonus,"breeder_xp":int(training_award.get("xp",0)),"breeder_levels":int(training_award.get("levels",0)),"item_id":item,"pet_xp_awarded":journal_awards,"pet_xp_blocked":stopped,"message":msg}
 	if xp_route.bound:reward.yuan_xp=xp_route.yuan
 	if office_xp.bonus>0:reward.office_bonus_xp=int(office_xp.bonus)
+	if int(award.get("healer_synergy_xp",0))>0:reward.healer_synergy_xp=int(award.healer_synergy_xp)
 	if hero_draught>0 or yuan_draught>0 or not pet_draught_awards.is_empty():reward.experience_draught={"hero_pool":hero_draught if not training_award.diverted else 0,"yuan_pool":yuan_draught,"breeder_pool":hero_draught if training_award.diverted else 0,"pets":pet_draught_awards}
 	return reward
 func equip(p:Dictionary,item_id:String)->Dictionary:

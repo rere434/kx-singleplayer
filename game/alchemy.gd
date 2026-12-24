@@ -106,6 +106,7 @@ var resist=SleepDraught.new()
 var permanent=Permanent.new()
 var experience=ExperienceDraught.new()
 var verified_herbs={}
+var office=preload("res://game/office_transaction_bonus.gd").new()
 var unavailable={}
 var hashes={}
 var db=Db.new()
@@ -296,8 +297,12 @@ func check(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 			if HERBS.has(mat) and int(inv.get(mat,0))+required>CAP:return res(false,"药材容量不足："+item_name(mat))
 		elif int(inv.get(mat,0))<required:needs.append("%s（需%d份）"%[item_name(mat),required])
 	if kind=="craft" and not needs.is_empty():return res(false,"缺少："+("、".join(needs))+"。委托只送草药；进阶方须先炼基础丹。")
-	if kind=="craft" and int(inv.get(rec.product,0))>=CAP:return res(false,"成药数量已达上限。")
-	return res(true,"采买这份草药，消耗1次已领奖胜场资格及%d两？不含已炼成的基础丹。"%fee(id) if kind=="collect" else "按上列份数消耗实际材料，炼成「%s」×1？"%rec.name)
+	if kind=="collect":return res(true,"采买这份草药，消耗1次已领奖胜场资格及%d两？不含已炼成的基础丹。"%fee(id))
+	var quality=office.quality_recipe(base,p,id,self)
+	if quality.is_empty() or int(inv.get(quality.product,0))>=CAP:return res(false,"成药数量已达上限。")
+	var r=res(true,"按上列份数消耗实际材料，炼成「%s」×1？%s"%[recipes[quality.id].name,quality.get("note","")])
+	r.quality=quality
+	return r
 static func ingredient_counts(materials:Array)->Dictionary:
 	var need={}
 	for mat in materials:need[mat]=int(need.get(mat,0))+1
@@ -307,7 +312,8 @@ func quote(p:Dictionary,id:String,kind:String,ordinary:bool)->Dictionary:
 	if not out.ok:return out
 	serial+=1;var counts={}
 	for key in recipes[id].ingredients+[recipes[id].product]:counts[key]=int(p.inventory.get(key,0))
-	pending={"token":serial,"id":id,"kind":kind,"counts":counts,"remaining":remaining(p),"gold":p.gold,"price":fee(id)}
+	if kind=="craft":counts[out.quality.product]=int(p.inventory.get(out.quality.product,0))
+	pending={"token":serial,"id":id,"kind":kind,"counts":counts,"remaining":remaining(p),"gold":p.gold,"price":fee(id),"quality":out.get("quality",{})}
 	out.token=serial;return out
 func cancel()->void:pending={}
 func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
@@ -316,7 +322,7 @@ func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 	if not ready(true):return res(false,"原表内容已改变，未执行。")
 	var out=check(p,q.id,q.kind,ordinary)
 	if not out.ok:return out
-	if remaining(p)!=q.remaining or q.gold!=p.gold or fee(q.id)!=q.price:return res(false,"余额、委托次数或费用已改变，请重新查看。")
+	if remaining(p)!=q.remaining or q.gold!=p.gold or fee(q.id)!=q.price or out.get("quality",{})!=q.quality:return res(false,"余额、委托次数、费用或实际炼丹军师效果已改变，请重新查看。")
 	for id in q.counts:
 		if int(p.inventory.get(id,0))!=q.counts[id]:return res(false,"相关物资已改变，请重新查看。")
 	var after=p.duplicate(true);var inv:Dictionary=after.inventory;var rec:Dictionary=recipes[q.id]
@@ -329,7 +335,8 @@ func commit(p:Dictionary,token:int,ordinary:bool,write:Callable)->Dictionary:
 			var count=int(inv[mat])-rec.ingredients.count(mat)
 			if count==0:inv.erase(mat)
 			else:inv[mat]=count
-		inv[rec.product]=int(inv.get(rec.product,0))+1
+		inv[q.quality.product]=int(inv.get(q.quality.product,0))+1
+		rec=recipes[q.quality.id]
 	if not write.is_valid():return res(false,"没有接上真实存档，未进行操作。")
 	var persisted=write.call(after)
 	if not persisted is Dictionary or persisted.get("ok")!=true:return res(false,"存档失败：银两、次数、原料、成药均未改变。")

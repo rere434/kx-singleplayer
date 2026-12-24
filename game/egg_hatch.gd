@@ -75,7 +75,7 @@ func setup(root:String,p:Dictionary,births,sink:Callable,local_clock:Callable=Ca
 	if not writer.is_valid() or not valid_save(p) or Role.get_role(p).is_empty():error="只支持已正式建角、可原子保存的有效本地存档。";return false
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or p.get("pet_individual_schema")!=ledger.SCHEMA:error="缺少可信物种/六维来源；不购买伪造蛋。";return false
 	index=shared_index if shared_index!=null else Index.new()
-	if p.has(Packs.KEY):native=Packs.source(root,ledger)
+	if p.has(Packs.KEY) or p.has(Packs.DIRECT_KEY):native=Packs.source(root,ledger)
 	panel_default=ui_deferred and job().is_empty()
 	var allowed=allowed_ids(cfg)
 	if ui_deferred and index.panel_pending():return _start_panel_index()

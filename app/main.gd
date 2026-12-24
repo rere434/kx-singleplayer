@@ -966,6 +966,8 @@ func _points_valid_for_battle()->bool:
 		if not dragon_issue.is_empty():tell(dragon_issue);return false
 		var attach_issue=preload("res://game/equipment_attach_smith.gd").battle_issue(profile,book)
 		if not attach_issue.is_empty():tell(attach_issue);return false
+		var high_issue=preload("res://game/equipment_high_add_smith.gd").battle_issue(profile,book)
+		if not high_issue.is_empty():tell(high_issue);return false
 		var gear=preload("res://game/accessory_catalog.gd")
 		var equipped_ids=[]
 		for slot in gear.SLOTS:
@@ -1568,6 +1570,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 精炼",refine_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 传承",inherit_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 附灵",attach_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("高级追加 · 灰熊神工",high_add_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备龙魂 · 镶嵌融合",dragon_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
@@ -1702,6 +1705,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func high_add_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_high_add");var pg=preload("res://app/equipment_high_add_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_high_add",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func attach_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_attach");var pg=preload("res://app/equipment_attach_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)

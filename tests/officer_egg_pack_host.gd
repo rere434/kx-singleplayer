@@ -21,7 +21,7 @@ func run():
 	if not ck(await start_seed(),"ordinary real saved world"):done();return
 	orig=disk().profile.duplicate(true)
 	var model=Packs.source(ui.source,ui.growth.initials,true)
-	if not ck(model.pack_rows.size()==3 and model.facts.size()==21 and Packs.choices(OFF).size()==15 and Packs.choices(P5).size()==6 and not model.ledger(ui.profile).is_empty() and Immortal.purchased(ui.profile,ui.source,OFF)==1,"three original pack rows, 21 actual source facts, old actual paid counts still conserved"):done();return
+	if not ck(model.pack_rows.size()==3 and (Packs.OFFICE_CHOICES+Packs.NATIVE_CHOICES).all(func(e):return model.facts.has(e)) and Packs.choices(OFF).size()==15 and Packs.choices(P5).size()==6 and not model.ledger(ui.profile).is_empty() and Immortal.purchased(ui.profile,ui.source,OFF)==1,"three original pack rows, 21 actual source facts, old actual paid counts still conserved"):done();return
 	ck(not model.quote(ui.profile,OFF,E5).ok and FISH not in Packs.choices(P5),"cross-package species not authorized")
 	if not ck(await bag_open(OFF),"actual backpack right-click original 30-pack"):done();return
 	var w=current_bag().egg_popup

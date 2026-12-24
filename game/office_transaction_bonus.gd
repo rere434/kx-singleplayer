@@ -46,3 +46,25 @@ static func quality_id(material:String,quality:int,index:String)->String:
 	var suffix=quality-1 if index=="zero_based" else quality
 	if suffix>9:return ""
 	return material.left(material.length()-1)+str(maxi(int(material.right(1)),suffix))
+func quality_recipe(root:String,p:Dictionary,id:String,alchemy)->Dictionary:
+	if not alchemy.recipes.has(id):return {}
+	var book=alchemy.recipes;var current=book[id]
+	var out={"id":id,"product":current.product}
+	var cfg=Office.cfg()
+	if cfg.is_empty() or not cfg.enabled or cfg.alchemy_quality_mode=="off" or current.stat=="permanent_point":return out
+	var e=proof(root,p,"131")
+	if e.is_empty() or int(e.alchemy_quality)<=int(current.medicine_level):return out
+	var aim=int(e.alchemy_quality);out.uid=e.uid;out.quality=aim
+	var best=int(current.medicine_level);var picked=id;var ids=book.keys();ids.sort()
+	for k in ids:
+		var q=book[k]
+		# Only independently source-admitted grades of this exact five-digit
+		# prescription family, same effect stat and actually unlocked cauldron.
+		# No inference from item numerical adjacency, no new higher-tier skill.
+		if k.left(3)!=id.left(3) or q.stat!=current.stat or q.medicine_level<=best or q.medicine_level>aim or not alchemy.grade_gate(p,k).ok:continue
+		best=q.medicine_level;picked=k
+	if picked==id:
+		out.note="炼丹军师本机品质%d，当前已核同族更高品原方未解锁；保留原方产出。"%aim
+		return out
+	out.id=picked;out.product=book[picked].product;out.note="炼丹军师本机品质%d；按现已解锁同族原方取得「%s」×1。只消耗已确认基础方材料。"%[aim,book[picked].name]
+	return out

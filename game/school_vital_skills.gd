@@ -66,8 +66,8 @@ func load_limits(m)->Array:
 		if id=="300000":
 			r.source_mp=140;r.source_gp=500;r.guide_mp=64;r.guide_gp=0;r.mp_mode=p.shura_curse_mode
 			if p.shura_curse_mode=="strict_table":
-				errors.append("血煞原法术表140MP+500神力，原指南及文字64MP未列神力；未实现来源神力，默认锁血煞及前置相依的化魔。可明确启用历史官网普通术模式。");continue
-			r.cost=64;r.local_gp=0;r.description+=" 已明确启用本机历史官网普通术口径64MP/0GP，并非实际5670法术数值。"
+				r.gp_cost=500;r.required_god_rank=11;r.learned_immortal=true;r.description="原一级实耗140法力、500神力；只有已实际飞升的本人可施放。"
+			else:r.cost=64;r.local_gp=0;r.description+=" 已明确启用本机历史官网普通术口径64MP/0GP，并非实际5670法术数值。"
 		result.append(r)
 	if not result.is_empty():status_files.append(path);status_stamps.append(m.stamp(path))
 	error="；".join(errors);return result
@@ -84,10 +84,16 @@ static func cast(sim,e:Array,u:Dictionary,id:String,target:String,legal:Array,sk
 	for uid in picks:
 		var v=sim.units[uid]
 		if id in Layer.NEGATIVE and (not Layer.states(v).has(id) or sk.refresh) and preload("res://game/control_resistance_bridge.gd").school_negative(sim,e,u,v,id):continue
-		var r=Layer.set_status(v,id,int(sk.turns),int(sk.percent),sk.refresh)
+		var r=Layer.set_status(v,id,int(sk.turns),int(sk.percent),sk.refresh,{"rank":int(sk.get("rank",1)),"source_body":str(u.source_appearance),"target_body":str(v.source_appearance),"source_seat":u.id,"target_seat":uid})
 		if not r.get("ok",false):continue
+		if id==Layer.SPRING:
+			var hp=r.plans.max_hp;var mp=r.plans.max_mp
+			sim._ev(e,"buff",u.id,uid,id,int(r.state.turns))
+			e[-1].merge({"stat":"both","percent":int(r.state.percent),"rank":r.state.get("rank",1),"learned_immortal":true,"source_body":r.state.get("source_body",u.source_appearance),"target_body":r.state.get("target_body",v.source_appearance),"refreshed":r.refreshed,"hp_cap_before":hp.before_max,"hp_cap_after":hp.after_max,"mp_cap_before":mp.before_max,"mp_cap_after":mp.after_max})
+			if uid==u.id and r.refreshed:fresh=true
+			continue
 		var calc=r.plan;var actual=r.state
 		sim._ev(e,"debuff" if id in Layer.NEGATIVE else "buff",u.id,uid,id,int(actual.turns))
-		e[-1].merge({"stat":str(actual.scope),"percent":int(actual.percent),"refreshed":r.refreshed,"base_max":calc.base,"absolute_max":calc.absolute,"skill_delta":calc.delta,"before_max":calc.before_max,"after_max":calc.after_max,"before_current":calc.before_current,"after_current":calc.after_current})
+		e[-1].merge({"rank":int(actual.get("rank",1)),"source_body":actual.get("source_body",u.source_appearance),"target_body":actual.get("target_body",v.source_appearance),"stat":str(actual.scope),"percent":int(actual.percent),"refreshed":r.refreshed,"base_max":calc.base,"absolute_max":calc.absolute,"skill_delta":calc.delta,"before_max":calc.before_max,"after_max":calc.after_max,"before_current":calc.before_current,"after_current":calc.after_current})
 		if uid==u.id and r.refreshed:fresh=true
 	return fresh

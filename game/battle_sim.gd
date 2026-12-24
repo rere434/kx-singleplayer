@@ -134,7 +134,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 						auto_id="local_starter";visual=native.avatar;starter_face=native.look
 					else:
 						auto_id="unknown_pet";visual=""
-		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd);var gem_fx={};var dragon_fx={}
+		var h=int(t.hp);var a=int(t.atk);var d=int(t.def);var s=int(t.spd);var gem_fx={};var dragon_fx={};var set_fx={}
 		if not active.is_empty():
 			var attrs:Dictionary=active.get("attrs",{})
 			h=maxi(1,int(attrs.get("hp",h)));a=maxi(1,int(attrs.get("atk",a)));d=maxi(0,int(attrs.get("def",d)));s=maxi(1,int(attrs.get("spd",s)))
@@ -144,7 +144,7 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			# Named characters do not inherit the sample companion’s unrelated spells.
 			# A malformed presence must not restore sample abilities either.
 			if profile.has("created_role"):skills=[]
-			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and key!=GP.SKILL))
+			skills.append_array(_school_rows.keys().filter(func(key):return key!=Opening.ID and not key in Assist.PASSIVE and not key in Family.FAMILY_IDS and not key in CounterLessons.IDS and key!=AdvancedLessons.MONEY and key!=RowSkills.INITIATIVE and not GP.binds(key,_school_rows[key])))
 			var growth=book.hero_training.bonus(profile)
 			h+=int(growth[0]);mp+=int(growth[1]);a+=int(growth[2]);d+=int(growth[3]);s+=int(growth[4])
 			var stats=Gear.apply_stats(profile,book.catalog.items,[h,mp,a],_v.accessory_stack)
@@ -164,12 +164,14 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			h+=int(dragon_fx.hp);mp+=int(dragon_fx.mp);a+=int(dragon_fx.atk);d+=int(dragon_fx.def);s+=int(dragon_fx.spd)
 			var attach=preload("res://game/equipment_attach_smith.gd").active_bonus(profile,book)
 			h+=int(attach.hp);mp+=int(attach.mp);a+=int(attach.atk);d+=int(attach.def);s+=int(attach.spd)
+			set_fx=preload("res://game/equipment_high_add_smith.gd").active_set(profile,book)
+			h+=int(set_fx.hp);mp+=int(set_fx.mp);a+=int(set_fx.atk);d+=int(set_fx.def);s+=int(set_fx.spd)
 			office_bonus=book.pet_offices.bonuses(profile,mp,h,s)
 			mp+=int(office_bonus.mp);h+=int(office_bonus.hp);s+=int(office_bonus.spd);a+=int(office_bonus.atk);d+=int(office_bonus.def)
 			office_xp_receipt=book.pet_offices.reward_receipt(office_bonus,battle_id)
 		var u={"id":id,"name":disp,"source_pet_id":ref_id,"source_type":source_type,"source_appearance":visual,"auto_template":auto_id,"side":"ally" if i<4 else "enemy","hp":h,"max_hp":h,"mp":mp,"max_mp":mp,"atk":a,"def":d,"spd":s,"skills":skills,"guard":false,"weak":0,"formation":0,"sleep":0,"bind":0,"bleed":0,"bleed_power":0}
 		if id=="hero1":
-			u.dragon_recorded_battle_power=int(dragon_fx.get("battle_power",0))
+			u.dragon_recorded_battle_power=int(dragon_fx.get("battle_power",0));u.high_add_set_proof=set_fx.get("sets",{});u.high_add_recorded_battle_power=int(set_fx.get("battle_power",0))
 			if not office_bonus.get("parts",[]).is_empty():u.local_pet_office=office_bonus
 			for key in ["400306","400304"]:
 				if _school_rows.has(key):u.conditional_physical=bool(_school_rows[key].get("conditional_physical",true));break
@@ -290,14 +292,14 @@ func targets(id:String)->Array:
 	for uid in units:
 		if id==PenglaiOffense.FLAME and not PenglaiOffense.ground(units[uid]):continue
 		if id in Accuracy.IDS and not Accuracy.can_apply(units[uid],id):continue
-		if id in CapLayer.IDS and not CapLayer.can_apply(units[uid],id):continue
+		if id in CapLayer.ALL and not CapLayer.can_apply(units[uid],id):continue
 		if units[uid].hp>0 and (units[uid].side==units[actor].side)==friendly:arr.append(uid)
 	return arr
 func life_cost(u:Dictionary,sk:Dictionary)->int:
 	var basis=int(u.max_hp) if sk.get("life_basis","current")=="maximum" else int(u.hp)
 	return maxi(1,roundi(float(basis)*0.10))
 func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
-	if id==GP.SKILL:return GP.obstacle(self,u,sk)
+	if GP.binds(id,sk):return GP.obstacle(self,u,sk)
 	if id in Traps.IDS and Traps.targets(self,u,sk).is_empty():return "没有可用空地格、已到本机陷阱上限或当前身体不可摆放。"
 	if (id in Assist.ACTIVE or id==Poison.GROUP or id==RowSkills.HURRICANE) and Assist.main_pet(self).is_empty():return "本人本场真实出征主将缺失、阵亡或星级未核，不能协同。 "
 	if id==Sword.ID and sk.get("learned_sword",false) and sk.get("require_formation",true) and int(u.get("formation",0))<=0:return "须在己方当前实际剑阵中使用御剑术。"
@@ -549,9 +551,10 @@ func act(id:String,target:String)->Dictionary:
 	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
-	if id==GP.SKILL:
+	if GP.binds(id,sk):
 		if not GP.spend(self,e,u,sk):u.mp+=cost;return _err("本场实际神力或原术不符。")
 		e[-1].target_count=mini(int(sk.targets),legal.size())
+	if id in ["200115","300000","300001"]:e[-1].source_body=u.source_appearance;e[-1].target_body=v.source_appearance
 	if id=="400020":e[-1].phase=sk.phase;e[-1].rank=1
 	if sk.has("route_proof"):
 		e[-1].rank=sk.rank;e[-1].source_route=sk.route_proof.duplicate(true)
@@ -603,7 +606,7 @@ func act(id:String,target:String)->Dictionary:
 		"400001","600003":Injury.cast(self,e,u,v,id,sk)
 		"300072","300042":Poison.cast(self,e,u,id,target,legal,sk)
 		"300043","500006":Advanced.cast(self,e,u,id,target,legal,sk)
-		"200000","200001","300000","300001":fresh_limits=Limits.cast(self,e,u,id,target,legal,sk)
+		"200000","200001","300000","300001","200115":fresh_limits=Limits.cast(self,e,u,id,target,legal,sk)
 		"200009","200010","200011","300009","300010","300011":fresh_accuracy=AccuracySkills.cast(self,e,u,id,target,legal,sk)
 		"400020":
 			if sk.phase=="release":Followup.release(self,e,u,v)

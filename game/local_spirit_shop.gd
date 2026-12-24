@@ -168,6 +168,14 @@ static func ledger(p:Dictionary)->Dictionary:
 		var r=a.purchase
 		if r.size()!=5 or r.get("serial")!=a.count or not n(r.get("price"),1,a.spent) or not digit(str(r.get("id","")),1,999999999) or not n(r.get("time"),1,a.last) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
 	return a.duplicate(true)
+## Pure wallet candidate. Callers must first prove an exact original item's
+## consumer, authoritative price and fresh source. No item is issued here.
+static func debit_verified(p:Dictionary,id:String,price:int,t:int)->Dictionary:
+	var a=ledger(p)
+	if a.is_empty() or not digit(id,1,999999999) or not n(price,1,MAX) or not n(t,1,Rest.MAX_TIME) or t<int(a.last) or int(a.balance)<price or int(a.count)>=MAX:return no("人物、已赚灵石余额、时间或购买凭据不符。")
+	a.balance=int(a.balance)-price;a.spent=int(a.spent)+price;a.count=int(a.count)+1;a.last=t
+	a.purchase={"id":id,"price":price,"serial":a.count,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()}
+	return {"ok":true,"record":a}
 static func stage_win(before:Dictionary,candidate:Dictionary,snap:Dictionary,root_:String,ordinary:bool,now_:int=-1)->int:
 	if not ordinary or snap.get("result")!="win" or before.get("level",0)<1:return 0
 	var id=str(snap.get("battle_id",""));var p=config()
@@ -237,9 +245,9 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if a.is_empty() or t<a.last or a.balance<q.price or a.count>=MAX or goods.get(q.id,{}).get("price")!=q.price:return no("原确认、时钟或余额已变化。")
 	var r=inventory_candidate(p,q.id,true)
 	if not r.ok:return r
-	a.balance-=q.price;a.spent+=q.price;a.count+=1;a.last=t
-	a.purchase={"id":q.id,"price":q.price,"serial":a.count,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()}
-	var c=r.profile;c[KEY]=a
+	var debit=debit_verified(p,q.id,int(q.price),t)
+	if not debit.ok:return debit
+	var c=r.profile;c[KEY]=debit.record
 	var saved=writer.call(c.duplicate(true))
 	if not saved is Dictionary or not saved.get("ok",false):return no("保存失败；灵石、实物和材料账本未变。")
 	p.clear();p.merge(c,true)

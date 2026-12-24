@@ -19,9 +19,22 @@ const DEFINITIONS={
 	"100":{"name":"捕兽将军","species":{"402900":"椰子熊","403100":"蝴蝶宠"},"hero":15,"pet":10,"side":"Arm","anchors":{0:1,1:1,10:1,20:1,70:1}},
 	"102":{"name":"辟邪将军","species":{"101000":"鲶鱼卫","201800":"灯神蓝波"},"hero":30,"pet":25,"side":"Arm","anchors":{0:9,10:9,20:9,40:9,70:9}},
 	"101":{"name":"善道将军","species":{"200300":"蛇女","200800":"贪官"},"hero":30,"pet":25,"side":"Arm","anchors":{0:0,1:5,10:50,20:100,50:250,60:350,70:450}},
-	"105":{"name":"百草将军","species":{"403000":"小啵猴"},"hero":30,"pet":25,"side":"Arm","anchors":{1:1,10:2,20:3,40:5,60:7,80:9}}
+	"105":{"name":"百草将军","species":{"403000":"小啵猴"},"hero":30,"pet":25,"side":"Arm","anchors":{1:1,10:2,20:3,40:5,60:7,80:9}},
+	"131":{"name":"炼丹军师","species":{"202040":"丹童子"},"hero":30,"pet":25,"side":"Arm","anchors":{0:1,10:2,20:3,40:5,60:7,80:9,90:10}},
+	"130":{"name":"厨王军师","species":{"200600":"炒王"},"hero":30,"pet":25,"side":"Arm","anchors":{10:100,15:150,20:200,25:300,50:800,90:2000,105:3500}}
 }
 const POWER_GUIDE={"6":{1:1,6:2,10:3},"7":{5:1,10:2,15:3,20:4,25:5,30:6},"8":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11,95:12,100:13}}
+static func chef_typeinfo_ok(text:String)->bool:
+	var group="";var values={}
+	for line in text.split("
+"):
+		var q=line.strip_edges()
+		if q.begins_with("[") and q.ends_with("]"):group=q;continue
+		if group!="[130]" or not q.contains("="):continue
+		var a=q.split("=",true,1)
+		if values.has(a[0]):return false
+		values[a[0]]=a[1]
+	return values.get("Name")=="厨王军师" and values.get("ConditionIntro")=="任职条件：炒王(身上)" and values.get("ConditionNotFit")=="任命条件:人物等级达到30级" and values.get("EffectStrAmount")=="3" and str(values.get("EffectStr1","")).contains("每次烹饪成功获得厨师与菜肴经验增加") and str(values.get("EffectStr2","")).contains("延长菜肴保质期%d分钟") and str(values.get("EffectStr3","")).contains("增加做菜分数%d分") and str(values.get("Line4","")).contains("10★后开始有效果") and str(values.get("Line8","")).contains("烹饪效果10%，菜保质期增加1分钟") and str(values.get("Line9","")).contains("烹饪效果15%，菜保质期增加1.5分钟") and str(values.get("Line10","")).contains("烹饪效果20%，菜保质期增加2分钟") and str(values.get("Line11","")).contains("烹饪效果30%，菜保质期增加2.5分钟")
 static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 	if not DEFINITIONS.has(id):return false
 	for n in DEFINITIONS[id].anchors:
@@ -30,11 +43,20 @@ static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 		for n in ranks:
 			if ranks[n].size()!=3:return false
 		if ranks[20]!=[150,100,100] or ranks[70]!=[1400,1100,350]:return false
+	elif id=="130":
+		if ranks.size()!=32:return false
+		for n in range(10,91,5):
+			if not ranks.has(n):return false
+		for n in range(91,106):
+			if not ranks.has(n):return false
+		for n in ranks:
+			if ranks[n].size()!=3 or not (int(n)>=10 and int(n)<=105) or int(ranks[n][1])!=int(n) or int(ranks[n][2])!=0:return false
+		if ranks[10]!=[100,10,0] or ranks[25]!=[300,25,0] or ranks[90]!=[2000,90,0]:return false
 	elif id=="100":
 		for n in ranks:
 			if ranks[n].size()!=8:return false
 		if ranks[1][1]!=20 or ranks[10][1]!=110 or ranks[70][1]!=500:return false
-	elif id in ["101","105"]:
+	elif id in ["101","105","131"]:
 		for n in ranks:
 			if ranks[n].size()!=1:return false
 	elif id=="102":
@@ -70,16 +92,19 @@ static func high_bonus(n:int,brackets:Array,mode:String)->int:
 static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)->Dictionary:
 	if r.is_empty() or not DEFINITIONS.has(id) or ranks.is_empty():return {}
 	var stars=int(r.stars)
-	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0}
+	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0,"ball_return_bp":0,"herb_quality":0,"alchemy_quality":0}
 	var use_stars=stars
 	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
 	if id in ["112","102","101"] and not settings.general_extended_source:use_stars=mini(stars,70)
 	if id=="105" and not settings.general_extended_source:use_stars=mini(stars,80)
+	if id=="131":use_stars=mini(stars,90)
 	var best=lower_rank(ranks,use_stars)
 	var vals=ranks.get(best,[])
 	out.rank=best
 	var first=0 if vals.is_empty() else int(vals[0])
 	match id:
+		"130":
+			out.cook_bp=first*10;out.cook_fresh_seconds=0 if vals.is_empty() else vals[1]*6;out.cook_score=0 if vals.is_empty() else vals[2]
 		"1":out.xp_bp=first*10
 		"2":
 			out.hp_bp=first*10;out.hp_flat=high_bonus(stars,[[70,50],[80,100],[90,200],[96,300]],settings.mana_high_mode)
@@ -106,6 +131,8 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 			if stars>=1 and vals.size()==8:out.capture_bp=mini(10000,int(vals[1])*10) if settings.general_extended_source else mini(stars,70)*100
 		"101":
 			out.ball_return_bp=first*10
+		"131":
+			out.alchemy_quality=clampi(first,1,10)
 		"105":
 			out.herb_quality=clampi(first if best>=1 else 1,1,10 if settings.general_extended_source else 9)
 		"102":
@@ -116,11 +143,13 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 static func describe(e:Dictionary)->String:
 	if e.is_empty():return "未核加成"
 	var s=[]
+	if int(e.get("cook_bp",0))>0:s.append("做菜两类经验 +%.1f%%，保质 +%d秒（不虚算评分）"%[float(e.cook_bp)/100.,int(e.cook_fresh_seconds)])
 	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"],["capture_bp","普通捕兽失败后的辅助概率"],["raw_resist_bp","原不良状态抵抗"],["ball_return_bp","本机普通经验球额外经验"]]:
 		if e.get(a[0],0)>0:s.append("%s +%.1f%%"%[a[1],float(e[a[0]])/100.])
 	for a in [["hp_flat","生命"],["mana_flat","法力"],["spd_flat","敏捷"],["atk","攻击"],["def","防御"],["power","本机战斗力"],["heal_flat","直接治疗"],["revive_flat","复活生命"]]:
 		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
 	if e.get("herb_quality",0)>0:s.append("本机采药品质%d"%int(e.herb_quality))
+	if e.get("alchemy_quality",0)>0:s.append("本机炼丹品质%d"%int(e.alchemy_quality))
 	if e.get("raw_resist_bp",0)>0:s.append("本机联合抵抗%d%%"%int(e.resist_pct))
 	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
 static func direct_damage(u:Dictionary,v:Dictionary,amount:int,units:Dictionary={})->int:

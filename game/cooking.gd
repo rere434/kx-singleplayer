@@ -4,6 +4,7 @@ const XPProgress=preload("res://game/experience_progression.gd")
 const Db=preload("res://runtime/content_db.gd")
 const Role=preload("res://game/role_creation.gd")
 const GradeSource=preload("res://game/cooking_levels.gd")
+const ChefOfficer=preload("res://game/cooking_office.gd")
 const BUN="2008338"
 const BUN_XP=10000
 const CAP=1000000000
@@ -35,9 +36,9 @@ static func config()->Dictionary:
 		var o=JSON.parse_string(file.get_as_text())
 		if not o is Dictionary:return {}
 		for field in o:
-			if field not in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
+			if field not in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment","allow_office_chef","learn_fee","price_divisor","time_divisor","fresh_seconds","meal_xp","meals_per_day"]:return {}
 			v[field]=o[field]
-	for k in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment"]:
+	for k in ["enabled","allow_apprentice","allow_hall_entry","allow_legacy_assignment","allow_office_chef"]:
 		if not v.get(k) is bool:return {}
 	for x in [["learn_fee",1,1000000],["price_divisor",1,10000],["time_divisor",1,100],["fresh_seconds",60,172800],["meal_xp",1,1000],["meals_per_day",1,32]]:
 		if not Role._exact_int(v.get(x[0]),x[1],x[2]):return {}
@@ -245,14 +246,16 @@ func learn(p:Dictionary,id:String)->Dictionary:
 	l.learned[id]={"level":1,"xp":0}
 	var out=_after(p,l,"学会 "+r.name+"；单机基本技巧课含在学费内。")
 	out.profile.gold=int(p.gold)-settings.learn_fee;return out
-func start(p:Dictionary,id:String,site:String)->Dictionary:
+func start(p:Dictionary,id:String,site:String,offices=null)->Dictionary:
 	if site=="" or site.length()>160:return no("需要有效灶位。")
 	if not fresh():return no("原菜谱或本机参数已变更。")
 	var o=offer(p,id)
 	if not o.ok:return o
 	var l=ledger(p);var now=int(Time.get_unix_time_from_system());var r=o.recipe
 	l.job={"id":id,"level":r.level,"product":r.product,"start":now,"end":now+o.duration,"source":signature,"site":site,"fresh_until":now+o.duration+settings.fresh_seconds}
-	var out=_after(p,l,"灶上开火，材料/补购费用已写档。")
+	var snap=ChefOfficer.capture(p,offices) if settings.allow_office_chef else {}
+	if not snap.is_empty():l.job.chef_office=snap
+	var out=_after(p,l,"灶上开火，材料/补购费用已写档。"+ChefOfficer.benefit_text(snap))
 	out.profile.gold=int(p.gold)-o.cost
 	for k in o.held:
 		if o.held[k]>0:
@@ -260,24 +263,27 @@ func start(p:Dictionary,id:String,site:String)->Dictionary:
 			if rem==0:out.profile.inventory.erase(k)
 			else:out.profile.inventory[k]=rem
 	return out
-func finish(p:Dictionary,site:String)->Dictionary:
+func finish(p:Dictionary,site:String,offices=null)->Dictionary:
 	if not fresh():return no("菜谱表或参数变化，先换回已核资料。")
 	var l=ledger(p)
-	if l.is_empty() or l.job.size()!=8:return no("没有有效灶上订单。")
+	if l.is_empty() or l.job.size() not in [8,9] or (l.job.size()==9 and not l.job.get("chef_office") is Dictionary):return no("没有有效灶上订单。")
 	var j=l.job;var now=int(Time.get_unix_time_from_system())
 	if j.get("source")!=signature or j.get("site")!=site or not j.get("id") is String or not Role._exact_int(j.get("level"),1,10) or not Role._exact_int(j.get("start"),1,4102444800) or not Role._exact_int(j.get("end"),1,4102444800) or j.start>=j.end or j.end-j.start>3600 or not Role._exact_int(j.get("fresh_until"),int(j.end)+60,int(j.end)+172800) or now<j.end:return no("还未出锅，或原订单记录不匹配。")
 	var r=current_recipe(p,j.id)
 	if r.is_empty() or r.level!=int(j.level) or not l.learned.has(j.id) or r.product!=j.get("product") or not Role._exact_int(p.inventory.get(r.product,0),0,999998):return no("菜谱等级或成品记录与订单不符。")
+	var snap=j.get("chef_office",{})
+	var applied=snap if settings.allow_office_chef and ChefOfficer.verify(p,offices,snap) else {}
+	var extra_prof=ChefOfficer.extra(int(r.profession),applied);var extra_skill=ChefOfficer.extra(int(r.skill),applied)
 	if items[r.product].dish:
 		if l.plates.size()>=64:return no("菜肴太多，先处理背包内的成菜。")
-		l.plates.append({"item":r.product,"expires":int(j.fresh_until)})
-	l.job={};var earned=mini(CAP-int(l.profession_xp),int(r.profession));l.profession_xp+=earned;l.cuisine_xp[str(r.cuisine)]+=earned
+		l.plates.append({"item":r.product,"expires":int(j.fresh_until)+int(applied.get("fresh_seconds",0))})
+	l.job={};var earned=mini(CAP-int(l.profession_xp),int(r.profession)+extra_prof);l.profession_xp+=earned;l.cuisine_xp[str(r.cuisine)]+=earned
 	var skill=l.learned[j.id]
-	skill.xp=mini(100000000,int(skill.xp)+r.skill)
+	skill.xp=mini(100000000,int(skill.xp)+r.skill+extra_skill)
 	# Source's threshold is interpreted as progress at the current recipe level; never jump a missing level.
 	if skill.level<10 and r.next_xp>0 and skill.xp>=r.next_xp and recipes[j.id].has(int(skill.level)+1):
 		skill.xp-=r.next_xp;skill.level=int(skill.level)+1
-	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，%s厨师经验+%d。"%( [r.name,r.skill,CUISINES[r.cuisine],earned] ))
+	var out=_after(p,l,"「%s」出锅！ 菜谱经验+%d，%s厨师经验+%d。"%( [r.name,r.skill+extra_skill,CUISINES[r.cuisine],earned] )+ChefOfficer.benefit_text(applied)+(" 任命原源或同一宠不再有效，本次只发原基础经验。" if not snap.is_empty() and applied.is_empty() else ""))
 	out.profile.inventory[r.product]=int(p.inventory.get(r.product,0))+1
 	return out
 func eat(p:Dictionary,index:int,level_xp:int,discard:bool=false)->Dictionary:

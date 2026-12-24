@@ -21,6 +21,8 @@ const CounterLessons=preload("res://game/school_counter_passives.gd")
 const CoopRanks=preload("res://game/school_coop_ranks.gd")
 const MoonRanks=preload("res://game/wangyue_ranks.gd")
 const GhostStep=preload("res://game/ghoststep.gd")
+const OriginalVitals=preload("res://game/original_vital_ranks.gd")
+var vital_ranks=OriginalVitals.new()
 const Immortal=preload("res://game/school_immortal_thunder.gd")
 const GodPower=preload("res://game/god_power.gd")
 const Credit=preload("res://game/equipment_seal_credit.gd")
@@ -149,7 +151,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	if sid not in COURSES or not (_trio_policy(policy_path) if trio else _policy(policy_path)):return invalid("本机职业或调参文件无效，不收学费。")
 	if not path.is_absolute_path() or not DirAccess.dir_exists_absolute(path):return invalid("需要真实本机技能目录。")
 	db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
-	branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new();immortal=Immortal.new()
+	vital_ranks=OriginalVitals.new();branches=Branches.new();followup=Followup.new();opening=Opening.new();support=Support.new();assistance=Assist.new();injury=Injury.new();control=SchoolControl.new();family=Family.new();poison=Poison.new();limits=Limits.new();accuracy_skills=AccuracySkills.new();sword=Sword.new();control_followups=ControlFollowups.new();passive_ranks=PassiveRanks.new();coop_ranks=CoopRanks.new();immortal=Immortal.new();counter_passives=CounterLessons.new();trap_lessons=TrapLessons.new();advanced_lessons=AdvancedLessons.new();row_lessons=RowLessons.new();reward_tiger=RewardTiger.new()
 	var ids=BASE_COURSES.get(sid,[]);var tree_keys=[];for i in ids:tree_keys.append(i+"01")
 	for f in SOURCE_FILES:
 		var bits=["ini"];bits.append_array(f.split("/"));var absolute=db._safe_file(bits)
@@ -252,6 +254,7 @@ func load_source(path:String,override_path:String=":auto:")->Dictionary:
 	for addon in row_lessons.parse_all(self):rows[addon.id]=addon;cfg.fees[addon.id]=addon.branch_fee
 	reward_tiger.parse_ranks(self)
 	coop_ranks.parse_coop(self)
+	for original in vital_ranks.parse_all(self):rows[original.id]=original;cfg.fees[original.id]=original.branch_fee
 	var thunder=immortal.parse_thunder(self)
 	if not thunder.is_empty():rows[thunder.id]=thunder;cfg.fees[thunder.id]=thunder.branch_fee
 	ghoststep=GhostStep.new()
@@ -268,6 +271,7 @@ func ready()->bool:
 	return true
 func supports_rank(id:String)->bool:
 	if id in RewardTiger.IDS:return RewardTiger.FACT[id].sid==sid
+	if id in OriginalVitals.CURSES:return sid==3
 	if id==Immortal.ID:return sid==6
 	if id in RowLessons.IDS:return RowLessons.FACT[id].sid==sid
 	if id in AdvancedLessons.IDS:return AdvancedLessons.FACT[id].sid==sid
@@ -276,7 +280,7 @@ func supports_rank(id:String)->bool:
 	if id==Sword.ID:return sid==1
 	if id in CoopRanks.SCHOOL.get(sid,[]):return true
 	return (id in MoonRanks.IDS or id==Opening.ID) if sid==5 else sid in [1,3,4,6] and id in BASE_COURSES.get(sid,[])
-func rank_for(id:String):return immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
+func rank_for(id:String):return vital_ranks if id in OriginalVitals.CURSES else immortal if id==Immortal.ID else reward_tiger if id in RewardTiger.IDS else row_lessons if id in RowLessons.IDS else advanced_lessons if id in AdvancedLessons.IDS else trap_lessons if id in TrapLessons.IDS else counter_passives if id==CounterLessons.GUARD else sword if id==Sword.ID else coop_ranks if id in CoopRanks.SCHOOL.get(sid,[]) else passive_ranks if id==Opening.ID and sid==5 else rank_catalog
 func read(p:Dictionary)->Dictionary:
 	var known={}
 	var sample=p
@@ -293,6 +297,9 @@ func read(p:Dictionary)->Dictionary:
 		if pre!="" and not v.known.has(pre):return fail("存档含有未学前置的术法，原档保留。")
 	v.known=known.duplicate();return v
 func rank_row(id:String,rk:int)->Dictionary:
+	if id in OriginalVitals.CURSES and (not vital_ranks.unchanged(self) or not vital_ranks.levels.get(id,{}).has(rk)):
+		# A previously learned guide-mode I remains readable if upper-rank admission is unavailable.
+		return rows.get(id,{}) if rk==1 and limits.unchanged(self) and rows.get(id,{}).get("mp_mode")=="guide_ordinary" else {}
 	if id in RewardTiger.IDS and rk>1 and not reward_tiger.unchanged(self):return {}
 	if id==Immortal.ID and not immortal.unchanged(self):return {}
 	if id in RowLessons.IDS and not row_lessons.unchanged(self):return {}
@@ -338,6 +345,10 @@ func check(p:Dictionary,id:String)->Dictionary:
 		return {"ok":true,"message":"确认支付%d本机银两修习雷霆之刃%d阶。%s"%[fee,tier,("实际本机师门贡献%d（%s）"%[row.source_contribution,"将扣除" if immortal.frozen.consume_contribution else "只验门槛"]) if row.source_contribution>0 else "此阶原贡献要求0。"]}
 	if id==GhostStep.ID and not ghoststep.unchanged(self):return fail("鬼影步原资料/本机参数发生变化，未扣费。")
 	var r=read(p);if not r.ok:return r
+	if id in OriginalVitals.CURSES:
+		var tier=int(r.known.get(id,0))+1;var raw=rank_row(id,tier)
+		if raw.is_empty():return fail("此阶原资料未核实或已经到顶。")
+		if id=="300000" and tier==1 and int(raw.get("gp_cost",0))==500 and GodPower.authority(p,root_dir).is_empty():return fail("原树NeedGod=0；一级实耗500神力。本机仅真实飞升后开放购习，或可显式选历史无神力口径。")
 	if id in RowLessons.IDS and not row_lessons.unchanged(self):return fail("原同排/先发状态表已变化。")
 	if id in AdvancedLessons.IDS and not advanced_lessons.unchanged(self,id):return fail("本机原持续术状态表已变化。")
 	if id in TrapLessons.IDS and not trap_lessons.unchanged(self):return fail("本机原陷阱状态/资源列表已变化。")
