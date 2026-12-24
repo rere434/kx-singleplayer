@@ -77,6 +77,7 @@ var marks:Overlay
 var shadows:Overlay
 var sk_fx
 var source_cues=SourceCues.new()
+var _defeat_audio_marks:Dictionary={}
 const PresentPolicy=preload("res://fx/turn_presentation_policy.gd")
 const PresentGate=preload("res://fx/turn_presentation_gate.gd")
 var present_gate=PresentGate.new()
@@ -423,9 +424,10 @@ func _gui_input(ev:InputEvent):
 		var best:=_target_at(ev.position)
 		if not best.is_empty():target_picked.emit(best);accept_event()
 func update_state(snap:Dictionary)->void:
-	var last_result=str(source_state.get("result",""))
-	var previous={}
+	var last_result=str(source_state.get("result",""));var last_battle=str(source_state.get("battle_id",""))
+	var previous={};var prior_bodies={}
 	for old in source_state.get("units",[]):
+		if str(old.get("id",""))!="":prior_bodies[old.id]=old
 		if old.get("id","") in ["hero1","pet1","pet2"] and old.get("side","")=="ally":previous[old.id]=old
 	var next={}
 	for unit in snap.get("units",[]):
@@ -456,13 +458,17 @@ func update_state(snap:Dictionary)->void:
 			var id:String=u.id
 			# Allow a last impact before the fall. Subsequent redraws do not restart the clip.
 			var delay=maxf(.24,float(_present_damage_deadlines.get(id,0.))+.06) if _present_managed and present_gate.active else .24
-			_after(delay,func():_action(id,"ko",false),[id])
+			var before=prior_bodies.get(id,{})
+			var real_defeat=_defeat_audio_marks.get(id,"")==last_battle and last_battle!="" and last_battle==str(snap.get("battle_id","")) and not before.is_empty() and int(before.get("hp",0))>0 and int(u.hp)==0 and _pet_identity(before)==_pet_identity(u) and before.get("assist_uid","")==u.get("assist_uid","")
+			_after(delay,func():
+				if _action(id,"ko",false) and real_defeat:source_cues.play_native_action(self,id,330),[id])
 		elif int(u.hp)>0 and flags[u.id].has("ko"):
 			# Same original actor, a new life. Retire old scheduled KO/hit/restore
 			# callbacks without cancelling the newly queued true revive route.
 			var id:String=u.id;flags[id].erase("ko");_seat_generation[id]=int(_seat_generation.get(id,0))+1
 			clips[id]=int(clips.get(id,0))+1;tips=tips.filter(func(q):return q.id!=id)
 			if loaded.get(id,false):actors[id].show();_action(id,"idle",false)
+	_defeat_audio_marks.clear()
 	_sync_control_layers()
 	_repaint()
 
@@ -570,13 +576,13 @@ func _after(t:float,fn:Callable,seats:Array=[],renewed_seat:String="")->void:
 	elif _present_managed and present_gate.active:present_gate.add_during(t,guarded)
 	else:
 		var tw=create_tween();tw.tween_interval(t);tw.tween_callback(guarded)
-func _action(id:String,act:String,restore:bool=true)->void:
-	if not actors.has(id) or not loaded[id]:return
-	if flags[id].has("ko") and act not in ["ko","hit"]:return
+func _action(id:String,act:String,restore:bool=true)->bool:
+	if not actors.has(id) or not loaded[id]:return false
+	if flags[id].has("ko") and act not in ["ko","hit"]:return false
 	var av=actors[id]
 	# Generic skill animation is not source evidence for a native starter.
 	# Explicit original skill codes continue to go through _source_cast.
-	if act=="cast" and av.is_native_starter_bound():return
+	if act=="cast" and av.is_native_starter_bound():return false
 	clips[id]+=1
 	var moved=av.set_action(act)
 	if not moved and act=="cast":moved=av.set_action("attack")
@@ -589,6 +595,7 @@ func _action(id:String,act:String,restore:bool=true)->void:
 		var version:int=clips[id]
 		_after(.53 if act=="hit" else .80,func():
 			if clips.get(id,0)==version and not flags[id].has("ko"):av.set_action("idle"),[id])
+	return moved
 func _source_cast(uid:String,code:int,allow_pending_ko:bool=false)->bool:
 	if code<=0 or not loaded.get(uid,false) or not actors.has(uid) or (flags[uid].has("ko") and not allow_pending_ko):return false
 	var av=actors[uid]
@@ -624,7 +631,7 @@ func presentation_blocked()->bool:return _present_managed and present_gate.block
 func presentation_remaining()->float:return present_gate.remaining() if _present_managed else 0.
 
 func invalidate_presentation()->void:
-	present_gate.invalidate()
+	_defeat_audio_marks.clear();present_gate.invalidate()
 	_present_build=false
 	_present_managed=false
 	_present_damage_deadlines.clear()
@@ -659,6 +666,9 @@ func present_turn(events:Array,settings:Dictionary={})->Dictionary:
 	return last_presentation.duplicate(true)
 
 func play_events(events:Array)->void:
+	_defeat_audio_marks.clear()
+	for e in events:
+		if e.get("kind")=="defeat" and str(e.get("target",""))!="":_defeat_audio_marks[str(e.target)]=str(source_state.get("battle_id",""))
 	if not events.is_empty():finish_entry()
 	var elapsed:=.15
 	var cnts={};var spring_labels={}
@@ -1511,11 +1521,14 @@ func play_events(events:Array)->void:
 				_stage_control_result(state_id,dst,result_delay,NativePetPresentation.rank(e) if SecondarySchool.GRADED_STATUS.has(state_id) else 1)
 			if k in ["damage","bleed"]:damage_delays[dst]=maxf(result_delay,float(damage_delays.get(dst,0.)))
 			if k=="buff" and s in ["200024","200083"]:status_delays[dst]=result_delay
+			var body_hit=SourceCues.allow_body_hit(events,event_i,sk_fx.describe)
 			_after(result_delay,func():
 				if kk=="revive" and flags[target_id].has("ko"):return
-				var motion_done=false
-				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:motion_done=_source_cast(target_id,control_hit)
-				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and s!="6101376" and e.get("phase")!="dao_reflected" and not flags[target_id].has("ko"):_action(target_id,"hit")
+				var motion_done=false;var hit_pose=false
+				if control_hit>0 and kk in ["stone","confusion","sleep","debuff","damage"]:
+					motion_done=_source_cast(target_id,control_hit);hit_pose=motion_done and control_hit==320
+				if not motion_done and kk in ["damage","bleed"] and not exact_thunder and s!="6101376" and e.get("phase")!="dao_reflected" and not flags[target_id].has("ko"):hit_pose=_action(target_id,"hit")
+				if hit_pose and body_hit and not flags[target_id].has("ko"):source_cues.play_native_action(self,target_id,320)
 				_pop(target_id,label,c,float(n%3)*13.),[a,dst],dst if k=="revive" else "")
 	if _present_build:_present_damage_deadlines=damage_delays.duplicate()
 	_repaint()

@@ -18,7 +18,7 @@ func run():
 	if not ck(await start_seed() and click("捕兽与出征") and click("孵化所"),"actual world→incubator"):done();return
 	var page=await hatch_view();page.spirit_btn.pressed.emit();await process_frame
 	var w=page.direct_popup
-	if not ck(is_instance_valid(w) and w.selection.item_count==31 and w.model.direct_rows.size()==31,"31 validated actual local purchases exposed"):done();return
+	if not ck(is_instance_valid(w) and w.selection.item_count==48 and w.model.direct_rows.size()==48,"48 validated actual local purchases exposed"):done();return
 	var balance=48;var out=[]
 	for e in NEW:
 		if not ck(not Packs.EGGS.has(e) and choose_direct(w,e) and w.quote.price==NEW[e][2] and w.model.facts[e].name==NEW[e][0],"not static: original row, price, name and image "+e):done();return
@@ -61,4 +61,4 @@ func run():
 	var last=disk().profile
 	if not ck(last.pets.size()==18 and last.gold==initial.gold and DirectWallet.ledger(last).balance==43 and last.wins==10 and last[Packs.DIRECT_KEY].receipts.size()==2,"2 genuine dynamic species, total 5 earned spirit, no silver and no invented wins"):done();return
 	if not ck(click("返回探索") and await reload_world() and out.all(func(row):return ui.profile.pets[row.id].birth6.uid==row.uid) and FileAccess.get_sha256(seed)==checksum,"cold full roster preserves both original identities, seed untouched"):done();return
-	evidence={"menu_count":31,"real_earned":48,"real_spent":5,"remaining":43,"silver_change":0,"animals":out};done()
+	evidence={"menu_count":48,"real_earned":48,"real_spent":5,"remaining":43,"silver_change":0,"animals":out};done()

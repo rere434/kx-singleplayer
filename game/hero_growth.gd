@@ -14,6 +14,7 @@ var group:Dictionary={}
 var manual_plans:Dictionary={} # Not in the v1 save fingerprint: adding a UI preset cannot invalidate existing investments.
 var total:Dictionary={}
 var signature:=""
+var legacy_185_signature:="" # Exact old rule + verified source prefix only; never a wildcard.
 var error:=""
 var base_level:=13
 var source:=""
@@ -51,9 +52,9 @@ func _text(db,filename:String,max_len:int)->String:
 	if f==null or f.get_length()>max_len:return ""
 	var b=f.get_buffer(f.get_length());if b.find(0)>=0:return ""
 	return db._decode(b,db._utf8_probe(b))
-func _bad_config(msg:String)->Dictionary:error=msg;manual_plans={};group={};schools=[];total={};signature="";return fail(msg)
+func _bad_config(msg:String)->Dictionary:error=msg;manual_plans={};group={};schools=[];total={};signature="";legacy_185_signature="";return fail(msg)
 func prepare(path:String,start_level:=13)->Dictionary:
-	source=path;manual_plans={};group={};schools=[];total={};signature="";error="";base_level=start_level
+	source=path;manual_plans={};group={};schools=[];total={};signature="";legacy_185_signature="";error="";base_level=start_level
 	var c=JSON.parse_string(FileAccess.get_file_as_string(CFG))
 	if not c is Dictionary:return _bad_config("单机配点参数表无法读取。")
 	var override_path="user://hero_training.local.json"
@@ -105,8 +106,28 @@ func prepare(path:String,start_level:=13)->Dictionary:
 		manual_plans[id]=_plans(sc,sets)
 		schools.append({"id":id,"name":name,"scheme_name":group[id].scheme_name,"weights":weights.duplicate()})
 	if group.is_empty():return _bad_config("未核实任何门派的完整配点模式。")
+	# Expanding the supported range must not silently drop a previously valid school.
+	if int(rules.highest_verified_level)==250 and group.size()!=6:return _bad_config("1—250级配点源缺少某门派的完整唯一成长行；恢复完整原表或明确使用原185级上限。")
 	signature=JSON.stringify([rules,total,group]).sha256_text()
+	legacy_185_signature=_legacy_prefix_signature()
 	return {"ok":true,"count":group.size(),"levels":total.size()}
+func _legacy_prefix_signature()->String:
+	# Only the specific extension 185 -> 250 is migratable. Preserve every other
+	# policy term, every old coefficient and school/recommendation in the old hash.
+	# JSON parsed historical rules use a float for the cap; reconstruct that value.
+	if int(rules.highest_verified_level)!=250 or group.size()!=6 or total.size()!=250:return ""
+	var old_rules=rules.duplicate(true);old_rules.highest_verified_level=185.0
+	var old_total={};var old_group=group.duplicate(true)
+	for lev in range(1,186):
+		if not total.has(lev):return ""
+		old_total[lev]=total[lev]
+	for school in old_group:
+		var rates={}
+		for lev in range(1,186):
+			if not group[school].rates.has(lev):return ""
+			rates[lev]=group[school].rates[lev].duplicate(true)
+		old_group[school].rates=rates
+	return JSON.stringify([old_rules,old_total,old_group]).sha256_text()
 func _plans(sc:Dictionary,sets:Dictionary)->Array:
 	var picks=[str(sc.get("SuggestConfig",""))];var options=str(sc.get("ConfigTypes","")).split(",",true)
 	if options.size()>8:return []
@@ -158,7 +179,18 @@ func _read(p:Dictionary,optional_school:int=1)->Dictionary:
 			optional_school=int(role.school_id)
 		if not group.has(optional_school):return fail("所选配点模板不存在。")
 		return {"ok":true,"s":_blank(mini(int(level),maxi(1,base_level)),optional_school,"auto"),"enabled":false}
-	if not raw is Dictionary or raw.get("v")!=1 or raw.get("src")!=signature or not _uint(raw.get("school"),6) or not group.has(int(raw.school)) or raw.get("mode") not in ["auto","manual"] or not _uint(raw.get("anchor"),level) or raw.anchor<1 or not _uint(raw.get("settled"),level) or raw.settled<raw.anchor or not _uint(raw.get("reserve"),20000) or not _vec(raw.get("alloc"),20000) or not raw.get("reset_day") is String or not _uint(raw.get("reset_count"),1):return fail("配点档或本机规则与保存时不一致；不改现有投入。")
+	var old_source:bool=raw is Dictionary and not legacy_185_signature.is_empty() and raw.get("src") == legacy_185_signature
+	# A legacy record could only have settled through the old 185 cap. Never
+	# validate it against the new, larger range before checking the old ledger.
+	var checked_level=mini(level,185) if old_source else level
+	if not raw is Dictionary or raw.get("v")!=1 or (raw.get("src")!=signature and not old_source) or not _uint(raw.get("school"),6) or not group.has(int(raw.school)) or raw.get("mode") not in ["auto","manual"] or not _uint(raw.get("anchor"),checked_level) or raw.anchor<1 or not _uint(raw.get("settled"),checked_level) or raw.settled<raw.anchor or not _uint(raw.get("reserve"),20000) or not _vec(raw.get("alloc"),20000) or not raw.get("reset_day") is String or not _uint(raw.get("reset_count"),1):return fail("配点档或本机规则与保存时不一致；不改现有投入。")
+	var migrating=false
+	if old_source:
+		var actual_role=Birth.get_role(p)
+		if p.has("created_role") and actual_role.is_empty():return fail("旧185级档的正式人物身份无效；旧投入不改。")
+		# Old anonymous examples and intentionally retained historic templates remain
+		# usable at the exact old cap. They do not acquire a new school or new ranks.
+		migrating=not actual_role.is_empty() and int(actual_role.school_id)==int(raw.school)
 	var s=raw.duplicate(true);s.school=int(s.school);s.anchor=int(s.anchor);s.settled=int(s.settled);s.reserve=int(s.reserve);s.alloc=_arr(s.alloc)
 	var prior=s.get("achievement_points",0);var verified=Achievement.points(p)
 	if not _uint(prior,20000) or verified<0 or int(prior)>verified:return fail("成就自由点收据不完整；原投入保留。")
@@ -169,9 +201,14 @@ func _read(p:Dictionary,optional_school:int=1)->Dictionary:
 	if not _uint(practice_prior,9) or practice_verified<0 or int(practice_prior)>practice_verified:return fail("真实主动历练自由点收据异常；保留原投入。")
 	if s.has("practice_points") or int(practice_prior)>0:s.practice_points=int(practice_prior)
 	if _sum(s.alloc)+s.reserve!=total[s.settled]-total[s.anchor]+int(prior)+taken.used.size()+int(practice_prior):return fail("总点数与等级、成就、永久丹及已真历练自由点收据不一致；原档保留。")
-	return {"ok":true,"s":s,"enabled":true}
+	# Only a normal later confirmed allocation/mode/reset/consumable transaction
+	# persists this candidate. Status and battle projection never write or reset it.
+	if migrating:s.src=signature
+	return {"ok":true,"s":s,"enabled":true,"migration_from_185":migrating,"legacy_preserved_185":old_source and not migrating}
+func _record_cap(s:Dictionary)->int:
+	return 185 if not legacy_185_signature.is_empty() and s.get("src")==legacy_185_signature else int(rules.highest_verified_level)
 func _project(s:Dictionary,level:int,achievement_points:int=0,practice_points:int=0)->void:
-	level=mini(level,int(rules.highest_verified_level))
+	level=mini(level,_record_cap(s))
 	var more=achievement_points-int(s.get("achievement_points",0))
 	var newly_practiced=practice_points-int(s.get("practice_points",0))
 	if level<=s.settled and more<=0 and newly_practiced<=0:return
@@ -183,7 +220,7 @@ func _project(s:Dictionary,level:int,achievement_points:int=0,practice_points:in
 		for j in 5:added.append(upto[j]-prior[j])
 		for j in 5:s.alloc[j]+=added[j]
 func _view(s:Dictionary,enabled:bool,actual_level:int)->Dictionary:
-	var level=mini(actual_level,int(rules.highest_verified_level))
+	var level=mini(actual_level,_record_cap(s))
 	var fixed=_split((level-int(s.anchor))*int(rules.fixed_points_per_level),rules.fixed_weights)
 	var coeff=group[s.school].rates[level];var bonus=[]
 	for j in 5:bonus.append(int((int(s.alloc[j])+fixed[j])*int(coeff[j])/int(rules.growth_divisor)))
@@ -197,6 +234,12 @@ func status(p:Dictionary,optional_school:int=1)->Dictionary:
 	_project(s,int(p.level),achieved,practiced);var v=_view(s,r.enabled,int(p.level))
 	var role=Birth.get_role(p);v.school_locked=not role.is_empty()
 	v.legacy_template=v.school_locked and int(role.school_id)!=int(s.school)
+	if r.get("migration_from_185",false):
+		v.migration_from_185=true
+		v.message+=" 已核对旧185级源签名和原投入；只按当前实际等级补齐源表可得成长，确认合法配点操作时才更新存档签名。"
+	elif r.get("legacy_preserved_185",false):
+		v.legacy_preserved_185=true
+		v.message+=" 已保留旧185级示例或历史非本门派模板，未授186级以上成长，签名不迁移。"
 	return v
 func preview(p:Dictionary,op:String,details:Dictionary={})->Dictionary:
 	var role=Birth.get_role(p);var option=details.get("school",role.get("school_id",1));if not _uint(option,6):return fail("无效门派模板。")

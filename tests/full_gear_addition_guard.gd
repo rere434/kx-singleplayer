@@ -15,7 +15,7 @@ func run():
 	var a=Add.new();var b=Book.new();b.setup();b.load_accessories(external);b.load_quality(external);b.load_sockets(external);b.load_durability(external);b.armor.load_local(external)
 	if not b.load_additions(external) or not a.setup(external,b.addition_source):printerr("source",b.addition_source.error);quit(3);return
 	var source=a.facts
-	ck(source.rows.size()==85 and source.armor_rows.size()==440 and source.weapon_rows.size()==455,"85 accessory + 88x5 armor +91x5 weapon proven addition variants")
+	ck(source.rows.size()==85 and source.armor_rows.size()==800 and source.weapon_rows.size()==910,"85 low accessory + 160x5 armor +182x5 weapon proven addition variants")
 	var supports=0;var missing=0
 	for id in source.weapons.rows:
 		if id.begins_with("570"):

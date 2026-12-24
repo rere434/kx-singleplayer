@@ -22,8 +22,8 @@ func run():
 		ck(facts.thresholds[str(rank)]==step and facts.contributions[str(rank+1)]==cumulative,"matching actual boundary and cumulative grade "+str(rank+1))
 		if rank<11:ck(facts.material_tiers[str(rank+1)].pack==State.pack_id(rank+1) and int(facts.material_tiers[str(rank+1)].points)==cumulative,"actual grade pack source "+str(rank+1))
 	ck(cumulative==144000 and not facts.material_tiers.has("12"),"ordinary to +12; no fabricated +12 stone")
-	var catalog=facts.rows.duplicate();catalog.merge(facts.advanced_rows);catalog.merge(facts.armor_rows);catalog.merge(facts.weapon_rows) # Original 220 ordinary families only; converted branches have independent guards.
-	if not ck(catalog.size()==1100 and not facts.has("570070"),"220 actual families x5 grade entries; dagger missing source gate"):finish();return
+	var catalog=facts.rows.duplicate();catalog.merge(facts.advanced_rows);catalog.merge(facts.armor_rows);catalog.merge(facts.weapon_rows) # 431 proved ordinary families only; converted branches have independent guards.
+	if not ck(catalog.size()==2155 and not facts.has("570070"),"431 actual families x5 grade entries; dagger missing source gate"):finish();return
 	var count=0;var families=0;var valid=true
 	for id in catalog:
 		var row=catalog[id];var prev=[]
@@ -34,7 +34,7 @@ func run():
 			for i in prev.size():
 				if bonus[i]<prev[i]:valid=false
 			prev=bonus;count+=1
-	ck(valid and count==13200 and families==220,"all real base rank vectors across five validated grade forms, monotone and distinct")
+	ck(valid and count==25860 and families==431,"all real base rank vectors across five validated grade forms, monotone and distinct")
 	var role=Role.new();role.load_local(src);var p=role.candidate(Growth.new().setup(b),1,0,"普通追加验证","adventure").profile
 	p.level=130;p.gold=40000;p.inventory={"121061":2,State.STONE:1};p.equipment_slots={"wrist":"121061"}
 	var id="121061";var level_dest="121071";var grade_dest="121072";var ledger=State.initial()

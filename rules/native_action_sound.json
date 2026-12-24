@@ -1,0 +1,1 @@
+{"schema":"kx.native-action-sound/1","enabled":true,"require_complete_variants":false,"body_reactions":true,"note":"单机播放次序（原随机规律未证）：同一真实SoundRes声明内按源顺序循环可读PCM；严格完整模式缺任一即静默。不会使用战斗随机或取代MagicType技能声。"}

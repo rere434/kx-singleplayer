@@ -3,7 +3,7 @@
   "guide":"https://kx.99.com/guide/feature/attribute_sys.shtml",
   "profile_key":"hero_training",
   "default_start_level":13,
-  "highest_verified_level":185,
+  "highest_verified_level":250,
   "free_point_types":[1,2],
   "growth_variant":0,
   "growth_divisor":1000,

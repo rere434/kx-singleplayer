@@ -3,6 +3,7 @@ extends RefCounted
 const Role=preload("res://game/role_creation.gd")
 const Heart=preload("res://game/school_heart_ledger.gd")
 const Links=preload("res://game/direct_egg_sources.gd")
+const ReviewedLinks=preload("res://game/reviewed_dedicated_egg_links.gd")
 const StoneLedger=preload("res://game/pet_stone_ledger.gd")
 const SourcePathBatch=preload("res://runtime/source_path_batch.gd")
 const DB=preload("res://runtime/content_db.gd")
@@ -85,6 +86,8 @@ var files={}
 var pack_rows={}
 var portraits={}
 var direct_rows={}
+var reviewed_links={}
+var reviewed_link_reader
 var source_defs={}
 var type_lookup={}
 var secret_binding={}
@@ -134,7 +137,7 @@ func fresh(deep:bool=false)->bool:
 			if resolved!=r.path:return false
 		if r.path=="":continue
 		if not FileAccess.file_exists(r.path) or FileAccess.get_size(r.path)!=r.size or FileAccess.get_modified_time(r.path)!=r.mtime or (deep and FileAccess.get_sha256(r.path)!=r.sha):return false
-	return true
+	return reviewed_link_reader==null or reviewed_link_reader.current(deep)
 static func source(path:String,ledger,deep:bool=false):
 	if cache==null or cache.root!=path or cache.births!=ledger or not cache.fresh(deep):
 		cache=load("res://game/egg_package.gd").new();cache.prepare(path,ledger)
@@ -226,14 +229,16 @@ func portrait(egg:String)->Texture2D:
 	if raw.is_empty() or digest(raw)!=files[rel].sha or img.load_dds_from_buffer(raw)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
 	return ImageTexture.create_from_image(img)
 func prepare(path:String,ledger)->bool:
-	root=path;births=ledger;crystal_binding="";city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={};heart_rows={}
+	root=path;births=ledger;crystal_binding="";city_rows={};facts={};files={};pack_rows={};portraits={};direct_rows={};reviewed_links={};reviewed_link_reader=null;source_defs=EGGS.duplicate(true);type_lookup={};secret_binding={};secret_bindings={};heart_rows={}
 	if births==null or births.root_path!=root or births.version!="5670":return false
 	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	var batch=SourcePathBatch.new(root);last_prepare_scans=0
 	if read(batch,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
 	for e in source_defs:type_lookup[source_defs[e].type]=e
 	var br=read(batch,"ini/SynPetEgg.ini",1024*1024);var bu=read(batch,"ini/BuyEggType.ini",1024*1024)
-	var checked=Links.parse(db._decode(br,db._utf8_probe(br)) if not br.has(0) else "",db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else "")
+	var syn_text=db._decode(br,db._utf8_probe(br)) if not br.has(0) else ""
+	var buy_text=db._decode(bu,db._utf8_probe(bu)) if not bu.has(0) else ""
+	var checked=Links.parse(syn_text,buy_text)
 	var listing=checked.listing;var explicit=checked.bridge
 	# Exactly one reviewed parcel route, not a rule about numeric egg IDs.
 	if listing.get(Crystal.EGG)==[Crystal.NAME,Crystal.EGG,"27"]:
@@ -249,6 +254,19 @@ func prepare(path:String,ledger)->bool:
 		var r=explicit[e];var sid=str(r[0])
 		if source_defs.has(e) or type_lookup.has(sid) or PACKS.has(e):continue
 		source_defs[e]={"name":listing[e][0],"type":sid,"raw_emoney":listing[e][2]};type_lookup[sid]=e
+	# A missing original workshop pair is not a general licence to infer it.
+	var price_peer=read(batch,"ini/PetBuyPriceInfo.dat",2*1024*1024)
+	var trade_text=db._decode(price_peer,db._utf8_probe(price_peer)) if not price_peer.has(0) else ""
+	reviewed_link_reader=ReviewedLinks.new()
+	var candidates=reviewed_link_reader.prepare(births,syn_text,buy_text,trade_text)
+	for e in candidates:
+		var z=candidates[e]
+		if source_defs.has(e):
+			if source_defs[e].type!=z.type or source_defs[e].name!=z.name or not explicit.has(e):continue
+		elif type_lookup.has(z.type) or PACKS.has(e):continue
+		else:
+			source_defs[e]={"name":z.name,"type":z.type,"raw_emoney":listing[e][2]};type_lookup[z.type]=e
+		reviewed_links[e]=z
 	var b=read(batch,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
 	if b.is_empty() or b.has(0):return false
 	var lines=b.get_string_from_utf8().split("\n",false)
@@ -305,6 +323,7 @@ func prepare(path:String,ledger)->bool:
 		var raw=found[sid];var t=raw.row
 		if not EGGS.has(id) and t.size()>=81 and Links.digits(t[79],4) and t[79]==t[80]:look=t[79]
 		if princess and look!="589":continue
+		if reviewed_links.has(id) and reviewed_links[id].look!=look:continue
 		if look=="" or raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
 		var rel=face_path(faces,look);if rel=="":continue
 		var face=read(batch,rel,1024*1024);var img=Image.new()
@@ -317,12 +336,20 @@ func prepare(path:String,ledger)->bool:
 		var fact=facts.get(e,{});var row=listing[e]
 		if fact.is_empty() or row.is_empty() or row[0]!=fact.name or row[2]!=fact.raw_emoney:continue
 		var evidence=[row,fact.fingerprint]
-		# Never change the M54 manually reviewed receipt signature. A new entry
-		# always needs the explicit original external key in the live source.
+		# Legacy explicit and six manually reviewed bindings remain identical.
+		# A reviewed alias is only accepted when the same current files still
+		# independently support the reviewed identity and the identical real item.
+		var reviewed=[]
+		if reviewed_links.has(e):
+			reviewed=evidence.duplicate()
+			reviewed.append(ReviewedLinks.evidence(e,reviewed_links[e]))
 		if e not in DIRECT_RESERVE:
-			if not explicit.has(e) or explicit[e][0]!=fact.type_id:continue
-			evidence.append(explicit[e])
-		direct_rows[e]={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
+			if explicit.has(e) and explicit[e][0]==fact.type_id:evidence.append(explicit[e])
+			elif not reviewed.is_empty():evidence=reviewed
+			else:continue
+		var entry={"price":int(row[2]),"binding":JSON.stringify(evidence).sha256_text()}
+		if not reviewed.is_empty() and reviewed!=evidence:entry.aliases=[JSON.stringify(reviewed).sha256_text()]
+		direct_rows[e]=entry
 	# Exact reviewed old control package and new same-description original route.
 	var raw_mapping=read(batch,"ini/PackageMapping.ini",1048576)
 	var mapping={};var repeated={}
@@ -343,8 +370,7 @@ func prepare(path:String,ledger)->bool:
 			for k in ["uGodBillPrice","uPrice","ucPackNumLimit","unMonopoly","ucUseRule","usRequiredLevel","ucRequiredSex","ucRequiredProfession","unReqStatus"]:ok=ok and r.get(k)=="0"
 			if ok:heart_rows[box]={"id":box,"egg":q.egg,"species":q.species,"binding":JSON.stringify([box,Array(mapping[box]),r,Array(explicit[q.egg]),f.fingerprint],"",true).sha256_text()}
 
-		var price_peer=read(batch,"ini/PetBuyPriceInfo.dat",2*1024*1024)
-		crystal_binding=Crystal.make_binding(mapping,repeated,bad,rows,facts,listing,db._decode(price_peer,db._utf8_probe(price_peer)) if not price_peer.has(0) else "",crystal_egg_count,db._decode(br,db._utf8_probe(br)))
+		crystal_binding=Crystal.make_binding(mapping,repeated,bad,rows,facts,listing,trade_text,crystal_egg_count,syn_text)
 		if crystal_binding=="":facts.erase(Crystal.EGG);portraits.erase(Crystal.EGG)
 		direct_rows.erase(Crystal.EGG) # never charge a second 27 for the held parcel's egg.
 		var mapped_names={};var mapped_duplicates={}
@@ -601,7 +627,7 @@ func direct_ledger(p:Dictionary)->Dictionary:
 		var r=state.receipts[serial]
 		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1,int(w.count)) or not r is Dictionary or r.size()!=5 or not direct_rows.has(r.get("id","")) or not n(r.get("time"),1,int(w.last)) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number() or nonce.has(r.uid):return {}
 		var fact=direct_rows[r.id]
-		if not n(r.get("price"),fact.price,fact.price) or r.get("binding")!=fact.binding:return {}
+		if not n(r.get("price"),fact.price,fact.price) or (r.get("binding")!=fact.binding and not fact.get("aliases",[]).has(r.get("binding"))):return {}
 		if int(serial)==int(w.count):
 			var last=w.purchase
 			if last.get("id")!=r.id or last.get("price")!=r.price or last.get("time")!=r.time or last.get("uid")!=r.uid:return {}

@@ -1,0 +1,134 @@
+{
+ "schema": "kx.reviewed-dedicated-egg-links/1",
+ "client": "5670",
+ "rows": {
+  "10111300": {
+   "type": "111300",
+   "name": "伏水麒麟",
+   "look": "440",
+   "pid": 39,
+   "family": "海洋系",
+   "bounds_proof": "183ec2c16c80bf6f8e35fb2ce4ca47b215111d1d46c65a158aef7a72935c5e8e"
+  },
+  "10201900": {
+   "type": "201900",
+   "name": "天神",
+   "look": "447",
+   "pid": 14,
+   "family": "人形系",
+   "bounds_proof": "42e7efe788bff1f55ce92ea642748d7404706487d7b6cccd812ba88a10e098c8"
+  },
+  "10202100": {
+   "type": "202100",
+   "name": "兔斯基",
+   "look": "630",
+   "pid": 63,
+   "family": "人形系",
+   "bounds_proof": "5fff69f7d0646748a11743f8d342df505b1496d78b8c49e6422a8f9ebe48b107"
+  },
+  "10211200": {
+   "type": "211200",
+   "name": "小天使",
+   "look": "427",
+   "pid": 44,
+   "family": "人形系",
+   "bounds_proof": "3ee54ac3511903a0333134b29b78c301d782bfd5504dd53f9d348579a501f6b3"
+  },
+  "10211300": {
+   "type": "211300",
+   "name": "孙悟空",
+   "look": "443",
+   "pid": 34,
+   "family": "人形系",
+   "bounds_proof": "5fff69f7d0646748a11743f8d342df505b1496d78b8c49e6422a8f9ebe48b107"
+  },
+  "10300900": {
+   "type": "300900",
+   "name": "无常",
+   "look": "138",
+   "pid": 43,
+   "family": "野鬼系",
+   "bounds_proof": "b880bb9d16e9f161048c7ac692b2c60d5df99b0eb810a443e091c4295de0022f"
+  },
+  "10311500": {
+   "type": "311500",
+   "name": "法狮",
+   "look": "452",
+   "pid": 25,
+   "family": "野鬼系",
+   "bounds_proof": "183ec2c16c80bf6f8e35fb2ce4ca47b215111d1d46c65a158aef7a72935c5e8e"
+  },
+  "10311600": {
+   "type": "311600",
+   "name": "蓝魔",
+   "look": "106",
+   "pid": 54,
+   "family": "野鬼系",
+   "bounds_proof": "e8ee12ae24c3abdef0101887633476a5097e5b1b09e46281f768652947f38243"
+  },
+  "10401100": {
+   "type": "401100",
+   "name": "紫蹄先生",
+   "look": "432",
+   "pid": 51,
+   "family": "灵兽系",
+   "bounds_proof": "a8cb76aa22bd7c9a256dd70542e3b4c9ceb3bacb70c022065f8076788be19929"
+  },
+  "10401300": {
+   "type": "401300",
+   "name": "欢欢熊",
+   "look": "439",
+   "pid": 56,
+   "family": "灵兽系",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "10402000": {
+   "type": "402000",
+   "name": "铃牛",
+   "look": "438",
+   "pid": 49,
+   "family": "灵兽系",
+   "bounds_proof": "49267aafe20202f7fa011a9c78c292c2792c0bd6541dd4df39e42bbd77b074c3"
+  },
+  "10402200": {
+   "type": "402200",
+   "name": "火麒麟",
+   "look": "487",
+   "pid": 57,
+   "family": "灵兽系",
+   "bounds_proof": "55ed1c806e0789eda8ef975f2f338c755764c346dae02ec77f4ec323ed9715bc"
+  },
+  "10402400": {
+   "type": "402400",
+   "name": "陆行龙",
+   "look": "490",
+   "pid": 50,
+   "family": "灵兽系",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "10403200": {
+   "type": "403200",
+   "name": "虎王",
+   "look": "609",
+   "pid": 58,
+   "family": "灵兽系",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "10412100": {
+   "type": "412100",
+   "name": "招财猪",
+   "look": "430",
+   "pid": 55,
+   "family": "灵兽系",
+   "bounds_proof": "33c0c72ff3dfdb4c67eecae49cab4296688e3b231a582b702b5e9b033117a765"
+  },
+  "10412400": {
+   "type": "412400",
+   "name": "灵异龙",
+   "look": "455",
+   "pid": 29,
+   "family": "灵兽系",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  }
+ }
+}

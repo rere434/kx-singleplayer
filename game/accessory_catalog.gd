@@ -2,6 +2,7 @@ extends RefCounted
 ## Verified subset of ordinary jewelry. Never infer that other gear in ItemType.tsv is playable.
 const Db=preload("res://runtime/content_db.gd")
 const Addition=preload("res://game/addition_state.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const IDS=["111010","111020","111030","110010","110020","110030","120000","120010","120020","120030","121000","121010","121020","121030","140030","150020","150030"]
 const TYPES={"110":"法力型玉佩类","111":"生命型玉佩类","120":"生命型手镯类","121":"攻击型手镯类","140":"攻击型戒指类","150":"生命型耳环类"}
 const SLOTS={"charm":"佩符","wrist":"护腕","ring":"戒指","ear":"耳坠"}
@@ -71,7 +72,7 @@ static func slot_for(id:String)->String:
 	if id.length()==6 and id.right(1) in ["1","2","3","4"] and id.left(5)+"0" in IDS:return str(TYPESLOT.get(id.left(3),""))
 	# High family slot classification alone does not confer ownership or actual
 	# playability: all equip/stat/consumption gates require loaded grade proof.
-	if id.length()==6 and id.is_valid_int() and str(int(id))==id and TYPESLOT.has(id.left(3)) and int(id.right(3))>=40 and int(id.right(3))<=74 and int(id.right(1))<=4:return str(TYPESLOT[id.left(3)])
+	if id.length()==6 and id.is_valid_int() and str(int(id))==id and TYPESLOT.has(id.left(3)) and int(id.right(3))>=40 and int(id.right(3))<=Scope.MAX_PRIMARY_ACCESSORY_SUFFIX and int(id.right(1))<=4:return str(TYPESLOT[id.left(3)])
 	return ""
 static func owned(p:Dictionary,id:String)->bool:
 	if not p.get("inventory") is Dictionary:return false

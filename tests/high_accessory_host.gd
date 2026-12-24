@@ -28,7 +28,7 @@ func run():
 	var q=open_smith();var mark=State.record(ui.profile,id).duplicate(true)
 	if not ck(mend(q,id,graded) and same_marker(State.record(disk().profile,graded),mark) and Gear.worn(ui.profile,"wrist")==graded and click("返回人物背包"),"true quality stone keeps own item UID/hole/record"):finish();return
 	var before=model(ui.profile).units.hero1.duplicate(true);var f=open_forge();var cash=int(ui.profile.gold)
-	if not ck(f!=null and f.system.advanced_routes.size()==600 and f.diagnostics.Equip_UpgradeBG.loaded and select_id(f,graded) and f.upgrade.disabled and not f.buy_stone.disabled,"original high jewelry upgrade panel with true stone restriction"):finish();return
+	if not ck(f!=null and f.system.advanced_routes.size()==1720 and f.diagnostics.Equip_UpgradeBG.loaded and select_id(f,graded) and f.upgrade.disabled and not f.buy_stone.disabled,"original high jewelry upgrade panel with true stone restriction"):finish();return
 	for i in range(4):
 		var raw=graded if i==0 else next
 		var dest=str(int(raw)+10)
@@ -36,7 +36,7 @@ func run():
 		f.buy_stone.pressed.emit();f.confirm.pressed.emit();f.upgrade.pressed.emit();f.confirm.pressed.emit()
 		if not ck(f.latest==dest and Gear.worn(ui.profile,"wrist")==dest and same_marker(State.record(disk().profile,dest),mark) and f.system.stone_stock(ui.profile)==0,"actual paid same-grade high step "+dest):finish();return
 		next=dest
-	if not ck(next=="121071" and f.system.target(next)=="" and int(ui.profile.gold)==cash-480 and disk().profile.inventory[id]==1 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("追加+1") and bag().detail.text.contains("法力上限 +500"),"terminal Lv125 original wrist, four stone cost, untouched ordinary spare"):finish();return
+	if not ck(next=="121071" and f.system.target(next)=="121081" and int(ui.profile.gold)==cash-480 and disk().profile.inventory[id]==1 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("追加+1") and bag().detail.text.contains("法力上限 +500"),"Lv125 original wrist checkpoint, four stone cost, untouched ordinary spare"):finish();return
 	if not ck(click("返回探索") and await reload_host() and Gear.worn(ui.profile,"wrist")==next and click("进入斗法"),"cold complete actual tiered jewelry in battle"):finish();return
 	var cold=ui.sim.units.hero1.duplicate(true);var plain=no_gems(next).units.hero1
 	if not ck(cold.atk>before.atk and cold.max_mp==plain.max_mp+500 and cold.get("socket_experience_proof",{}).get("raw_percent")==10 and State.record(ui.profile,next).uid==mark.uid and State.record(ui.profile,"133081").uid==1,"real stronger attack, two isolated items, XP and MP owners"):finish();return

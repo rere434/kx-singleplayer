@@ -243,6 +243,7 @@ func collect()->Array:
 	if is_instance_valid(journal.cultivation_followup):all.append(journal.cultivation_followup.overview_row(self))
 	if is_instance_valid(journal.tower_entry):all.append(journal.tower_entry.overview_row(self))
 	if is_instance_valid(journal.school_park):all.append(journal.school_park.overview_row(self))
+	if is_instance_valid(_prop(journal,"bulk_quests")):all.append(journal.bulk_quests.overview_row(self))
 	for id in journal.hunt_ids():all.append(_hunt(id))
 	all.append(_trial());all.append(_survey());all.append_array(_guide());return all
 func refresh(force:bool=false):
@@ -322,6 +323,8 @@ func _dispatch(id:String,route:bool):
 			_open_special(journal.school_hearts,route,"go","nav",false)
 		"school_park":
 			_open_special(_prop(journal,"school_park"),route,"overview_walk","overview_route_button",false)
+		"bulk_native":
+			if is_instance_valid(_prop(journal,"bulk_quests")):journal.bulk_quests.open()
 		"multi_hunt":
 			_open_special(journal.multi_hunt,route,"navigate","go",true)
 		"npc_dispatch":

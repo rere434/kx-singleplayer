@@ -21,9 +21,9 @@ func run():
 	var hash_start=FileAccess.get_sha256(SLOT);open.pressed.emit();await process_frame
 	var w=store.audit_popup;var stop=Time.get_ticks_msec()+120000
 	while is_instance_valid(w) and not w.ready_report and w.t!=null and Time.get_ticks_msec()<stop:await process_frame
-	if not ck(w.ready_report and w.ids.size()==118 and w.status.text.contains("31"),"real loaded 118/31 and searchable in-game"):done();return
+	if not ck(w.ready_report and w.ids.size()==118 and w.status.text.contains("48"),"real loaded 118/48 and searchable in-game"):done();return
 	w.filter.select(8);w.filter.item_selected.emit(8)
-	if not ck(w.ids.size()==4 and "10211900" in w.ids,"four restricted originals included as locked, not hidden"):done();return
+	if not ck(w.ids.size()==3 and "10211900" in w.ids,"three restricted originals included as locked, not hidden"):done();return
 	w.query.text="圣姑";w.query.text_changed.emit(w.query.text)
 	if not ck(w.ids==["10211900"] and w.info.text.contains("真实头像：已解码") and w.info.text.contains("uAmountLimit=1") and w.info.text.contains("1–268"),"real original face and HP + explicit unresolved rule visible"):done();return
 	w.query.text="";w.query.text_changed.emit("");w.filter.select(6);w.filter.item_selected.emit(6)
@@ -38,4 +38,4 @@ func run():
 	while w.t!=null and Time.get_ticks_msec()<stop:await process_frame
 	if not ck(w.audit.checked_visual.get("10100110")=="verified" and w.info.text.contains("已实际解析"),"actual original sea lion C3/DDS/seven actions independently parsed"):done();return
 	if not ck(FileAccess.get_sha256(SLOT)==hash_start and DirectWallet.ledger(disk().profile).balance==43 and disk().profile.pets.size()==18 and FileAccess.get_sha256(seed)==srcsha,"entire new panel left save bytes, currency, pets and prior source unchanged"):done();return
-	evidence={"catalogue":118,"approved":31,"amount_flag":4,"price_conflicts":2,"resolved_visual":"monster_400","real_spirit_before_after":[43,43],"private_slot_unchanged":true};done()
+	evidence={"catalogue":118,"approved":48,"amount_flag":3,"price_conflicts":2,"resolved_visual":"monster_400","real_spirit_before_after":[43,43],"private_slot_unchanged":true};done()

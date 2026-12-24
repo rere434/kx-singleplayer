@@ -706,6 +706,7 @@ func inspect_source_quest(logical_id:String,npc_id:String,source_cell:Vector2i)-
 	if story_journal!=null and is_instance_valid(story_journal.npc_dispatch) and story_journal.npc_dispatch.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.multi_hunt) and story_journal.multi_hunt.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and is_instance_valid(story_journal.glowcat) and story_journal.glowcat.contact(logical_id,npc_id,source_cell):return
+	if story_journal!=null and is_instance_valid(story_journal.bulk_quests) and story_journal.bulk_quests.from_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_newplayer_here") and story_journal.show_newplayer_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_local_route_here") and story_journal.show_local_route_here(logical_id,npc_id,source_cell):return
 	if story_journal!=null and story_journal.has_method("show_hunt_here") and story_journal.show_hunt_here(logical_id,npc_id,source_cell):return

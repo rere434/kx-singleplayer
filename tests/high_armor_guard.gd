@@ -38,14 +38,14 @@ func run():
 	var grade=Grade.new()
 	if not ck(grade.load_local(src),"real original source read"):finish();return
 	print("HIGH_ARMOR_COUNTS ", grade.items.size(), "/",grade.advanced_items.size(),"/",grade.advanced_edges.size(),"/",grade.advanced_levels.size()," stone ",grade.stone)
-	if not ck(grade.items.size()==200 and grade.advanced_items.size()==240 and grade.advanced_edges.size()==192 and grade.advanced_levels.size()==240 and grade.stone.id=="8003003","48 high families, 240 five-grade level and 192 quality edges, actual stone"):finish();return
+	if not ck(grade.items.size()==200 and grade.advanced_items.size()==600 and grade.advanced_edges.size()==480 and grade.advanced_levels.size()==600 and grade.stone.id=="8003003","120 high families, 600 five-grade level and 480 quality edges, actual stone"):finish();return
 	for id in grade.advanced_levels:
 		var dest=grade.advanced_levels[id];var a=grade.row(id);var b=grade.row(dest)
-		ck(int(dest)==int(id)+10 and a.slot==b.slot and a.stat==b.stat and a.quality_rank==b.quality_rank and int(b.usRequiredLevel)>=70 and int(b.usRequiredLevel)<=130 and int(a.usRequiredLevel)<int(b.usRequiredLevel),"verified exact edge "+id)
+		ck(int(dest)==int(id)+10 and a.slot==b.slot and a.stat==b.stat and a.quality_rank==b.quality_rank and int(b.usRequiredLevel)>=70 and int(b.usRequiredLevel)<=200 and int(a.usRequiredLevel)<int(b.usRequiredLevel),"verified exact edge "+id)
 	var f=Forge.new();var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.load_additions(src);b.armor.load_local(src)
-	if not ck(f.load_local(src).ok and f.advanced_routes.size()==600 and f.armor_graded_routes.size()==120 and f.graded_routes.size()==44 and b.armor.rows.size()==440,"old routes retained and high endpoints attach to actual stats"):finish();return
+	if not ck(f.load_local(src).ok and f.advanced_routes.size()==1720 and f.armor_graded_routes.size()==120 and f.graded_routes.size()==44 and b.armor.rows.size()==800,"old routes retained and high endpoints attach to actual stats"):finish();return
 	var s=Socket.new();var r=Repair.new();var q=Qual.new().setup(b.quality_source)
-	if not ck(s.setup(src) and r.setup(src) and b.addition_source.armor_rows.size()==440 and s.facts.armor_graded_items.size()==400 and r.facts.armor_graded_items.size()==400,"high independent addition, socket and durability catalogs effective"):finish();return
+	if not ck(s.setup(src) and r.setup(src) and b.addition_source.armor_rows.size()==800 and s.facts.armor_graded_items.size()==760 and r.facts.armor_graded_items.size()==760,"high independent addition, socket and durability catalogs effective"):finish();return
 	var grow=Growth.new().setup(b);var create=Role.new();create.load_local(src);var p=create.candidate(grow,1,0,"高阶隔离验证","adventure").profile
 	p.level=130;p.gold=20000;p.inventory={"131031":2,"160030":1,"181030":1,"132031":1}
 	var robe="131031";var next="131041";var boot="181030";var belt="160030";var marker=State.initial()
@@ -73,7 +73,7 @@ func run():
 		var dest=str(int(next)+10)
 		if not ck(forge(f,p,Forge.STONE) and forge(f,p,next) and b.armor.worn(p,"robe")==dest and State.record(p,dest)==m,"actual keep-grade original high progression "+dest):finish();return
 		next=dest
-	ck(next=="131082" and not f.preview(p,next).ok,"terminal Lv130 exact upper boundary")
+	ck(next=="131082" and f.target(next)=="131092" and not f.preview(p,next).ok,"old Lv130 checkpoint, next still gated by material and character Lv140")
 	ck(forge(f,p,Forge.STONE) and forge(f,p,boot) and b.armor.worn(p,"boots")=="181040" and forge(f,p,Forge.STONE) and forge(f,p,belt) and b.armor.worn(p,"belt")=="160040","actual separate boots/belt first high edges")
 	var vendor=Vendor.new();var sell=Sell.new()
 	ck(vendor.load_local(src).ok and vendor.ids.size()==24 and not vendor.items.has(next) and sell.setup(src,vendor).ok and not sell.preview(p,next,1).ok,"no high-grade or high-level fake resale shelf")

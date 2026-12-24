@@ -53,10 +53,6 @@ static func own_bow(avatar)->bool:
 
 static func own_bow_sound(stage,who:String)->bool:
 	if not own_bow(stage.actors[who]):return false
-	var look=str(stage.actors[who].unit_id).trim_prefix("player_")
-	# Actual same class/sex/ordinary action source ActionSound.ini row.
-	var sound=str(stage.source_cues.sound_rows.get(look+".500.0401",""))
-	var refs=[]
-	for ext in [".wav",".ogg"]:
-		if not sound.is_empty() and stage.sk_fx.audio.inventory.has(sound+ext):refs.append(sound+ext)
-	return refs.size()==1 and stage.sk_fx.audio.play(refs[0])
+	# The approved original 401 actually played on the own bow. All of its
+	# supported original variants go through the same exact resolver.
+	return stage.source_cues.play_native_action(stage,who,401).get("played",false)

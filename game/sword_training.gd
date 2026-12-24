@@ -3,6 +3,7 @@ extends RefCounted
 const BASE="res://rules/sword_training_policy.json"
 const LOCAL="user://sword_training.local.json"
 const KEY="singleplayer_sword_training_v1"
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 static func integer(v,lo:int,hi:int)->bool:return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v==floor(v) and v>=lo and v<=hi
 static func policy()->Dictionary:
 	var out={}
@@ -25,6 +26,6 @@ static func rank(p:Dictionary,rules:Dictionary)->int:
 	var initial=int(rules.get("initial_sword_skill",0))
 	if not p.has(KEY):return initial
 	var t=p[KEY];var wins=p.get("wins",0)
-	if not t is Dictionary or t.size()!=2 or not integer(t.get("rank"),2,13) or not integer(t.get("wins_used"),int(t.rank)-1,1000000000) or not integer(wins,int(t.wins_used),1000000000):return -1
+	if not t is Dictionary or t.size()!=2 or not integer(t.get("rank"),2,Scope.MAX_WEAPON_RANK) or not integer(t.get("wins_used"),int(t.rank)-1,1000000000) or not integer(wins,int(t.wins_used),1000000000):return -1
 	# A local initial value of zero still suppresses learned rank until it is restored.
 	return 0 if initial==0 else int(t.rank)

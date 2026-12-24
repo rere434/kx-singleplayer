@@ -34,7 +34,7 @@ func txt(rel:String,cap:int)->String:
 static func snapshot(source_model)->Dictionary:
 	if source_model==null or source_model.births==null:return {}
 	# Immutable plain metadata, no live scene nodes, save profile or wallet passed to a worker.
-	return {"root":source_model.root,"version":source_model.births.version,"birth_rows":source_model.births.rows.duplicate(true),"approved":source_model.direct_rows.duplicate(true),"mode":Links.policy()}
+	return {"root":source_model.root,"version":source_model.births.version,"birth_rows":source_model.births.rows.duplicate(true),"approved":source_model.direct_rows.duplicate(true),"reviewed":source_model.reviewed_links.duplicate(true),"mode":Links.policy()}
 func init(source_model)->bool:return build(snapshot(source_model))
 func build(evidence:Dictionary)->bool:
 	captured=evidence;root_path=str(evidence.get("root",""));rows={};counts={};paths={};dup_dirs={};checked_visual={};bodies=null;error="";unkeyed=0;source_notes=[]
@@ -84,6 +84,8 @@ func build(evidence:Dictionary)->bool:
 			else:r.link="ambiguous";note(r,"ambiguous")
 		elif id in Packs.DIRECT_RESERVE:
 			r.sid=Packs.EGGS[id].type;r.link="reviewed"
+		elif captured.get("reviewed",{}).has(id):
+			r.sid=captured.reviewed[id].type;r.link="reviewed"
 		elif syn=="":r.link="unknown_source";note(r,"unreadable_bridge")
 		else:note(r,"missing_bridge")
 		if r.sid!="":wanted[r.sid]=true
@@ -112,7 +114,8 @@ func build(evidence:Dictionary)->bool:
 				var expected={"szName":r.name+"蛋","strTypeDesc":"宠物蛋","strDesc":"无","uPrice":"0","uGodBillPrice":"0","uIDAction":"0"}
 				if item[k]!=expected[k]:note(r,"item");r.item_info.append(k+"="+str(item[k]).left(48))
 			for k in ["uAmountLimit","ucPackNumLimit","unMonopoly","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:
-				var expected="16" if k=="unMonopoly" else ("1" if (k=="uAmountLimit" and r.sid=="312000") else "0")
+				var special_amount=r.sid=="312000" or (id=="10413500" and r.sid=="413500" and captured.approved.has(id))
+				var expected="16" if k=="unMonopoly" else ("1" if (k=="uAmountLimit" and special_amount) else "0")
 				if item[k]!=expected:note(r,"limit");r.limit_info.append(k+"="+str(item[k]).left(48))
 		if r.sid!="":
 			var initial=captured.birth_rows.get(r.sid,{});var cells=pets.get(r.sid,[])
@@ -127,7 +130,7 @@ func build(evidence:Dictionary)->bool:
 				r.face=portraits.get(rel,false)
 				if not r.face:note(r,"portrait")
 		_art_status(r)
-		if r.link=="explicit" and r.face and not r.bounds.is_empty() and "limit" in r.tags and r.tags.all(func(k):return k in ["limit","no_art","nine"]):note(r,"limit_only")
+		if r.link in ["explicit","reviewed"] and not captured.approved.has(id) and r.face and not r.bounds.is_empty() and "limit" in r.tags and r.tags.all(func(k):return k in ["limit","no_art","nine"]):note(r,"limit_only")
 		r.stock_source=captured.approved.has(id)
 		r.buy=r.stock_source and (captured.mode=="explicit_and_reviewed" or (captured.mode=="reviewed_only" and id in Packs.DIRECT_CHOICES))
 		if r.stock_source:note(r,"admitted")

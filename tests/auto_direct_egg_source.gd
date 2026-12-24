@@ -22,9 +22,9 @@ func run():
 	for e in model.direct_rows:
 		var f=model.facts[e];summary[e]=[f.name,f.type_id,f.look,model.direct_rows[e].price]
 	print("AUTO_SOURCE_ACCEPTED ",summary.size()," original rows; static-5 plus verified bridges.")
-	ck(model.direct_rows.size()==31 and model.direct_ids().size()==31,"genuine sample 26 source-eligible explicit rows plus five individually reviewed exceptions; four unsupported uAmountLimit=1 left out")
+	ck(model.direct_rows.size()==48 and model.direct_ids().size()==48,"48 current real approved offers, including the 16 independently reviewed ordinary items; no blanket flag=1 relaxation")
 	ck(Packs.DIRECT_CHOICES.all(func(e):return model.direct_rows.has(e)) and model.direct_rows.get("10100300",{}).get("price",-1)==2 and model.direct_rows.get("10100800",{}).get("price",-1)==3 and model.egg_for_type("100800")=="10100800","previous nine preserved and newly discovered original rows")
-	ck(["10101400","10400400","10100910","10402300","10212900","10412900","10211300","10101900","10211900","10311900","10413500"].all(func(e):return not model.direct_rows.has(e)),"two zero prices, two conflicting and three unsupported nonmapped rows cannot be bought")
+	ck(["10101400","10400400","10100910","10402300","10212900","10412900","10101900","10211900","10311900"].all(func(e):return not model.direct_rows.has(e)),"two zero prices, two conflicting and unsupported or restricted rows cannot be bought")
 	var syn="98765432\t1\t150\t908070601";var buy="MadeUp 908070601 4"
 	ck(Links.parse(syn,buy).bridge.get("908070601",[])==["98765432","1","150","908070601"],"unrelated fictional new identifiers are discoverable with explicit key")
 	ck(Links.parse(syn+"\n"+syn,buy).bridge.is_empty() and Links.parse(syn,buy+"\n"+buy).bridge.is_empty() and Links.parse(syn,buy.replace(" 4"," 0")).bridge.is_empty(),"duplicate external keys and zero price rejected")

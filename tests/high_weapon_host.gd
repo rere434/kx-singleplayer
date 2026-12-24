@@ -44,7 +44,7 @@ func run():
 	if not ck(mend(q,id,graded) and same_marker(State.record(disk().profile,graded),mark) and SchoolWeapon.hand(ui.profile)==graded and click("返回人物背包"),"actual grade1 unchanged receipt and both holes"):finish();return
 	var before=model(ui.profile).units.hero1.duplicate(true)
 	var f=open_forge()
-	if not ck(f!=null and f.system.advanced_routes.size()==600 and f.diagnostics.Equip_UpgradeBG.loaded and select_id(f,graded) and f.upgrade.disabled and not f.buy_stone.disabled,"original high weapon window correct gate"):finish();return
+	if not ck(f!=null and f.system.advanced_routes.size()==1720 and f.diagnostics.Equip_UpgradeBG.loaded and select_id(f,graded) and f.upgrade.disabled and not f.buy_stone.disabled,"original high weapon window correct gate"):finish();return
 	f.buy_stone.pressed.emit();f.confirm.pressed.emit()
 	if not ck(f.system.stone_stock(ui.profile)==1 and f.upgrade.disabled and click("返回人物背包"),"true bought stone cannot bypass missing native rank8"):finish();return
 	c=counter()
@@ -60,7 +60,7 @@ func run():
 		f.upgrade.pressed.emit();f.confirm.pressed.emit()
 		if not ck(f.latest==dest and SchoolWeapon.hand(ui.profile)==dest and same_marker(State.record(disk().profile,dest),mark) and disk().profile[SchoolWeapon.RECEIPTS].get(dest)==1 and not disk().profile[SchoolWeapon.RECEIPTS].has(raw) and f.system.stone_stock(ui.profile)==0,"actual real grade1 high transaction exact item/receipt "+dest):finish();return
 		next=dest
-	if not ck(next=="431121" and f.system.target(next)=="" and int(ui.profile.gold)==cash-600 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("直接附加伤害 +250") and bag().detail.text.contains("仅实战属性"),"six actual guaranteed stones, final original Lv121 rank13, no new retail or model"):finish();return
+	if not ck(next=="431121" and f.system.target(next)=="431131" and int(ui.profile.gold)==cash-600 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("直接附加伤害 +250") and bag().detail.text.contains("仅实战属性"),"six actual guaranteed stones, original Lv121 rank13 checkpoint, no new retail or model"):finish();return
 	c=counter();c.choose(next)
 	if not ck(c.order.disabled and c.status.text.contains("非货架售品") and SchoolWeapon.skill(ui.profile,"431",c.data.policy)==13 and not c.data.training_offer(ui.profile).ok,"actual final level receipt and independent proficiency ceiling"):finish();return
 	if not ck(click("返回探索") and await reload_host() and SchoolWeapon.hand(ui.profile)==next and click("进入斗法"),"cold host actual final high original weapon battle"):finish();return

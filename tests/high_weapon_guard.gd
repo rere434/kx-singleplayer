@@ -20,12 +20,12 @@ func run():
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.load_additions(src);b.armor.load_local(src)
 	var grade=b.quality_source.weapon_grade
 	print("HIGH_WEAPON_COUNTS ",grade.rows.size(),"/",grade.advanced_rows.size(),"/",grade.advanced_edges.size(),"/",grade.advanced_levels.size()," addition ",b.addition_source.weapon_rows.size())
-	if not ck(grade.rows.size()==280 and grade.edges.size()==224 and grade.advanced_rows.size()==240 and grade.advanced_edges.size()==192 and grade.advanced_levels.size()==240,"48 high families with five native quality forms, 192 quality and 240 level edges"):finish();return
+	if not ck(grade.rows.size()==280 and grade.edges.size()==224 and grade.advanced_rows.size()==760 and grade.advanced_edges.size()==608 and grade.advanced_levels.size()==760,"152 high families with five native quality forms, 608 quality and 760 level edges"):finish();return
 	for id in grade.advanced_levels:
 		var dest=grade.advanced_levels[id];var old=grade.row(id);var target=grade.row(dest)
-		ck(int(dest)==int(id)+10 and old.school==target.school and old.class==target.class and old.quality_rank==target.quality_rank and target.required_skill==old.required_skill+1 and target.required_skill>=8 and target.required_skill<=13 and target.level>=71 and target.level<=121,"actual same class, grade and original next proficiency "+dest)
+		ck(int(dest)==int(id)+10 and old.school==target.school and old.class==target.class and old.quality_rank==target.quality_rank and target.required_skill==old.required_skill+1 and target.required_skill>=8 and target.required_skill<=26 and target.level>=71 and target.level<=200,"actual same class, grade and original next proficiency "+dest)
 	var f=Forge.new();var s=Socket.new();var repair=Repair.new();var q=Qual.new().setup(b.quality_source);var add=Add.new()
-	if not ck(f.load_local(src).ok and f.advanced_routes.size()==600 and f.weapon_routes.size()==48 and f.weapon_graded_routes.size()==192 and s.setup(src,b.socket_source) and repair.setup(src) and add.setup(src,b.addition_source) and s.facts.weapon_advanced_items.size()==240 and repair.facts.weapon_advanced_items.size()==240 and b.addition_source.weapon_rows.size()==455,"all original advanced socket/durability; seven of eight addition families, prior 360 routes retained"):finish();return
+	if not ck(f.load_local(src).ok and f.advanced_routes.size()==1720 and f.weapon_routes.size()==48 and f.weapon_graded_routes.size()==192 and s.setup(src,b.socket_source) and repair.setup(src) and add.setup(src,b.addition_source) and s.facts.weapon_advanced_items.size()==760 and repair.facts.weapon_advanced_items.size()==760 and b.addition_source.weapon_rows.size()==910,"all original advanced socket/durability; seven of eight addition families, prior 360 routes retained"):finish();return
 	for id in grade.advanced_rows:
 		ck(b.addition_source.has(id)==(not id.begins_with("570")),"actual original independent addition cap gate "+id)
 	var grow=Growth.new().setup(b);var role=Role.new();role.load_local(src);var p=role.candidate(grow,3,1,"高阶轮验证","adventure").profile
@@ -59,7 +59,7 @@ func run():
 		var dest=str(int(next)+10)
 		if not ck(school(svc,p,"train") and School.skill(p,"431",svc.policy)==rank and forge(f,p,Forge.STONE) and forge(f,p,next) and Iron.hand(p)==dest and State.record(p,dest)==mark and p[School.RECEIPTS].get(dest)==1 and not p[School.RECEIPTS].has(next),"actual native higher rank and same grade receipt "+dest):finish();return
 		next=dest
-	ck(next=="431122" and f.target(next)=="" and not svc.training_offer(p).ok and School.skill(p,"431",svc.policy)==13,"actual final Lv121 original rank13, bounded path")
+	ck(next=="431122" and f.target(next)=="431132" and not svc.training_offer(p).ok and School.skill(p,"431",svc.policy)==13,"historical Lv121 rank13 checkpoint; next Lv131 requires higher character")
 	var cold=Disk.read_json("user://high-armor-fixture.json").value;var reload=School.new()
 	if not ck(reload.load_catalog(src,cold,grade) and reload.equipped_state(cold,true).ok and Iron.hand(cold)==next and reload.facts_for(next).visual=="" and not reload.check(cold,"buy").ok and JSON.parse_string(JSON.stringify(State.record(cold,next)))==JSON.parse_string(JSON.stringify(mark)),"actual cold reload of high grade receipt, no fake visual or retail"):finish();return
 	var final=attack_model(b,cold,reload).units.hero1

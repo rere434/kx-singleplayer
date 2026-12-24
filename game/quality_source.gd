@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read only an explicitly supported accessory family. Never reinterpret an online price as silver.
 const Db = preload("res://runtime/content_db.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const Gear = preload("res://game/accessory_catalog.gd")
 const STONE = "8003013"
 const LEVEL_STONE="8003003"
@@ -54,7 +55,7 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	var advanced_seeds={}
 	for id in Gear.IDS:
 		if str(int(id)+10) in Gear.IDS:continue
-		for step in range(1,8):
+		for step in range(1,Scope.MAX_FORWARD_STEPS+1):
 			var dest=str(int(id)+step*10)
 			if dest.left(3)!=id.left(3):break
 			advanced_seeds[dest]=id
@@ -78,7 +79,9 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 	# introduces an item; the native playable source family must pass below.
 	var eligible={}
 	for src in pair_to:
-		if src.left(3) not in ["140","150"]:continue
+		# Alternate no-shelf 141/151 ownership needs its own reviewed
+		# terms. Preserve the existing endpoint set while extending primary lines.
+		if src.left(3) not in ["140","150"] or int(src.right(3))>74:continue
 		var dst=str(pair_to[src]);var white=src.left(5)+"0"
 		var alt="141" if src.left(3)=="140" else "151"
 		if dst.left(3)!=alt or pairbag.get(src)!=1 or pairbag.get(dst)!=1 or pair_to.get(dst)!=src or (white not in Gear.IDS and not advanced_seeds.has(white)):continue
@@ -157,7 +160,7 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 		var prior=items.get(prior_id,advanced_items.get(prior_id,{}));var prev_raw=rows.get(prior_id,{})
 		if seed.is_empty() or prior.is_empty() or prev_raw.is_empty() or not registry.get(id,false):continue
 		var level=seed.get("usRequiredLevel","")
-		if not uint_text(level,130) or int(level)<70 or int(level)<=int(prior.usRequiredLevel) or str(seed.get("szName","")).is_empty():continue
+		if not uint_text(level,Scope.MAX_LEVEL) or int(level)<70 or int(level)<=int(prior.usRequiredLevel) or str(seed.get("szName","")).is_empty():continue
 		# This is independent evidence of the original category. Only the actual
 		# reciprocal pair is checked, never exposes counterpart types absent from the shop.
 		var max_id=str(int(id)+4);var counterpart={"110":"111","111":"110","120":"121","121":"120","140":"141","150":"151"}[id.left(3)]+max_id.right(3)
@@ -181,7 +184,7 @@ func load_local(path:String,base:Dictionary,include_armor:=true,include_weapon:=
 				if not uint_text(r[k],100000000):ok=false;break
 			if not ok:break
 			var pct=int(r[pc]);var flat=int(r[va]);var price=int(r.uPrice);var wear=int(r.uAmountLimit)
-			if pct>250 or flat>10000 or pct<prev[0] or flat<prev[1] or price<=prev[2] or price>1000000 or wear<10 or wear>100000 or wear%10!=0 or wear<prev[3] or (pct==prev[0] and flat==prev[1]) or int(old.quality_rank)!=rank or int(old.usRequiredLevel)>=int(level) or old.slot!=Gear.TYPESLOT[id.left(3)] or pct<int(old.get(pc,0)) or flat<int(old.get(va,0)) or price<=int(old.uPrice) or wear<int(old.uAmountLimit) or (pct==int(old.get(pc,0)) and flat==int(old.get(va,0))):ok=false;break
+			if pct>250 or flat>10000 or pct<prev[0] or flat<prev[1] or price<=prev[2] or price>1000000 or wear<10 or wear>100000 or wear%10!=0 or wear<prev[3] or (pct==prev[0] and flat==prev[1]) or int(old.quality_rank)!=rank or int(old.usRequiredLevel)>=int(level) or old.slot!=Gear.TYPESLOT[id.left(3)] or pct<int(old.get(pc,0)) or flat<int(old.get(va,0)) or not Scope.increasing_price(int(old.uPrice),price,int(level)) or wear<int(old.uAmountLimit) or (pct==int(old.get(pc,0)) and flat==int(old.get(va,0))):ok=false;break
 			var result=r.duplicate();result.erase("strDesc");result.erase("strTypeDesc");result.slot=old.slot;result.quality_rank=rank;result.advanced=true;accepted[key]=result;prev=[pct,flat,price,wear]
 		if ok and accepted.size()==5:
 			advanced_items.merge(accepted)

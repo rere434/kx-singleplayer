@@ -4,6 +4,11 @@ P=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("kx_tune",P/"tools/tune_rules.py")
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 class Rules(unittest.TestCase):
+    def test_native_action_sound(self):
+        group=mod.groups()["native_action_sound"]
+        self.assertEqual(mod.make(group,["require_complete_variants=true","body_reactions=false"]),{"require_complete_variants":True,"body_reactions":False})
+        for val in ["enabled=0","body_reactions=1","require_complete_variants=3","music_enabled=true"]:
+            with self.subTest(val=val),self.assertRaises(ValueError):mod.make(group,[val])
     def test_interaction_policy_ui_only(self):
         g=mod.groups()["interaction_policy"]
         self.assertEqual(g["fields"]["thresholds.silver"]["default"],5000)

@@ -217,6 +217,102 @@
    "family": "灵兽系",
    "name": "阿弟达斯",
    "bounds_proof": "b0dfd2691210aa245269ef5c3c52586ee2c623447619751a7ce453701ed86323"
+  },
+  "111300": {
+   "pid": 39,
+   "family": "海洋系",
+   "name": "伏水麒麟",
+   "bounds_proof": "183ec2c16c80bf6f8e35fb2ce4ca47b215111d1d46c65a158aef7a72935c5e8e"
+  },
+  "201900": {
+   "pid": 14,
+   "family": "人形系",
+   "name": "天神",
+   "bounds_proof": "42e7efe788bff1f55ce92ea642748d7404706487d7b6cccd812ba88a10e098c8"
+  },
+  "202100": {
+   "pid": 63,
+   "family": "人形系",
+   "name": "兔斯基",
+   "bounds_proof": "5fff69f7d0646748a11743f8d342df505b1496d78b8c49e6422a8f9ebe48b107"
+  },
+  "211200": {
+   "pid": 44,
+   "family": "人形系",
+   "name": "小天使",
+   "bounds_proof": "3ee54ac3511903a0333134b29b78c301d782bfd5504dd53f9d348579a501f6b3"
+  },
+  "211300": {
+   "pid": 34,
+   "family": "人形系",
+   "name": "孙悟空",
+   "bounds_proof": "5fff69f7d0646748a11743f8d342df505b1496d78b8c49e6422a8f9ebe48b107"
+  },
+  "300900": {
+   "pid": 43,
+   "family": "野鬼系",
+   "name": "无常",
+   "bounds_proof": "b880bb9d16e9f161048c7ac692b2c60d5df99b0eb810a443e091c4295de0022f"
+  },
+  "311500": {
+   "pid": 25,
+   "family": "野鬼系",
+   "name": "法狮",
+   "bounds_proof": "183ec2c16c80bf6f8e35fb2ce4ca47b215111d1d46c65a158aef7a72935c5e8e"
+  },
+  "311600": {
+   "pid": 54,
+   "family": "野鬼系",
+   "name": "蓝魔",
+   "bounds_proof": "e8ee12ae24c3abdef0101887633476a5097e5b1b09e46281f768652947f38243"
+  },
+  "401100": {
+   "pid": 51,
+   "family": "灵兽系",
+   "name": "紫蹄先生",
+   "bounds_proof": "a8cb76aa22bd7c9a256dd70542e3b4c9ceb3bacb70c022065f8076788be19929"
+  },
+  "401300": {
+   "pid": 56,
+   "family": "灵兽系",
+   "name": "欢欢熊",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "402000": {
+   "pid": 49,
+   "family": "灵兽系",
+   "name": "铃牛",
+   "bounds_proof": "49267aafe20202f7fa011a9c78c292c2792c0bd6541dd4df39e42bbd77b074c3"
+  },
+  "402200": {
+   "pid": 57,
+   "family": "灵兽系",
+   "name": "火麒麟",
+   "bounds_proof": "55ed1c806e0789eda8ef975f2f338c755764c346dae02ec77f4ec323ed9715bc"
+  },
+  "402400": {
+   "pid": 50,
+   "family": "灵兽系",
+   "name": "陆行龙",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "403200": {
+   "pid": 58,
+   "family": "灵兽系",
+   "name": "虎王",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
+  },
+  "412100": {
+   "pid": 55,
+   "family": "灵兽系",
+   "name": "招财猪",
+   "bounds_proof": "33c0c72ff3dfdb4c67eecae49cab4296688e3b231a582b702b5e9b033117a765"
+  },
+  "412400": {
+   "pid": 29,
+   "family": "灵兽系",
+   "name": "灵异龙",
+   "bounds_proof": "385f3ba338f3435cf73f687f1b1a72705355638a5d3991df74798021e7c1d64d"
   }
  }
 }

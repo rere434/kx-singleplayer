@@ -22,11 +22,13 @@ func run():
 	while is_instance_valid(w) and not w.ready_report and w.t!=null and Time.get_ticks_msec()<stop:await process_frame
 	if not ck(w.ready_report and w.ids.size()==118 and w.families.catalog.valid,"real complete shop catalog joins a private 124-PID book inside game"):done();return
 	w.filter.select(15);w.filter.item_selected.emit(15)
-	ck(w.ids.size()==30,"30 verified actual species under family filter")
+	var family_count=w.ids.size();var reviewed=JSON.parse_string(FileAccess.get_file_as_string("res://rules/reviewed_dedicated_egg_links.json")).rows
+	ck(family_count>=46 and reviewed.keys().all(func(e):return e in w.ids),"original verified family results plus all 16 reviewed identities under family filter")
 	w.query.text="卜卜";w.query.text_changed.emit(w.query.text)
 	ck(w.ids==[BOBO] and w.info.text.contains("海洋系 · 宝典PID 41") and w.info.text.contains("12项"),"Bubu family, official PID, provenance visible to player")
 	w.query.text="";w.filter.select(16);w.filter.item_selected.emit(16)
-	ck(w.ids.size()==88,"88 unbound original offers visible and not lumped in as absent")
+	var unbound_count=w.ids.size()
+	ck(unbound_count==118-family_count,"remaining unbound original offers visible and not lumped in as absent")
 	w.query.text="魔灯";w.query.text_changed.emit(w.query.text)
 	ck(w.ids==["10100700"] and w.info.text.contains("12项与原出生数值不一致") and w.info.text.contains("原专用购蛋价：2"),"source distinguishes conflicting agility fields from genuine purchase price")
 	w.query.text="圣姑";w.query.text_changed.emit(w.query.text)
@@ -35,4 +37,4 @@ func run():
 	var win=await open_family()
 	ck(win!=null and pick(win,WATER,KNIFE) and win.source_line.tooltip_text.contains("本机宝典唯一同名") and win.hub.state(ui.profile).slots["海洋系:0"].pet.name=="红刀","existing paid occupant preserved and receipt-proven family is visible at actual hatch input")
 	ck(FileAccess.get_sha256(SLOT)==kept and FileAccess.get_sha256(seed)==orig and FileAccess.get_sha256(cat)==ch,"UI review and old occupant changed no real seed/book/new save")
-	evidence={"catalog":118,"family_verified":30,"unbound":88,"balance":34,"old_held":2,"old_occupant":"红刀"};done()
+	evidence={"catalog":118,"family_verified":family_count,"unbound":unbound_count,"balance":34,"old_held":2,"old_occupant":"红刀"};done()

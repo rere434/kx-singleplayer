@@ -45,7 +45,7 @@ func run():
 	if not ck(mend(smith,id,graded) and same_marker(State.record(ui.profile,graded),original) and click("返回人物背包"),"earned-fixture paid quality1 transaction preserves exact physical record"):finish();return
 	var base=model(ui.profile).units.hero1.duplicate(true)
 	var f=open_forge()
-	if not ck(f!=null and f.system.advanced_routes.size()==600 and f.diagnostics.Equip_UpgradeBG.loaded and f.diagnostics.Pack_BG.loaded and select_id(f,graded) and f.upgrade.disabled and f.buy_stone.visible and not f.buy_stone.disabled and f.name_note.text=="强化斑斓石","actual reference upgrade panel, original item entrance and stone gate"):finish();return
+	if not ck(f!=null and f.system.advanced_routes.size()==1720 and f.diagnostics.Equip_UpgradeBG.loaded and f.diagnostics.Pack_BG.loaded and select_id(f,graded) and f.upgrade.disabled and f.buy_stone.visible and not f.buy_stone.disabled and f.name_note.text=="强化斑斓石","actual reference upgrade panel, original item entrance and stone gate"):finish();return
 	var cash=int(ui.profile.gold);var before=FileAccess.get_file_as_bytes(SLOT)
 	f.buy_stone.pressed.emit();ck(f.confirm.visible and f.token>0 and FileAccess.get_file_as_bytes(SLOT)==before,"stone confirmation preview has no write")
 	f.cancel.pressed.emit();ck(f.token==0 and FileAccess.get_file_as_bytes(SLOT)==before,"cancel actual UI leaves all unchanged")
@@ -63,7 +63,7 @@ func run():
 		f.buy_stone.pressed.emit();f.confirm.pressed.emit();f.upgrade.pressed.emit();f.confirm.pressed.emit()
 		if not ck(f.latest==dest and same_marker(State.record(disk().profile,dest),original) and ui.book.armor.worn(ui.profile,"robe")==dest,"real paid original next high grade-preserving stage "+dest):finish();return
 		next=dest
-	if not ck(next=="133081" and f.system.target(next)=="" and int(ui.profile.gold)==cash-600 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("品质1") and bag().detail.text.contains("追加+1") and bag().detail.text.contains("生命上限 +500") and bag().detail.text.contains("法力上限 +500"),"five actual stones bought and consumed, terminal Lv130 exact UI detail"):finish();return
+	if not ck(next=="133081" and f.system.target(next)=="133091" and int(ui.profile.gold)==cash-600 and click("返回人物背包") and select_bag(next) and bag().detail.text.contains("品质1") and bag().detail.text.contains("追加+1") and bag().detail.text.contains("生命上限 +500") and bag().detail.text.contains("法力上限 +500"),"five actual stones bought and consumed, Lv130 exact checkpoint UI detail"):finish();return
 	if not ck(click("返回探索") and await reload_host() and ui.book.armor.worn(ui.profile,"robe")==next and click("进入斗法"),"cold host reload and actual ordinary battle"):finish();return
 	var cold=ui.sim.units.hero1.duplicate(true);var plain=no_gems(next).units.hero1
 	if not ck(cold.def>base.def and cold.max_hp==plain.max_hp+500 and cold.max_mp==plain.max_mp+500 and State.record(ui.profile,next).uid==original.uid and State.record(ui.profile,next).rank==1 and await auto_win() and click("返回地图"),"real high grade battle defense increases; exact dual gems, original UID/+1, victory"):finish();return

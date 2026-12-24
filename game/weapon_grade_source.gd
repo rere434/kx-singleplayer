@@ -1,6 +1,7 @@
 extends RefCounted
 ## Verified original five-grade weapon families. Numeric candidate != owned weapon or valid model.
 const Sword=preload("res://game/sword_source.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const State=preload("res://game/addition_state.gd")
 const FILES=["version.dat","ini/shop.dat","ini/sdb_tsv/ItemType.tsv","ini/EquipmentName.ini","ini/WeaponSkillName.ini","ini/EquipImprove.dat","ini/WeaponSkillLevelExp.dat"]
 const LIMITS=[128,2097152,33554432,2097152,2097152,2097152,2097152]
@@ -11,9 +12,10 @@ var edges={}
 var advanced_rows={}
 var advanced_edges={}
 var advanced_levels={}
+var proficiency={}
 var error=""
 func fail(s:String)->bool:
-	error=s;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};return false
+	error=s;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};proficiency={};return false
 func current(deep:=false)->bool:
 	if files.size()!=FILES.size():return false
 	var db=Sword.source_db(root)
@@ -22,7 +24,7 @@ func current(deep:=false)->bool:
 		if p!=old[0] or f==null or FileAccess.get_modified_time(p)!=old[1] or f.get_length()!=old[2] or (deep and FileAccess.get_sha256(p)!=old[3]):return false
 	return true
 func load_local(path:String,base:Dictionary={})->bool:
-	root=path;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};error=""
+	root=path;files=[];rows={};edges={};advanced_rows={};advanced_edges={};advanced_levels={};proficiency={};error=""
 	if not path.is_absolute_path():return fail("未选原武器品质目录。")
 	if base.is_empty():
 		var raw=load("res://game/weapon_socket_source.gd").new()
@@ -38,16 +40,12 @@ func load_local(path:String,base:Dictionary={})->bool:
 		if not id is String or not Sword.uint(id,100000,999999) or not id.ends_with("0") or base[id].get("reason","")!="":continue
 		for rank in 5:wanted[str(int(id)+rank)]=true
 		if base.has(str(int(id)+10)):continue
-		for step in range(1,8):
+		for step in range(1,Scope.MAX_FORWARD_STEPS+1):
 			var next=str(int(id)+step*10)
 			if next.left(3)!=id.left(3):break
 			advanced_seeds[next]=id
 			for rank in 5:wanted[str(int(next)+rank)]=true
-	var exp={}
-	for l in FileAccess.get_file_as_bytes(files[6][0]).get_string_from_ascii().split("\n",false):
-		var a=l.strip_edges().replace("\t"," ").split(" ",false)
-		if a.size()!=4 or a[0]!="0" or not Sword.uint(a[1],8,13):continue
-		exp[a[1]]=not exp.has(a[1]) and Sword.uint(a[2],1,2147483647) and Sword.uint(a[3],1,1000000)
+	proficiency=Scope.proficiency_rows(FileAccess.get_file_as_bytes(files[6][0]).get_string_from_ascii())
 	var registry={}
 	for l in FileAccess.get_file_as_bytes(files[5][0]).get_string_from_ascii().split("\n",false):
 		var a=l.strip_edges().replace("\t"," ").split(" ",false)
@@ -79,7 +77,7 @@ func load_local(path:String,base:Dictionary={})->bool:
 		if high:
 			var prev_id=str(int(id)-10);var old=rows.get(prev_id,advanced_rows.get(prev_id,{}));var prev_raw=found.get(prev_id,PackedStringArray())
 			if old.is_empty() or prev_raw.is_empty():continue
-			if not Sword.uint(seed[h.usRequiredLevel],70,130) or int(seed[h.usRequiredLevel])<=int(old.level) or not exp.get(seed[h.uReqWeaponSkillLev],false) or int(seed[h.uReqWeaponSkillLev])!=int(old.required_skill)+1 or seed[h.szName].is_empty():continue
+			if not Sword.uint(seed[h.usRequiredLevel],70,Scope.MAX_LEVEL) or int(seed[h.usRequiredLevel])<=int(old.level) or not proficiency.has(seed[h.uReqWeaponSkillLev]) or int(seed[h.uReqWeaponSkillLev])!=int(old.required_skill)+1 or seed[h.szName].is_empty():continue
 			var invalid=false
 			for k in cols:
 				if k not in Sword.ALLOWED_CHANGED and seed[h[k]]!=prev_raw[h[k]]:invalid=true;break
@@ -108,7 +106,7 @@ func load_local(path:String,base:Dictionary={})->bool:
 			if high:
 				for rank in 5:
 					var key=str(int(id)+rank);var prev_key=str(int(key)-10);var old=rows.get(prev_key,advanced_rows.get(prev_key,{}));var r=family[key]
-					if old.is_empty() or old.class!=r.class or old.school!=r.school or old.quality_rank!=rank or int(r.level)<=int(old.level) or r.required_skill!=int(old.required_skill)+1 or r.price<=old.price or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
+					if old.is_empty() or old.class!=r.class or old.school!=r.school or old.quality_rank!=rank or int(r.level)<=int(old.level) or r.required_skill!=int(old.required_skill)+1 or not Scope.increasing_price(int(old.price),int(r.price),int(r.level)) or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
 					r.advanced=true
 				if not valid:continue
 				advanced_rows.merge(family)

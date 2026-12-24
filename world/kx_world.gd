@@ -115,6 +115,8 @@ var _travel_domain:=""
 var _merchant:Node
 func set_merchant_host(h:Node)->void:_merchant=h
 func native_shop_marker(domain:String,id:String,cell:Vector2i)->bool:
+	var bulk=find_child("BulkNativeQuest",true,false)
+	if bulk!=null and bulk.pending_at():return _request_original_dialogue()
 	var production=get_node_or_null("NativeProductionHost")
 	if production!=null and production.verified_marker(domain,id,cell):return true
 	return is_instance_valid(_merchant) and _merchant.has_method("verified_marker") and _merchant.verified_marker(domain,id,cell)

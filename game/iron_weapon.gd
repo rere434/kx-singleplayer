@@ -9,6 +9,7 @@ const Custody=preload("res://game/iron_custody_orders.gd")
 const School=preload("res://game/school_weapon.gd")
 const Sword=preload("res://game/sword_source.gd")
 const Train=preload("res://game/sword_training.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const RECEIPTS="singleplayer_sword_receipts_v1"
 const KEY="singleplayer_right_hand"
 const Policy=preload("res://game/iron_weapon_policy.gd")
@@ -263,7 +264,7 @@ func training_offer(p:Dictionary)->Dictionary:
 	var old=hand(p);var f=facts_for(old)
 	if old in ["","invalid"] or f.is_empty() or not equipped_state(p).ok:return blocked("请先装备本机确证的剑。")
 	var rank=Train.rank(p,f.local_rules)
-	if rank<1 or rank>=13:return blocked("当前练剑档异常、未具入门熟练或已达此柜台范围。")
+	if rank<1 or rank>=Scope.MAX_WEAPON_RANK:return blocked("当前练剑档异常、未具入门熟练或已达此柜台范围。")
 	var next_id=""
 	for id in entries:
 		var e=entries[id]

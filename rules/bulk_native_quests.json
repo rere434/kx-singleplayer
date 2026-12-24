@@ -1,0 +1,9 @@
+{
+  "schema": "kx.bulk-native-quests/1",
+  "enabled": true,
+  "allow_auto16_manual": false,
+  "allow_closed_root_manual": false,
+  "local_task_satchel": false,
+  "hero_xp_divisor": 100,
+  "silver_divisor": 100
+}

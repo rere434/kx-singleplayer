@@ -3,11 +3,12 @@ extends RefCounted
 ## The active title identifies an exact physical UID + current ItemType; original
 ## purchase history persists after deliberate destruction. No field is backfilled.
 const A=preload("res://game/addition_state.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const Rest=preload("res://game/local_rest.gd")
 const ORIGIN="local_premium_equipment_v1"
 const KEY="local_premium_weapon_titles_v1"
 const SCHOOLS={"420":1,"561":4,"431":3,"560":2,"500":5,"440":3,"570":6}
-static func plausible(id)->bool:return id is String and id.length()==6 and SCHOOLS.has(id.left(3)) and id.is_valid_int() and str(int(id))==id and int(id.right(3)) in range(0,125) and id.right(1) in ["0","1","2","3","4"]
+static func plausible(id)->bool:return id is String and id.length()==6 and SCHOOLS.has(id.left(3)) and id.is_valid_int() and str(int(id))==id and int(id.right(3)) in range(0,Scope.MAX_WEAPON_SUFFIX+1) and id.right(1) in ["0","1","2","3","4"]
 static func state(p:Dictionary)->Dictionary:
 	var owner=Rest.owner(p);var a=p.get(KEY,{"owner":owner,"titles":{}})
 	if owner=="" or not a is Dictionary or a.size()!=2 or a.get("owner")!=owner or not a.get("titles") is Dictionary or a.titles.size()>4096:return {}

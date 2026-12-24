@@ -6,6 +6,7 @@ const Policy=preload("res://game/iron_weapon_policy.gd")
 const KEY="singleplayer_right_hand"
 const RECEIPTS="singleplayer_school_weapon_receipts_v1"
 const RANK="singleplayer_school_weapon_training_v1"
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const BASE="res://rules/school_weapon_policy.json"
 const LOCAL="user://school_weapon.local.json"
 var facts=Src.new()
@@ -46,7 +47,7 @@ static func skill(p:Dictionary,cls:String,config:Dictionary)->int:
 	if not state is Dictionary or state.size()!=2 or not state.get("ranks") is Dictionary or not integer(state.get("wins_used"),0,1000000000) or not integer(p.get("wins"),int(state.wins_used),1000000000):return -1
 	var count=0
 	for k in state.ranks:
-		if not Src.CLASSES.has(k) or Src.CLASSES[k][0]!=int(Role.get_role(p).school_id) or not integer(state.ranks[k],2,13):return -1
+		if not Src.CLASSES.has(k) or Src.CLASSES[k][0]!=int(Role.get_role(p).school_id) or not integer(state.ranks[k],2,Scope.MAX_WEAPON_RANK):return -1
 		count+=int(state.ranks[k])-1
 	if count>int(state.wins_used):return -1
 	return 0 if initial==0 else int(state.ranks.get(cls,initial))
@@ -106,7 +107,7 @@ func check(p:Dictionary,op:String,_unused=null)->Dictionary:return check_for(p,i
 func training_offer(p:Dictionary)->Dictionary:
 	if not equipped_state(p,false).ok or hand(p)=="":return reply(false,"先佩戴已核实的本门武器。")
 	var f=facts_for(hand(p));var rank=skill(p,f.class,policy)
-	if rank<1 or rank>=13:return reply(false,"已达本次核实等级谱的熟练上限或熟练未启用。")
+	if rank<1 or rank>=Scope.MAX_WEAPON_RANK:return reply(false,"已达本次核实等级谱的熟练上限或熟练未启用。")
 	var target=""
 	var candidates=entries.duplicate();candidates.merge(grade_entries)
 	for id in candidates:

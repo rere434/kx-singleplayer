@@ -91,7 +91,7 @@ func show_evidence():
 	if selected=="" or not audit.rows.has(selected):info.text="没有符合条件的条目。";return
 	var r=audit.rows[selected];var lines=["%s蛋   %s"%[r.name,r.id]]
 	lines.append("原专用购蛋价：%s　物品表灵石价：%s"%[str(r.list_price) if r.list_price>=0 else "未核",str(r.item_price) if r.item_price>=0 else "未核"])
-	lines.append("物种：%s（%s）　原双外观：%s"%[r.sid if r.sid!="" else "未确认",{"explicit":"工坊明示外键","reviewed":"先前逐项复核，非工坊外键","ambiguous":"外键冲突","none":"无已核桥","unknown_source":"整张桥表未读到"}[r.link],r.look if r.look!="" else "未确认"])
+	lines.append("物种：%s（%s）　原双外观：%s"%[r.sid if r.sid!="" else "未确认",{"explicit":"工坊明示外键","reviewed":"逐项多源复核，非工坊外键","ambiguous":"外键冲突","none":"无已核桥","unknown_source":"整张桥表未读到"}[r.link],r.look if r.look!="" else "未确认"])
 	var fr=families.by_egg.get(selected,{})
 	if fr.is_empty():lines.append("并孵分系：未核。"+str(families.explanations.get(selected,"实际可持原蛋条件未齐；以下分开列出各项。")))
 	else:

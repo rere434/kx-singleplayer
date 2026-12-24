@@ -12,9 +12,9 @@ func run():
 	if not audit.init(m):print("AUDIT FAILED ",audit.error);quit(2);return
 	var d=audit.rows;var l={};for r in d.values():l[r.link]=int(l.get(r.link,0))+1
 	print("EGG_DIAG_SAMPLE ",JSON.stringify({"count":d.size(),"links":l,"tags":audit.counts}))
-	ck(d.size()==118 and audit.counts.get("admitted")==31,"118 actual dedicated entries, 31 actual admitted")
-	ck(l=={"explicit":32,"reviewed":5,"none":81},"32 explicit, five earlier manual, 81 unknown; no name/number join")
-	ck(audit.counts.get("zero")==2 and audit.counts.get("price_diff")==2 and audit.counts.get("limit_only")==4 and audit.counts.get("limit")==62,"four otherwise benign source matches blocked only on unknown item flag, 62 carry flags across all overlapping categories")
+	ck(d.size()==118 and audit.counts.get("admitted")==48,"118 actual dedicated entries, 48 source-admitted (including 16 reviewed)")
+	ck(l=={"explicit":32,"reviewed":21,"none":65},"32 explicit, 5 earlier and 16 independently reviewed, 65 unknown; no generic name join")
+	ck(audit.counts.get("zero")==2 and audit.counts.get("price_diff")==2 and audit.counts.get("limit_only")==3 and audit.counts.get("limit")==61,"three explicit otherwise-benevolent flag restrictions; the already reviewed separate princess exception is not falsely diagnosed as blocked")
 	ck(d["10100910"].list_price==3 and d["10100910"].item_price==2 and "price_diff" in d["10100910"].tags and not d["10100910"].buy,"步兵龟 conflicting fields, not cheaper offer")
 	ck(d["10402300"].list_price==35 and d["10402300"].item_price==27 and not d["10402300"].buy,"奔云兽 original35 vs27 no sale")
 	ck(d["10101400"].list_price==0 and d["10400400"].item_price==0 and not d["10101400"].buy,"two original zero prices not free")
@@ -22,7 +22,7 @@ func run():
 	var sea=d["10100110"];ck(sea.art=="nine" and sea.face and sea.sid=="100110" and sea.bounds.hp==[8,280],"real sea-lion source body exists independently of purchase")
 	var red=d["10100800"];ck(red.art=="missing" and red.face and red.buy and red.look=="465" and red.missing.size()==9,"unavailable body does not erase true portrait and real purchasable egg")
 	ck(d["10200600"].link=="reviewed" and d["10200600"].face and d["10200600"].art=="missing","old five reviewed links explicitly labelled not external keys")
-	ck(audit.counts.get("nine")==3 and audit.counts.get("no_art")==34 and audit.counts.get("unknown_art")==81,"3 nine in sample, 34 confirmed incomplete/out of 37 ID-proven, 81 unjudgeable")
+	ck(audit.counts.get("nine")==4 and audit.counts.get("no_art")==49 and audit.counts.get("unknown_art")==65,"4 nine in sample, 49 confirmed incomplete/out of 53 ID-reviewed, 65 unjudgeable")
 	ck(audit.inspect_body("10100110").contains("已实际解析") and audit.checked_visual.get("10100110")=="verified","nine actual source files verified by normal original body reader")
 	ck(audit.inspect_body("10100800").contains("未具备") and not audit.checked_visual.has("10100800"),"missing source never assigned substitute")
 	ck(audit.inspect_body("10100910").contains("不猜") and not audit.checked_visual.has("10100910"),"unmapped is not 'known missing'")

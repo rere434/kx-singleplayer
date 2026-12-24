@@ -3,6 +3,7 @@ extends RefCounted
 ## EquipImprove rows supply a repeated structural signature, not known rates or fees.
 ## No weapon-grade visuals/identity are admitted by this catalog.
 const Db=preload("res://runtime/content_db.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const Armor=preload("res://game/local_armor.gd")
 const Robe=preload("res://game/local_robe.gd")
 const State=preload("res://game/addition_state.gd")
@@ -18,17 +19,19 @@ var advanced_levels={}
 var stone={}
 const STONE="8003003"
 var error=""
+var review_settings={}
+var reviewed_exceptions={}
 func fail(msg:String)->bool:
-	error=msg;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};return false
+	error=msg;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};reviewed_exceptions={};return false
 func current(deep:=false)->bool:
-	if files.size()!=RELS.size():return false
+	if files.size()!=RELS.size() or (deep and review_settings!=Scope.review_settings()):return false
 	var db=Db.new();db.root_path=root
 	for i in RELS.size():
 		var p=db._safe_file(RELS[i]);var s=files[i];var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
 		if p!=s.path or f==null or FileAccess.get_modified_time(p)!=s.mtime or f.get_length()!=s.size or (deep and FileAccess.get_sha256(p)!=s.sha):return false
 	return true
 func load_local(path:String)->bool:
-	root=path;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};error=""
+	root=path;files=[];items={};edges={};advanced_items={};advanced_edges={};advanced_levels={};stone={};error="";review_settings=Scope.review_settings();reviewed_exceptions={}
 	if not path.is_absolute_path():return fail("缺已展开原防具资料。")
 	var db=Db.new();db.root_path=path
 	for i in RELS.size():
@@ -50,7 +53,7 @@ func load_local(path:String)->bool:
 	for id in seeds:
 		if seeds.has(str(int(id)+10)):continue
 		if seeds[id].usRequiredLevel>=70:continue
-		for step in range(1,8):
+		for step in range(1,Scope.MAX_FORWARD_STEPS+1):
 			var high=str(int(id)+step*10)
 			if high.left(3)!=id.left(3):break
 			advanced_seeds[high]=id
@@ -67,10 +70,15 @@ func load_local(path:String)->bool:
 				if pairs.has(x[0]):duplicate_pairs[x[0]]=true
 				pairs[x[0]]=x[1]
 	var convert_ok=sections.get("[Require]")==1 and sections.get("[EquipConvert]")==1 and requirements==["Quality=4"]
-	var registry={}
+	var registry={};var reviewed_last_robe_duplicate=false
 	for raw in FileAccess.get_file_as_bytes(files[4].path).get_string_from_ascii().split("\n",false):
 		var x=raw.strip_edges().replace("\t"," ").split(" ",false)
 		if x.is_empty() or not wanted.has(x[0]):continue
+		# 5670 contains exactly two byte/token-identical original rows for
+		# 136154. Accept only that reviewed duplicate, once; all conflicts
+		# and any further repeats still reject the affected five-grade family.
+		if review_settings.exact_136154_duplicate and x[0]=="136154" and registry.has(x[0]) and not reviewed_last_robe_duplicate and registry[x[0]]==x and x.size()==18:
+			reviewed_last_robe_duplicate=true;continue
 		var valid=x.size()==18 and not registry.has(x[0])
 		for v in x:
 			if not Armor.number(v,2100000000):valid=false;break
@@ -105,7 +113,7 @@ func load_local(path:String)->bool:
 			var old_raw=rows.get(prev_id,PackedStringArray())
 			if old.is_empty() or old_raw.is_empty():continue
 			var level=seed[h.usRequiredLevel]
-			if not Armor.number(level,130) or int(level)<70 or int(level)<=int(old.usRequiredLevel) or seed[h.szName].is_empty():continue
+			if not Armor.number(level,Scope.MAX_LEVEL) or int(level)<70 or int(level)<=int(old.usRequiredLevel) or seed[h.szName].is_empty():continue
 			# Between levels only descriptive text, level, price, wear, and the existing
 			# stat columns may change. In particular, do not reinterpret new restrictions.
 			var high_pc="unAttrPercentAdd_3" if old.stat=="def" else "unAttrPercentAdd_4"
@@ -125,14 +133,19 @@ func load_local(path:String)->bool:
 		if seed[h.szName]!=base.name or seed[h.usRequiredLevel]!=str(base.usRequiredLevel) or seed[h.uPrice]!=str(base.uPrice) or seed[h.uAmountLimit]!=base.uAmountLimit or seed[h[pc]]!=str(base.pct) or seed[h[flat]]!=str(base.fixed):continue
 		if base.slot=="robe" and (seed[h.ucRequiredProfession]!=str(base.school) or seed[h.ucRequiredSex]!=str(base.sex)):continue
 		var varying=["uID","uPrice","uEmoneyPrice","uAmountLimit",pc,flat]
-		var family={};var prev=[-1,-1,-1,-1];var valid=true
+		var family={};var prev=[-1,-1,-1,-1];var valid=true;var reviewed_description_count=0
 		for rank in 5:
 			var key=str(int(id)+rank);var x=rows.get(key,PackedStringArray());var reg=registry.get(key,PackedStringArray())
 			if x.is_empty() or reg.is_empty() or reg[9]!=["1000","500","200","50","0"][rank]:valid=false;break
 			for c in range(1,18):
 				if c!=9 and reg[c]!=mark[c]:valid=false;break
 			for k in cols:
-				if k not in varying and x[h[k]]!=seed[h[k]]:valid=false;break
+				if k not in varying and x[h[k]]!=seed[h[k]]:
+					# Only this exact original robe family and the one literal
+					# title substitution in its four non-white descriptions.
+					if review_settings.exact_131130_description and id=="131130" and rank>0 and k=="strDesc" and seed[h[k]].count("玄元天尊")==1 and x[h[k]]==seed[h[k]].replace("玄元天尊","玄元真君"):
+						reviewed_description_count+=1;continue
+					valid=false;break
 			for k in varying:
 				if not Armor.number(x[h[k]],100000000):valid=false;break
 			if not valid:break
@@ -141,13 +154,20 @@ func load_local(path:String)->bool:
 			if cap<1 or cap<prev[3] or r.pct<prev[0] or r.fixed<prev[1] or r.pct>250 or r.fixed>10000 or r.uPrice<=prev[2] or (r.pct==prev[0] and r.fixed==prev[1]):valid=false;break
 			family[key]=r;prev=[r.pct,r.fixed,r.uPrice,cap]
 		if valid and family.size()==5:
+			# If the reviewed four-variant title is used, it must appear
+			# in precisely the four original non-white rows.
+			if reviewed_description_count!=0 and reviewed_description_count!=4:continue
 			if high:
 				# Require five coherent same-quality level edges, not just a coincident ID.
 				for rank in 5:
 					var key=str(int(id)+rank);var old_key=str(int(id)+rank-10);var old=items.get(old_key,advanced_items.get(old_key,{}));var r=family[key]
-					if old.is_empty() or old.stat!=r.stat or old.slot!=r.slot or int(old.quality_rank)!=rank or int(r.usRequiredLevel)<=int(old.usRequiredLevel) or r.uPrice<=old.uPrice or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
+					if old.is_empty() or old.stat!=r.stat or old.slot!=r.slot or int(old.quality_rank)!=rank or int(r.usRequiredLevel)<=int(old.usRequiredLevel) or not Scope.increasing_price(int(old.uPrice),int(r.uPrice),int(r.usRequiredLevel)) or r.pct<old.pct or r.fixed<old.fixed or (r.pct==old.pct and r.fixed==old.fixed) or State.wear_cap(r)<State.wear_cap(old):valid=false;break
 				if not valid:continue
 				advanced_items.merge(family)
+				if id=="131130" and reviewed_description_count==4:
+					reviewed_exceptions[id]={"kind":"exact_description_substitution","white":"玄元天尊","nonwhite":"玄元真君","count":4}
+				if id=="136150" and reviewed_last_robe_duplicate:
+					reviewed_exceptions["136154"]={"kind":"identical_18_field_duplicate","count":2}
 				for rank in 4:advanced_edges[str(int(id)+rank)]=str(int(id)+rank+1)
 				for rank in 5:advanced_levels[str(int(id)+rank-10)]=str(int(id)+rank)
 			else:

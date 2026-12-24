@@ -20,7 +20,7 @@ static func quality(to,from,root:String)->bool:
 	if a==null or a.root!=root or not a.current(true):return false
 	to.source=root;to.error=""
 	tables(to,from,["snapshots","items","edges","converted","conversion_bases","advanced_items","advanced_edges","advanced_levels","level_stone","gem"])
-	to.armor_grade.root=root;tables(to.armor_grade,a,["files","items","edges","advanced_items","advanced_edges","advanced_levels","stone"])
+	to.armor_grade.root=root;tables(to.armor_grade,a,["files","items","edges","advanced_items","advanced_edges","advanced_levels","stone","review_settings","reviewed_exceptions"])
 	# This forge never uses Quality.weapon_grade; the active weapon proves its
 	# actual ordinary and upgraded sources as a separate consumer below.
 	return true
@@ -31,7 +31,7 @@ static func weapon(to,socket,root:String)->bool:
 	to.root=root;to.error="";to.service=null;to.key=[]
 	tables(to,w,["files","rows","grade_rows","advanced_rows"])
 	to.grade_source.root=root
-	tables(to.grade_source,w.grade_source,["files","rows","edges","advanced_rows","advanced_edges","advanced_levels"])
+	tables(to.grade_source,w.grade_source,["files","rows","edges","advanced_rows","advanced_edges","advanced_levels","proficiency"])
 	return true
 
 ## Original transfer guards below revalidate both source and destination again at

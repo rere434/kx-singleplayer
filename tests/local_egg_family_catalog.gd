@@ -23,8 +23,8 @@ func run():
 	var file="user://catalog.json";var j=JSON.parse_string(FileAccess.get_file_as_string(original));var p=JSON.parse_string(FileAccess.get_file_as_string(seed)).profile;var hash_=FileAccess.get_sha256(seed);var book_hash=FileAccess.get_sha256(original)
 	write(file,j);var b=B.new()
 	if not ck(b.open(src,file).ok,"5670 plus real imported local codex"):finish();return
-	var m=P.source(src,b,true);var h=F.new()
-	if not ck(h.open(m) and h.families.by_egg.values().filter(func(v):return v.origin!="source_gold_package").size()==30 and h.families.by_egg.values().filter(func(v):return v.origin=="source_gold_package").size()==2 and h.families.catalog.valid,"30 original paid/held eligible family proofs derived again from this fixture's actual 124-entry catalog"):finish();return
+	var m=P.source(src,b,true);var h=F.new();var reviewed=JSON.parse_string(FileAccess.get_file_as_string("res://rules/reviewed_dedicated_egg_links.json")).rows
+	if not ck(h.open(m) and h.families.by_egg.values().filter(func(v):return v.origin!="source_gold_package").size()>=46 and reviewed.keys().all(func(e):return h.eligible_family(e)==reviewed[e].family) and h.families.by_egg.values().filter(func(v):return v.origin=="source_gold_package").size()==2 and h.families.catalog.valid,"old source proofs plus all 16 reviewed family proofs independently corroborated by actual 124-entry catalog"):finish();return
 	var id="10100800";var c=E.new();var row=h.families.by_egg[id]
 	ck(row.origin=="local_catalog" and row.family=="海洋系" and row.pid==20 and h.families.by_egg["10100300"].pid==41,"not ID/truncated-ID guesses: born red knife species and Bubu have separate catalog identities")
 	ck(h.families.explanations["10100700"].contains("不一致") and not h.families.by_egg.has("10211900"),"agility conflict for magic lamp / real restricted purchase do not become verified")
@@ -39,7 +39,7 @@ func run():
 	var local=j.duplicate(true);local.pets[i].sources.local={"row":42};write(file,local);ck(c.read(file) and c.rows["红刀"].has("reason"),"unreviewed local supplemental identity cannot override raw book")
 	var shifted=j.duplicate(true);shifted.pets[i].category="人形系";write(file,shifted);h.open(m)
 	ck(not h.families.by_egg.has(id) and h.families.explanations[id].contains("冲突"),"different official-vs-reviewed family needs review; no cross-family insertion")
-	write(file,j);h.open(m);ck(h.families.current(true) and h.families.admission_reason(id)=="","restored real index rechecks")
+	write(file,j);m=P.source(src,b,true);h.open(m);ck(h.families.current(true) and h.families.admission_reason(id)=="","restored real index rechecks")
 	write(E.OVERRIDE,{"mode":"invalid"});ck(not h.quote(p,row.family,id,1,"held").ok,"bad local switch stops new egg action visibly")
 	write(E.OVERRIDE,{"mode":"reviewed_only"});ck(h.quote(p,row.family,id,1,"held").ok,"terminal revalidated retained previous known family")
 	# New local-only membership can be previewed without relaxing the documented optional policy.

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only ordinary Shushan sword shelves; no guessed default look and no other weapon class.
 const DB=preload("res://runtime/content_db.gd")
+const Scope=preload("res://game/native_equipment_growth_bounds.gd")
 const Reader=preload("res://units/c3_reader.gd")
 const Look=preload("res://game/weapon_look_link.gd")
 const TABLES=["ini/shop.dat","ini/sdb_tsv/ItemType.tsv"]
@@ -8,7 +9,7 @@ const ALLOWED_CHANGED=["uID","szName","strDesc","usRequiredLevel","uPrice","uAmo
 static func sword(id:Variant)->bool:
 	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420060 and int(id)%10==0
 static func item_id(id:Variant)->bool:
-	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420124 and int(id)%10<=4
+	return id is String and Look.six(id) and int(id)>=420000 and int(id)<=420000+Scope.MAX_WEAPON_SUFFIX and int(id)%10<=4
 static func uint(v:String,lo:int,hi:int)->bool:
 	return v.is_valid_int() and str(int(v))==v and int(v)>=lo and int(v)<=hi
 static func failure(message:String)->Dictionary:return {"ok":false,"message":message}

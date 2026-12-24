@@ -4,6 +4,7 @@ var source_root: String
 var inventory: Dictionary = {}
 var _bgm: AudioStreamPlayer
 var _streams: Dictionary = {}
+var _verified_wav_sha:Dictionary={}
 var _voices: Array[AudioStreamPlayer] = []
 var muted := false
 var last_ref := ""
@@ -80,6 +81,7 @@ func shutdown() -> void:
 	_release(_bgm)
 	_bgm = null
 	_streams.clear()
+	_verified_wav_sha.clear()
 	inventory.clear()
 	_probes.clear()
 	last_ref = ""
@@ -110,7 +112,8 @@ func _stream(ref: String) -> AudioStream:
 		return _streams[key]
 	var rel := str(inventory[key]).replace("\\","/")
 	# Never treat table values as arbitrary local filenames.
-	if (not rel.begins_with("sound/") and not rel.begins_with("music/")) or rel.count("/") != 1 or rel.contains(".."):
+	var normalized=rel.to_lower()
+	if (not normalized.begins_with("sound/") and not normalized.begins_with("music/")) or rel.count("/") != 1 or rel.contains(".."):
 		return null
 	var fn := source_root.path_join(rel)
 	if not FileAccess.file_exists(fn):
@@ -124,6 +127,27 @@ func _stream(ref: String) -> AudioStream:
 			_streams.erase(_streams.keys()[0])
 		_streams[key] = stream
 	return stream
+
+## The exact local action resolver supplies independently validated PCM and
+## canonical case. A stale FX inventory need not hide an actual newly present
+## original file. Normal MagicType play() behavior remains unchanged.
+func play_verified_wav(ref:String,rel:String,sha:String,gain_db:float=-9.)->bool:
+	var key=ref.to_lower()
+	if closed or not is_inside_tree() or key!=rel.to_lower() or not key.begins_with("sound/") or not key.ends_with(".wav") or key.count("/")!=1 or key.contains("..") or sha.length()!=64 or not sha.is_valid_hex_number(false):return false
+	if _verified_wav_sha.get(key,"")!=sha or inventory.get(key,"")!=rel or not _streams.has(key):
+		# Decode the exact bytes whose SHA the original resolver already
+		# approved, not a later changed file after the validation.
+		var path=source_root.path_join(rel);var f=FileAccess.open(path,FileAccess.READ)
+		if not f or f.get_length()<44 or f.get_length()>16*1024*1024:return false
+		var raw=f.get_buffer(f.get_length());f.close()
+		var hash_=HashingContext.new();hash_.start(HashingContext.HASH_SHA256);hash_.update(raw)
+		if hash_.finish().hex_encode()!=sha:return false
+		var stream=AudioStreamWAV.load_from_buffer(raw)
+		if stream==null or stream.get_length()<=0.:return false
+		_streams.erase(key)
+		if _streams.size()>=64:_streams.erase(_streams.keys()[0])
+		_streams[key]=stream;inventory[key]=rel;_verified_wav_sha[key]=sha
+	return play(key,gain_db)
 
 func play(ref: String, gain_db: float = -9.0) -> bool:
 	if closed or not is_inside_tree(): return false

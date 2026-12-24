@@ -13,12 +13,12 @@ func run():
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.load_additions(src);b.armor.load_local(src)
 	var facts=b.quality_source
 	print("HIGH_ACCESSORY_COUNTS ",facts.items.size(),"/",facts.advanced_items.size(),"/",facts.advanced_edges.size(),"/",facts.advanced_levels.size()," stone ",facts.level_stone)
-	if not ck(facts.items.size()==85 and facts.edges.size()==68 and facts.advanced_items.size()==120 and facts.advanced_edges.size()==96 and facts.advanced_levels.size()==120 and facts.level_stone.get("id")==Forge.STONE and b.catalog.items.size()==205+facts.converted.size() and facts.converted.has("141034") and facts.converted.has("151024"),"17 original +24 actual high families, 120 rows and 96 quality / 120 level edges"):finish();return
+	if not ck(facts.items.size()==85 and facts.edges.size()==68 and facts.advanced_items.size()==360 and facts.advanced_edges.size()==288 and facts.advanced_levels.size()==360 and facts.level_stone.get("id")==Forge.STONE and b.catalog.items.size()==facts.all_accessories().size() and facts.converted.has("141034") and facts.converted.has("151024"),"17 original +72 actual high families, 360 rows and 288 quality / 360 level edges"):finish();return
 	for id in facts.advanced_levels:
 		var dest=facts.advanced_levels[id];var a=facts.entry(id);var d=facts.entry(dest)
-		ck(int(dest)==int(id)+10 and int(d.usRequiredLevel)>=70 and int(d.usRequiredLevel)<=130 and int(d.usRequiredLevel)>int(a.usRequiredLevel) and a.slot==d.slot and a.quality_rank==d.quality_rank and Gear.slot_for(dest)==d.slot,"true original same grade accessory "+id)
+		ck(int(dest)==int(id)+10 and int(d.usRequiredLevel)>=70 and int(d.usRequiredLevel)<=200 and int(d.usRequiredLevel)>int(a.usRequiredLevel) and a.slot==d.slot and a.quality_rank==d.quality_rank and Gear.slot_for(dest)==d.slot,"true original same grade accessory "+id)
 	var f=Forge.new();var q=Qual.new().setup(facts);var sock=Socket.new();var r=Repair.new()
-	if not ck(f.load_local(src).ok and f.advanced_routes.size()==600 and f.graded_routes.size()==44 and sock.setup(src,b.socket_source) and r.setup(src) and b.addition_source.advanced_rows.size()==120 and sock.facts.advanced_accessory_items.size()==120 and r.facts.advanced_accessory_items.size()==120,"actual bound accessory addition / socket / wear proof, M43A routes retained"):finish();return
+	if not ck(f.load_local(src).ok and f.advanced_routes.size()==1720 and f.graded_routes.size()==44 and sock.setup(src,b.socket_source) and r.setup(src) and b.addition_source.advanced_rows.size()==360 and sock.facts.advanced_accessory_items.size()==360 and r.facts.advanced_accessory_items.size()==360,"actual bound accessory addition / socket / wear proof, M43A routes retained"):finish();return
 	var grow=Growth.new().setup(b);var role=Role.new();role.load_local(src);var p=role.candidate(grow,1,0,"高饰品验证","adventure").profile
 	p.level=130;p.gold=20000;p.inventory={"121031":2,"140030":1,"110030":1,"150030":1}
 	var id="121031";var next="121041";var a=State.initial();a.next=2;a.pieces[id]={"uid":1,"rank":2,"points":30,"wear":50,"socket":{"holes":2,"spirit":24000,"gem":"8001012","gem2":"8001021"}};p[State.KEY]=a
@@ -38,7 +38,7 @@ func run():
 		var dest=str(int(next)+10)
 		if not ck(forge(f,p,Forge.STONE) and forge(f,p,next) and Gear.worn(p,"wrist")==dest and State.record(p,dest)==mark,"same marked higher level and same quality "+dest):finish();return
 		next=dest
-	ck(next=="121072" and f.target(next)=="" and facts.entry(next).usRequiredLevel=="125","last actual Lv125 wrist bounded")
+	ck(next=="121072" and f.target(next)=="121082" and facts.entry(next).usRequiredLevel=="125","historical Lv125 wrist remains a valid checkpoint, new higher source exists")
 	for raw in ["140030","110030","150030"]:
 		var dest=str(int(raw)+10);ck(forge(f,p,Forge.STONE) and forge(f,p,raw) and Gear.worn(p,Gear.slot_for(raw))==dest,"actual higher original additional slot "+dest)
 	var shop=Jeweler.new();var sale=Sell.new()

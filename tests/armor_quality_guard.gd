@@ -51,14 +51,14 @@ func run():
 	if not baseline.ok or not facts.load_local(src,baseline.items):quit(3);return
 	var q=Quality.new().setup(facts);var s=Socket.new();var repair=Repair.new();var f=Forge.new()
 	if not s.setup(src) or not repair.setup(src) or not f.load_local(src).ok:printerr(s.facts.error,repair.facts.error,f.error);quit(4);return
-	ck(f.armor_graded_routes.size()==120 and f.graded_routes.size()==44 and s.facts.armor_graded_items.size()==400 and repair.facts.armor_graded_items.size()==400,"all new grade forms support existing independent socket/repair+120 level edges")
+	ck(f.armor_graded_routes.size()==120 and f.graded_routes.size()==44 and s.facts.armor_graded_items.size()==760 and repair.facts.armor_graded_items.size()==760,"all new grade forms support existing independent socket/repair+120 level edges")
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.armor.load_local(src)
 	var role=Role.new();role.load_local(external);var grow=Growth.new().setup(b);var p=role.candidate(grow,1,0,"验证","adventure").profile
 	var w=func(_p):return {"ok":true}
 	var fail=func(_p):return {"ok":false}
 	p.level=60;p.gold=20000;p.inventory={"131000":2,"132000":1,"181000":1,"161000":1}
 	var robe="131000";var boot="181000";var belt="161000";var bad_robe="132000"
-	ck(b.armor.rows.size()==440 and b.armor.change(p,robe,false,w).ok and b.armor.change(p,boot,false,w).ok and b.armor.change(p,belt,false,w).ok,"actual three physical worn slots")
+	ck(b.armor.rows.size()==800 and b.armor.change(p,robe,false,w).ok and b.armor.change(p,boot,false,w).ok and b.armor.change(p,belt,false,w).ok,"actual three physical worn slots")
 	ck(stone(q,p,w) and not q.preview(p,"mend",bad_robe).ok and not q.preview(p,"mend","420001").ok,"foreign school or unimplemented high weapon refused despite bought stone")
 	ck(inlay(s,p,"buy_drill","",w) and inlay(s,p,"open",robe,w) and inlay(s,p,"buy_gem","",w,"8001013") and inlay(s,p,"inlay",robe,w,"8001013") and inlay(s,p,"buy_drill2","",w) and inlay(s,p,"open2",robe,w) and inlay(s,p,"buy_gem","",w,"8001019") and inlay(s,p,"inlay",robe,w,"8001019",2),"two actual permitted gem effects before grade")
 	p[State.KEY].pieces[robe].wear=40
