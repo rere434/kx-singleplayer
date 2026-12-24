@@ -10,7 +10,7 @@ var service=Role.new();var growth;var writer:Callable
 var root_path="";var chosen=0;var leader=0;var saving=false;var complete=false;var confirming=false
 var actor;var native;var face:TextureRect;var stage:Control;var native_stage:Control;var model_ok=false;var native_ok=false
 var name_input:LineEdit;var nickname:LineEdit;var school_buttons:Dictionary={};var body_buttons:Array=[];var actions:Array=[]
-var info:Label;var pet_label:Label;var heading:Label;var why:Label;var next:Button;var confirm:Button;var edit:Button;var live=false
+var diagnosis_note:Label;var info:Label;var pet_label:Label;var heading:Label;var why:Label;var next:Button;var confirm:Button;var edit:Button;var live=false
 var opening:="adventure";var mode_buttons:Dictionary={};var mode_summary:Label
 class Stage extends Control:
 	func _draw():
@@ -59,6 +59,11 @@ func _build():
 	for k in service.schools:
 		var r=service.schools[k];var b=button(grid,r.name,_select_school.bind(k));b.icon=service.faces[r.type_id];b.add_theme_constant_override("icon_max_width",34);b.tooltip_text=r.name+" · "+r.pet_name;school_buttons[k]=b
 	info=lab(right,"",14,LAV,true)
+	if service.schools.size()<6:
+		diagnosis_note=lab(right,"本机原建角资料已通过 %d/6 门派；点击下方复制逐项诊断，不含存档、人物名或绝对路径。"%service.schools.size(),13,GOLD,true)
+		button(right,"复制建角诊断",func():
+			DisplayServer.clipboard_set(service.report_text())
+			diagnosis_note.text="建角诊断已复制。可直接粘贴给协作者（无须上传资源包）。")
 	lab(right,"二　角色名",16,GOLD);name_input=LineEdit.new();name_input.max_length=12;name_input.placeholder_text="1–12 个字，不需真实姓名";right.add_child(name_input);name_input.text_changed.connect(func(_s):_edit_check())
 	lab(right,"原生宠昵称（可留空）",14,LAV);nickname=LineEdit.new();nickname.max_length=12;right.add_child(nickname);nickname.text_changed.connect(func(_s):_edit_check())
 	lab(right,"三　开局方式（仅新档）",16,GOLD)
@@ -116,7 +121,7 @@ func _edit_check():
 	if not live or saving or complete:return
 	confirming=false;confirm.hide();edit.hide();next.show()
 	var good=opening in Role.OPENING_MODES and model_ok and service.schools.has(chosen) and Role.text_ok(name_input.text) and (nickname.text.is_empty() or Role.text_ok(nickname.text)) and writer.is_valid()
-	next.disabled=not good;why.text="" if good else ("未读到本机造型或门派资料，不能创建。" if not model_ok or service.schools.is_empty() else "填写不超过12字的名称（可用中英文、数字、·、- 或 _）。")
+	next.disabled=not good;why.text="" if good else (("未读到本机人物模型。" if not model_ok else ("门派资料校验未通过；请点击复制建角诊断。"+(" "+service.policy_error if service.policy_error!="" else ""))) if not model_ok or service.schools.is_empty() else "填写不超过12字的名称（可用中英文、数字、·、- 或 _）。")
 func _review():
 	if not live or next.disabled or saving or complete:return
 	confirming=true;next.hide();edit.show();confirm.show()

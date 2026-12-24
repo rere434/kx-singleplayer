@@ -11,6 +11,7 @@ const OPENING_MODES=["adventure","experience"]
 var opening_default:="experience"
 var policy:Dictionary={};var policy_error=""
 var root_path="";var schools:Dictionary={};var faces:Dictionary={};var c=Codec.new()
+var diagnostics:Dictionary={}
 static func _fail(s:String)->Dictionary:return {"ok":false,"message":s}
 static func text_ok(s:String)->bool:
 	if s.length()<1 or s.length()>12 or s!=s.strip_edges():return false
@@ -43,23 +44,57 @@ static func _read(db,rel:String,cap:int)->PackedByteArray:
 	if f==null or f.get_length()>cap:return PackedByteArray()
 	return f.get_buffer(f.get_length())
 func _text(rel:String,cap:int)->String:
-	var v=_read(c,rel,cap);if v.is_empty() or v.find(0)>=0:return ""
-	return c._decode(v,c._utf8_probe(v))
-static func png_face(root:String,look:String)->Texture2D:
-	if not look in NATIVE.values():return null
-	var db=Codec.new();db.root_path=root;var bytes=_read(db,"ani/EudemonFace.ani",8*1024*1024);var active=false;var rel=""
+	var path:String=c._safe_file(Array(rel.split("/")))
+	var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	var rec={"status":"missing_or_ambiguous","bytes":0,"limit":cap,"encoding":"unknown"}
+	diagnostics.files[rel]=rec
+	if f==null:return ""
+	rec.bytes=f.get_length()
+	if rec.bytes>cap:rec.status="over_limit";return ""
+	if rec.bytes==0:rec.status="empty";return ""
+	var v=f.get_buffer(rec.bytes)
+	if v.size()!=rec.bytes:rec.status="short_read";return ""
+	if v.find(0)>=0:rec.status="binary_or_utf16";return ""
+	var utf=c._utf8_probe(v)
+	rec.encoding="UTF-8" if utf else "GBK/GB18030 probe"
+	rec.status="readable"
+	return c._decode(v,utf)
+static func _face_probe(root:String,look:String)->Dictionary:
+	var out={"status":"invalid_look","path":"","bytes":0,"texture":null}
+	if not look in NATIVE.values():return out
+	var db=Codec.new();db.root_path=root
+	var bytes=_read(db,"ani/EudemonFace.ani",8*1024*1024)
+	if bytes.is_empty():out.status="face_ani_missing_empty_or_over_limit";return out
+	if bytes.find(0)>=0:out.status="face_ani_binary_or_utf16";return out
+	var active=false;var rel=""
 	for ln in bytes.get_string_from_ascii().split("\n",false):
 		var s=ln.strip_edges().to_lower()
-		if s.begins_with("["):active=s=="[face"+look+"]";continue
+		if s.begins_with("["):
+			active=s=="[face"+look+"]"
+			continue
 		if active and s.begins_with("frame0="):
-			if rel!="":return null
+			if rel!="":out.status="duplicate_frame0";return out
 			rel=s.trim_prefix("frame0=").replace("\\","/")
-	if rel.get_base_dir()!="data/eudemonface" or not rel.get_basename().get_file().is_valid_int() or rel.get_extension()!="dds":return null
-	var b=_read(db,rel,1024*1024)
-	if b.size()<128 or b.slice(0,4).get_string_from_ascii()!="DDS " or b.decode_u32(12)>512 or b.decode_u32(16)>512:return null
+	if rel=="":out.status="face_frame0_missing";return out
+	if rel.get_base_dir()!="data/eudemonface" or not rel.get_basename().get_file().is_valid_int() or rel.get_extension()!="dds":out.status="face_path_unsupported";return out
+	out.path=rel
+	var path:String=db._safe_file(Array(rel.split("/")));var f=FileAccess.open(path,FileAccess.READ) if path!="" else null
+	if f==null:out.status="dds_missing_or_ambiguous";return out
+	out.bytes=f.get_length()
+	if out.bytes>1024*1024:out.status="dds_over_limit";return out
+	var b=f.get_buffer(out.bytes)
+	if b.size()<128 or b.slice(0,4).get_string_from_ascii()!="DDS ":out.status="dds_header_invalid";return out
+	out.width=b.decode_u32(16);out.height=b.decode_u32(12)
+	if out.height>512 or out.width>512:out.status="dds_dimensions_over_limit";return out
 	var img=Image.new()
-	if img.load_dds_from_buffer(b)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():return null
-	return ImageTexture.create_from_image(img)
+	if img.load_dds_from_buffer(b)!=OK or (img.is_compressed() and img.decompress()!=OK):out.status="dds_decode_failed";return out
+	if not img.get_used_rect().has_area():out.status="dds_empty";return out
+	out.status="ok";out.texture=ImageTexture.create_from_image(img)
+	return out
+static func png_face(root:String,look:String)->Texture2D:
+	return _face_probe(root,look).texture
+func report_text()->String:
+	return JSON.stringify(diagnostics,"  ")
 static func policy_from_json(base,override):
 	var ranges={"level":[1,99],"loyalty":[0,100],"stars":[0,60],"hp":[1,50000],"atk":[1,5000],"def":[0,5000],"spd":[1,2000]}
 	if not base is Dictionary or base.get("schema")!="kx.local-role-creation/1" or not base.get("starter") is Dictionary or not override is Dictionary:return _fail("建角规则格式无效，未应用。")
@@ -102,12 +137,17 @@ static func read_shapes(text:String)->Dictionary:
 	return table
 
 func load_local(root:String)->Dictionary:
-	schools={};faces={};root_path=root;c.root_path=root;c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	schools={};faces={};diagnostics={"schema":"kx.creation-source-diagnosis/1","files":{},"schools":{},"policy":"unchecked","available":0};root_path=root;c.root_path=root;c._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
 	policy={};policy_error=""
-	if not _load_policy():return _fail(policy_error)
-	if not root.is_absolute_path():return _fail("没有可用的本机目录。")
+	if not _load_policy():diagnostics.policy="invalid";diagnostics.policy_message=policy_error;return _fail(policy_error)
+	diagnostics.policy="ok"
+	if not root.is_absolute_path():diagnostics.root_status="not_absolute";return _fail("没有可用的本机目录。")
+	diagnostics.root_status="directory_readable" if DirAccess.open(root)!=null else "directory_unreadable"
+	var version=_text("version.dat",128).strip_edges()
+	diagnostics.version=version if version.is_valid_int() else "unknown_or_non_numeric"
+	_text("ani/EudemonFace.ani",8*1024*1024)
 	var body_shapes=read_shapes(_text("ini/RoleCreateSel.dat",131072))
-	var assignments={};var aliases={};var section=0;var note=""
+	var assignments={};var aliases={};var raw_assignment={};var section=0;var note=""
 	for line in _text("ini/RoleCreateEudemonSel.dat",131072).split("\n",false):
 		var s=line.strip_edges()
 		if s.begins_with(";"):
@@ -117,7 +157,8 @@ func load_local(root:String)->Dictionary:
 			var n=s.trim_prefix("[@faction").trim_suffix("]");section=int(n) if n.is_valid_int() else 0;continue
 		if section and s.begins_with("[") and s.ends_with("]"):
 			var id=s.substr(1,s.length()-2)
-			if assignments.has(section):return _fail("建角表有重复门派。")
+			if assignments.has(section):diagnostics.duplicate_faction=section;return _fail("建角表有重复门派。")
+			raw_assignment[section]=id if id.is_valid_int() else "(non-numeric)"
 			if NATIVE.has(id):assignments[section]=id;aliases[section]=note
 			section=0;note=""
 	var school_names={};var index=0
@@ -125,19 +166,34 @@ func load_local(root:String)->Dictionary:
 		var s=ln.strip_edges()
 		if s.begins_with("[") and s.ends_with("]"):index=int(s.trim_prefix("[").trim_suffix("]"));continue
 		if s.begins_with("Features=") and index>0:school_names[index]=s.trim_prefix("Features=").get_slice("，",0)
-	var types={};var dup={}
+	var types={};var dup={};var type_columns={}
 	for l in _text("ini/EudemonType.ini",3*1024*1024).split("\n",false):
 		var f=l.strip_edges().split("\t",true)
-		if f.size()<=80 or not NATIVE.has(f[0]):continue
+		if f.size()==0 or not NATIVE.has(f[0]):continue
+		type_columns[f[0]]=f.size()
+		if f.size()<=80:continue
 		if types.has(f[0]):dup[f[0]]=true
 		types[f[0]]={"name":f[1],"look":f[79],"look2":f[80],"skill_hint":f[77]}
-	for k in assignments:
-		var id=assignments[k];var row=types.get(id,{})
-		if k<1 or k>=TYPE_BY_SCHOOL.size() or TYPE_BY_SCHOOL[k]!=id or body_shapes.get(k,{}).get(0)!=3 or body_shapes.get(k,{}).get(1)!=1:continue
-		if row.is_empty() or dup.has(id) or row.look!=NATIVE[id] or row.look!=row.look2 or not school_names.has(k):continue
-		var face=png_face(root,row.look);if face==null:continue
+	for k in range(1,TYPE_BY_SCHOOL.size()):
+		var id=TYPE_BY_SCHOOL[k];var row=types.get(id,{})
+		var look=NATIVE[id];var shape=body_shapes.get(k,{})
+		var face_result=_face_probe(root,look)
+		var face:Texture2D=face_result.texture
+		face_result.erase("texture")
+		var issues:Array=[]
+		if assignments.get(k,"")!=id:issues.append("native_faction_mapping_missing_or_mismatch")
+		if shape.get(0)!=3 or shape.get(1)!=1:issues.append("body_shape_missing_or_mismatch")
+		if not school_names.has(k):issues.append("school_features_missing")
+		if row.is_empty():issues.append("eudemon_row_missing_or_too_few_columns")
+		elif dup.has(id):issues.append("duplicate_eudemon_row")
+		elif row.look!=look or row.look!=row.look2:issues.append("eudemon_appearance_mismatch")
+		if face==null:issues.append(str(face_result.status))
+		var record={"expected_type":id,"actual_type":raw_assignment.get(k,""),"expected_look":look,"actual_look79":str(row.get("look","")) if str(row.get("look","")).is_valid_int() else "(missing/non-numeric)","actual_look80":str(row.get("look2","")) if str(row.get("look2","")).is_valid_int() else "(missing/non-numeric)","columns":int(type_columns.get(id,0)),"body_0":shape.get(0,-1),"body_1":shape.get(1,-1),"features_present":school_names.has(k),"face":face_result,"issues":issues}
+		diagnostics.schools[str(k)]=record
+		if not issues.is_empty():continue
 		faces[id]=face;var folder=c._safe_file(["c3","monster",row.look,"1.c3"])
 		schools[k]={"id":k,"name":school_names[k],"pet_name":row.name,"editor_name":aliases[k],"type_id":id,"look":row.look,"mesh_present":folder!="","skill_hint":row.skill_hint}
+	diagnostics.available=schools.size()
 	return {"ok":not schools.is_empty(),"available":schools.size(),"message":"从本机建角与幻兽资料读取。"}
 func candidate(growth,k:int,leader:int,name_:String,opening:String="experience")->Dictionary:
 	if growth==null or not schools.has(k) or not leader in [0,1] or not text_ok(name_):return _fail("请选择有效门派/人物，并填写1至12个汉字、字母、数字、连接符或间隔号。")
