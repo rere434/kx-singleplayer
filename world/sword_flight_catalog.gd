@@ -1,6 +1,7 @@
 extends RefCounted
 ## Source-proven body, original equipped sword, actual blade-beneath-feet motion; no procedural blade.
 const Role=preload("res://game/role_creation.gd")
+const Cargo=preload("res://game/cargo_movement.gd")
 const Iron=preload("res://game/iron_weapon.gd")
 const Read=preload("res://units/c3_reader.gd")
 const Jump=preload("res://world/jump_catalog.gd")
@@ -65,6 +66,9 @@ func pose(actor)->Dictionary:
 		deltas.append(snappedf(blade-foot,.01))
 	return {"ok":true,"frames":int(clip.frames),"clip":clip.src,"sword":wp.src,"offsets":deltas}
 func ready(h,w)->Dictionary:
+	if not is_instance_valid(h):return no("当前人物无法核验。")
+	var cargo_block=Cargo.reason(h.profile)
+	if cargo_block!="":return no(cargo_block)
 	if cfg.is_empty() or not cfg.enabled or not evidence:return no("本机飞行已关闭、设置无效或缺原飞行/地图依据。")
 	var p=h.profile;var role=Role.get_role(p)
 	if not Iron.eligible(p) or not Role._exact_int(p.get("level"),10,9999):return no("仅10级及以上蜀山本尊可御剑。")

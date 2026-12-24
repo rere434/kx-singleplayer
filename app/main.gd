@@ -481,6 +481,7 @@ func enter_world(exact_resume:bool=false)->void:
 	shell("world");var wscript=load("res://world/kx_world.gd")
 	if wscript==null or not wscript.can_instantiate():home();tell("地图模块缺失");return
 	world_view=wscript.new();world_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL;world_view.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(world_view)
+	if not training and world_view.has_method("set_auxiliary_move_guard"):world_view.set_auxiliary_move_guard(func(_kind:String)->String:return preload("res://game/cargo_movement.gd").reason(profile))
 	if not training and world_view.has_method("set_travel_gate"):world_view.set_travel_gate(func(map_id:String)->bool:return not block_save and FileAccess.file_exists(SLOT) and not preload("res://game/role_creation.gd").get_role(profile).is_empty() and journey.can_enter(map_id))
 	if not training and world_view.has_method("set_travel_persist"):world_view.set_travel_persist(_persist_native_landing.bind(world_view,profile,source,SLOT))
 	world_view.encounter_requested.connect(enter_battle);world_view.notice.connect(tell)
@@ -1317,7 +1318,7 @@ func battle_layout()->void:
 	action_list.item_selected.connect(func(_i):update_targets())
 	target_list.item_selected.connect(aim_target)
 	hud.choose.connect(pick_battle_command);hud.submit.connect(take_turn);hud.change_auto.connect(toggle_auto);hud.leave.connect(exit_battle)
-	hud.cancelled.connect(func():stage.show_legal_targets([]);stage.highlight_target(""))
+	hud.cancelled.connect(func():sim.protect_offer={};stage.show_legal_targets([]);stage.highlight_target(""))
 	refresh_battle()
 	if sparring_backup.has("disaster_plan"):
 		var e=sim.take_opening_events()
@@ -1358,6 +1359,7 @@ func pick_battle_command(id:String)->void:
 		if str(action_list.get_item_metadata(i))==id and not action_list.is_item_disabled(i):
 			action_list.select(i);update_targets()
 			if id=="defend":take_turn();return
+			if id=="protect":preload("res://game/active_protect.gd").offer(sim)
 			var hud=stage.get_node("BattleHUD");hud.arm(id);stage.show_legal_targets(sim.targets(id));stage.highlight_target("")
 			tell("点击本机亮框中的实际空地格，陷阱仅在敌人近身普攻路径踏入时触发。" if id in ["501224","501225"] else "点击有亮框的合法目标，或取消。");return
 func swap_yuanying()->void:
@@ -1700,6 +1702,8 @@ func _use_incense()->void:
 	if h!=null:h.dialog("use")
 func _return_scroll(id:String)->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false) or preload("res://game/role_creation.gd").get_role(profile).is_empty():return
+	var cargo_block=preload("res://game/cargo_movement.gd").reason(profile)
+	if cargo_block!="":tell(cargo_block);return
 	# Enter the actual saved exploration without substituting an invalid origin. All use happens there.
 	enter_world(true)
 	if screen!="world" or not is_instance_valid(world_view):return

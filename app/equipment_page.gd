@@ -121,7 +121,9 @@ func setup(p:Dictionary,system,root_path:String="",world_lead:int=0)->void:
 	if (profile.has(ExperienceDraught.KEY) or owned.any(func(k):return ExperienceDraught.FACTS.has(k))) and not source.is_empty():experience_model.load_source(source,growth.initials,profile.has(ExperienceDraught.KEY))
 	if profile.has("singleplayer_raw_collection") and not source.is_empty():
 		var model=preload("res://game/raw_collection.gd").new()
-		if model.prepare(source,true):raw_facts=model.items.duplicate(true);raw_facts.merge(model.tools,true)
+		if model.prepare(source,true):
+			raw_facts=model.items.duplicate(true);raw_facts.merge(model.tools,true)
+			if model.production_ready:raw_facts.merge(model.production.rows,true)
 	for k in owned:
 		if Medicine.FACTS.has(k) and not source.is_empty():
 			var medicine=Medicine.new()
@@ -740,7 +742,10 @@ func refresh()->void:
 		detail.text="%s　×%d · 幻兽忠诚 +%d（最多100）\n捕兽与出征 → 选定本宠 → 照料本宠。不可佩戴。"%[pill.name,int(profile.inventory[selected]),int(pill.amount)]
 	elif raw_facts.has(selected):
 		var tip="材质经本机采集加工；可在探索→地图→挖矿与伐木兑换建造令。"
-		if selected in ["811010","812010","840010"]:tip="原生产工具；探索→地图→挖矿与伐木，不能作为战斗装备佩戴。"
+		if selected.left(3) in ["811","812","840"]:
+			var tool=raw_facts[selected]
+			tip="原生产工具；探索→地图→挖矿与伐木，在本机加工点升级。不能作战斗装备佩戴。"
+			if tool.has("quality"):tip+="\nLv%d，%s，%s"%[int(tool.level),preload("res://game/production_tools.gd").QUALITY[int(tool.quality)],("载重%d"%int(tool.capacity)) if selected.begins_with("840") else ("采集效果%d"%int(tool.effect))]
 		elif selected=="2013562":tip="原闲庭小居建造令；探索→地图→本机房屋管理可登记。原房屋实体尚未核验，不冒称已建房。"
 		detail.text="%s　×%d\n%s"%[_name(selected),int(profile.inventory.get(selected,0)),tip]
 	else:detail.text="%s　×%d\n此战利品仅显示数量；属性和使用规则未接入。"%[_name(selected),int(profile.inventory.get(selected,0))]

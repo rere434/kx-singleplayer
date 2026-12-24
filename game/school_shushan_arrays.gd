@@ -6,9 +6,11 @@ const Util=preload("res://game/school_training.gd")
 const Table=preload("res://game/school_accuracy_ranks.gd")
 const Support=preload("res://game/school_support.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
+const Immortal=preload("res://game/school_immortal_arrays.gd")
 const BASE="res://rules/shushan_arrays.json"
 const OVER="user://shushan_arrays.local.json"
 const IDS=["100705","100706","100740","100741"]
+const ALL_IDS=IDS+Immortal.IDS
 const STATE="formation_state"
 const FACT={
 	"100705":{"name":"火云剑阵","pre":"100001","pos":14,"stars":15,"mp":[41,46,63,68,80,91,100,109,119,130,145,160],"lv":[73,83,93,103,113,123,133,143,153,163,173,180],"slow":[2,3,4,5,6,7,8,9,10,10,10,10],"word":"消耗%d点法力，布下燃烧斗志的剑阵，使已方所有人伤害提高%d%%，但敏捷降低%d%%。需要15星以上护阵将军方可发动阵型。克制的阵法：冲霄仙阵，被克制的阵法：怒涛仙阵。","status":"所有单位伤害增加，速度降低","sound":"sound\\skill-SS-hyjz.WAV","groups":["MulticolorLevin_appear","MulticolorLevin_persist","MulticolorLevin_disappear"],"counters":["100740"]},
@@ -95,6 +97,11 @@ static func office(u:Dictionary)->Dictionary:
 	var matching=a.filter(func(r):return r is Dictionary and r.get("role")=="111" and r.get("type")=="402700" and not str(r.get("uid","")).is_empty() and not str(r.get("key","")).is_empty() and Util.uint(r.get("stars"),1000) and r.has("formation_break_resist_bp"))
 	return matching[0] if matching.size()==1 else {}
 static func obstacle(u:Dictionary,sk:Dictionary)->String:
+	var immortal=sk.id in Immortal.IDS
+	if immortal:
+		if not Immortal.row_valid(sk.id,sk) or u.get("id")!="hero1" or u.get("side")!="ally" or u.get("source_type")=="yuan" or str(u.get("source_appearance","")).is_empty():return "须实际蜀山本人原仙阵。"
+		if sk.id=="100025" and sk.row_mode=="off":return "狂涛的原前后排机制需启用明确本机行位。"
+		if not sk.office_required:return ""
 	var a=office(u)
 	if a.is_empty():return "须蜀山本人已任命真实雪猿护阵将军，不能由元婴或其他同伴借用。"
 	if int(a.stars)<int(sk.stars_required):return "护阵将军实际%d★；需%d★。"%[int(a.stars),int(sk.stars_required)]
@@ -102,7 +109,13 @@ static func obstacle(u:Dictionary,sk:Dictionary)->String:
 	return ""
 static func active(u:Dictionary)->Dictionary:
 	var a=u.get(STATE,{})
-	if int(u.get("formation",0))<=0 or not a is Dictionary or a.get("skill") not in IDS or a.get("target_body")!=u.get("source_appearance") or a.get("target_seat")!=u.get("id"):return {}
+	if int(u.get("formation",0))<=0 or not a is Dictionary or a.get("skill") not in ALL_IDS or a.get("target_body")!=u.get("source_appearance") or a.get("target_seat")!=u.get("id"):return {}
+	if a.skill in Immortal.IDS:
+		var id=str(a.skill);var mode=str(a.get("source_mode",""));var q=Immortal.FACT[id]
+		if not Util.uint(a.get("rank"),12) or int(a.rank)<1 or a.get("source_id")!="hero1" or str(a.get("source_body","")).is_empty() or a.get("source_body")!=a.get("source_appearance") or a.get("learned_immortal")!=true or a.get("turns")!=u.formation or (mode not in Immortal.MODES.slice(1) if id=="100023" else mode!="source_agree"):return {}
+		if a.get("office_required")!=q.office or a.get("source_status_group")!="noconfirm074" or a.get("source_event_group")!="NULL" or (q.office and str(a.get("office_uid","")).is_empty()) or (not q.office and str(a.get("office_uid",""))!=""):return {}
+		var scope=Immortal.scope(id,int(a.rank),str(u.id))
+		if not scope.keys().all(func(k):return a.get(k)==scope[k]):return {}
 	return a
 static func direct(u:Dictionary,v:Dictionary,amount:int)->Dictionary:
 	# Direct landing batch, before other existing defender reductions; no
@@ -137,11 +150,13 @@ static func first_order(sim,u:Dictionary,sk:Dictionary)->Array:
 	sim.order=sim.order.slice(0,sim.pos+1)+changed
 	return changed
 static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionary)->int:
-	var off=office(u);var proof=Support.actor_proof(u,int(sk.rank))
+	var immortal=sk.id in Immortal.IDS
+	var off={} if immortal and not sk.office_required else office(u);var proof=Support.actor_proof(u,int(sk.rank))
 	sim.formation_serial+=1;var serial=int(sim.formation_serial)
 	var picks=legal.filter(func(k):return sim.units[k].hp>0 and sim.units[k].side==u.side)
 	e[-1].merge(proof,true)
-	e[-1].merge({"formation_source":"shushan_battle_array","source_route":sk.route_proof.duplicate(true),"target_body":str(sim.units[target].source_appearance),"formation_id":sk.id,"formation_serial":serial,"office_uid":str(off.uid),"office_type":str(off.type),"office_stars":int(off.stars),"mp_cost":int(sk.cost),"mp_before":int(u.mp)+int(sk.cost),"mp_after":int(u.mp),"array_targets":picks.duplicate(),"target_count":picks.size(),"battle_array_groups":sk.battle_array_groups.duplicate()},true)
+	e[-1].merge({"formation_source":"shushan_battle_array","source_route":sk.route_proof.duplicate(true),"target_body":str(sim.units[target].source_appearance),"formation_id":sk.id,"formation_serial":serial,"office_uid":str(off.get("uid","")),"office_type":str(off.get("type","")),"office_stars":int(off.get("stars",0)),"mp_cost":int(sk.cost),"mp_before":int(u.mp)+int(sk.cost),"mp_after":int(u.mp),"array_targets":picks.duplicate(),"target_count":picks.size(),"battle_array_groups":sk.battle_array_groups.duplicate()},true)
+	if immortal:e[-1].merge({"source_mode":sk.source_mode,"source_needgod":sk.source_needgod,"required_god_rank":sk.required_god_rank,"source_original_god_rank":sk.source_original_god_rank,"learned_immortal":true,"office_required":sk.office_required,"stars_required":sk.stars_required,"source_status_group":"noconfirm074","source_event_group":"NULL"},true)
 	var reordered=first_order(sim,u,sk);e[-1].first_turn_remaining=reordered
 	for uid in picks:
 		var v=sim.units[uid];var old=active(v);var previous=str(old.get("skill","100001" if v.formation>0 else ""));var out=0;var incoming=0;var speed=0;var row="all"
@@ -152,11 +167,15 @@ static func cast(sim,e:Array,u:Dictionary,target:String,legal:Array,sk:Dictionar
 				row="front" if uid in ["hero1","pet1"] else "rear"
 				if row=="front":speed=int(sk.percent)
 				else:incoming=-int(sk.percent)
+		if immortal:
+			var span=Immortal.scope(sk.id,int(sk.rank),uid)
+			out=span.out_pct;incoming=span.in_pct;speed=span.speed_pct;row=span.row_role
 		v.formation=int(sk.turns);v.erase("formation_rate");v.formation_speed_pct=speed;v.formation_speed_rounding=sk.rounding
-		var r={"skill":sk.id,"serial":serial,"turns":int(sk.turns),"source_id":str(u.id),"source_body":str(u.source_appearance),"source_appearance":str(u.source_appearance),"rank":int(sk.rank),"target_body":str(v.source_appearance),"target_seat":uid,"out_pct":out,"in_pct":incoming,"speed_pct":speed,"row_role":row,"office_uid":str(off.uid)}
+		var r={"skill":sk.id,"serial":serial,"turns":int(sk.turns),"source_id":str(u.id),"source_body":str(u.source_appearance),"source_appearance":str(u.source_appearance),"rank":int(sk.rank),"target_body":str(v.source_appearance),"target_seat":uid,"out_pct":out,"in_pct":incoming,"speed_pct":speed,"row_role":row,"office_uid":str(off.get("uid",""))}
+		if immortal:r.merge({"source_mode":sk.source_mode,"learned_immortal":true,"source_status_group":"noconfirm074","source_event_group":"NULL","office_required":sk.office_required},true)
 		v[STATE]=r
 		var p=Accuracy.recompose(v,Accuracy.states(v))
 		sim._ev(e,"buff",u.id,uid,sk.id,int(sk.turns))
 		e[-1].merge(proof,true);e[-1].merge(r,true)
-		e[-1].merge({"stat":"formation","formation_id":sk.id,"formation_serial":serial,"previous_id":previous,"office_uid":str(off.uid),"before_speed":p.get("plan",{}).get("before_spd",v.spd),"after_speed":v.spd,"source_status_group":str(sk.source_status_group),"source_event_group":"NULL"},true)
+		e[-1].merge({"stat":"formation","formation_id":sk.id,"formation_serial":serial,"previous_id":previous,"office_uid":str(off.get("uid","")),"before_speed":p.get("plan",{}).get("before_spd",v.spd),"after_speed":v.spd,"source_status_group":str(sk.source_status_group),"source_event_group":"NULL"},true)
 	return serial

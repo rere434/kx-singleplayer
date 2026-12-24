@@ -10,9 +10,15 @@ const BASE="res://rules/god_power_policy.json"
 const OVER="user://god_power.local.json"
 const SKILL="600006"
 const COST=300
-const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500,"200113":500,"200114":500,"400041":300,"500056":300,"600004":500}
+const COSTS={"600006":300,"200115":500,"300000":500,"400040":200,"500055":300,"300101":500,"300102":500,"300103":500,"200113":500,"200114":500,"400041":300,"500056":300,"600004":500,"100022":100,"100023":100,"100024":100,"100025":300}
 const GP_HIGH_KEY="200113:rank1:1000"
 static func binds(id:String,row:Dictionary)->bool:
+	if id in ["100022","100023","100024","100025"]:
+		var mode=row.get("source_mode");var rank_ok=Role._exact_int(row.get("rank"),1,12)
+		var source_gp={"100022":100,"100023":100,"100024":100,"100025":300}
+		var source_mp={"100022":68,"100023":105,"100024":119,"100025":172}
+		var gate=19 if id=="100023" and mode=="historical_guide" else 16 if id in ["100023","100025"] else 13
+		return rank_ok and row.get("learned_immortal")==true and row.get("gp_cost")==source_gp[id] and row.get("cost")==source_mp[id] and row.get("required_god_rank")==gate and (mode in ["actual_5670","historical_guide"] if id=="100023" else mode=="source_agree")
 	if id=="600004":return row.get("gp_cost")==500 and row.get("cost")==200 and row.get("source_mode") in ["actual_5670","current_explain","historical_guide"] and Role._exact_int(row.get("rank"),1,12)
 	if id=="400041":return row.get("gp_cost")==300 and row.get("cost")==121 and row.get("source_mode")=="actual_5670" and Role._exact_int(row.get("rank"),1,12)
 	if id=="500056":return row.get("gp_cost")==300 and row.get("cost")==68 and row.get("source_mode")=="official_direct" and Role._exact_int(row.get("rank"),1,12)
@@ -68,7 +74,7 @@ static func enable(sim,p:Dictionary,source:String)->bool:
 	var u=sim.units.hero1;u.god_rank=a.rank;u.max_god_power=a.cap;u.god_power=int(l.gp)
 	for id in COSTS:
 		var row=sim._school_rows.get(id,{})
-		if binds(id,row) and a.rank>=int(row.get("required_god_rank",11)) and not id in u.skills:
+		if binds(id,row) and a.rank>=int(row.get("required_god_rank",11)) and not id in u.skills and (id not in ["100022","100023","100024","100025"] or int(a.owner.school)==1):
 			u.skills.append(id)
 			if id=="300000":u.shura_gp_locked_body=true
 	return true
@@ -76,6 +82,7 @@ static func own(sim,u:Dictionary)->bool:
 	return not sim.god_context.is_empty() and sim.god_context.ticket==sim.battle_id and sim.units.has("hero1") and sim.actor=="hero1" and is_same(u,sim.units.hero1) and str(u.get("source_type",""))!="yuan" and u.get("god_rank")==sim.god_context.auth.rank and u.get("max_god_power")==sim.god_context.auth.cap and Role._exact_int(u.get("god_power"),0,u.max_god_power)
 static func obstacle(sim,u:Dictionary,sk:Dictionary)->String:
 	if not own(sim,u) or not bool(sk.get("learned_immortal",false)) or not binds(str(sk.get("id","")),sk) or int(sk.get("required_god_rank",0))>u.get("god_rank",0):return "须为实际飞升的本人人物；元婴及演武不借用神力。"
+	if sk.id in ["100022","100023","100024","100025"] and int(sim.god_context.auth.get("owner",{}).get("school",0))!=1:return "原仙阵须为真实蜀山本人。"
 	if int(u.god_power)<int(sk.gp_cost):return "神力不足：%d/%d。"%[int(u.god_power),int(sk.gp_cost)]
 	return ""
 static func spend(sim,e:Array,u:Dictionary,sk:Dictionary)->bool:

@@ -1,0 +1,1 @@
+{"schema":"kx.active-protect/1","enabled":true,"lifetime":"next_protector_turn","consume":"attempt","precedence":"active_first"}

@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from pathlib import Path
 HERE=Path(__file__).resolve().parents[2];sys.path.insert(0,str(HERE/"tools"))
-from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,SCHEMA,diff_rows,output_guard,counts,run_policy
+from audit_fx_optional_admission import POLICIES,PASSIVE_TAIL,RAINBOW,DEMON,DEMON_MODES,LINGXIAO,SCHEMA,diff_rows,output_guard,counts,run_policy
 
 def row(passive=False,hash_="a"):
     return {"scope":"ordinary_school","passive":passive,"source_route_sha256":hash_}
@@ -35,6 +35,16 @@ class OptionalAdmissionAudit(unittest.TestCase):
         self.assertEqual(len(e),27)
         self.assertEqual(o["immortal_demon.local.json"],{"source_mode":"actual_5670"})
         self.assertFalse(any(k in o for k in ("rules.local.json","god_power.local.json")))
+    def test_lingxiao_distinct_gate_and_joint(self):
+        for mode in ("actual_5670","historical_guide"):
+            o,e=POLICIES["lingxiao-"+mode.replace("_","-")]
+            self.assertEqual(o,{"immortal_arrays.local.json":{"lingxiao_mode":mode}})
+            self.assertEqual(e,{f"100023:{i}":False for i in range(1,13)})
+            self.assertNotIn("100022:1",e)
+        o,e=POLICIES["lingxiao-actual-with-demon-rainbow-client-star"]
+        self.assertEqual(e,DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO)
+        self.assertEqual(len(e),39)
+        self.assertEqual(o["immortal_arrays.local.json"],{"lingxiao_mode":"actual_5670"})
     def test_no_passive_promotion_to_active(self):
         base={"rows":{}}
         d=diff_rows(base,{"rows":{k:row(False) for k in PASSIVE_TAIL}},PASSIVE_TAIL)

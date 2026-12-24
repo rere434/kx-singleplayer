@@ -20,6 +20,7 @@ PASSIVE_TAIL={f"500011:{n}":True for n in range(10,13)}
 RAINBOW={f"500056:{n}":False for n in range(1,13)}
 DEMON={f"600004:{n}":False for n in range(1,13)}
 DEMON_MODES=("actual_5670","current_explain","historical_guide")
+LINGXIAO={f"100023:{n}":False for n in range(1,13)}
 POLICIES={
     "wangyue-client-star":({"wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},PASSIVE_TAIL),
     "wangyue-historical-base3":({"wangyue_passive_ranks.local.json":{"target_mode":"historical_base3"}},PASSIVE_TAIL),
@@ -39,6 +40,17 @@ POLICIES["demon-actual-with-rainbow-client-star"]=(
      "immortal_damage.local.json":{"rainbow_mode":"official_direct"},
      "wangyue_passive_ranks.local.json":{"target_mode":"client_star"}},
     DEMON|RAINBOW|PASSIVE_TAIL)
+# The three source-agree immortal arrays are ordinary strict-baseline
+# admission. Only the original conflicting Lingxiao qualification is
+# explicitly optional; identical original route IDs do not conflate gates.
+POLICIES.update({
+    "lingxiao-"+mode.replace("_","-"):({"immortal_arrays.local.json":{"lingxiao_mode":mode}},LINGXIAO)
+    for mode in ("actual_5670","historical_guide")
+})
+POLICIES["lingxiao-actual-with-demon-rainbow-client-star"]=(
+    {**POLICIES["demon-actual-with-rainbow-client-star"][0],
+     "immortal_arrays.local.json":{"lingxiao_mode":"actual_5670"}},
+    DEMON|RAINBOW|PASSIVE_TAIL|LINGXIAO)
 SCHEMA="kx.fx-admitted-optional-policy-audit/2"
 
 def counts(rows):
@@ -70,7 +82,7 @@ def validate_default(base,commit,raw):
         source=raw[k]
         if canonical(route(source))!=v.get("source_route_sha256"):raise ValueError("baseline original route changed: "+k)
         if isinstance(source.get("strNameEffect"),str) and name_hash(source["strNameEffect"])!=v.get("source_name_effect_sha256"):raise ValueError("baseline original name source changed: "+k)
-    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
+    if set(base["rows"])&(PASSIVE_TAIL.keys()|RAINBOW.keys()|DEMON.keys()|LINGXIAO.keys()):raise ValueError("default selection contains currently strict-locked rows; recheck policy definitions and baseline, do not treat as default")
 
 def original_evidence(raw,keys):
     out={}
@@ -146,6 +158,10 @@ def main():
                 d["demon_policy_scope"]={"mode":mode,"expected_local_god_rank":11 if mode=="historical_guide" else 18,
                     "expected_local_duration_by_ordinary_grade":[4]*12 if mode=="actual_5670" else [2,2,2,3,3,3,4,4,4,5,5,5],
                     "note":"Admission coverage verifies exact source rows, not player qualification or duration mechanics; those are separately tested by gameplay receipts."}
+            if "immortal_arrays.local.json" in override:
+                mode=override["immortal_arrays.local.json"]["lingxiao_mode"]
+                d["lingxiao_policy_scope"]={"mode":mode,"expected_local_god_rank":16 if mode=="actual_5670" else 19,
+                    "original_guard_minimum_stars":12,"note":"Admission coverage proves exact original ordinary grades, not a particular player's guard, deity qualification or actual cast."}
             result["policies"][name]=d
             result["pending_policies"].remove(name)
             path_guard(output);atomic_json(output,result)

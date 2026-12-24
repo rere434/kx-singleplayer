@@ -153,8 +153,12 @@ static func forced_attack(sim,e:Array,u:Dictionary,r:Dictionary,spell:String=CON
 	var k=str(choices[sim.rng.randi_range(0,choices.size()-1)])
 	var v=sim.units[k];sim._ev(e,"confusion_attack",u.id,v.id,spell)
 	e[-1].merge({"rank":int(r.get("rank",1)),"active_skill":spell,"status_source_id":str(r.get("source_id","")),"status_source_body":str(r.get("source_body",""))},true)
+	var guard=preload("res://game/active_protect.gd")
+	var declared=guard.intercept(sim,e,u,v)
+	if not declared.is_empty():v=declared.by
 	var first=e.size()
-	sim._apply(e,u,v,"attack",sim._damage(u,v,1.))
+	var landed=sim._apply(e,u,v,"attack",sim._damage(u,v,1.),1,declared)
+	guard.finish(sim,declared,landed)
 	for i in range(first,e.size()):
 		if e[i].skill=="attack" and e[i].kind in ["damage","defeat"]:e[i].phase="confusion"
 	# A genuine forced normal action only, never an arbitrary selected item,

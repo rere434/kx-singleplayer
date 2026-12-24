@@ -161,11 +161,11 @@ func _recipe():
 	item_tex.texture=w._s.texture(w._s.locate(rel)) if rel.begins_with("data/") else null
 	item_tex.visible=item_tex.texture!=null
 	var g=logic.grade(host.profile,l,int(r.cuisine));stats.text="%s厨师%d级　经验%d\n菜谱经验+%d，本菜系经验+%d\n原表耗时%d秒，评分尚未核实。"%[Cook.CUISINES[r.cuisine],g,logic.cuisine_xp(l,int(r.cuisine)),r.skill,r.profession,r.seconds]
-	var cost=0;var text_=["原料                    需求 / 持有 / 缺"]
-	for k in r.ingredients:
-		var count=int(r.ingredients[k]);var have=mini(count,int(host.profile.inventory.get(k,0)));var missing=count-have;cost+=missing*logic.items[k].price
-		text_.append("%s    %d / %d / %d"%[logic.items[k].name,count,have,missing])
-	text_.append("补购需 %d 本机银（原表价格折算）"%ceili(float(cost)/logic.settings.price_divisor))
+	var stock=logic.material_offer(host.profile,r);var text_=["原料　　　需求 / 背包 / 原料仓 / 补购"]
+	if stock.ok:
+		for v in stock.lines:text_.append("%s　%d / %d / %d / %d"%[v[0],v[1],v[4],v[5],v[2]])
+		text_.append("只补缺口：%d 本机银（原表价格折算）；开火后扣料。"%stock.cost)
+	else:text_.append(stock.message)
 	var bonus=Cook.ChefOfficer.capture(host.profile,host.book.pet_offices) if logic.settings.allow_office_chef else {}
 	if not bonus.is_empty():text_.append(Cook.ChefOfficer.benefit_text(bonus))
 	details.text="\n".join(text_)

@@ -117,6 +117,7 @@ func set_merchant_host(h:Node)->void:_merchant=h
 func native_shop_marker(domain:String,id:String,cell:Vector2i)->bool:
 	return is_instance_valid(_merchant) and _merchant.has_method("verified_marker") and _merchant.verified_marker(domain,id,cell)
 func _merchant_open()->bool:return is_instance_valid(_merchant) and bool(_merchant.blocked())
+var _auxiliary_move_guard:Callable
 var _travel_gate:Callable
 var _travel_persist:Callable
 var _prepared_gate:Dictionary={}
@@ -247,6 +248,10 @@ func list_maps()->Array[Dictionary]:
 	if out.is_empty():out.append({"id":FIXTURE,"name":"练习庭 · 原创占位","availability":"没有读到外部地图；不是原作地图"})
 	return out
 
+func set_auxiliary_move_guard(guard:Callable)->void:_auxiliary_move_guard=guard
+# Shared entry for any later actual ride/cloud movement; no effect on walk/native gate.
+func auxiliary_move_reason(kind:String)->String:
+	return str(_auxiliary_move_guard.call(kind)) if _auxiliary_move_guard.is_valid() else ""
 func set_travel_gate(may_enter:Callable)->void:_travel_gate=may_enter
 func set_travel_persist(writer:Callable)->void:_travel_persist=writer
 func _reject_gate(text:String,changed:bool=false)->bool:
@@ -480,6 +485,8 @@ func _reject_jump(message:String)->bool:
 	_jump_receipt={"ok":false,"message":message};notice.emit(message);return false
 func jump_to_cell(goal:Vector2i)->bool:
 	if _jump_active:return false
+	var cargo_block=auxiliary_move_reason("jump")
+	if cargo_block!="":return _reject_jump(cargo_block)
 	if _merchant_open() or _occupied or not _formal_appearance or _tour or _m.is_empty() or not _m.get("external",false):return _reject_jump("仅真实正式人物站定后可跳跃。")
 	if _jump_catalog==null:
 		var catalog=Jump.new()

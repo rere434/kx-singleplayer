@@ -1,6 +1,7 @@
 extends Control
 const Scroll=preload("res://game/return_scroll.gd")
 const Role=preload("res://game/role_creation.gd")
+const Cargo=preload("res://game/cargo_movement.gd")
 var app;var w;var h
 var own_role={}
 var own_slot=""
@@ -30,12 +31,16 @@ func setup(hud,world,owner,scroll_id:String):
 	h.resized.connect(_layout);panel.resized.connect(_layout);w.map_changed.connect(func(_map):close())
 	plan=Scroll.new()
 	if not context():desc.text="当前人物不能使用回城卷；没有消耗。";return
+	var cargo_block=Cargo.reason(app.profile)
+	if cargo_block!="":desc.text=cargo_block;_layout();return
 	plan.discover(app.source,app.supplement);refresh();_layout()
 func _layout():
 	if is_instance_valid(panel):panel.size=Vector2(minf(435,size.x-30),maxf(180,panel.get_combined_minimum_size().y));panel.position=(size-panel.size)*.5
 func context()->bool:
 	return is_instance_valid(app) and is_instance_valid(w) and app.screen=="world" and app.world_view==w and not app.training and not app.block_save and app.source==own_source and app.SLOT==own_slot and Role.get_role(app.profile)==own_role and not own_role.is_empty() and w.state().external and not w.state().tour and not w.state().engaged and w.state().steps_left==0
 func refresh():
+	var cargo_block=Cargo.reason(app.profile)
+	if cargo_block!="":desc.text=cargo_block;confirm.disabled=true;return
 	var n=app.profile.get("inventory",{}).get(id,0)
 	desc.text="持有此卷 ×%d\n目标：仙隐城域1000\n%s"%[int(n),plan.why]
 	confirm.disabled=plan.phase!="ready" or not context() or not Role._exact_int(n,1,999999) or not plan.rows.has(id) or not w._available.has(plan.city) or not w._travel_allowed(plan.city) or (w.state().map==plan.city and w.state().known_travel_domain in ["",Scroll.DOMAIN])
@@ -50,6 +55,8 @@ func _commit(candidate:Dictionary,destination:Dictionary)->Dictionary:
 	return saved
 func _confirm():
 	if confirm.disabled or pending or done or not context():return
+	var cargo_block=Cargo.reason(app.profile)
+	if cargo_block!="":desc.text=cargo_block;confirm.disabled=true;return
 	pending=true
 	if not plan.dispatch(w,app.profile,id,_commit):
 		pending=false;desc.text="回城写入或原图核对失败；不扣卷，仍在原地。";return

@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "immortal_arrays": {"base":"immortal_arrays.json","file":"immortal_arrays.local.json","fields":{"enabled":{"type":"bool","label":"启用原四仙阵"},"lingxiao_mode":{"type":"enum","choices":["strict","actual_5670","historical_guide"],"label":"灵霄冲突仙阶（其它三阵不受影响）","source":"默认严锁灵霄；原5670地仙6、官网地仙9；选定仙阶必须真实达到。"},"turns":{"type":"int","min":1,"max":12,"label":"仙阵本机每位实际行动持续","source":"原状态0未证服务器时长。"},"row_mode":{"type":"enum","choices":["local_diagonal","off"],"label":"狂涛本机行位"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"仙阵敏捷取整"}}},
     "immortal_demon": {"base":"immortal_demon.json","file":"immortal_demon.local.json","fields":{"enabled":{"type":"bool","label":"启用原天魔附体候选"},"source_mode":{"type":"enum","choices":["strict","actual_5670","current_explain","historical_guide"],"label":"天魔原冲突版本","source":"默认严锁；原课树地仙8，原状态4回合，原说明2–5，历史官网地仙1；不借残留卡的闪躲或改形。"},"refresh":{"type":"bool","label":"同术复施刷新"},"rounding":{"type":"enum","choices":["nearest","truncate"],"label":"攻击与敏捷独立本机取整"}}},
     "sword_flight": {"base":"sword_flight.json","file":"sword_flight.local.json","fields":{"enabled":{"type":"bool","label":"启用蜀山场外御剑"},"ordinary_seconds":{"type":"int","min":3,"max":600,"label":"普通宝剑持续秒数","source":"原服逐品秒数未核，单机定值。"},"seconds_per_grade":{"type":"int","min":1,"max":600,"label":"每个原品质加的秒数","source":"原证优质更长，本机线性增量；不猜无限时阶。"},"cooldown_seconds":{"type":"int","min":0,"max":60,"label":"降落后再起飞秒数","source":"2008历史攻略3秒、本机可调，不作为5670固定公式。"},"speed_px_s":{"type":"int","min":60,"max":500,"label":"单机御剑每秒场景像素","source":"本机航速。"}}},
     "personal_item_depot": {"base":"personal_item_depot.json","file":"personal_item_depot.local.json","fields":{"allow_deposit":{"type":"bool","label":"秦老板：准许新存入","source":"原5670帮助18：常规物仓40格。本机关闭只停新存入，不删除、不阻止取回。"},"admission_limit":{"type":"int","min":1,"max":40,"label":"常规物仓本机接收上限","source":"默认原40格，可向下调试；下调沿用旧位置，不删除超额实物、不等于原服付费扩容。"}}},
@@ -206,6 +207,36 @@
         "revive_first_attempt_only":{"type":"bool","label":"自动复活只在第一次阵亡时尝试","source":"原每战只自动复活一次；失败后被主动复活能否再试，默认否，属本机规则"},
         "clear_temp_on_revive":{"type":"bool","label":"复活清除临时战斗状态","source":"本机状态重置方案；原生命概率上限不变"},
         "active_revive_percent":{"type":"int","min":1,"max":80,"label":"内丹复生生命恢复百分比","source":"原最高80%；上限内本机默认80%"}
+      }
+    },
+    "production_tools": {
+      "file": "production_tools.local.json",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "label": "开放生产工具独立等级／品质",
+          "source": "原ItemType/EquipImprove与官方工具谱；关闭仅禁新升级，已持原工具保留。",
+          "default": true
+        },
+        "level_fee_pct": {
+          "type": "int",
+          "min": 1,
+          "max": 100,
+          "label": "生产工具升级本机银费比例",
+          "source": "单机补完：同品相邻原基础价差×百分比，再按原采集本机价除数向上取整，最少1。本机费用不是官服原价。",
+          "default": 25
+        }
+      }
+    },
+    "cargo_movement": {
+      "file": "cargo_movement.local.json",
+      "fields": {
+        "block_single_without_cart": {
+          "type": "bool",
+          "label": "无车单单位随身原料也禁辅助移动",
+          "source": "原官方只限制实车已有货载；此额外随身限制为可选单机规则，默认关闭。",
+          "default": false
+        }
       }
     },
     "raw_collection": {
@@ -866,6 +897,44 @@
           "label": "对仍有化兵咒的敌人重施时是否刷新持续时间",
           "type": "bool",
           "source": "原表给两回合；重放如何续时为单机规则"
+        }
+      }
+    },
+    "active_protect": {
+      "base": "active_protect.json",
+      "file": "active_protect.local.json",
+      "fields": {
+        "enabled": {
+          "label": "启用原主动保护",
+          "source": "2009战斗说明与5670原指令仅证一次普通攻击；开关及冲突策略是单机配置",
+          "type": "bool"
+        },
+        "lifetime": {
+          "label": "未触发时的有效期",
+          "source": "2009战斗说明与5670原指令仅证一次普通攻击；开关及冲突策略是单机配置",
+          "type": "enum",
+          "choices": [
+            "next_protector_turn",
+            "round_end"
+          ]
+        },
+        "consume": {
+          "label": "发动时或实际命中后用去该次",
+          "source": "2009战斗说明与5670原指令仅证一次普通攻击；开关及冲突策略是单机配置",
+          "type": "enum",
+          "choices": [
+            "attempt",
+            "landed"
+          ]
+        },
+        "precedence": {
+          "label": "主动优先或为原生宠被动保留主人受击",
+          "source": "2009战斗说明与5670原指令仅证一次普通攻击；开关及冲突策略是单机配置",
+          "type": "enum",
+          "choices": [
+            "active_first",
+            "native_owner_first"
+          ]
         }
       }
     },

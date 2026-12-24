@@ -4,6 +4,7 @@ extends RefCounted
 const Role=preload("res://game/role_creation.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Db=preload("res://runtime/content_db.gd")
+const Production=preload("res://game/production_tools.gd")
 const KEY="singleplayer_raw_collection"
 const CFG="res://rules/raw_collection.json"
 const LOCAL="user://raw_collection.local.json"
@@ -27,6 +28,8 @@ var reader=Reader.new()
 var codec=Db.new()
 var settings={}
 var seals={}
+var production=Production.new()
+var production_ready=false
 static func config()->Dictionary:
 	var b=JSON.parse_string(FileAccess.get_file_as_string(CFG))
 	if not b is Dictionary or b.get("schema")!="kx.raw-collection/1":return {}
@@ -57,6 +60,7 @@ func _source_text(path:String,max_bytes:int=16777216)->String:
 	seals[path]=FileAccess.get_sha256(f)
 	return codec._decode(a,codec._utf8_probe(a)).trim_prefix("\uFEFF")
 func prepare(root:String,inspect_only:bool=false)->bool:
+	production=Production.new();production_ready=false
 	source=root;reader.open(root);codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"));settings=config();seals.clear();raw={};tools={};items={};pet_types={};zone="";domain="";signature=""
 	if settings.is_empty() or (not settings.enabled and not inspect_only):return bad("采集规则未启用或调参有错。")
 	var t=_source_text("ini/RawMaterialsInfo.dat")
@@ -140,7 +144,11 @@ func prepare(root:String,inspect_only:bool=false)->bool:
 		if raw[k].product=="":return bad("缺对应原成品。")
 	var st=seals.keys();st.sort();var sha=[]
 	for k in st:sha.append(k+":"+seals[k])
-	signature="|".join(sha).sha256_text();reason="七原资源、三原工具、七原成品和建造令已核对。"
+	signature="|".join(sha).sha256_text()
+	# Extra native variants are separately signed; existing base materials
+	# keep their original source signature and old slot compatibility.
+	production_ready=production.prepare(root)
+	reason="七原资源、三原工具、七原成品和建造令已核对。"
 	return true
 func fresh()->bool:
 	if config()!=settings or signature=="":return false
@@ -154,38 +162,62 @@ func ledger(p:Dictionary)->Dictionary:
 	if not d is Dictionary or d.size()!=6 or not Role._exact_int(d.get("schema"),1,1) or d.get("source")!=signature or not d.get("cargo") is Dictionary or not d.get("until") is Dictionary or not d.get("permit") is bool or not Role._exact_int(d.get("last"),0,4102444800):return {}
 	var amount=0
 	for k in d.cargo:
-		if not raw.has(k) or not Role._exact_int(d.cargo[k],1,CAPACITY):return {}
+		if not raw.has(k) or not Role._exact_int(d.cargo[k],1,25000):return {}
 		amount+=int(d.cargo[k])
-	if amount>CAPACITY or d.until.size()>16384:return {}
+	if amount>capacity(p) or d.until.size()>16384 or not tool_account(p):return {}
 	for k in d.until:
 		if not k is String or k.length()>150 or not Role._exact_int(d.until[k],0,4102444800):return {}
 	for k in tools:
 		if not Role._exact_int(p.inventory.get(k,0),0,1):return {}
 	for k in items:
 		if not Role._exact_int(p.inventory.get(k,0),0,1 if k==PERMIT else CAP):return {}
-	if amount>1 and int(p.inventory.get("840010",0))!=1:return {}
+	if amount>1 and capacity(p)<=1:return {}
 	return d.duplicate(true)
-func tool_for(k:String)->String:return "811010" if raw.get(k,{}).get("kind",0)==1 else "812010"
+func tool_account(p:Dictionary)->bool:
+	if production_ready:return not production.state(p).is_empty()
+	if p.has(Production.KEY):return false
+	for k in Production.FAMILIES:
+		var id=Production.hold(p,k)
+		if id not in ["",Production.BASE_IDS[k]]:return false
+	return true
+func tool_for(k:String,p:Dictionary={})->String:
+	var kind="811" if raw.get(k,{}).get("kind",0)==1 else "812"
+	var held=Production.hold(p,kind)
+	return held if production_ready and production.rows.has(held) else Production.BASE_IDS[kind]
+func tool_info(id:String)->Dictionary:
+	return production.rows[id] if production_ready and production.rows.has(id) else tools.get(id,{})
+func upgrade_quote(p:Dictionary,kind:String,op:String)->Dictionary:
+	var s=ledger(p)
+	if s.is_empty() or not production_ready:return no("原生产工具升级谱/保管未核定。")
+	return production.quote(p,kind,op,int(settings.price_divisor),cargo_total(s))
+func upgrade(p:Dictionary,q:Dictionary,now:int)->Dictionary:
+	var s=ledger(p)
+	if s.is_empty() or not production_ready or not fresh():return no("原采集源或实际货物变更，未升级。")
+	return production.apply(p,q,cargo_total(s),now)
 func fee(k:String)->int:return ceili(float(tools[k].price)/settings.price_divisor) if tools.has(k) else -1
 func cargo_total(state:Dictionary)->int:
 	var n=0
 	for a in state.get("cargo",{}).values():n+=int(a)
 	return n
-func capacity(p:Dictionary)->int:return CAPACITY if p.inventory.get("840010",0)==1 else 1
-func duration(k:String)->float:
-	return ceili(float(raw[k].hp)/(tools[tool_for(k)].effect*settings.work_scale))*float(cooldown)/1000.
+func capacity(p:Dictionary)->int:
+	var id=Production.hold(p,"840")
+	if production_ready and production.rows.has(id):return int(production.rows[id].capacity)
+	return CAPACITY if id=="840010" else 1
+func duration(k:String,p:Dictionary={})->float:
+	return ceili(float(raw[k].hp)/(tool_info(tool_for(k,p)).effect*settings.work_scale))*float(cooldown)/1000.
 func buy(p:Dictionary,k:String)->Dictionary:
 	var st=ledger(p)
-	if st.is_empty() or not fresh() or not tools.has(k) or p.inventory.get(k,0)!=0:return no("工具已拥有或资料已变。")
+	if st.is_empty() or not fresh() or not tools.has(k) or Production.hold(p,Production.family(k))!="":return no("该族工具已拥有或资料已变。")
 	var cost=fee(k)
 	if p.level<tools[k].req or p.gold<cost:return no("人物等级或银两不足。")
 	var n=p.duplicate(true);n.gold-=cost;n.inventory[k]=1;n[KEY]=st
+	if production_ready and not production.note_purchase(p,n,k,cost,int(settings.price_divisor),int(Time.get_unix_time_from_system())):return no("原工具唯一UID购买收据未通过，未支付。")
 	return {"ok":true,"profile":n,"message":"已购 "+tools[k].name+"，扣本机银%d。"%cost}
 func eligibility(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 	var st=ledger(p)
 	if st.is_empty() or not raw.has(k) or site.is_empty() or now<int(st.get("last",0)):return no("资料、存档或本机时间不正确。")
-	var tool=tool_for(k)
-	if p.inventory.get(tool,0)!=1 or p.level<tools[tool].req:return no("请先持有对应原铁镐/铁斧。")
+	var tool=tool_for(k,p)
+	if p.inventory.get(tool,0)!=1 or p.level<tool_info(tool).req:return no("请先持有对应原铁镐/铁斧。")
 	if int(st.until.get(site,0))>now:return no("此本机资源点仍在恢复。")
 	var free=capacity(p)-cargo_total(st)
 	if free<1:return no("原料装载已满。先运到加工点。")
@@ -193,7 +225,7 @@ func eligibility(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 func gather(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 	var st=ledger(p);var e=eligibility(p,k,site,now)
 	if not e.ok:return e
-	if not fresh():return no("原资源/调参在工作期间变化；不发物。")
+	if not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("原资源/工具/调参在工作期间变化；不发物。")
 	var n=p.duplicate(true)
 	# Retain only still-effective cooldowns; elapsed old records cannot grant a second receipt.
 	for x in st.until.keys():
@@ -202,7 +234,7 @@ func gather(p:Dictionary,k:String,site:String,now:int)->Dictionary:
 	return {"ok":true,"profile":n,"message":"已装入 %s %d单位原料；去另一处本机加工点。"%[raw[k].name,e.units]}
 func process_cargo(p:Dictionary,now:int)->Dictionary:
 	var st=ledger(p)
-	if st.is_empty() or st.cargo.is_empty() or now<int(st.last) or not fresh():return no("未装原料、时间异常或来源已变。")
+	if st.is_empty() or st.cargo.is_empty() or now<int(st.last) or not fresh() or (p.has(Production.KEY) and (not production_ready or not production.fresh())):return no("未装原料、时间异常或来源已变。")
 	var n=p.duplicate(true)
 	for k in st.cargo:
 		var id=raw[k].product;var total=int(n.inventory.get(id,0))+int(st.cargo[k])

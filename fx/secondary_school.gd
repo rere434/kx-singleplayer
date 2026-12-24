@@ -12,6 +12,7 @@ const GRADED_CURSE="300067"
 const Compound=preload("res://fx/immortal_compound_presentation.gd")
 const AllyCompound=preload("res://fx/immortal_ally_compound_presentation.gd")
 const GuardFormation=preload("res://fx/guard_formation_presentation.gd")
+const ImmortalArray=preload("res://fx/immortal_array_presentation.gd")
 const TigerRainbow=preload("res://fx/immortal_tiger_rainbow_presentation.gd")
 const Demon=preload("res://fx/immortal_demon_presentation.gd")
 const Formation=preload("res://game/local_battle_formation.gd")
@@ -67,7 +68,7 @@ static func capacity_result(id:String,e:Dictionary)->bool:
 const ATTR_SIGN={"200009":1,"200010":1,"200011":1,"300009":-1,"300010":-1,"300011":-1}
 const ATTR_NAMES={"spd_pct":"敏捷","accuracy_pct":"命中","dodge_pct":"闪躲"}
 
-static func requires_exact_grade(id:String)->bool:return Demon.NAMES.has(id) or TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
+static func requires_exact_grade(id:String)->bool:return ImmortalArray.NAMES.has(id) or Demon.NAMES.has(id) or TigerRainbow.NAMES.has(id) or GuardFormation.NAMES.has(id) or Compound.NAMES.has(id) or AllyCompound.NAMES.has(id) or id in RECOVERY_GRADED or CAP_STATUS.has(id) or ATTR_SIGN.has(id) or id in ADVANCED_DOT or CONDITIONAL.has(id) or CONTROL_KINDS.has(id) or id in ["300005","300012","400020","400032","200640","400027","400001","500052","300054","300067","300042","300072"]
 ## A verified exact-grade spell never falls back to I if its current cache
 ## key is absent. This is the same branch used by the arena source receipts.
 static func choose_route_grade(id:String,grade:int,exact:bool,lookup:Callable)->Dictionary:
@@ -151,6 +152,8 @@ static func support_status(unit:Dictionary)->Array:
 	for id in ["200007","300067","300012","200024","400001","300072","300042","200083","300043","500006"]:
 		var status=values.get(id,{})
 		if status is Dictionary and int(status.get("turns",0))>0 and int(status.get("percent",0))>0:out.append({"200007":"护%d","300067":"化%d","300012":"魔神%d","200024":"疗%d","400001":"伤%d","300072":"魔%d","300042":"毒%d","200083":"露%d","300043":"嗜%d","500006":"火%d"}[id]%int(status.turns))
+	var array_label=ImmortalArray.state_label(unit)
+	if not array_label.is_empty():out.append(array_label)
 	var demon=Demon.state(unit)
 	if not demon.is_empty():out.append("天魔%d"%int(demon.turns))
 	var tiger=TigerRainbow.state(unit)

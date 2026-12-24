@@ -11,6 +11,7 @@ const DEEP=["version.dat","ini/Helptxt.ini","ini/MapFlagNPC.ini","ini/MapDestina
 const Armor=preload("res://game/local_armor.gd")
 const Robe=preload("res://game/local_robe.gd")
 const WEAR_TYPES=["131","132","133","134","135","136","160","161","180","181"]
+const Tabs=preload("res://game/personal_depot_tabs.gd")
 const Wpn=preload("res://game/personal_depot_weapon.gd")
 const OPTION_FILES=["ini/shop.dat","ini/skin/default/GUI.ini","ani/Control.Ani","ini/WeaponSkillName.ini"]
 # Single-root cache of verified table facts only; no transactions, player inventory,
@@ -222,7 +223,10 @@ func prepare(p:Dictionary,op:String,id:String,idx:int)->Dictionary:
 				if item.id==id:return no("此唯一武器已在仓内。")
 	var key=str(idx);var y=st.duplicate(true);var m={};var after=a.duplicate(true)
 	if op=="deposit":
-		if not cfg.allow_deposit or st.slots.size()>=int(cfg.admission_limit):return no("本机暂停新存入，或已达本机接收上限；已存物品仍可取。")
+		var secondary=Tabs.herbs(p)
+		var cooking=Tabs.foods(p)
+		if secondary.is_empty() or cooking.is_empty():return no("分类仓登记异常，暂停新增仓位；已存常规装备仍可取。")
+		if not cfg.allow_deposit or st.slots.size()+secondary.slots.size()+cooking.slots.size()>=int(cfg.admission_limit):return no("本机暂停新存入，或已达本机接收上限；已存物品仍可取。")
 		if not names.has(id) or not Add.number(p.inventory.get(id),1,999999) or y.slots.has(key):return no("所选本机可核装备未持有，或目标格已占。")
 		if is_worn(p,id):return no("请先卸下该ID的实际佩戴件。")
 		var mark=a.pieces.get(id,{})

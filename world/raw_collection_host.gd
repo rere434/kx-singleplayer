@@ -22,11 +22,14 @@ var go_process:Button
 var buy_pick:Button
 var buy_axe:Button
 var buy_cart:Button
+var tool_upgrade:Button
+var task_tools={}
 var work_btn:Button
 var process_btn:Button
 var permit_btn:Button
 var status:Label
 var inventory:Label
+var cargo_notice:Label
 var icon:TextureRect
 var meter:ProgressBar
 var sign:Button
@@ -80,17 +83,19 @@ func setup(hud,world,host):
 	buy_pick=btn("RawBuyPick","购铁镐",_buy.bind("811010"));shopping.add_child(buy_pick)
 	buy_axe=btn("RawBuyAxe","购铁斧",_buy.bind("812010"));shopping.add_child(buy_axe)
 	buy_cart=btn("RawBuyCart","购运输车",_buy.bind("840010"));shopping.add_child(buy_cart)
+	tool_upgrade=btn("RawToolUpgrade","工具升级",_open_tools);shopping.add_child(tool_upgrade)
 	var acts=HBoxContainer.new();root.add_child(acts)
 	work_btn=btn("RawGather","开始采集",_start.bind("gather"));acts.add_child(work_btn)
 	process_btn=btn("RawProcess","加工车载原料",_start.bind("process"));acts.add_child(process_btn)
 	permit_btn=btn("RawPermit","兑换小居建造令",_exchange);acts.add_child(permit_btn)
 	inventory=text_("",13);inventory.custom_minimum_size=Vector2(470,86);inventory.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;root.add_child(inventory)
+	cargo_notice=text_(" ",13);cargo_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;root.add_child(cargo_notice)
 	var m=text_("原品质1成品会入实际背包；本机完成采集、运输、加工及令牌兑换；探索地图菜单可登记本机房屋，不冒称已建原宅。",12);m.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;m.custom_minimum_size=Vector2(470,35);root.add_child(m)
 	page.resized.connect(_center);h.resized.connect(_layout);w.map_changed.connect(func(_id):close());_layout()
 func _center():
 	if is_instance_valid(page):page.position=(size-page.size)*.5
 func _layout():
-	if is_instance_valid(page):page.size=Vector2(minf(570,maxf(500,size.x-40)),400);_center()
+	if is_instance_valid(page):page.size=Vector2(minf(570,maxf(500,size.x-40)),430);_center()
 func toggle():
 	if opened and page.visible:close();return
 	if not context():return
@@ -102,6 +107,8 @@ func toggle():
 	else:note.text="原地图地面实解中；资料未齐时不开放采集。"
 	_refresh()
 func close():
+	var panel=get_node_or_null("ProductionToolWindow")
+	if panel!=null:panel.queue_free()
 	opened=false;loaded=false;task="";page.hide();sign.hide();processor_sign.hide();ground_health.hide()
 func _points()->Array:
 	var st=w.state();var origin=Vector2i(st.spawn[0],st.spawn[1]);var q=[origin];var seen={origin:0};var results=[];var j=0
@@ -170,6 +177,16 @@ func _save(result:Dictionary):
 func _buy(item:String):
 	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current():return
 	_save(model.buy(app.profile,item))
+func _open_tools():
+	if not _at(shop) or task!="" or not model.production_ready or not _ground_current():return
+	if get_node_or_null("ProductionToolWindow")!=null:return
+	var panel=preload("res://world/production_tool_window.gd").new();add_child(panel);panel.setup(self)
+func _upgrade_paid(q:Dictionary):
+	if task!="" or not _at(shop) or not _ground_current() or not app._wild_slot_current():
+		message="角色、工作点或档位变更；没有升级。";return
+	_save(model.upgrade(app.profile,q,int(Time.get_unix_time_from_system())))
+func _tool_snapshot()->Dictionary:
+	return {"id":model.tool_for(selected,app.profile),"capacity":model.capacity(app.profile), "receipt":app.profile.get(Logic.Production.KEY,{}).duplicate(true)}
 func _site()->String:return source_map+"/%d,%d/"%[worker.x,worker.y]+selected
 func _start(kind:String):
 	if task!="" or not loaded or not _at(worker if kind=="gather" else shop) or not _ground_current() or not app._wild_slot_current() or not model.fresh():return
@@ -180,7 +197,8 @@ func _start(kind:String):
 		if not e.ok:message=e.message;_refresh();return
 	elif state.cargo.is_empty():message="没有待加工原料。";_refresh();return
 	task=kind;walk_target=kind;task_key=_site() if kind=="gather" else source_map+"/processor"
-	task_when=Time.get_ticks_msec();task_ms=ceili((model.duration(selected) if kind=="gather" else float(model.settings.process_seconds))*1000)
+	task_tools=_tool_snapshot()
+	task_when=Time.get_ticks_msec();task_ms=ceili((model.duration(selected,app.profile) if kind=="gather" else float(model.settings.process_seconds))*1000)
 	message="工作中，请停在当前格。移动、关闭或离线取消，未完成不发物。";meter.value=0;page.hide();_refresh()
 func _exchange():
 	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current():return
@@ -190,22 +208,24 @@ func _refresh():
 	var ok=loaded and context()
 	chooser.disabled=not ok or task!=""
 	go.disabled=not ok or task!="" or _at(worker);go_process.disabled=not ok or task!="" or _at(shop)
-	for b in [buy_pick,buy_axe,buy_cart,work_btn,process_btn,permit_btn]: b.disabled=true
+	for b in [buy_pick,buy_axe,buy_cart,tool_upgrade,work_btn,process_btn,permit_btn]: b.disabled=true
 	if not ok:
-		status.text="未开放。";inventory.text="尚无源/地面凭据。";return
+		status.text="未开放。";inventory.text="尚无源/地面凭据。";cargo_notice.text="";cargo_notice.hide();return
 	var p=app.profile;var l=model.ledger(p);var now=int(Time.get_unix_time_from_system())
-	if l.is_empty():status.text="源材料或旧存档不匹配；不进行交易。";return
+	if l.is_empty():status.text="源材料或旧存档不匹配；不进行交易。";cargo_notice.text=preload("res://game/cargo_movement.gd").reason(p);cargo_notice.visible=cargo_notice.text!="";return
 	var node=model.raw[selected];var at_shop=_at(shop);var working=task!=""
 	var cargo=model.cargo_total(l)
 	var left=maxi(0,int(l.until.get(_site(),0))-now)
-	var desc="%s · %d生命 · 单人%dms · 原工具效果%d · 本机预计%.1fs"%[node.name,node.hp,model.cooldown,model.tools[model.tool_for(selected)].effect,model.duration(selected)]
+	var desc="%s · %d生命 · 单人%dms · 原工具效果%d · 本机预计%.1fs"%[node.name,node.hp,model.cooldown,model.tool_info(model.tool_for(selected,p)).effect,model.duration(selected,p)]
 	if left>0:desc+=" · 恢复%d秒"%left
 	if working:desc+="\n"+("采集中" if task=="gather" else "加工中")
 	if message!="":desc+="\n"+message
 	status.text=desc
 	for pair in [[buy_pick,"811010"],[buy_axe,"812010"],[buy_cart,"840010"]]:
-		var b=pair[0];var id=pair[1];b.text=("已持有" if p.inventory.get(id,0)==1 else "购"+str(model.fee(id))+"银 ")+model.tools[id].name
-		b.disabled=working or not at_shop or p.inventory.get(id,0)==1 or p.gold<model.fee(id)
+		var b=pair[0];var id=pair[1];var held=Logic.Production.hold(p,Logic.Production.family(id))
+		b.text=("已持有 "+str(model.tool_info(held).get("name","工具")) if held!="" else "购"+str(model.fee(id))+"银 "+model.tools[id].name)
+		b.disabled=working or not at_shop or held!="" or p.gold<model.fee(id)
+	tool_upgrade.disabled=working or not at_shop or not model.production_ready or cargo>0
 	var e=model.eligibility(p,selected,_site(),now)
 	work_btn.disabled=working or not _at(worker) or not e.ok;process_btn.disabled=working or not at_shop or cargo==0
 	var q=int(model.settings.permit_units);var ore=int(p.inventory.get(model.raw["121"].product,0));var wood=int(p.inventory.get(model.raw["200"].product,0))
@@ -217,6 +237,8 @@ func _refresh():
 		var it=model.raw[k].product;var cnt=p.inventory.get(it,0)
 		if cnt>0:processed.append(model.items[it].name+"×"+str(cnt))
 	inventory.text="人物银 %d　原料载重 %d/%d　"%[p.gold,cargo,model.capacity(p)]+("、".join(parts) if not parts.is_empty() else "空")+"\n实际成品："+("、".join(processed) if not processed.is_empty() else "无")+"\n换令：杉木 %d/%d、黄铜矿 %d/%d；Lv.%d开放。"%[wood,q,ore,q,model.settings.permit_level]+(" 已换原建造令；前往本机房屋管理。" if l.permit else "")
+	cargo_notice.text=preload("res://game/cargo_movement.gd").reason(p)
+	cargo_notice.visible=cargo_notice.text!=""
 	var cursor="data/cursor/mine1.dds" if node.kind==1 else "data/cursor/tree1.dds";sign.icon=w._s.texture(w._s.locate(cursor));sign.expand_icon=true;sign.add_theme_constant_override("icon_max_width",18)
 	var rel=str(icons.get("item"+node.product,""));icon.texture=w._s.texture(w._s.locate(rel)) if rel.begins_with("data/") else null;icon.visible=icon.texture!=null
 	if not working:meter.value=100 if left>0 else 0
@@ -236,7 +258,7 @@ func _process(_dt):
 			meter.value=clampf(100.*elapsed/maxf(1.,task_ms),0,100)
 			if elapsed>=task_ms:
 				var action=task;var key=task_key;task="";page.show()
-				if not _ground_current() or not app._wild_slot_current():message="工作期间来源/存档改变，未发物。";_refresh()
+				if not _ground_current() or not app._wild_slot_current() or _tool_snapshot()!=task_tools:message="工作期间来源/存档/原生产工具改变，未发物。";_refresh()
 				else:
 					var now=int(Time.get_unix_time_from_system())
 					_save(model.gather(app.profile,selected,key,now) if action=="gather" else model.process_cargo(app.profile,now))

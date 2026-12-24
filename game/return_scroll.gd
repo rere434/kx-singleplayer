@@ -7,6 +7,7 @@ const Maps=preload("res://world/map_labels.gd")
 const Terrain=preload("res://world/map_terrain_check.gd")
 const Travel=preload("res://game/local_travel.gd")
 const Role=preload("res://game/role_creation.gd")
+const Cargo=preload("res://game/cargo_movement.gd")
 const SHOP_ID="2010014"
 const IDS=["2010014","2001149"]
 const ACT={"2010014":"8000331","2001149":"3000226"}
@@ -150,11 +151,14 @@ func fresh()->bool:
 		if FileAccess.get_sha256(file)!=pixels[file]:return false
 	return true
 func candidate(p:Dictionary,id:String)->Dictionary:
+	var cargo_block=Cargo.reason(p)
+	if cargo_block!="":return {"ok":false,"message":cargo_block}
 	if not fresh() or Role.get_role(p).is_empty() or not rows.has(id) or not p.get("inventory") is Dictionary or not Role._exact_int(p.inventory.get(id),1,999999):return {"ok":false,"message":"原卷、角色、数量或目的仙隐城资料无效。"}
 	var n=p.duplicate(true);n.inventory[id]-=1
 	if n.inventory[id]==0:n.inventory.erase(id)
 	return {"ok":true,"profile":n}
 func dispatch(w,p:Dictionary,id:String,writer:Callable)->bool:
+	if Cargo.reason(p)!="":return false
 	if phase!="ready" or not writer.is_valid() or not w.state().external or w.state().tour or w.state().engaged or w.state().steps_left!=0 or w._root!=source or not w._available.has(city) or not w._travel_allowed(city):return false
 	if w.state().map==city and w.state().known_travel_domain in ["",DOMAIN]:return false
 	var from=reader.locate("map/map/"+w.state().map+".dmap")

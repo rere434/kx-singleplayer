@@ -97,7 +97,7 @@ static func result_bound(c:Dictionary,e:Dictionary,u:Dictionary)->bool:
 	if int(u.get("formation",0))>0:
 		var old=u.get("formation_state",{})
 		if old is Dictionary and not old.is_empty():
-			if not NAMES.has(str(old.get("skill",""))) or old.get("target_body")!=u.get("source_appearance") or old.get("target_seat")!=u.id or not integer(old.get("serial"),1,1000000000) or int(old.serial)>=int(e.formation_serial):return false
+			if (not NAMES.has(str(old.get("skill",""))) and str(old.get("skill","")) not in ["100022","100023","100024","100025"]) or old.get("target_body")!=u.get("source_appearance") or old.get("target_seat")!=u.id or not integer(old.get("serial"),1,1000000000) or int(old.serial)>=int(e.formation_serial):return false
 			previous=str(old.skill)
 		else:previous="100001"
 	return e.get("previous_id")==previous

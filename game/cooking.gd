@@ -2,6 +2,7 @@ extends RefCounted
 const XPProgress=preload("res://game/experience_progression.gd")
 ## Reads local plaintext cooking recipes / item definitions. Offline silver and food XP are separately configurable.
 const Db=preload("res://runtime/content_db.gd")
+const Pantry=preload("res://game/personal_depot_tabs.gd")
 const Role=preload("res://game/role_creation.gd")
 const GradeSource=preload("res://game/cooking_levels.gd")
 const ChefOfficer=preload("res://game/cooking_office.gd")
@@ -225,18 +226,25 @@ func offer(p:Dictionary,id:String)->Dictionary:
 	if not l.learned.has(id):return no("先学习此菜谱。")
 	if not can_cook_learned(p,l,r):return no("此菜系厨师还未开放。")
 	if not l.job.is_empty():return no("已有灶上订单，先出锅。")
-	var cost=0;var held={};var lines=[]
-	for mat in r.ingredients:
-		var have=p.inventory.get(mat,0);var need=int(r.ingredients[mat])
-		if not Role._exact_int(have,0,999999):return no("材料背包数目无效。")
-		var take=mini(int(have),need);held[mat]=take
-		var missing=need-take;cost+=items[mat].price*missing
-		lines.append([items[mat].name,need,missing,items[mat].price])
-	if int(cost)>0:cost=ceili(float(cost)/settings.price_divisor)
+	var stock=material_offer(p,r);if not stock.ok:return stock
+	var cost=int(stock.cost)
 	if p.gold<cost:return no("需%d本机银两购买不足的原配材。"%cost)
 	if not Role._exact_int(p.inventory.get(r.product,0),0,999998):return no("成品数量超限。")
 	if items[r.product].dish and l.plates.size()>=64:return no("菜肴已满；先食用或丢弃过期份。")
-	return {"ok":true,"cost":cost,"held":held,"recipe":r,"lines":lines,"duration":maxi(1,ceili(float(r.seconds)/settings.time_divisor))}
+	stock.recipe=r;stock.duration=maxi(1,ceili(float(r.seconds)/settings.time_divisor));return stock
+func material_offer(p:Dictionary,r:Dictionary)->Dictionary:
+	var shelf=Pantry.foods(p)
+	if shelf.is_empty():return no("烹饪仓登记异常，未改库存或自动多收补料银。")
+	var held={};var pantry={};var lines=[];var raw_cost=0
+	for mat in r.ingredients:
+		var have=p.inventory.get(mat,0);var need=int(r.ingredients[mat])
+		if not Role._exact_int(have,0,999999) or not items.has(mat):return no("材料背包数目或食材来源无效。")
+		var take=mini(int(have),need);var stored=mini(need-take,Pantry.available(shelf,mat));var missing=need-take-stored
+		if take>0:held[mat]=take
+		if stored>0:pantry[mat]=stored
+		raw_cost+=items[mat].price*missing
+		lines.append([items[mat].name,need,missing,items[mat].price,take,stored])
+	return {"ok":true,"cost":ceili(float(raw_cost)/settings.price_divisor),"held":held,"pantry":pantry,"lines":lines}
 func _after(p:Dictionary,l:Dictionary,msg:String)->Dictionary:
 	var after=p.duplicate(true);after[KEY]=l;return {"ok":true,"profile":after,"message":msg}
 func learn(p:Dictionary,id:String)->Dictionary:
@@ -262,6 +270,7 @@ func start(p:Dictionary,id:String,site:String,offices=null)->Dictionary:
 			var rem=int(p.inventory[k])-o.held[k]
 			if rem==0:out.profile.inventory.erase(k)
 			else:out.profile.inventory[k]=rem
+	if not Pantry.draw(out.profile,o.pantry):return no("烹饪仓原料记录已变化；未开火或扣款。")
 	return out
 func finish(p:Dictionary,site:String,offices=null)->Dictionary:
 	if not fresh():return no("菜谱表或参数变化，先换回已核资料。")

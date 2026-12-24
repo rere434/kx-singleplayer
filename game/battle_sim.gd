@@ -1,4 +1,5 @@
 extends RefCounted
+const ActiveProtect=preload("res://game/active_protect.gd")
 const GhostRev=preload("res://game/shura_ghost_revival.gd")
 ## No nodes, animation timers or filesystem dependencies. One command resolves one action.
 ## Unit templates are demonstration encounter values, not a claim about server-side stats.
@@ -31,6 +32,7 @@ const Recovery=preload("res://game/school_recovery.gd")
 const ControlFollowups=preload("res://game/school_control_followups.gd")
 const Sword=preload("res://game/school_native_sword.gd")
 const Arrays=preload("res://game/school_shushan_arrays.gd")
+const ImmortalArrays=preload("res://game/school_immortal_arrays.gd")
 const Accuracy=preload("res://game/school_accuracy.gd")
 const AccuracySkills=preload("res://game/school_accuracy_skills.gd")
 const Limits=preload("res://game/school_vital_skills.gd")
@@ -55,6 +57,10 @@ const Capture=preload("res://game/capture_system.gd")
 const PetJournal=preload("res://game/pet_journal.gd")
 const TemperingBattle=preload("res://game/pet_tempering_battle.gd")
 var book
+var protect_orders:Dictionary={}
+var protect_offer:Dictionary={}
+var protect_config:Dictionary={}
+var protect_feedback:Dictionary={}
 var auto_orders:Dictionary={} # Only local explicitly chosen current actor commands.
 var rng:=RandomNumberGenerator.new()
 var units:Dictionary={}
@@ -91,6 +97,7 @@ var _v:Dictionary
 var local_boss_armor_pct:int=0
 func setup(rules):book=rules;return self
 func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_opening:bool=true)->Dictionary:
+	protect_orders={};protect_offer={};protect_config=ActiveProtect.settings(str(book.pet_offices.root_path),protect_feedback)
 	auto_orders={};traps={};office_xp_receipt={};god_context={};soul_receipt={}
 	relief=null;local_boss_armor_pct=clampi(opening_armor_pct,0,100);opening_events=[];opening_summary={};opening_applied=false;formation_serial=0;formation_used=false;money_formation_used=false;advanced_dot_config=AdvancedLessons.settings();_school_rows={};_pet_rows={};yuan_context={};yuan_reserve={};yuan_active="hero";thunder_sorted_round=false
 	for sid in book.school_training.granted(profile):
@@ -262,6 +269,7 @@ func expire_vitals()->bool:
 func snapshot()->Dictionary:
 	expire_vitals()
 	var info:Dictionary={"units":units.values().duplicate(true),"actor":actor,"round":round_no,"result":result,"battle_id":battle_id,"message":last_message}
+	if not protect_feedback.is_empty():info.active_protect_note=protect_feedback.reason
 	if not traps.is_empty():info.traps=traps.duplicate(true)
 	# A bound formal GP session that fails to reconcile must not silently
 	# turn into a no-receipt ordinary victory. The settlement guard refuses.
@@ -286,6 +294,7 @@ func snapshot()->Dictionary:
 func _skill(id:String)->Dictionary:
 	if id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return {}
 	if id=="attack":return {"id":id,"name":"普攻","description":"打击单个敌人并回复少量法力。","target_kind":"enemy","cost":0}
+	if id==ActiveProtect.ID:return {"id":id,"name":"保护","description":"选一位在场同伴，替其抵挡一次普通攻击。","target_kind":"ally","cost":0}
 	if id=="defend":return {"id":id,"name":"防御","description":"防御至下次行动，并恢复法力。","target_kind":"self","cost":0}
 	var personal:Dictionary=_pet_rows.get(units.get(actor,{}).get("source_pet_id",""),{})
 	if personal.has(id):return personal[id].duplicate(true)
@@ -301,12 +310,14 @@ func actions()->Array:
 	expire_vitals()
 	var a=[]
 	if result!="" or not units.has(actor):return a
-	for id in ["attack"]+units[actor].skills+["defend"]:
+	for id in ["attack"]+units[actor].skills+["defend"]+([ActiveProtect.ID] if ActiveProtect.available(self) else []):
 		var row:=_skill(id);row.enabled=int(row.cost)<=int(units[actor].mp);var reason=cast_obstacle(id,units[actor],row)
 		if reason!="":row.enabled=false;row.description=str(row.description)+" "+reason
+		if id==ActiveProtect.ID and ActiveProtect.targets(self).is_empty():row.enabled=false
 		a.append(row)
 	return a
 func targets(id:String)->Array:
+	if id==ActiveProtect.ID:return ActiveProtect.targets(self)
 	if id==Opening.ID or id in Assist.PASSIVE or id in Family.FAMILY_IDS or id in CounterLessons.IDS or id==AdvancedLessons.MONEY or id==RowSkills.INITIATIVE:return []
 	if result!="" or not units.has(actor):return []
 	var sk:=_skill(id)
@@ -335,6 +346,11 @@ func cast_obstacle(id:String,u:Dictionary,sk:Dictionary)->String:
 		if why!="":return why
 	if id in ImmortalDamage.IDS and not GP.binds(id,sk):return "原仙术版本或费用不符。"
 	if id==ImmortalDamage.RAINBOW and not units.values().any(func(v):return v.side!=u.side and v.hp>0):return "无存活敌方，不耗法力或神力。"
+	if id in ImmortalArrays.IDS:
+		if not GP.binds(id,sk) or not ImmortalArrays.row_valid(id,sk):return "原仙阵版本、门槛或费用不符。"
+		var reason=Arrays.obstacle(u,sk)
+		if reason!="":return reason
+		return GP.obstacle(self,u,sk)
 	if id in Arrays.IDS:return Arrays.obstacle(u,sk)
 	if id==GhostRev.ID and (u.id!="hero1" or not units.values().any(func(t):return GhostRev.eligible(t,sk))):return "没有在场已核野鬼个体遗体；不消耗法力。"
 	if GP.binds(id,sk):return GP.obstacle(self,u,sk)
@@ -353,10 +369,11 @@ func family_reduce_damage(v:Dictionary,damage:int)->int:return Family.incoming(v
 # Periodic damage and guard diversion use both independently verified reductions once.
 func core_reduce_damage(v:Dictionary,damage:int)->int:return family_reduce_damage(v,Core.reduce_damage(v,damage))
 func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictionary={})->bool:
+	ActiveProtect.death(self,v)
 	Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
 	return Core.try_revive(self,e,v)
-func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool:
+func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={})->bool:
 	if v.hp<=0:return false
 	if total>0 and Core.evades(self,e,u,v,id):return false
 	# Native weapon damage gems are flat additional damage, not base attack and
@@ -394,10 +411,11 @@ func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1)->bool
 	for j in n:
 		var sum_at_j:=roundi(float(total)*(j+1)/n)
 		var chunk:=sum_at_j-used;used=sum_at_j
-		chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
+		if active_order.is_empty():chunk-=book.native_traits.guardian.divert(self,e,u,v,id,chunk)
 		var actual:=mini(v.hp,chunk)
 		v.hp-=actual
 		_ev(e,"damage",u.id,v.id,id,actual)
+		if not active_order.is_empty():e[-1].intended_target=active_order.to.id;e[-1].actual_target=v.id;e[-1].active_protection=true
 		if not ghost.is_empty():e[-1].merge(ghost,true)
 		if not array_adjustment.is_empty():e[-1].formation_damage=array_adjustment.duplicate(true)
 		TrioBranch.on_damage(e,u,v,self,actual)
@@ -503,7 +521,7 @@ func _advance(e:Array):
 					return sa>sb if sa!=sb else str(a)<str(b))
 			for v in units.values():v.erase(Accuracy.DIRTY)
 		if round_no>_v.max_rounds:result="lose";actor="";break
-		actor=order[pos];var u:Dictionary=units[actor]
+		actor=order[pos];var u:Dictionary=units[actor];ActiveProtect.enter(self,u)
 		if u.hp<=0:continue
 		if relief!=null and actor=="pet1" and relief.change_round==round_no:continue
 		u.guard=false
@@ -586,6 +604,13 @@ func finish_ground_action(e:Array,u:Dictionary,msg:String)->Dictionary:
 func act(id:String,target:String)->Dictionary:
 	expire_vitals()
 	if not result.is_empty() or not units.has(actor):return _err("战斗未开始或已经结束。")
+	if id==ActiveProtect.ID and ActiveProtect.stale_offer(self,target):
+		protect_offer={}
+		var foes=targets("attack")
+		if foes.is_empty():return _err("原保护对象不在场，且没有合法普攻目标。")
+		var origin=actor;var reply=act("attack",str(foes[0]))
+		if reply.ok:reply.events.push_front({"kind":"protect_fallback","actor":origin,"target":str(foes[0]),"intended_target":target,"skill":ActiveProtect.ID,"amount":0})
+		return reply
 	var legal:=targets(id)
 	if legal.is_empty() or not target in legal:return _err("技能或目标不合法。")
 	var u:Dictionary=units[actor];var sk:=_skill(id)
@@ -601,10 +626,15 @@ func act(id:String,target:String)->Dictionary:
 		return finish_ground_action(e,u,str(u.name)+" · 踩陷阱，普通攻击中断。")
 	if id=="attack" and RowSkills.before_attack(self,e,u,v):
 		return finish_ground_action(e,u,str(u.name)+" · 先发制人已中断旧攻击。")
+	var intended:Dictionary=v;var active_order:Dictionary={}
+	if id=="attack":
+		active_order=ActiveProtect.intercept(self,e,u,v)
+		if not active_order.is_empty():v=active_order.by
 	var cost:int=sk.cost
 	var fresh_support=false;var fresh_limits=false;var fresh_accuracy=false;var fresh_compound=false;var fresh_array=0;var fresh_demon=false
 	if id!="400020" and Followup.ready_release(u,round_no):Followup.abandon(self,e,u,"改用其他行动，蓄气取消")
 	u.mp-=cost;_ev(e,"cast",u.id,v.id,id,cost)
+	if not active_order.is_empty():e[-1].intended_target=intended.id;e[-1].actual_target=v.id
 	if GP.binds(id,sk):
 		if not GP.spend(self,e,u,sk):u.mp+=cost;return _err("本场实际神力或原术不符。")
 		e[-1].target_count=mini(int(sk.targets),legal.size())
@@ -625,6 +655,7 @@ func act(id:String,target:String)->Dictionary:
 		"6197192","6297192":Core.heal(self,e,u,v,sk)
 		"6197191","6197196":Core.cast_recovery(self,e,u,v,sk)
 		"6101374","6101342":PetArt.cast(self,e,u,v,id,legal,sk)
+		"protect":ActiveProtect.install(self,e,u,v)
 		"defend":u.guard=true;u.mp=mini(u.max_mp,u.mp+_v.guard_mana);_ev(e,"guard",u.id,u.id,id)
 		"200022","200005":
 			# Local formation adjacency, not the original client’s tile footprint.
@@ -642,7 +673,7 @@ func act(id:String,target:String)->Dictionary:
 					if added>0:e[-1].office_heal_bonus=added;e[-1].office_role="112"
 				else:
 					patient.penglai_guardians=int(sk.get("turns",2));patient.penglai_guardians_pct=int(sk.percent);_ev(e,"buff",u.id,uid,id,patient.penglai_guardians);e[-1].stat="damage";e[-1].percent=int(sk.percent)
-		"100705","100706","100740","100741":
+		"100705","100706","100740","100741","100022","100023","100024","100025":
 			fresh_array=Arrays.cast(self,e,u,target,legal,sk)
 			if u.id=="hero1" and _school_rows.has("100708"):
 				formation_used=true
@@ -738,7 +769,8 @@ func act(id:String,target:String)->Dictionary:
 			var dmg:=_damage(u,v,ratio)
 			var old_hp:int=v.hp
 			var first_hit=e.size()
-			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)))
+			var landed=_apply(e,u,v,id,dmg,int(sk.get("hits",1)),active_order)
+			ActiveProtect.finish(self,active_order,landed)
 			if id=="attack":
 				u.mp=mini(u.max_mp,u.mp+_v.basic_mana)
 				if landed and old_hp>v.hp:book.native_traits.after_basic(self,e,u,v,dmg)
@@ -771,6 +803,7 @@ func act(id:String,target:String)->Dictionary:
 	for effect in e:
 		if effect.kind=="local_wood_guard":last_message+=" · 单机木甲抵消"+str(effect.amount)+"点"
 		if local_boss_armor_pct>0 and effect.kind=="defeat" and effect.target=="enemy2":last_message+=" · 护卫倒下，木甲解除"
+		if effect.kind=="active_interpose" and units.has(effect.actor) and units.has(effect.target):last_message+=" · "+str(units[effect.actor].name)+"为"+str(units[effect.target].name)+"挡下普攻"
 		if effect.kind=="native_cover" and units.has(effect.actor):last_message+=" · "+str(units[effect.actor].name)+"护主分担"+str(effect.amount)+"点"
 		if effect.kind=="native_splash" and units.has(effect.target):last_message+=" · 伤及无辜 → "+str(units[effect.target].name)
 	if relief!=null:relief.promote(self,e)
