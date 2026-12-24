@@ -2,7 +2,7 @@ extends Node
 ## Optional existing-world merchant controller. Owns no save path, never replaces the world.
 const Proof=preload("res://world/shop_proof.gd")
 const WORK="res://world/workshop_counter.gd"
-const SHOPS={"gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
+const SHOPS={"forge_depot":"res://app/forge_district_shop_page.gd","gem_worker":WORK,"nimbus_smith":"res://app/equipment_nimbus_page.gd","weapon_holes":"res://world/native_weapon_punch.gd","crystal_refinery":"res://app/crystal_refinery_page.gd","level_smith":WORK,"quality_smith":WORK,"addition_smith":WORK,"mender":"res://app/repair_page.gd","armor":"res://app/armor_shop_page.gd","robe":"res://app/robe_shop_page.gd","grocery":"res://app/grocery_shop_page.gd","jewelry":"res://app/jewelry_shop_page.gd","weapon":"res://app/iron_counter.gd"}
 var world
 var profile:Dictionary
 var source:=""
@@ -41,6 +41,7 @@ func _here(r:Dictionary)->bool:
 	var s:Dictionary=world.state()
 	if world.is_queued_for_deletion() or not world.is_visible_in_tree() or not s.get("external",false) or s.get("tour",false) or s.map!=r.physical or s.get("source","")!=source or s.engaged or s.steps_left!=0:return false
 	var domain=str(s.get("known_travel_domain",""))
+	if r.get("kind")=="forge_depot" and (domain!=r.domain or (world.has_method("market_visitor_domain") and world.market_visitor_domain()!="")):return false
 	if domain!="" and domain!=r.domain:return false
 	if s.poi_domain!="" and (s.poi_domain!=r.domain or (s.poi_npc_id!="" and s.poi_npc_id!=r.id)):return false
 	if domain=="" and s.poi_domain=="" and proof.domains.size()!=1:return false
@@ -49,10 +50,10 @@ func _here(r:Dictionary)->bool:
 func verified_marker(domain:String,id:String,cell:Vector2i)->bool:
 	# Standing in a shared terrain domain is not enough. Only bind a questless pin when its actual
 	# position and independently verified local service source identify the exact NPC.
-	if id not in ["1688","8298"] or domain!=Proof.DOMAIN or not is_instance_valid(world):return false
+	if id not in ["1688","8298","2910"] or domain!=Proof.DOMAIN or not is_instance_valid(world):return false
 	var st=world.state()
 	if not st.get("external",false) or st.get("tour",false) or st.get("source","")!=source:return false
-	var kind=Proof.ARTISANS[id][4]
+	var kind="forge_depot" if id=="2910" else Proof.ARTISANS[id][4]
 	if not loaded or not proof.current(false,kind):proof.load_facts(source);loaded=true
 	var r=proof.records.get(id,{})
 	return proof.installed and r.get("physical","")==st.get("map") and r.get("cell",[])==[cell.x,cell.y] and r.get("kind")==kind
@@ -72,6 +73,7 @@ func offer()->bool:
 	if not looked:proof.source_map(source);looked=true
 	if proof.physical=="" or st.map!=proof.physical:return false
 	var kind="mender" if st.poi_npc_id=="10800" or (proof.records.has("10800") and _here(proof.records["10800"])) else "shop"
+	if st.poi_npc_id=="2910" or (proof.records.has("2910") and _here(proof.records["2910"])):kind="forge_depot"
 	for id in Proof.ARTISANS:
 		if st.poi_npc_id==id or (proof.records.has(id) and _here(proof.records[id])):
 			kind=Proof.ARTISANS[id][4];break
@@ -80,6 +82,9 @@ func offer()->bool:
 	for r in proof.records.values():
 		if _here(r):matches.append(r)
 	if matches.size()!=1:
+		var near=proof.records.get("2910",{})
+		if matches.is_empty() and not near.is_empty() and st.get("known_travel_domain")=="1000" and Vector2i(st.cell[0]-near.map_pin[0],st.cell[1]-near.map_pin[1]).abs().length_squared()<=2:
+			world.notice.emit("这里是锻造区修理的地图图标。请走到原导航点（%d,%d），再按 F。"%[near.cell[0],near.cell[1]]);return true
 		if matches.is_empty() and st.poi_domain=="" and st.get("known_travel_domain","")=="" and proof.domains.size()>1:
 			for r in proof.records.values():
 				if (Vector2i(st.cell[0],st.cell[1])-Vector2i(r.cell[0],r.cell[1])).abs().length_squared()<=2:
@@ -122,7 +127,9 @@ func _show_choice()->void:
 	if current.kind in ["quality_smith","level_smith","addition_smith"]:
 		shop.text=str(current.label);help.text="交谈和使用锻造服务分开；先核对实物与材料，确认后才交易。本柜不售石。"
 	chat=_button(row,"原对话",open_dialogue.bind(serial));chat.name="VisitDialogue";_button(row,"离开",close)
-	if current.id=="8298":
+	if current.kind=="forge_depot":
+		shop.text="买药／修理";help.text="鲁师傅的原货架有七件。零耐久装备不能在普通柜台修。地图图标和此导航点并非同一格。"
+	if current.id in ["8298","2910"]:
 		chat.disabled=true;chat.tooltip_text="原资料未核实本NPC有可接或可交任务。"
 	if current.id=="1688":
 		chat.disabled=true;chat.tooltip_text="原任务只把此人列为途中对象；未核实这里可接取或交付任务。"
@@ -133,6 +140,7 @@ func _still(visit:int,deep:bool)->bool:
 	var s=world.state();return s.cell==[at.x,at.y]
 func open_dialogue(visit:int)->void:
 	if not is_instance_valid(picker) or not picker.visible or not _still(visit,true):close();return
+	if current.id in ["8298","1688","2910"]:return
 	var r=current.duplicate(true);close()
 	world.source_shop_dialogue(str(r.domain),str(r.id),Vector2i(r.cell[0],r.cell[1]))
 func open_counter(visit:int)->void:
@@ -164,6 +172,7 @@ func open_counter(visit:int)->void:
 		page.setup(profile,source)
 	else:
 		page.site_note="已当面拜访%s（原图点 %d,%d）；普通商店与本机行囊的交易为离线适配。"%[r.nickname,r.cell[0],r.cell[1]]
+		if k=="forge_depot":page.system.witness=_still.bind(visit,false)
 		page.persist_profile=_commit.bind(visit);page.back_requested.connect(close)
 		var result=page.setup(profile,source)
 		if not result.get("ok",false):

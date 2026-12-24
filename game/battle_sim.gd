@@ -404,7 +404,9 @@ func _defeat(e:Array,attacker:String,v:Dictionary,skill:String,metadata:Dictiona
 	ActiveProtect.death(self,v)
 	Arrays.clear(v);ImmortalDemon.clear(v);ImmortalDamage.clear(v);Injury.clear(v);Poison.clear(v);CapLayer.clear(v);Accuracy.clear(v);Dual.clear(v);SchoolControl.clear(v);Traps.clear(v);Advanced.clear(v);Disarm.clear(v);Followup.cancel(v);GhostCurse.clear(v)
 	_ev(e,"defeat",attacker,v.id,skill);e[-1].merge(metadata,true)
-	return Core.try_revive(self,e,v)
+	var survived=Core.try_revive(self,e,v)
+	if not survived and v.get("hp")==0:preload("res://game/grave_potions.gd").mark(self,v)
+	return survived
 func _apply(e:Array,u:Dictionary,v:Dictionary,id:String,total:int,n:int=1,active_order:Dictionary={})->bool:
 	if v.hp<=0:return false
 	var cut_limit=total if id==HeavenCut.ID else 0

@@ -147,8 +147,8 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		var service=load(REFINE_SCRIPT)
 		if service.config().get("enabled",false) and service.ensure_source(book,root,true):refine=book.refine_source
 	heaven_source=null
-	var heaven_policy=load("res://game/heaven_ascension_record.gd").settings()
-	if not heaven_policy.is_empty() and heaven_policy.enabled and heaven_policy.allow_local and heaven_policy.payment_mode=="source_spirit" and goods.has("2001994") and goods["2001994"].price==980:
+	var heaven_rules=load("res://game/heaven_ascension_record.gd");var heaven_policy=heaven_rules.settings()
+	if not heaven_policy.is_empty() and heaven_policy.enabled and heaven_policy.allow_local and heaven_rules.permits(heaven_policy,"source_spirit") and goods.has("2001994") and goods["2001994"].price==980:
 		var h=load("res://game/heaven_token_source.gd").new()
 		if h.prepare(root):heaven_source=h
 	for id in goods:

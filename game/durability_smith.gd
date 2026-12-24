@@ -3,10 +3,12 @@ const Src=preload("res://game/durability_source.gd")
 const State=preload("res://game/addition_state.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
 const Role=preload("res://game/role_creation.gd")
+const Mineral=preload("res://game/mineral_refining.gd")
 const Iron=preload("res://game/iron_weapon.gd")
 const BASE="res://rules/durability_policy.json"
 const LOCAL="user://equipment_durability.local.json"
 var facts=Src.new()
+var mineral=Mineral.new()
 var policy={}
 var pending={}
 var bound:Dictionary={}
@@ -71,14 +73,20 @@ static func settled(p:Dictionary,b,res:Dictionary)->String:
 		if not now.is_empty() and now.item==p[opt.W.KEY].item and now.owner==p[opt.W.KEY].owner and int(now.uid)==int(a.pieces[eff].uid):p[opt.W.KEY]=now
 	return " · 耐久："+", ".join(reports)+("；"+" ".join(warnings) if not warnings.is_empty() else "")
 func setup(path:String)->bool:
-	policy=settings();cancel();return facts.load_local(path)
+	policy=settings();cancel();var ok=facts.load_local(path)
+	mineral.setup(path) # Optional source must not disable existing repair.
+	return ok
 func cancel():pending={};bound={}
-func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
+func mineral_choices(p:Dictionary,id:String)->Array:
+	var grade_terms=facts.special_grade(id,false)
+	return mineral.repair_candidates(p,int(grade_terms.grade)) if not grade_terms.is_empty() else []
+func preview(p:Dictionary,op:String,id:String="",deep:=false,ore_id:String="")->Dictionary:
 	if not facts.current() or policy.is_empty() or policy!=settings() or not policy.repair_enabled:return no("修理原表或本机策略未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000):return no("需要正式人物及有效银两。","profile")
 	var a=State.inspect(p)
 	if not State.valid_repair_material(p,a):return no("品质10金矿凭据或标记账本异常。","stock")
-	var cost=0;var piece={};var msg="";var ore_count=0;var grade_terms={}
+	var cost=0;var piece={};var msg="";var ore_count=0;var grade_terms={};var local_ore={}
+	if ore_id!="" and op!="special":return no("仅零耐久特修可选择相应矿石。","ore")
 	if op=="buy":
 		cost=int(policy.ore_silver)
 		if int(a.get(State.REPAIR_SUPPLY,0))>=999999 or int(p.gold)<cost:return no("银两不足或金矿库存已满。","funds")
@@ -95,16 +103,25 @@ func preview(p:Dictionary,op:String,id:String="",deep:=false)->Dictionary:
 		if op=="special":
 			grade_terms=facts.special_grade(id,deep)
 			if grade_terms.is_empty():return no("未核本版特修条款或此件的原生品质，不收银两或材料。","grade_source")
-			ore_count=0 if grade_terms.grade==0 else 1
-			if ore_count>0 and int(a.get(State.REPAIR_SUPPLY,0))<ore_count:return no("此件为良品或以上。本机已接品质10金矿的必成路线，需持有一块；未代用其他矿。","ore")
+			if ore_id!="":
+				local_ore=mineral.repair_check(p,ore_id,int(grade_terms.grade),deep)
+				if not local_ore.ok:return no(local_ore.message,"ore")
+			else:
+				ore_count=0 if grade_terms.grade==0 else 1
+				if ore_count>0 and int(a.get(State.REPAIR_SUPPLY,0))<ore_count:return no("此件为良品或以上。可用旧品质10金矿必成路线，或显式选择已核本机同类提纯矿。","ore")
 		cost=ceili(lost/10.0)*int(policy.silver_per_point) if op=="normal" else int(policy.special_silver)
 		piece.wear=0
-		msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.row(id).name,(cap-lost)/10.0,cap/10.0,cost])+("，并消耗一块品质10金矿，必成。" if ore_count else ("；凡品工钱，不收矿。本机直接修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。"))
+		if not local_ore.is_empty():
+			msg="本机对应矿特修标记件#%d（%s），实际消耗%s×1与%d银。成功率%d%%仅本机设定；成功耐久0→%.1f，失败本机仍消耗费用/矿、保留装备原耐久。不会改变原品级、等级、追加、孔或灵气。确认？"%[piece.uid,facts.row(id).name,local_ore.name,cost,local_ore.chance,cap/10.0]
+		else:
+			msg=("%s修理标记件#%d（%s），耐久 %.1f→%.1f，扣%d单机银两"%["普通" if op=="normal" else "特殊",piece.uid,facts.row(id).name,(cap-lost)/10.0,cap/10.0,cost])+("，并消耗一块品质10金矿，必成。" if ore_count else ("；凡品工钱，不收矿。本机直接修复。" if op=="special" else "。不改变原品质、等级、追加、宝石。"))
 	else:return no("未知修理操作。")
 	if int(p.gold)<cost:return no("需%d银，余额不足；没有支付。"%cost,"funds")
-	return {"ok":true,"message":msg,"op":op,"id":id,"cost":cost,"piece":piece,"ore_count":ore_count,"grade_terms":grade_terms}
-func quote(p:Dictionary,op:String,id:String="")->Dictionary:
-	cancel();var r=preview(p,op,id)
+	var out={"ok":true,"message":msg,"op":op,"id":id,"cost":cost,"piece":piece,"ore_count":ore_count,"grade_terms":grade_terms}
+	if not local_ore.is_empty():out.mineral=local_ore
+	return out
+func quote(p:Dictionary,op:String,id:String="",ore_id:String="")->Dictionary:
+	cancel();var r=preview(p,op,id,false,ore_id)
 	if not r.ok:return r
 	serial+=1;bound=p;pending={"serial":serial,"snap":p.duplicate(true),"quote":r.duplicate(true)}
 	r.token=serial;return r
@@ -112,10 +129,15 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if pending.is_empty() or not is_same(bound,p) or pending.serial!=token or not writer.is_valid():return no("修理确认已失效。","stale")
 	var q=pending.quote;var before=pending.snap;cancel()
 	if p!=before or not facts.current(true) or (q.op!="buy" and not facts.item_current(q.id,true)):return no("原表或档位已变；未支付。","stale")
-	var fresh=preview(p,q.op,q.id,true)
+	var fresh=preview(p,q.op,q.id,true,str(q.get("mineral",{}).get("id","")))
 	if not fresh.ok or fresh!=q:return no("当前档位状态改变，重新核对。","changed")
 	var c=p.duplicate(true);var a=State.inspect(c).duplicate(true);var ore=int(a.get(State.REPAIR_SUPPLY,0));c.gold=int(c.gold)-q.cost
+	var result={}
 	if q.op=="buy":ore+=1
+	elif q.has("mineral"):
+		result=mineral.stage_repair(c,str(q.mineral.id),str(q.id),int(q.piece.uid),int(q.grade_terms.grade),int(q.mineral.chance),int(q.cost))
+		if not result.ok:return no(result.message,"ore")
+		if result.success:a.pieces[q.id]=q.piece
 	else:
 		a.pieces[q.id]=q.piece
 		ore-=int(q.ore_count)
@@ -125,4 +147,7 @@ func commit(p:Dictionary,token:int,writer:Callable)->Dictionary:
 	if not State.valid_repair_material(c,State.inspect(c)):return no("候选材料/个体账本不合法。","stock")
 	var saved=writer.call(c.duplicate(true))
 	if not saved is Dictionary or saved.get("ok")!=true:return no("保存失败，耐久/银两/材料均未改。","disk")
-	p.clear();p.merge(c,true);return {"ok":true,"code":q.op,"message":"已保存："+q.message}
+	p.clear();p.merge(c,true)
+	if not result.is_empty():
+		return {"ok":true,"code":"special" if result.success else "special_failed","success":result.success,"roll":result.roll,"chance":result.chance,"message":("实际修复同一标记件，已保存。" if result.success else "本机特修未成功，已保存真实用料及工钱，装备耐久不变。")+"（本机成功率%d%%）"%result.chance}
+	return {"ok":true,"code":q.op,"message":"已保存："+q.message}

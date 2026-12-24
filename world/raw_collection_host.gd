@@ -22,6 +22,8 @@ var go_process:Button
 var buy_pick:Button
 var buy_axe:Button
 var buy_cart:Button
+var refine_btn:Button
+var refine_enabled=false
 var tool_upgrade:Button
 var task_tools={}
 var work_btn:Button
@@ -84,6 +86,7 @@ func setup(hud,world,host):
 	buy_axe=btn("RawBuyAxe","购铁斧",_buy.bind("812010"));shopping.add_child(buy_axe)
 	buy_cart=btn("RawBuyCart","购运输车",_buy.bind("840010"));shopping.add_child(buy_cart)
 	tool_upgrade=btn("RawToolUpgrade","工具升级",_open_tools);shopping.add_child(tool_upgrade)
+	refine_btn=btn("RawMineralRefine","本机提纯",_open_refine);shopping.add_child(refine_btn)
 	var acts=HBoxContainer.new();root.add_child(acts)
 	work_btn=btn("RawGather","开始采集",_start.bind("gather"));acts.add_child(work_btn)
 	process_btn=btn("RawProcess","加工车载原料",_start.bind("process"));acts.add_child(process_btn)
@@ -100,13 +103,14 @@ func toggle():
 	if opened and page.visible:close();return
 	if not context():return
 	opened=true;page.show();loaded=false;message="";nodes.clear();task="";walk_target="";source_map=w.state().map;chooser.clear();audit=null
-	model=Logic.new()
+	model=Logic.new();refine_enabled=Logic.Refine.config().get("enabled",false)
 	if not model.prepare(app.source):note.text=model.reason;_refresh();return
 	var r=Reader.new();r.open(app.source,app.supplement);audit=Audit.new();audit.begin(r,source_map)
 	if audit.phase=="failed":note.text=audit.why
 	else:note.text="原地图地面实解中；资料未齐时不开放采集。"
 	_refresh()
 func close():
+	var refine_window=get_node_or_null("MineralRefiningWindow");if refine_window!=null:refine_window.queue_free()
 	var panel=get_node_or_null("ProductionToolWindow")
 	if panel!=null:panel.queue_free()
 	opened=false;loaded=false;task="";page.hide();sign.hide();processor_sign.hide();ground_health.hide()
@@ -181,6 +185,10 @@ func _open_tools():
 	if not _at(shop) or task!="" or not model.production_ready or not _ground_current():return
 	if get_node_or_null("ProductionToolWindow")!=null:return
 	var panel=preload("res://world/production_tool_window.gd").new();add_child(panel);panel.setup(self)
+func _open_refine():
+	if not _at(shop) or task!="" or not _ground_current() or not app._wild_slot_current() or model.cargo_total(model.ledger(app.profile))>0:return
+	if not Logic.Refine.config().get("enabled",false) or get_node_or_null("MineralRefiningWindow")!=null:return
+	var pane=preload("res://world/mineral_refining_window.gd").new();add_child(pane);pane.setup(self)
 func _upgrade_paid(q:Dictionary):
 	if task!="" or not _at(shop) or not _ground_current() or not app._wild_slot_current():
 		message="角色、工作点或档位变更；没有升级。";return
@@ -208,7 +216,8 @@ func _refresh():
 	var ok=loaded and context()
 	chooser.disabled=not ok or task!=""
 	go.disabled=not ok or task!="" or _at(worker);go_process.disabled=not ok or task!="" or _at(shop)
-	for b in [buy_pick,buy_axe,buy_cart,tool_upgrade,work_btn,process_btn,permit_btn]: b.disabled=true
+	refine_btn.visible=refine_enabled
+	for b in [buy_pick,buy_axe,buy_cart,tool_upgrade,work_btn,process_btn,permit_btn,refine_btn]: b.disabled=true
 	if not ok:
 		status.text="未开放。";inventory.text="尚无源/地面凭据。";cargo_notice.text="";cargo_notice.hide();return
 	var p=app.profile;var l=model.ledger(p);var now=int(Time.get_unix_time_from_system())
@@ -226,6 +235,7 @@ func _refresh():
 		b.text=("已持有 "+str(model.tool_info(held).get("name","工具")) if held!="" else "购"+str(model.fee(id))+"银 "+model.tools[id].name)
 		b.disabled=working or not at_shop or held!="" or p.gold<model.fee(id)
 	tool_upgrade.disabled=working or not at_shop or not model.production_ready or cargo>0
+	refine_btn.disabled=working or not at_shop or cargo>0 or not refine_btn.visible
 	var e=model.eligibility(p,selected,_site(),now)
 	work_btn.disabled=working or not _at(worker) or not e.ok;process_btn.disabled=working or not at_shop or cargo==0
 	var q=int(model.settings.permit_units);var ore=int(p.inventory.get(model.raw["121"].product,0));var wood=int(p.inventory.get(model.raw["200"].product,0))

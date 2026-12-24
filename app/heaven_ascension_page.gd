@@ -58,15 +58,19 @@ func setup(m,p:Dictionary,w:Callable):
 	var e=model.token.eligibility(p,model.cfg)
 	if not e.ok:status.text=e.message;return
 	if not c.state.exists:
-		var mode=str(model.cfg.payment_mode);var price=Rec.price_for(model.cfg);var ledger=Rec.payment_ledger(p,mode);var balance=int(ledger.get("earned",0))-int(ledger.get("spent",0))
-		label_(area,"原商城货位2001994、原uEmoneyPrice=980；原贡献兑换价无实证。当前"+("原价980灵石" if mode=="source_spirit" else "明确本机贡献%d（非原价）"%price)+"，实际余额%d。"%balance,18)
-		var purchase=button_(area,"购飞升令（原980灵石）" if mode=="source_spirit" else "兑飞升令（明确本机贡献）",func():ask("buy","确认扣实际%d%s，购入唯一一件原飞升令并保存付款收据？不领取仙阶。"%[price,"灵石" if mode=="source_spirit" else "本机贡献（非原价）"]))
-		purchase.name="HeavenBuy";purchase.disabled=not model.token.preview(p,mode,false).ok
+		label_(area,"原商城980灵石与独立官网气宗长老等师门200贡献均有证据。原商城贡献列0不等于禁止独立NPC兑换；原地图/完整对话未齐，当前本机等价入口。",18)
+		label_(area,"本机参数可选择原双路、原商城、官网师门或明确本机另设价；每次只能购得一个真实令。")
+		for mode in Rec.payment_modes(model.cfg):
+			var price=Rec.price_for(model.cfg,mode);var ledger=Rec.payment_ledger(p,mode);var balance=int(ledger.get("earned",0))-int(ledger.get("spent",0))
+			label_(area,"%s %d / 实际余额%d。"%[Rec.payment_label(mode),price,balance],16)
+			var caption="购飞升令（原980灵石）" if mode=="source_spirit" else "师门兑换飞升令（官网200贡献）" if mode=="guide_contribution" else "兑飞升令（明确本机贡献）"
+			var purchase=button_(area,caption,func():ask("buy","确认扣实际%d%s，购入唯一一件原飞升令并保存付款收据？不领取仙阶。"%[price,Rec.payment_label(mode)],{},mode))
+			purchase.name="HeavenBuy_"+mode;purchase.disabled=not model.token.preview(p,mode,false).ok
 		return
 	var record=c.state.record
 	if record.policy!=model.cfg:
 		status.text="购得令时的本机参数已变化，恢复原同一参数才能续；既有真实付款/库存不丢。";return
-	label_(area,"真实已付款原令；实际 %d %s，原收据序列%s。当前：%s"%[record.purchase.price,"灵石" if record.purchase.currency=="source_spirit" else "本机贡献（非原价）",str(record.purchase.serial),record.phase])
+	label_(area,"真实已付款原令；实际 %d %s，原收据序列%s。当前：%s"%[record.purchase.price,Rec.payment_label(str(record.purchase.currency)),str(record.purchase.serial),record.phase])
 	match record.phase:
 		"token":
 			var b=button_(area,"使用实际天仙飞升令",func():ask("use","只消耗本次实际购得一件令，确认后才可进入9场本机替代。尚不获资格。"));b.name="HeavenUse"
@@ -75,8 +79,8 @@ func setup(m,p:Dictionary,w:Callable):
 		"pending":
 			var b=button_(area,"确认真实本机天仙晋升",func():ask("ascend","已获并保存真实9胜，确认原天仙一阶21。保持原神力余额/赚取/消耗，新增独立5次数，不重复地仙20。"));b.name="HeavenAscend"
 		"failed":status.text="实际失败锁定；本机尚未实现官方转世或雪魄冰晶失败任务奖励，不自动升仙。"
-func ask(op:String,text:String,delta:Dictionary={}):
-	pending={"op":op,"snapshot":profile.duplicate(true),"delta":delta.duplicate(true)}
+func ask(op:String,text:String,delta:Dictionary={},mode:String=""):
+	pending={"op":op,"snapshot":profile.duplicate(true),"delta":delta.duplicate(true),"payment_mode":mode}
 	confirm.title="本机真实天仙操作";confirm.dialog_text=text;confirm.ok_button_text="确认";confirm.popup_centered(Vector2i(400,220))
 func _commit():
 	if pending.is_empty() or profile!=pending.snapshot or not writer.is_valid():pending={};status.text="确认已过期，未交易。";return
@@ -84,7 +88,7 @@ func _commit():
 	if q.op=="start":start_requested.emit();return
 	var r={}
 	match q.op:
-		"buy":r=model.buy(profile)
+		"buy":r=model.buy(profile,str(q.payment_mode))
 		"use":r=model.use_token(profile)
 		"ascend":r=model.ascend(profile)
 		"points":r=Points.preview(profile,model.root_path,q.delta)

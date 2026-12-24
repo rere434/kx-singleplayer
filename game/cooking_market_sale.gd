@@ -19,10 +19,10 @@ static func config()->Dictionary:
 		var a=JSON.parse_string(FileAccess.get_file_as_string(LOCAL))
 		if not a is Dictionary:return {}
 		for k in a:
-			if k not in ["enabled","price_divisor","allow_procurement_trip"]:return {}
+			if k not in ["enabled","price_divisor","allow_procurement_trip","max_batch"]:return {}
 			b[k]=a[k]
-	if not b.get("enabled") is bool or not b.get("allow_procurement_trip") is bool or not ROLE._exact_int(b.get("price_divisor"),1,10000):return {}
-	return {"enabled":b.enabled,"price_divisor":int(b.price_divisor),"allow_procurement_trip":b.allow_procurement_trip}
+	if not b.get("enabled") is bool or not b.get("allow_procurement_trip") is bool or not ROLE._exact_int(b.get("max_batch"),1,99) or not ROLE._exact_int(b.get("price_divisor"),1,10000):return {}
+	return {"enabled":b.enabled,"price_divisor":int(b.price_divisor),"allow_procurement_trip":b.allow_procurement_trip,"max_batch":int(b.max_batch)}
 static func candidate_map(s:Dictionary)->bool:
 	# Cheap negative for unrelated hub/quest F presses. All fifteen 5670 towns have these physical families;
 	# a matching prefix alone never grants a shop or authorizes an arrival.
@@ -66,33 +66,41 @@ func ledger(p:Dictionary)->Dictionary:
 		var q=s.last
 		for k in ["shop","item","domain","physical","raw","divisor","price","before","after","seq"]:
 			if not q.has(k):return {}
-		if q.size()!=10 or not q.shop is String or not q.item is String or not s.by_stock.has(q.shop+"/"+q.item) or not guide.sellers.has(q.shop) or guide.sellers[q.shop].domain!=q.domain or not guide.towns.has(q.domain) or guide.towns[q.domain].physical!=q.physical or not ROLE._exact_int(q.seq,n,n) or not ROLE._exact_int(q.raw,int(guide.items[q.item].price),int(guide.items[q.item].price)) or not ROLE._exact_int(q.divisor,1,10000) or not ROLE._exact_int(q.price,1,CAP) or not ROLE._exact_int(q.before,1,CAP) or not ROLE._exact_int(q.after,0,CAP):return {}
-		if int(q.price)!=ceili(float(q.raw)/float(q.divisor)) or int(q.before)-int(q.after)!=int(q.price):return {}
+		var quantity=q.get("qty",1)
+		if q.size()!=(11 if q.has("qty") else 10) or (q.has("qty") and not ROLE._exact_int(quantity,2,99)) or not q.shop is String or not q.item is String or not s.by_stock.has(q.shop+"/"+q.item) or not guide.sellers.has(q.shop) or guide.sellers[q.shop].domain!=q.domain or not guide.towns.has(q.domain) or guide.towns[q.domain].physical!=q.physical or not ROLE._exact_int(q.seq,n,n) or not ROLE._exact_int(q.raw,int(guide.items[q.item].price),int(guide.items[q.item].price)) or not ROLE._exact_int(q.divisor,1,10000) or not ROLE._exact_int(q.price,1,CAP) or not ROLE._exact_int(q.before,1,CAP) or not ROLE._exact_int(q.after,0,CAP):return {}
+		var total=int(q.price)*int(quantity);var line=s.by_stock[q.shop+"/"+q.item]
+		if (int(quantity)>1 and guide.items[q.item].stack!=99) or int(line[0])<int(quantity) or int(line[1])<total or int(q.price)!=ceili(float(q.raw)/float(q.divisor)) or int(q.before)-int(q.after)!=total:return {}
 	return s
 func no(msg):return {"ok":false,"message":msg}
-func estimate(p:Dictionary,npc:String,item:String)->Dictionary:
+func estimate(p:Dictionary,npc:String,item:String,quantity:Variant=1)->Dictionary:
 	var cfg=config();var r=guide.sellers.get(npc,{});var l=ledger(p)
 	if cfg.is_empty() or not cfg.enabled or r.is_empty() or item not in r.stock or not guide.items.has(item) or l.is_empty():return no("柜台未开放，原料不在本货架，或收据不能核验。")
 	var amount=p.inventory.get(item,0);var price=ceili(float(guide.items[item].price)/float(cfg.price_divisor))
 	if not ROLE._exact_int(amount,0,98):return no("随身同种原料已满或持有数异常。")
-	if p.gold<price or int(l.paid)>CAP-price or int(l.n)>=CAP:return no("本机银不足或交易记账已达上限。")
-	return {"ok":true,"price":price,"raw":int(guide.items[item].price),"divisor":int(cfg.price_divisor)}
+	# This is one offline order, not evidence for an original bulk-price discount. A zero stack field is never 99.
+	var max_units=mini(cfg.max_batch,99-int(amount)) if int(guide.items[item].stack)==99 else 1
+	max_units=mini(max_units,mini(int(p.gold)/price,mini((CAP-int(l.paid))/price,CAP-int(l.n))))
+	if max_units<1:return no("本机银不足或交易记账已达上限。")
+	if not ROLE._exact_int(quantity,1,max_units):return no("本次最多购%d份（原可堆数、随身余量、银两及本机单笔上限）；未拆单。"%max_units)
+	return {"ok":true,"price":price,"raw":int(guide.items[item].price),"divisor":int(cfg.price_divisor),"quantity":int(quantity),"total":price*int(quantity),"max_units":max_units}
 func cancel():pending={};who={}
-func quote(p:Dictionary,shop:String,item:String,site:Callable)->Dictionary:
+func quote(p:Dictionary,shop:String,item:String,site:Callable,quantity:Variant=1)->Dictionary:
 	cancel()
 	if not site.is_valid() or not site.call() or not guide.current(false):return no("须站在对应的原食材柜台。")
-	var v=estimate(p,shop,item);if not v.ok:return v
+	var v=estimate(p,shop,item,quantity);if not v.ok:return v
 	seq+=1;who=p;pending={"seq":seq,"snapshot":p.duplicate(true),"shop":shop,"item":item,"cfg":config(),"v":v}
-	return {"ok":true,"ticket":seq,"message":"%s ×1：原表 %d，按本机 ÷%d 向上取整，支付 %d 银。"%[guide.items[item].name,v.raw,v.divisor,v.price]}
+	return {"ok":true,"ticket":seq,"message":"%s ×%d：原单价 %d，按本机 ÷%d 向上取整，每份 %d 银，合计 %d 银。"%[guide.items[item].name,v.quantity,v.raw,v.divisor,v.price,v.total]}
 func commit(p:Dictionary,ticket:int,site:Callable,writer:Callable)->Dictionary:
 	if not is_same(who,p) or pending.get("seq")!=ticket:return no("这笔报价失效。")
 	var q=pending;cancel()
 	if not writer.is_valid() or not site.is_valid() or not site.call() or p!=q.snapshot or config()!=q.cfg or not guide.current(true):return no("柜台、人物、费用或本地资料已变，无扣款。")
-	var v=estimate(p,q.shop,q.item);if not v.ok or v!=q.v:return no("物品或价格变化，没有付款。")
+	var v=estimate(p,q.shop,q.item,q.v.quantity);if not v.ok or v!=q.v:return no("物品或价格变化，没有付款。")
 	var c=p.duplicate(true);var l=ledger(c).duplicate(true);var s=guide.sellers[q.shop];var key=q.shop+"/"+q.item;var prev=l.by_stock.get(key,[0,0])
-	c.gold=int(p.gold)-int(v.price);c.inventory[q.item]=int(c.inventory.get(q.item,0))+1
-	l.n=int(l.n)+1;l.paid=int(l.paid)+int(v.price);l.by_stock[key]=[int(prev[0])+1,int(prev[1])+int(v.price)]
-	l.last={"seq":l.n,"domain":s.domain,"physical":guide.towns[s.domain].physical,"shop":q.shop,"item":q.item,"raw":v.raw,"divisor":v.divisor,"price":v.price,"before":int(p.gold),"after":c.gold};c[KEY]=l
+	c.gold=int(p.gold)-int(v.total);c.inventory[q.item]=int(c.inventory.get(q.item,0))+int(v.quantity)
+	l.n=int(l.n)+int(v.quantity);l.paid=int(l.paid)+int(v.total);l.by_stock[key]=[int(prev[0])+int(v.quantity),int(prev[1])+int(v.total)]
+	l.last={"seq":l.n,"domain":s.domain,"physical":guide.towns[s.domain].physical,"shop":q.shop,"item":q.item,"raw":v.raw,"divisor":v.divisor,"price":v.price,"before":int(p.gold),"after":c.gold}
+	if int(v.quantity)>1:l.last.qty=v.quantity
+	c[KEY]=l
 	if ledger(c).is_empty():return no("收据核对失败，没有扣钱。")
 	var out=writer.call(c.duplicate(true));if not out is Dictionary or not out.get("ok",false):return no("写档失败，银和原料保留。")
-	p.clear();p.merge(c,true);return {"ok":true,"message":"已付 %d 银，%s ×1 放入人物背包。"%[v.price,guide.items[q.item].name]}
+	p.clear();p.merge(c,true);return {"ok":true,"message":"已付 %d 银，%s ×%d 放入人物背包。"%[v.total,guide.items[q.item].name,v.quantity]}

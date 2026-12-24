@@ -3,6 +3,7 @@ extends RefCounted
 const Reader=preload("res://world/source_reader.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const SPECS={"1":["Shop0","杂货商","NPCIco_GroceryIco","可购买各种杂货","杂货店老板",16,"grocery"],"2":["Shop1","武器商","NPCIco_WeaponIco","可购买武器","武器店老板",56,"weapon"],"3":["Shop2","服装商","NPCIco_DressIco","可购买服装","服装店老板",24,"robe"],"5":["Shop4","防具商","NPCIco_DefendIco","可购买防具","防具店老板",16,"armor"],"4":["Shop3","饰品商","NPCIco_JewelryIco","可购买饰品","饰品店老板",17,"jewelry"]}
+const RACK_2910=["1000000","1000010","1000020","1001000","1001010","1001020","2010014"]
 const SOCKET_ROUTES={"8298":["宝石镶嵌","宝石工匠","镶嵌"],"1668":["装备灵气","同类品质装备","灵宝仙"],"1688":["装备开洞","血脂石","玲珑巧手仙"]}
 const ARTISANS={
 	"8298":["鲁广智","宝石工匠","material1600","宝石工匠","gem_worker","宝石镶嵌／替换／融合"],
@@ -132,6 +133,18 @@ func load_facts(base:String)->void:
 			ids[sku]=true
 		if not ok:issues[id]="货物行为空、重复或不是物品号";continue
 		records[id]={"id":id,"nickname":nick.nickname,"domain":DOMAIN,"physical":physical,"cell":pos,"role":sp[4],"shop":sp[0],"kind":sp[6],"stock_count":count_,"quest":WITNESS[id][0],"label":sp[1]}
+	# MapDestination is the navigation landing, MapFlagNPC the nearby map-icon anchor. Do not
+	# invent a quest/model coordinate or silently turn five other map skins into 1000.
+	var rid="2910";var nr=_one(n,"sect",rid);var nf=_one(flags,"sect",rid);var r_sh=_one(shops,"id",rid);var nav=_one(destinations,"sect","装备修理")
+	var nc=_cell(str(nav.get("pos","")));var fc=_cell(str(nf.get("pos","")));var r_note=str(nav.get("mark",""))
+	var exact=r_sh.get("sect")=="Shop5" and nshops.get("Shop5",0)==1 and r_sh.get("type")=="1" and r_sh.get("name")=="锻造区修理" and r_sh.get("itemamount")=="7"
+	for i in RACK_2910.size():
+		exact=exact and r_sh.get("item"+str(i))==RACK_2910[i]
+	for key in r_sh:
+		if str(key).begins_with("item") and key!="itemamount" and key not in ["item0","item1","item2","item3","item4","item5","item6"]:exact=false
+	if exact and nr.get("nickname")=="鲁师傅" and nf.get("mapid")==DOMAIN and nf.get("ani")=="material1600" and nf.get("tips")=="可进行装备修理" and nav.get("mapid")==DOMAIN and nav.get("type")=="25" and nav.get("npcid")==rid and r_note.contains("修理耐久降低的装备") and nc.size()==2 and fc.size()==2 and maxi(absi(nc[0]-fc[0]),absi(nc[1]-fc[1]))<=12:
+		records[rid]={"id":rid,"nickname":nr.nickname,"domain":DOMAIN,"physical":physical,"cell":nc,"map_pin":fc,"role":"锻造区修理","shop":"Shop5","kind":"forge_depot","stock_count":7,"quest":"","label":"买药／普通修理"}
+	else:issues[rid]="鲁师傅的原导航、地图图标、七个货位或原名未相符。"
 	# Not a shop. The native action is an attested quest destination, read as data only.
 	var tag="10800";var m=_one(n,"sect",tag);var mf=_one(flags,"sect",tag);var cell=_cell(str(mf.get("pos","")))
 	if m.get("nickname","")=="补天仙" and mf.get("mapid","")==DOMAIN and mf.get("ani","")=="NPCIco_RepairIco" and mf.get("tips","")=="可进行特殊修理" and cell.size()==2:
@@ -162,8 +175,8 @@ func load_facts(base:String)->void:
 func current(deep:=false,kind:String="shop")->bool:
 	var needed=TABLES.duplicate()
 	if kind in SERVICE_KINDS:needed.erase("shop.dat") # no sale; never require or invent matching merchandise
-	if kind=="gem_worker":needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
-	if kind in ["nimbus_smith","weapon_holes","gem_worker"]:needed.append("MapDestination.ini")
+	if kind in ["gem_worker","forge_depot"]:needed.erase("Questinfo.dat") # NpcID, MapFlagNPC and MapDestination; never borrow another NPC's quest.
+	if kind in ["nimbus_smith","weapon_holes","gem_worker","forge_depot"]:needed.append("MapDestination.ini")
 	for key in needed:
 		if not clocks.has(key):return false
 	var now=Reader.new();now.open(root)

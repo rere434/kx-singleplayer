@@ -39,9 +39,11 @@ func context(p:Dictionary)->Dictionary:
 	if not q.ok:return q
 	if q.exists and q.record.item_sha!=token.signature:return no("已付天仙令来源不同，保留原档。")
 	return {"ok":true,"rank":actual,"target":target,"state":q,"hero_level":int(p.get("level",0)),"yuan_level":int(p.get(Yuan.KEY,{}).get("level",0)),"local_allowed":cfg.allow_local,"roster_ready":verified_rosters.has("practice")}
-func buy(p:Dictionary)->Dictionary:
+func buy(p:Dictionary,selected_mode:String="")->Dictionary:
 	if not current() or not cfg.allow_local or not verified_rosters.has("practice"):return no("未实际核六种本机替代身体；不在此页收费。")
-	return token.buy(p,str(cfg.payment_mode))
+	var mode=selected_mode if selected_mode!="" else str(cfg.payment_mode)
+	if not Rec.permits(cfg,mode):return no("须明确选择真实原商城或官网师门兑换渠道。")
+	return token.buy(p,mode)
 func use_token(p:Dictionary)->Dictionary:
 	var c=context(p)
 	if not c.ok or not c.state.exists or c.state.record.phase!="token" or not cfg.allow_local or not verified_rosters.has("practice") or not token.current(true):return no("须真实已购此天仙令、可运行本机九战、相同来源及开放规则。")

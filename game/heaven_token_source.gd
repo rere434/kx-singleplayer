@@ -1,6 +1,7 @@
 extends RefCounted
 ## Exact original Spirit Mall root/category and item columns. Source price
-## is uEmoneyPrice=980, unContributionPrice=0 (no proven contribution rate).
+## Original catalog uEmoneyPrice=980, unContributionPrice=0. Independent
+## official talisman507.shtml NPC exchange explicitly requires 200 contribution.
 ## Unknown original uIDAction is never executed; only the local consumer.
 const Rec=preload("res://game/heaven_ascension_record.gd")
 const Rank=preload("res://game/ascension_authority.gd")
@@ -73,15 +74,15 @@ func eligibility(p:Dictionary,policy:Dictionary)->Dictionary:
 func preview(p:Dictionary,mode:String,deep:bool=false)->Dictionary:
 	var policy=Rec.settings();var e=eligibility(p,policy)
 	if not e.ok:return e
-	if Rec.KEY in p or policy.payment_mode!=mode or Rec.amount(p)<0 or Rec.amount(p)>=999999:return no("已有独立天仙令或选择了其它明确交易渠道。")
+	if Rec.KEY in p or not Rec.permits(policy,mode) or Rec.amount(p)<0 or Rec.amount(p)>=999999:return no("已有独立天仙令或选择了其它明确交易渠道。")
 	if not current(deep):return no("原天仙令目录/真实字段已变化；不扣费。")
-	var l=Rec.payment_ledger(p,mode);var price=Rec.price_for(policy)
-	if l.is_empty() or int(l.earned)-int(l.spent)<price:return no("未真实赚够%d%s。"%[price,"灵石" if mode=="source_spirit" else "本机贡献（非原价）"])
+	var l=Rec.payment_ledger(p,mode);var price=Rec.price_for(policy,mode)
+	if l.is_empty() or int(l.earned)-int(l.spent)<price:return no("未真实赚够%d%s。"%[price,Rec.payment_label(mode)])
 	return e
 func buy(p:Dictionary,mode:String,t:int=-1)->Dictionary:
 	var e=preview(p,mode,true)
 	if not e.ok:return e
-	var q=Rec.buy_candidate(p,e.owner,e.target.sha,signature,e.policy,Rest.now() if t<0 else t)
+	var q=Rec.buy_candidate(p,e.owner,e.target.sha,signature,e.policy,Rest.now() if t<0 else t,mode)
 	if not q.ok:return q
 	var st=Rec.status(q.profile,e.rank,e.owner,e.target.sha)
 	return q if st.ok and st.exists and st.record.phase=="token" else no("实际已付款天仙令候选流水未通过；未扣。")

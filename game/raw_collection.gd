@@ -4,6 +4,7 @@ extends RefCounted
 const Role=preload("res://game/role_creation.gd")
 const Reader=preload("res://world/source_reader.gd")
 const Db=preload("res://runtime/content_db.gd")
+const Refine=preload("res://game/mineral_refining.gd")
 const Production=preload("res://game/production_tools.gd")
 const KEY="singleplayer_raw_collection"
 const CFG="res://rules/raw_collection.json"
@@ -240,6 +241,8 @@ func process_cargo(p:Dictionary,now:int)->Dictionary:
 		var id=raw[k].product;var total=int(n.inventory.get(id,0))+int(st.cargo[k])
 		if total>CAP:return no("该成品背包计数超限，原料保留。")
 		n.inventory[id]=total
+	var refined=Refine.record(p,n,st.cargo,source)
+	if not refined.ok:return no(refined.get("message","提纯原矿账未核，原料保留。"))
 	st.cargo={};st.last=now;n[KEY]=st
 	return {"ok":true,"profile":n,"message":"加工完成：实际原品质1物料已写入背包，车载清空。"}
 func exchange(p:Dictionary,now:int)->Dictionary:

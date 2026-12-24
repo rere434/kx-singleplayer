@@ -13,6 +13,7 @@ var wild_capture
 var foe_proof
 var camera_replay
 var art_root:=""
+var source_item_key=false
 var source_summon_hotkey:=false
 var source_protect_hotkey:=false
 var source_weapon_hotkey:=false
@@ -112,7 +113,7 @@ func setup(root_path:String)->void:
 	var shortcut_file=preload("res://runtime/local_path.gd").file(root_path,"ini/HotKeySetting.ini")
 	var keys=FileAccess.open(shortcut_file,FileAccess.READ) if shortcut_file!="" else null
 	if keys!=null and keys.get_length()<=65536:
-		var text=keys.get_buffer(keys.get_length()).get_string_from_ascii();source_summon_hotkey=summon_default_key(text);source_protect_hotkey=preload("res://game/active_protect.gd").source_key(text)=="ALT,T";source_weapon_hotkey=preload("res://game/weapon_exchange.gd").key(text)=="ALT,X";source_swap_hotkey=preload("res://game/frontback.gd").key(text)=="ALT,S"
+		var text=keys.get_buffer(keys.get_length()).get_string_from_ascii();source_item_key=preload("res://game/grave_potions.gd").hotkey(text);source_summon_hotkey=summon_default_key(text);source_protect_hotkey=preload("res://game/active_protect.gd").source_key(text)=="ALT,T";source_weapon_hotkey=preload("res://game/weapon_exchange.gd").key(text)=="ALT,X";source_swap_hotkey=preload("res://game/frontback.gd").key(text)=="ALT,S"
 	name="BattleHUD";art_root=root_path;command_art.setup(root_path);mouse_filter=Control.MOUSE_FILTER_IGNORE;z_index=20;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board=Control.new();board.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(board)
 	sidebar=Control.new();sidebar.mouse_filter=Control.MOUSE_FILTER_IGNORE;board.add_child(sidebar)
@@ -203,7 +204,8 @@ func open_mode(next:String):
 
 		row.add_child(tag(("替换主将　Alt+C" if source_summon_hotkey else "替换主将") if usable else "当前不可召唤",13,PALE))
 		if is_instance_valid(medicine) and medicine.authorized():
-			var item_cmd=menu_button("道具　·　随身药囊",medicine.open,"复核持有数量并选择药品；取消不扣药");item_cmd.name="MedicineCommand"
+			var item_row=HBoxContainer.new();menu.add_child(item_row)
+			var item_cmd=button(item_row,"道具　·　随身药囊",medicine.open,"prop","复核持有数、目标与药效；取消不扣药"+("（Alt+E）" if source_item_key else ""));item_cmd.name="MedicineCommand";item_cmd.custom_minimum_size=Vector2(76,27)
 		else:menu_button("道具　·　不可用",func():pass,"无原资料、无奖演武、练习等模式不会动真实背包。",true)
 		if art_root!="":menu_button("本场敌情 · 来源",open_enemy_facts,"区分原物种、实例键、单机招式与本场数值；不会推进回合")
 		if art_root!="":menu_button("回看原场镜头",open_camera_replay,"只重放原摄像和战场，不推进战斗")
@@ -307,6 +309,8 @@ func _unhandled_key_input(e:InputEvent):
 		get_viewport().set_input_as_handled();return
 	if source_weapon_hotkey and can_weapon() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_X or e.physical_keycode==KEY_X):
 		choose.emit("change_weapon");get_viewport().set_input_as_handled();return
+	if source_item_key and is_instance_valid(medicine) and medicine._active() and not medicine.window.visible and modes in ["order","assist","list","aim"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_E or e.physical_keycode==KEY_E):
+		medicine.open();get_viewport().set_input_as_handled();return
 	if source_swap_hotkey and can_switch() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_S or e.physical_keycode==KEY_S):
 		choose.emit("switch_pos");get_viewport().set_input_as_handled();return
 	if source_protect_hotkey and can_protect() and modes in ["order","assist","aim","list"] and e is InputEventKey and e.pressed and not e.echo and e.alt_pressed and not e.ctrl_pressed and not e.shift_pressed and not e.meta_pressed and (e.keycode==KEY_T or (e.keycode==0 and e.physical_keycode==KEY_T)):

@@ -1,1 +1,1 @@
-{"schema":"kx.food-market/1","enabled":true,"allow_procurement_trip":true,"price_divisor":1}
+{"schema":"kx.food-market/1","enabled":true,"allow_procurement_trip":true,"price_divisor":1,"max_batch":99}

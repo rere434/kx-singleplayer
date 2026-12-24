@@ -17,6 +17,7 @@ var attached_root=""
 var has_source=false
 var window:AcceptDialog
 var rows:OptionButton
+var grave_candidates:OptionButton
 var pet_targets:OptionButton
 var items_view:Label
 var detail:Label
@@ -36,6 +37,7 @@ func setup(h,ui)->void:
 	items_view=Label.new();items_view.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(items_view)
 	rows=OptionButton.new();rows.name="MedicineChoices";v.add_child(rows);rows.item_selected.connect(func(_i):render())
 	pet_targets=OptionButton.new();pet_targets.name="SleepDraughtTargets";v.add_child(pet_targets);pet_targets.visible=false;pet_targets.item_selected.connect(func(_i):render())
+	grave_candidates=OptionButton.new();grave_candidates.name="RealFallenCharacters";v.add_child(grave_candidates);grave_candidates.visible=false;grave_candidates.item_selected.connect(func(_i):render())
 	detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(detail)
 	use_btn=Button.new();use_btn.name="UseMedicine";use_btn.text="确认：本回合自用一件";v.add_child(use_btn);use_btn.pressed.connect(use)
 	kit_btn=Button.new();kit_btn.name="ClaimMedicineKit";kit_btn.text="领取单机首胜药囊";v.add_child(kit_btn);kit_btn.pressed.connect(claim)
@@ -59,6 +61,11 @@ func open()->void:
 		for id in Resist.ids():
 			if resistance.n(host.profile.inventory.get(id,0),1,999999):resistance_ready=resistance.load_source(attached_root);break
 	key=logic.turn_key(host.sim)
+	grave_candidates.clear();grave_candidates.add_item("当前人物 · 自用");grave_candidates.set_item_metadata(0,host.sim.actor);grave_candidates.select(0)
+	for sid in ["hero1","hero2"]:
+		var v=Grocery.Graves.subject(host.sim,"grave:"+sid)
+		if not v.is_empty():
+			grave_candidates.add_item("墓中："+str(v.name));grave_candidates.set_item_metadata(grave_candidates.item_count-1,"grave:"+sid)
 	pet_targets.clear()
 	if resistance_ready:
 		for target in resistance.target_slots(host.profile,host.sim):
@@ -78,11 +85,14 @@ func open()->void:
 func _selected()->String:return str(rows.get_item_metadata(rows.selected)) if rows.selected>=0 and rows.selected<rows.item_count else ""
 func _target()->String:
 	if provider(_selected())==resistance:return str(pet_targets.get_item_metadata(pet_targets.selected)) if pet_targets.selected>=0 and pet_targets.selected<pet_targets.item_count else ""
+	if provider(_selected())==grocery and _selected() in Grocery.Graves.IDS and grave_candidates.selected>=0:return str(grave_candidates.get_item_metadata(grave_candidates.selected))
 	return str(host.sim.actor)
 func render()->void:
 	var service=provider(_selected())
+	grave_candidates.visible=service==grocery and _selected() in Grocery.Graves.IDS and grave_candidates.item_count>1
 	pet_targets.visible=service==resistance
 	use_btn.text="确认：本回合给所选幻兽一枚" if service==resistance else "确认：本回合自用一件"
+	if _target().begins_with("grave:"):use_btn.text="确认：本回合用一瓶救起所选人物／元婴"
 	var ready=authorized() and service.available(attached_root,true)
 	var p:Dictionary=host.profile if is_instance_valid(host) else {}
 	if not logic._valid(p):
@@ -96,6 +106,7 @@ func render()->void:
 	use_btn.disabled=not checked.ok or not _active()
 	if not ready:detail.text=service.why if service.why!="" else "原资料不可验证，不能使用。"
 	elif host.sim.result!="":detail.text="斗法已结束，只能核对首胜药囊。"
+	elif checked.ok and checked.get("grave",false):detail.text="倒地的%s：0 → %d 生命。消耗一瓶%s和本次行动；复起量按本机配置，最多恢复至原上限。不影响其他身体。"%[checked.who,checked.to,checked.name]
 	elif checked.ok and service==resistance and checked.group==Resist.ICE:detail.text="给 %s：抗冰冻 +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮。人物消耗一次行动；只在原真实冰冻命中后抵抗，不清除已冻结或阻止阳炎伤害。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok and service==resistance and checked.group==Resist.POISON:detail.text="给 %s：抗毒 +%d点（本机抵抗新毒状态+%d%%），本轮余下及接下来%d整轮。消耗人物一次行动；不免初始伤害、不清旧毒，不适用于普通持续伤害。"%[checked.who.name,checked.amount,checked.pct,checked.rounds]
 	elif checked.ok and service==resistance:detail.text="给 %s：%s +%d点（本机抵抗+%d%%），本轮余下及接下来%d整轮有效。消耗当前人物一次行动。不能解除已中的控制，不带出战场。"%[checked.who.name,checked.label,checked.amount,checked.pct,checked.rounds]
