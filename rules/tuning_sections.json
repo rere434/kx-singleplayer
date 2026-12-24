@@ -434,6 +434,7 @@
       "fields": {
         "enabled": {"type":"bool","label":"启用低阶装备追加","source":"本机开关；不删除已标记个体。"},
         "pack_silver": {"type":"int","min":1,"max":1000000,"label":"+1补天石礼包采购银价","source":"本机补给价，不换算原灵石。"},
+        "grade8_points_override": {"type":"int","min":0,"max":144000,"label":"+8石进度覆盖（0从原累计栏取值）","source":"原5670表+8累计9000；把同级石视为累计进度是本机解释。非零值显式替换，不改变普通灵石原标价5400。"},
         "points_per_stone": {"type":"int","min":1,"max":20,"label":"每枚+1石追加进度","source":"原截图+0到+1为20点；本机默认给20点，每次确定推进。"},
         "max_rank": {"type":"int","min":1,"max":12,"label":"普通新追加上限","source":"本机原普通追加至+12，下降上限不移除已有个体。"},
         "donor_enabled": {"type":"bool","label":"启用同类装备副件普通追加","source":"原提示281317:副件全部追加经验转入主件。"},

@@ -27,7 +27,7 @@ static func config()->Dictionary:
 					if not a[k].has(rank):return {}
 					a[k][rank]=patch[k][rank]
 			else:a[k]=patch[k]
-	if not a.get("enabled") is bool or not a.get("donor_enabled") is bool or not a.get("donor_allow_top_quality") is bool or not a.get("donor_historical_rank_limit") is bool or not State.number(a.get("donor_silver"),0,1000000) or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("max_rank"),1,State.NORMAL_MAX) or not a.get("tier_prices") is Dictionary or a.tier_prices.size()!=10:return {}
+	if not a.get("enabled") is bool or not a.get("donor_enabled") is bool or not a.get("donor_allow_top_quality") is bool or not a.get("donor_historical_rank_limit") is bool or not State.number(a.get("donor_silver"),0,1000000) or not State.number(a.get("pack_silver"),1,1000000) or not State.number(a.get("points_per_stone"),1,20) or not State.number(a.get("grade8_points_override"),0,144000) or not State.number(a.get("max_rank"),1,State.NORMAL_MAX) or not a.get("tier_prices") is Dictionary or a.tier_prices.size()!=10:return {}
 	for rank in range(2,12):
 		if not State.number(a.tier_prices.get(str(rank)),1,1000000):return {}
 	return a
@@ -41,7 +41,10 @@ func cancel():
 func price(rank:int)->int:
 	return int(policy.get("pack_silver",0)) if rank==1 else int(policy.get("tier_prices",{}).get(str(rank),0))
 func stone_points(rank:int)->int:
-	return int(policy.get("points_per_stone",0)) if rank==1 else int(facts.material_tiers.get(str(rank),{}).get("points",0))
+	return points_for(policy,facts,rank)
+static func points_for(cfg:Dictionary,source,rank:int)->int:
+	if rank==8 and source!=null and source.material_tiers.has("8") and int(cfg.get("grade8_points_override",0))>0:return int(cfg.grade8_points_override)
+	return int(cfg.get("points_per_stone",0)) if rank==1 else int(source.material_tiers.get(str(rank),{}).get("points",0))
 func preview(p:Dictionary,op:String,id:String="",material_rank:int=1,donor_id:String="")->Dictionary:
 	if not facts.current() or policy.is_empty() or policy!=config() or not policy.enabled:return no("原追加表或本机策略未就绪。","source")
 	if Role.get_role(p).is_empty() or not State.number(p.get("gold"),0,1000000000) or not State.number(p.get("level"),1,100000):return no("需要正式有效人物。","profile")

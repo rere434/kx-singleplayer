@@ -2,6 +2,7 @@
   "enabled": true,
   "pack_silver": 44,
   "points_per_stone": 20,
+  "grade8_points_override": 0,
   "max_rank": 12,
   "tier_prices": {
     "2": 120,

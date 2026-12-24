@@ -193,7 +193,7 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		elif id==Potion.LARGE_ID and potion.signature!="":r.route="potion"
 		elif blessing.rows.has(id) and blessing.rows[id].price==r.price:r.route="blessing"
 		elif id=="8003070" and r.price==54 and r.stack==99 and refine!=null:r.route="refine"
-		elif id==State.PACK and addition!=null and addition.materials.has(id) and proof_batch.addition_current(addition) and Add.config().get("enabled",false):r.route="addition"
+		elif id in [State.PACK,State.pack_id(8)] and addition_grade(r)>0 and addition!=null and addition.materials.has(id) and proof_batch.addition_current(addition) and Add.config().get("enabled",false):r.route="addition"
 		elif id=="8003013" and quality!=null and not quality.edges.is_empty() and proof_batch.quality_current(quality) and Quality.read_policy().get("enabled",false):r.route="quality"
 		elif socket_ready and not socket.facts.materials.get(id,{}).is_empty():
 			# Only real materials need a consumer check. Existing material_current
@@ -206,6 +206,16 @@ func prepare(path:String,consumers:bool=true,book=null)->bool:
 		if r.route!="":r.reason=""
 	why="原商城目录已核；可用原商品仅开放已有真实消费者者。"
 	return true
+# Only the two reviewed grades have an earned-spirit route. Grade 8's
+# itemrow and consumer proof must both match; do not grant generic +1 stock.
+func addition_grade(row:Dictionary)->int:
+	var id=str(row.get("id",""));var tier=State.pack_rank(id)
+	if tier==1:return 1
+	if tier!=8 or row.get("price")!=5400 or row.get("szName")!="+8补天石礼包" or row.get("strDesc")!="使用后获得+8补天石。" or row.get("unMonopoly")!="96":return 0
+	var stock=row.get("list",[])
+	if not stock is Array or stock.size()!=1 or stock[0].get("cat")!="501" or stock[0].get("flags")!=16:return 0
+	var tier8=addition.material_tiers.get("8",{}) if addition!=null else {}
+	return 8 if tier8.get("pack")==id and tier8.get("points")==9000 else 0
 func resolve_source(rel:String)->String:
 	var db=DB.new();db.root_path=reader.root
 	return db._safe_file(Array(rel.split("/")))
@@ -301,8 +311,9 @@ func inventory_candidate(p:Dictionary,id:String,deep:bool=false)->Dictionary:
 			if not State.valid_socket_material(c,a) or not socket.facts.current(deep) or not socket.facts.material_current(id,deep) or socket.policy!=Socket.settings() or not socket.policy.enabled:return no("实物材料链不一致或已禁用。")
 			var sup=State.socket_supply(a).duplicate(true);State.supply_set(sup,id,int(qty)+1);a[State.SUPPLY]=sup;c[State.KEY]=a
 		"addition":
-			if addition==null or not addition.current(deep) or not Add.config().get("enabled",false) or not State.valid_material(c,a):return no("原追加材料链不一致。")
-			a.packs+=1;c[State.KEY]=a
+			var grade=addition_grade(r)
+			if grade<1 or addition==null or not addition.tier_current(grade,deep) or not Add.config().get("enabled",false) or not State.valid_material(c,a):return no("原追加分级实物来源、用途或库存不一致。")
+			State.material_set(a,"packs",grade,int(qty)+1);c[State.KEY]=a
 		"quality":
 			if quality==null or not quality.current(deep) or not Quality.read_policy().get("enabled",false):return no("原品质材料链不成立。")
 		"refine":
