@@ -228,6 +228,10 @@ static func check_transfer(p:Dictionary,src:String,dest:String,path:String,cache
 	var issue=State.move_issue(p,src,dest)
 	if issue!="" or State.record(p,src).is_empty():return issue
 	var piece=State.record(p,src)
+	if piece.has("soul_offer"):return "尚有已付费附灵待选择；先确认保留或新属性，不吞个体。"
+	if piece.has("soul"):
+		var spirit=source_for(path,"res://game/equipment_attach_source.gd",cache)
+		if spirit==null or not spirit.current(true) or not spirit.piece_ok(piece.soul) or src.left(3)!=dest.left(3):return "原附灵材料来源或既得本机结果未核，不能迁移。"
 	if piece.has("dragon"):
 		var soul=source_for(path,"res://game/equipment_dragon_source.gd",cache)
 		if soul==null or not soul.current(true) or not soul.piece_ok(piece.dragon) or src.left(3)!=dest.left(3):return "原龙魂标记或目标同类未核，不迁移。"

@@ -159,6 +159,8 @@ func start(profile:Dictionary,seed_value:int=1,opening_armor_pct:int=0,apply_ope
 			h+=int(refine.hp);mp+=int(refine.mp);a+=int(refine.atk);d+=int(refine.def);s+=int(refine.spd)
 			dragon_fx=preload("res://game/equipment_dragon_smith.gd").active_bonus(profile,book)
 			h+=int(dragon_fx.hp);mp+=int(dragon_fx.mp);a+=int(dragon_fx.atk);d+=int(dragon_fx.def);s+=int(dragon_fx.spd)
+			var attach=preload("res://game/equipment_attach_smith.gd").active_bonus(profile,book)
+			h+=int(attach.hp);mp+=int(attach.mp);a+=int(attach.atk);d+=int(attach.def);s+=int(attach.spd)
 			office_bonus=book.pet_offices.bonuses(profile,mp,h,s)
 			mp+=int(office_bonus.mp);h+=int(office_bonus.hp);s+=int(office_bonus.spd);a+=int(office_bonus.atk);d+=int(office_bonus.def)
 			office_xp_receipt=book.pet_offices.reward_receipt(office_bonus,battle_id)

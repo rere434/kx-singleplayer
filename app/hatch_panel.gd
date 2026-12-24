@@ -134,14 +134,14 @@ func _input(event):
 	if details_view.visible:toggle_details();get_viewport().set_input_as_handled()
 	elif not quote_data.is_empty():cancel();get_viewport().set_input_as_handled()
 func status_text(r:Dictionary)->String:
-	return {"ready":"可购","not_allowed":"未授权","pending_model":"待核原模","mapped":"待核原模","unsupported_skill":"技能缺口","missing_model":"缺模型","missing_monster_link":"缺怪物键","unmapped":"无物种桥","conflict":"冲突","incomplete_model":"原动作不足"}.get(r.get("state",""),"未核")
+	return {"held_native":"持蛋孵化","ready":"可购","not_allowed":"未授权","pending_model":"待核原模","mapped":"待核原模","unsupported_skill":"技能缺口","missing_model":"缺模型","missing_monster_link":"缺怪物键","unmapped":"无物种桥","conflict":"冲突","incomplete_model":"原动作不足"}.get(r.get("state",""),"未核")
 func setup(p:Dictionary,root:String,births,writer:Callable,lookup:Callable,shared_index=null):
 	build();quote_data={};face_lookup=lookup;face.texture=null;loaded=true;search.clear();choice_key="";chosen={}
 	details_view.hide();body_view.show();details_btn.text="资料详情"
 	service.setup(root,p,births,writer,Callable(),shared_index,true)
 	if service.index!=null and not service.panel_loading:
 		service.index.verify_purchase_candidates();scan_seen=service.index.pool.checked.size()
-		var current=service.index.detail(service.selected)
+		var current=service.choice_detail(service.selected)
 		if not current.is_empty():chosen=current;choice_key=current.egg
 	fill_species();update_choice();refresh()
 func fill_species():
@@ -149,10 +149,14 @@ func fill_species():
 	species_picker.clear()
 	if not loaded or service.index==null or service.panel_loading or service.error!="":return
 	var selected_i=-1;var raw=search.text.strip_edges().to_lower()
-	var all_rows=service.index.list_rows()
+	var all_rows=[] if service.native_only else service.index.list_rows()
 	# Display only reorders the actual catalog: three ready candidates are immediately reachable,
 	# every other entry remains searchable and no synthetic category is introduced.
-	var rows=all_rows.filter(func(r):return r.state=="ready")+all_rows.filter(func(r):return r.state!="ready")
+	var rows=service.owned_rows()+all_rows.filter(func(r):return r.state=="ready")+all_rows.filter(func(r):return r.state!="ready")
+	var j=service.job()
+	if j.has("held"):
+		var hold=service.choice_detail(str(j.pet.type_id))
+		if not hold.is_empty() and not rows.any(func(r):return r.egg==hold.egg):rows.push_front(hold)
 	for r in rows:
 		if not raw.is_empty() and not (r.name+" "+r.egg+" "+r.type_id).to_lower().contains(raw):continue
 		var label_=status_text(r)
@@ -161,14 +165,14 @@ func fill_species():
 		if r.egg==choice_key:selected_i=i
 	if selected_i>=0:species_picker.select(selected_i)
 	var sum=service.index.summary();var a=sum.states
-	summary_hint.text="%d种可购 / %d名录"%[int(a.get("ready",0)),int(sum.unique_egg_ids)]
-	counts.text="名录%d · 同ID桥%d · 无桥%d · 缺原模%d / 无怪物键%d · 待动作%d · 已核可购%d · 技能缺口%d · 未授权%d
+	summary_hint.text="独立持蛋 · 普通源不足" if service.native_only else "%d种可购 / %d名录"%[int(a.get("ready",0)),int(sum.unique_egg_ids)]
+	counts.text=("独立持蛋可孵化；普通银两购蛋源表未齐。\n" if service.native_only else "")+"名录%d · 同ID桥%d · 无桥%d · 缺原模%d / 无怪物键%d · 待动作%d · 已核可购%d · 技能缺口%d · 未授权%d
 %s"%[sum.unique_egg_ids,sum.mapped,int(a.get("unmapped",0)),int(a.get("missing_model",0)),int(a.get("missing_monster_link",0)),int(a.get("pending_model",0)),int(a.get("ready",0)),int(a.get("unsupported_skill",0)),int(a.get("not_allowed",0)),"自动核实准入（本机）" if service.index.auto_verified else "名单限制（本机）"]
 func choose_index(i:int):
 	if service.panel_loading or i<0 or i>=species_picker.item_count:return
 	if not service.job().is_empty():feedback.text="当前蛋未领取，先完成这一枚。";fill_species();return
 	var r:Dictionary=species_picker.get_item_metadata(i);choice_key=r.egg;quote_data={};service.panel_default=false
-	if r.bridge:service.select_species(str(r.type_id),true);chosen=service.index.detail(r.type_id)
+	if r.bridge:service.select_species(str(r.type_id),true);chosen=service.choice_detail(r.type_id)
 	else:
 		service.evidence={};service.selected="";service.selection_reason=r.reason;chosen=r.duplicate(true)
 	fill_species();update_choice();refresh()
@@ -181,7 +185,7 @@ func rescan():
 func scan_finished():
 	if service.index!=null and service.error=="":
 		service.index.verify_purchase_candidates();scan_seen=service.index.pool.checked.size()
-		chosen=service.index.detail(service.selected);choice_key=str(chosen.get("egg",""))
+		chosen=service.choice_detail(service.selected);choice_key=str(chosen.get("egg",""))
 	else:
 		chosen={};choice_key=""
 	fill_species();update_choice();refresh()
@@ -191,12 +195,13 @@ func update_choice():
 		pet_name.text="请选择物种";pet_status.text="等待本机原件";source_label.text="没有可靠候选。";return
 	pet_name.text=str(chosen.name)
 	pet_status.text=status_text(chosen)+" · "+("神技须另行研习" if chosen.get("skill_mode")=="lesson" else ("原件已核" if chosen.get("state")=="ready" else "查看资料详情"))
+	if chosen.get("held_native",false):pet_status.text="持蛋孵化 · 原身未齐时仅储备"
 	pet_status.tooltip_text=str(chosen.get("reason",""))
 	pet_status.add_theme_color_override("font_color",Color("#52652c") if chosen.get("state")=="ready" else DIM)
 	if chosen.bridge and face_lookup.is_valid():face.texture=face_lookup.call({"type_id":chosen.type_id})
 	source_label.text="%s · 物品%s / 物种%s
 %s"%[chosen.name,chosen.egg,chosen.type_id if chosen.type_id!="" else "未知",chosen.reason]
-	if chosen.bridge:source_label.text+="
+	if chosen.bridge and not chosen.get("held_native",false):source_label.text+="
 原工坊等级%d；每分钟贡献%d。关联技能%s"%[chosen.workshop_level,chosen.contribution_per_min,chosen.skill]
 	if chosen.raw_silver!="" and chosen.raw_emoney!="":source_label.text+="\n原物品价字段 uPrice / uEmoneyPrice：%s / %s（不作为单机定价）"%[chosen.raw_silver,chosen.raw_emoney]
 	if chosen.get("skill_mode")=="lesson":source_label.text+="（出生不赠，须单独研习）"
@@ -212,7 +217,7 @@ func _process(dt:float):
 	if service.index!=null and scan_seen!=now_checked:
 		# If the user is waiting for the highlighted pet, react on its first completed
 		# slice, not on the timer. Background list repaints remain throttled.
-		var current=service.index.detail(service.selected)
+		var current=service.choice_detail(service.selected)
 		selected_passed=chosen.get("state","")=="pending_model" and current.get("state","")!="pending_model"
 	if elapsed>=1.0 or selected_passed:
 		elapsed=0.0
@@ -221,7 +226,7 @@ func _process(dt:float):
 			# Unmapped rows selected by the player deliberately remain selected.
 			if chosen.get("bridge",false) or service.panel_default:
 				service.refresh_panel_selection()
-				chosen=service.index.detail(service.selected)
+				chosen=service.choice_detail(service.selected)
 				choice_key=str(chosen.get("egg",""))
 			fill_species();update_choice()
 		refresh()
@@ -244,6 +249,7 @@ func refresh():
 	var config=service.cfg
 	balance.text="持有  %d 银两"%int(service.profile.get("gold",0))
 	var display_quote=quote_data if not quote_data.is_empty() else q
+	var held=chosen.get("held_native",false) or display_quote.get("payment","")=="held_egg"
 	var display_price=int(display_quote.get("price",config.get("price_silver",0)))
 	var display_seconds=int(display_quote.get("seconds",config.get("seconds",0)))
 	caption.text="%d 银两  ·  %d 秒"%[display_price,display_seconds] if not config.is_empty() else "本机购蛋规则不可用"
@@ -251,6 +257,13 @@ func refresh():
 		purchase_hint.text="将扣 %d 银两，等待 %d 秒。"%[int(quote_data.price),int(quote_data.seconds)]
 	elif q.ok:purchase_hint.text="本机价与时长 · 购蛋后开始计时"
 	else:purchase_hint.text="基准 · "+{"loading":"资料核对中","source":"本机物种或存档未核实","clock":"本机时钟异常","busy":"先领取当前蛋","config":"购蛋规则已关闭","allow":"当前物种不可购","gold":"银两不足"}.get(q.get("code",""),"当前不可购买")
+	if held:
+		caption.text="1 枚持蛋  ·  %d 秒"%display_seconds
+		purchase_hint.text="已持 %d 枚 · 不再扣银"%int(service.profile.get("inventory",{}).get(chosen.get("egg",""),0))
+		if not quote_data.is_empty():purchase_hint.text="确认消耗一枚；原身未齐时仅储备。"
+		buy_btn.text="核对孵化";confirm_btn.text="确认孵化";cancel_btn.text="取消孵化"
+	else:
+		buy_btn.text="核对购蛋";confirm_btn.text="确认购蛋";cancel_btn.text="取消购蛋"
 	purchase_hint.tooltip_text=str(q.message)
 	buy_btn.disabled=not q.ok or not quote_data.is_empty()
 	buy_btn.visible=quote_data.is_empty();confirm_btn.visible=not quote_data.is_empty();cancel_btn.visible=not quote_data.is_empty()
@@ -265,20 +278,23 @@ func refresh():
 	feedback.tooltip_text=feedback.text
 func preview_purchase():
 	var q=service.quote();if not q.ok:feedback.text=q.message;refresh();return
-	quote_data=q;feedback.text="确认后开始孵化；取消不会扣银。";refresh()
+	quote_data=q;feedback.text="确认后开始孵化；取消不消耗银两或实物蛋。";refresh()
 	# Focus cancel first, never make a repeated Enter on the price button confirm a purchase.
 	cancel_btn.grab_focus()
 func cancel():
-	quote_data={};feedback.text="已取消，未扣银。";refresh()
+	quote_data={};feedback.text="已取消，未扣银或消耗实物蛋。";refresh()
 	if not buy_btn.disabled:buy_btn.grab_focus()
 func buy():
 	if quote_data.is_empty():return
-	var r=service.buy(quote_data.price,quote_data.seconds,quote_data.species,quote_data.binding);feedback.text=r.message
+	var r=service.buy(quote_data.price,quote_data.seconds,quote_data.species,quote_data.binding,str(quote_data.get("payment","")),int(quote_data.get("count",-1)),int(quote_data.get("serial",-1)));feedback.text=r.message
 	quote_data={}
 	if service.panel_loading:chosen={}
-	elif chosen.get("bridge",false):chosen=service.index.detail(str(chosen.type_id))
+	elif chosen.get("bridge",false):chosen=service.choice_detail(str(chosen.type_id))
 	fill_species();update_choice()
 	refresh()
 func take():
 	var r=service.claim();feedback.text=r.message;refresh()
-	if r.ok:claimed.emit(r.pet_id)
+	if r.ok:
+		if chosen.get("held_native",false):
+			service.panel_default=true;service.refresh_panel_selection();chosen=service.choice_detail(service.selected);choice_key=str(chosen.get("egg",""));fill_species();update_choice();refresh()
+		claimed.emit(r.pet_id)

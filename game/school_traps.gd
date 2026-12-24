@@ -42,7 +42,10 @@ static func ice_resists(sim,e:Array,r:Dictionary,v:Dictionary)->bool:
 	if ResourceLoader.exists(path):
 		var helper=load(path)
 		if helper!=null and helper.get_script_method_list().any(func(m):return m.name=="resists_ice" and m.args.size()>=5):
-			return helper.resists_ice(sim,e,r.owner_body,v,L.ICE,Resist.school_pct(v))
+			var school=Resist.school_pct(v);var officer=Resist.office_pct(v)
+			var stop=helper.resists_ice(sim,e,r.owner_body,v,L.ICE,clampi(school+officer,0,100))
+			if stop and officer>0:Resist.school_mark(e[-1],school,0,clampi(school+officer+int(e[-1].get("ice_draught_pct",0)),0,100),officer)
+			return stop
 	return Resist.school_negative(sim,e,r.owner_body,v,L.ICE)
 static func harm(sim,e:Array,r:Dictionary,v:Dictionary,raw:int,phase:String)->int:
 	if v.hp<=0:return 0

@@ -21,6 +21,7 @@ var use_btn:Button
 var settle_btn:Button
 var target:OptionButton
 var catalogue:ItemList
+var catalog_selected=""
 var next_refresh=0
 func setup(hud,world,a):
 	name="ImmortalVesselHost";h=hud;w=world;app=a;clock=app.immortal_clock;source=app.source;slot=app.SLOT;who=Model.Rest.owner(app.profile)
@@ -67,14 +68,14 @@ func _layout():
 func _tab(value:String):
 	mode=value
 	for c in sect.get_children():sect.remove_child(c);c.queue_free()
-	timer_note=null;timer_btn=null;buy_btn=null;pot_btn=null;use_btn=null;settle_btn=null;target=null;catalogue=null;info=null
+	timer_note=null;timer_btn=null;buy_btn=null;pot_btn=null;use_btn=null;settle_btn=null;target=null;catalogue=null;info=null;catalog_selected=""
 	if value=="catalog":
 		catalogue=ItemList.new();sect.add_child(catalogue);h._bounds(catalogue,8,4,392,274)
 		catalogue.add_theme_font_size_override("font_size",14);catalogue.add_theme_color_override("font_color",Color("#713724"));catalogue.add_theme_stylebox_override("panel",h._style(Color("#fce1bb"),Color("#bd8865")))
 		for id in model.catalog:
-			var r=model.catalog[id];catalogue.add_item("%s · %d仙元%s"%[r.name,r.price," · 可换" if id==Model.LARGE else " · 待接"]);catalogue.set_item_metadata(catalogue.item_count-1,id)
+			var r=model.catalog[id];catalogue.add_item("%s · %d仙元%s"%[r.name,r.price," · 可换" if id==Model.LARGE else (" · 原包／需核验" if Model.PACKS.has(id) and model.pack_sig!="" else " · 待接")]);catalogue.set_item_metadata(catalogue.item_count-1,id)
 		info=txt(sect,"原表非零仙元价%d行。未接实际消费者不出售。\n点击查看原商品。"%model.catalog.size(),412,6,187,190,14)
-		pot_btn=btn(sect,"换1瓶大双倍",409,212,187,33,_buy.bind(Model.LARGE),"BuyImmortalPotion");pot_btn.hide()
+		pot_btn=btn(sect,"换1件原道具",409,212,187,33,_buy_catalog,"BuyImmortalPotion");pot_btn.hide()
 		catalogue.item_selected.connect(_catalogue_select)
 	else:
 		box(sect,4,3,297,150,"#f9dfb8","#bf8960");txt(sect,"游灵仙气（本机实际运行）",14,6,276,26,16)
@@ -97,15 +98,21 @@ func _tab(value:String):
 	refresh()
 func _catalogue_select(i:int):
 	if i<0 or i>=catalogue.item_count:return
-	var id=str(catalogue.get_item_metadata(i));var r=model.catalog[id]
-	info.text="%s\n原ID %s\n原价格 %d仙元\n\n%s"%[r.name,id,r.price,"实际已接原1小时药水。确认后扣仙元。" if id==Model.LARGE else "未接独立真实消费者／当前物资证据，不出售、不模拟奖励。"]
-	pot_btn.visible=id==Model.LARGE;refresh()
+	var id=str(catalogue.get_item_metadata(i));var r=model.catalog[id];catalog_selected=id
+	var is_pack=Model.PACKS.has(id)
+	var note="实际已接原1小时药水。确认后扣仙元。" if id==Model.LARGE else ("原礼包含%d个同种原生蛋。购买仅入背包，另右键选种及逐枚真实孵化；无实际消费者不出售。"%int(Model.PACKS[id].qty) if is_pack else "未接独立真实消费者／当前物资证据，不出售、不模拟奖励。")
+	info.text="%s\n原ID %s\n原价格 %d仙元\n\n%s"%[r.name,id,r.price,note]
+	pot_btn.text="换1瓶大双倍" if id==Model.LARGE else "换1个原蛋宠包"
+	pot_btn.visible=id==Model.LARGE or is_pack;refresh()
+func _buy_catalog():
+	if opened and context() and (catalog_selected==Model.LARGE or Model.PACKS.has(catalog_selected)):_write(model.buy(app.profile,Model.Rest.now(),catalog_selected,app.growth))
 func refresh():
 	if not opened or model==null:return
 	var t=Model.Rest.now();var d=model.ledger(app.profile,t)
 	wallet.text="仙元余额 %s   ·   已兑领 %s   ·   已消费 %s"%[d.get("balance","—"),d.get("earned","—"),d.get("spent","—")]
 	if is_instance_valid(pot_btn):
-		var q=model.can_buy(app.profile,t,Model.LARGE);pot_btn.disabled=not q.ok;pot_btn.tooltip_text=q.message
+		var id=catalog_selected if mode=="catalog" else Model.LARGE
+		var q=model.can_buy(app.profile,t,id,app.growth);pot_btn.disabled=not q.ok;pot_btn.tooltip_text=q.message
 	if mode=="catalog":return
 	var p=clock.pending();var ready=not d.is_empty()
 	timer_note.text="已积可兑 %d 点；下一点 %d/%d秒。\n原每10分钟1仙元；本机计时可配。只在实际运行累计。"%[p,clock.remainder(),int(model.settings.seconds_per_point)]

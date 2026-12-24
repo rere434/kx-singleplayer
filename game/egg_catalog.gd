@@ -9,6 +9,7 @@ const MAX_ITEMS=24*1024*1024
 const MAX_EGGS=4096
 const MAX_BRIDGES=512
 var pool=Pool.new()
+var native_pool
 var lessons=PetArts.new()
 var ledger
 var root_path=""
@@ -83,13 +84,13 @@ func panel_poll(root:String,births,allowed:Array,automatic:bool,preferred:String
 	var codec=Codec.new();codec.root_path=root
 	if next.phase=="ready" and Role._read(codec,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":
 		error="原资料版本在核对期间发生变化，请重新检查。";return "error"
-	root_path=root;ledger=births
+	root_path=root;ledger=births;native_pool=null
 	for field in ["pool","lessons","error","phase","entries","by_type","skills","buy_rows","syn_rows","syn_types","item_rows","linked","allow","auto_verified","table_snapshot","catalog","raw_species_sha","syn_count","buy_count"]:
 		set(field,next.get(field))
 	_generation+=1
 	return "ready" if phase=="ready" else "error"
 func configure(root:String,births)->void:
-	_generation+=1;root_path=root;ledger=births;phase="new"
+	_generation+=1;root_path=root;ledger=births;native_pool=null;phase="new"
 static func digits(s,n:int=9)->bool:
 	if not s is String or s.length()<1 or s.length()>n:return false
 	for c in s.to_ascii_buffer():
@@ -108,6 +109,7 @@ func _snapshot(db,rel:String,cap:int)->PackedByteArray:
 	table_snapshot[rel]={"cap":cap,"size":data.size(),"sha":h.finish().hex_encode()}
 	return data
 func source_current(sid:String)->bool:
+	if Role.NATIVE.has(sid) and not by_type.has(sid):return not native_body(sid).is_empty()
 	var row=detail(sid)
 	if row.is_empty() or row.state not in ["ready","not_allowed"] or ledger==null:return false
 	var db=Codec.new();db.root_path=root_path
@@ -121,7 +123,7 @@ func source_current(sid:String)->bool:
 	var initial=ledger.rows.get(sid,{})
 	return not initial.is_empty() and row.fingerprint==JSON.stringify([syn_rows[row.egg],buy_rows[row.egg],item_rows[row.egg][0],initial.fingerprint]).sha256_text() and pool.source_current(str(row.look))
 func begin(root:String,births,allowed:Array=[],use_cache:bool=true,automatic:bool=false,create_cache_dir:bool=true)->bool:
-	_generation+=1;root_path=root;ledger=births;set_admission(allowed,automatic);error="";phase="tables";linked=false;table_snapshot={}
+	_generation+=1;root_path=root;ledger=births;native_pool=null;set_admission(allowed,automatic);error="";phase="tables";linked=false;table_snapshot={}
 	entries={};by_type={};skills={};buy_rows={};syn_rows={};syn_types={};item_rows={};raw_species_sha={};syn_count=0;buy_count=0
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or ledger.rows.is_empty():return fail("当前物种初始六维资料未核。")
 	var db=Codec.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -305,10 +307,39 @@ func ensure(sid:String)->Dictionary:
 		pool.prioritize(look)
 		while phase=="ready" and pool.phase=="verify" and not pool.checked.has(look):step(10)
 	return detail(sid)
+# Held native eggs use stable face/birth identity; their body is independently
+# admitted only after the same strict nine-file original model verification.
+func native_body(sid:String)->Dictionary:
+	if not Role.NATIVE.has(sid):return {}
+	var source_pool=pool
+	if not _index_ready():
+		if native_pool==null:
+			native_pool=Pool.new()
+			native_pool.begin(root_path,true)
+			while native_pool.phase in ["types","monsters"]:native_pool.step(10)
+		source_pool=native_pool
+	else:source_pool=pool
+	var look=Role.NATIVE[sid]
+	var group=source_pool.local_groups.get(look,{})
+	if group.is_empty() or source_pool.duplicate_types.has(sid):return {}
+	source_pool.prioritize(look)
+	while source_pool.phase=="verify" and not source_pool.checked.has(look):source_pool.step(10)
+	var t=source_pool.rows.get(sid,{})
+	if t.is_empty() or t.look!=look or t.second_look!=look or not source_pool.source_current(look):return {}
+	var pack=load("res://game/egg_package.gd")
+	var source=pack.source(root_path,ledger,true)
+	var e=source.facts.get(pack.egg_for(sid),{})
+	return {"fact":e,"avatar":t.avatar} if not e.is_empty() and t.name==e.name else {}
 func combat_pet(p:Dictionary,slot:String="")->Dictionary:
 	if p.get("origin")!="local_egg_hatch" or ledger==null or not ledger.inspect(p).ok:return {}
 	var sid=p.get("type_id")
 	if not digits(sid,8):return {}
+	var a0=p.birth6.get("acquired",{})
+	if a0 is Dictionary and a0.get("native_held")==true:
+		var b=native_body(sid);if b.is_empty():return {}
+		var f=b.fact;var receipt=str(a0.get("receipt",""));var serial=receipt.trim_prefix("egg:hatched_")
+		if a0.get("type_id")!=sid or a0.get("route")!="local_egg_hatch" or a0.get("avatar")!=f.avatar or p.get("avatar")!=f.avatar or a0.get("egg_item_id")!=f.egg or a0.get("egg_binding")!=f.fingerprint or not receipt.begins_with("egg:hatched_") or not digits(serial,9) or int(serial)<1 or str(int(serial))!=serial or not Role._exact_int(p.get("contract_mp"),1,500):return {}
+		return {"name":str(p.get("name","")),"source_type":sid,"source_appearance":b.avatar,"skills":[],"mp":int(p.contract_mp),"auto_template":"hatched_catalog","id":slot}
 	var e=ensure(sid)
 	if e.is_empty() or e.state not in ["ready","not_allowed"] or p.get("avatar")!=e.avatar:return {}
 	var a=p.birth6.get("acquired",{})

@@ -1,5 +1,6 @@
 extends CenterContainer
 signal back_requested
+signal ascension_requested
 const Yuan=preload("res://game/yuan_ying.gd")
 const Dev=preload("res://game/yuanying_growth.gd")
 const Gear=preload("res://game/accessory_catalog.gd")
@@ -192,4 +193,6 @@ func open_disaster():
 	var panel_=preload("res://app/disaster_readiness_page.gd").new()
 	add_child(panel_);panel_.setup(profile,source)
 	panel_.confirmed.connect(panel_.queue_free);panel_.canceled.connect(panel_.queue_free)
+	panel_.add_button("本机晋升挑战",true,"ascend");panel_.custom_action.connect(func(key):
+		if key=="ascend":panel_.queue_free();ascension_requested.emit())
 	panel_.popup_centered(Vector2i(685,525))

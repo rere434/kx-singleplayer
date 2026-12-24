@@ -4,6 +4,7 @@ const Cap=preload("res://game/capture_system.gd")
 const Role=preload("res://game/role_creation.gd")
 const Acq=preload("res://game/pet_acquisition.gd")
 const Index=preload("res://game/egg_catalog.gd")
+const Packs=preload("res://game/egg_package.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
 const Codec=preload("res://runtime/content_db.gd")
 const KEY="egg_hatch"
@@ -23,6 +24,8 @@ var clock:Callable
 var evidence={}
 var error=""
 var index
+var native
+var native_only=false
 var selected=SPEC
 var selection_reason=""
 var panel_loading=false
@@ -68,34 +71,63 @@ static func allowed_ids(d:Dictionary)->Array:return d.get("allowed_species",[SPE
 static func apply_index_policy(i,d:Dictionary)->void:i.set_admission(allowed_ids(d),auto_policy(d))
 func setup(root:String,p:Dictionary,births,sink:Callable,local_clock:Callable=Callable(),shared_index=null,ui_deferred:bool=false)->bool:
 	panel_loading=false;panel_root=root;deferred_ui=ui_deferred;panel_default=false;breeder_cfg=Breeder.rules()
-	profile=p;ledger=births;writer=sink;clock=local_clock;cfg=rules();evidence={};index=null;selected="";error="";selection_reason=""
+	profile=p;ledger=births;native=null;native_only=false;writer=sink;clock=local_clock;cfg=rules();evidence={};index=null;selected="";error="";selection_reason=""
 	if not writer.is_valid() or not valid_save(p) or Role.get_role(p).is_empty():error="只支持已正式建角、可原子保存的有效本地存档。";return false
 	if ledger==null or ledger.root_path!=root or ledger.version!="5670" or p.get("pet_individual_schema")!=ledger.SCHEMA:error="缺少可信物种/六维来源；不购买伪造蛋。";return false
 	index=shared_index if shared_index!=null else Index.new()
+	if p.has(Packs.KEY):native=Packs.source(root,ledger)
 	panel_default=ui_deferred and job().is_empty()
 	var allowed=allowed_ids(cfg)
 	if ui_deferred and index.panel_pending():return _start_panel_index()
 	if index.root_path!=root or index.ledger!=ledger or index.phase in ["new","error"] or (ui_deferred and index.phase!="ready"):
 		if ui_deferred:return _start_panel_index()
-		if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):error=index.error;return false
+		if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):
+			error=index.error
+			return _fallback_held()
 	else:apply_index_policy(index,cfg)
 	var j=job();selected=str(j.pet.type_id) if not j.is_empty() else ""
 	if selected=="":
-		var first=index.first_candidate() if ui_deferred else index.first_usable();selected=str(first.get("type_id",""))
+		var first=_first_choice(ui_deferred);selected=str(first.get("type_id",""))
 	if selected!="":select_species(selected,ui_deferred)
 	else:selection_reason="暂无通过当前源证据及购蛋策略的物种。"
 	return true
 func _start_panel_index()->bool:
-	evidence={};error="";selection_reason="正在核对本机原表及原动作…"
+	native_only=false;evidence={};error="";selection_reason="正在核对本机原表及原动作…"
 	panel_loading=index.panel_start(panel_root,ledger,allowed_ids(cfg),auto_policy(cfg),_panel_preferred())
 	if not panel_loading:error="后台资料核对无法启动，请重新检查。"
 	return panel_loading
+func owned_rows()->Array:
+	return native.held(profile) if native!=null else []
+func choice_detail(sid:String)->Dictionary:
+	if native!=null:
+		var j=job();var e=Packs.egg_for(sid)
+		if e!="" and (int(profile.get("inventory",{}).get(e,0))>0 or (not j.is_empty() and j.pet.type_id==sid and j.has("held"))):
+			return native.facts.get(e,{}).duplicate(true)
+	return index.detail(sid) if index!=null else {}
+func _first_choice(defer:bool)->Dictionary:
+	var held=owned_rows()
+	return held[0] if not held.is_empty() else ({} if native_only else (index.first_candidate() if defer else index.first_usable()))
+# A real held original native egg does not need unrelated silver-purchase
+# workshop tables or any model. A missing body still blocks battle admission.
+func _fallback_held()->bool:
+	if native==null or native.ledger(profile).is_empty():return false
+	var j=job()
+	if not j.is_empty():
+		if not j.has("held"):return false
+		selected=str(j.pet.type_id)
+	else:
+		var rows=owned_rows()
+		if rows.is_empty():return false
+		selected=str(rows[0].type_id)
+	native_only=true;error=""
+	return select_species(selected,true)
 func _panel_preferred()->String:
 	var j=job()
 	return str(j.pet.type_id) if not j.is_empty() else selected
 func rescan_panel()->bool:
 	if index==null or ledger==null or panel_loading:return false
 	cfg=rules()
+	if native!=null:native=Packs.source(panel_root,ledger,true)
 	return _start_panel_index()
 func poll_panel()->bool:
 	if not panel_loading or index.panel_waiting():return false
@@ -107,16 +139,16 @@ func poll_panel()->bool:
 		_start_panel_index();return not panel_loading
 	if outcome!="ready":
 		error=index.error if outcome=="error" else "原资料核对未完成。"
-		evidence={};return true
+		evidence={};_fallback_held();return true
 	var preferred=_panel_preferred()
-	selected=preferred if preferred!="" and (not panel_default or not job().is_empty()) else str(index.first_candidate().get("type_id",""))
+	selected=preferred if preferred!="" and (not panel_default or not job().is_empty()) else str(_first_choice(true).get("type_id",""))
 	if selected!="":select_species(selected,true)
 	else:selection_reason="暂无通过当前源证据及购蛋策略的物种。"
 	return true
 func refresh_panel_selection()->void:
 	if panel_loading or index==null:return
 	if panel_default and job().is_empty():
-		selected=str(index.first_candidate().get("type_id",""))
+		selected=str(_first_choice(true).get("type_id",""))
 	if selected!="":select_species(selected,true)
 	else:evidence={};selection_reason="暂无通过当前源证据及购蛋策略的物种。"
 func select_species(sid:String,defer_model:bool=false)->bool:
@@ -124,7 +156,11 @@ func select_species(sid:String,defer_model:bool=false)->bool:
 	if index==null or panel_loading:return false
 	var j=job()
 	if not j.is_empty() and j.pet.type_id!=sid:selection_reason="已有另一枚孵化中的蛋。";return false
-	var r=index.detail(sid) if defer_model else index.ensure(sid)
+	var r=choice_detail(sid)
+	if r.get("held_native",false):
+		evidence={"species":sid,"item":r.egg,"name":r.name,"avatar":r.avatar,"skill":"","skill_mode":"none","sha256":r.fingerprint,"allowed":true,"held_native":true};selection_reason=r.reason;return true
+	if native_only:selection_reason="独立原持蛋可用；缺普通购蛋源表，不接受新的银两购买。";return false
+	if not defer_model:r=index.ensure(sid)
 	if defer_model and r.get("state","")=="pending_model":
 		index.verify(sid);index.pool.prioritize(str(r.look))
 	if r.is_empty():selection_reason="该物种没有可靠蛋物品连接。";return false
@@ -138,12 +174,16 @@ func rescan()->bool:
 	cfg=rules()
 	var allowed=allowed_ids(cfg)
 	var root=index.root_path
-	if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):error=index.error;evidence={};return false
+	if native!=null:native=Packs.source(root,ledger,true)
+	native_only=false
+	if not index.begin(root,ledger,allowed,true,auto_policy(cfg)):
+		error=index.error;evidence={}
+		return _fallback_held()
 	error=""
 	var j=job()
 	if not j.is_empty():selected=str(j.pet.type_id)
 	elif selected=="":
-		var first=index.first_usable();selected=str(first.get("type_id",""))
+		var first=_first_choice(false);selected=str(first.get("type_id",""))
 	if selected=="":evidence={};selection_reason="暂无通过当前源证据及购蛋策略的物种。";return false
 	return select_species(selected)
 func now()->int:
@@ -156,8 +196,11 @@ static func valid_save(p:Dictionary)->bool:
 	if not d is Dictionary or d.size()!=3 or d.get("version")!=1 or not uint(d.get("serial"),100000000) or not d.get("job") is Dictionary:return false
 	var j=d.job
 	if j.is_empty():return true
-	if j.size()!=6 or not uint(d.serial,100000000,1) or j.get("id")!="hatched_"+str(int(d.serial)) or not uint(j.get("started"),MAX_TIME,1) or not uint(j.get("due"),MAX_TIME,1) or int(j.due)<=int(j.started) or int(j.due)-int(j.started)>86400*30 or not uint(j.get("paid"),1000000,1) or not j.get("fingerprint") is String or str(j.fingerprint).length()!=64 or not j.get("pet") is Dictionary or p.pets.has(j.id):return false
-	return valid_pet(j.pet,j.id)
+	if j.size() not in [6,7] or not uint(d.serial,100000000,1) or j.get("id")!="hatched_"+str(int(d.serial)) or not uint(j.get("started"),MAX_TIME,1) or not uint(j.get("due"),MAX_TIME,1) or int(j.due)<=int(j.started) or int(j.due)-int(j.started)>86400*30 or not uint(j.get("paid"),1000000,0) or not j.get("fingerprint") is String or str(j.fingerprint).length()!=64 or not j.get("pet") is Dictionary or p.pets.has(j.id):return false
+	if not valid_pet(j.pet,j.id):return false
+	if j.has("held"):
+		return j.size()==7 and j.paid==0 and j.held==true and j.pet.birth6.acquired.get("native_held")==true and Packs.egg_for(str(j.pet.type_id))==j.pet.birth6.acquired.egg_item_id
+	return j.size()==6 and j.paid>=1 and not j.pet.birth6.acquired.has("native_held")
 static func valid_pet(p:Dictionary,id:String)->bool:
 	if not p.get("name") is String or str(p.name).is_empty() or not Index.digits(p.get("type_id"),8) or not p.get("avatar") is String or not str(p.avatar).begins_with("monster_") or not Index.digits(str(p.avatar).trim_prefix("monster_"),4) or p.get("origin")!="local_egg_hatch" or not uint(p.get("level"),20,1) or not uint(p.get("loyalty"),100,20) or p.get("deployed")!=false or p.get("total_stars")!=0 or p.get("xp")!=0 or not uint(p.get("contract_mp"),500,1) or not p.get("attrs") is Dictionary or p.attrs.size()!=4:return false
 	for k in ["hp","atk","def","spd"]:
@@ -176,10 +219,16 @@ func quote()->Dictionary:
 	var t=now();if t==0:return no("本机时钟异常；未消耗。","clock")
 	if not d.job.is_empty():return no("孵化槽已有一枚蛋。","busy")
 	if cfg.is_empty() or not cfg.enabled:return no("本机购蛋规则已禁用或无效。","config")
-	if not evidence.get("allowed",false) or not index.permitted(selected) or index.detail(selected).get("state","")!="ready":return no("当前物种不符合本机购蛋策略或可用研习路径。","allow")
+	var held=bool(evidence.get("held_native",false))
+	if not held and (not evidence.get("allowed",false) or not index.permitted(selected) or index.detail(selected).get("state","")!="ready"):return no("当前物种不符合本机购蛋策略或可用研习路径。","allow")
 	var adjusted=Breeder.duration(profile,int(cfg.seconds),breeder_cfg)
 	if not adjusted.ok:return no(adjusted.message,"config")
 	if int(d.serial)>=100000000 or t+int(adjusted.seconds)>MAX_TIME:return no("孵化序号或时间超限。")
+	if held:
+		if native==null or native.ledger(profile).is_empty() or int(profile.inventory.get(evidence.item,0))<1:return no("持蛋来源或数量未核。","source")
+		var cap=Cap.new();var copy=profile.duplicate(true)
+		if not cap.attach_profile(copy).ok or copy.pets.size()>=int(cap.cfg.local.pet_capacity):return no("随身幻兽已满或档案异常；未消耗蛋。","full")
+		return {"ok":true,"message":"确认孵化消耗实物蛋一枚，不再扣银。","price":0,"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256,"payment":"held_egg","count":int(profile.inventory[evidence.item]),"serial":int(d.serial)}
 	if int(profile.gold)<int(cfg.price_silver):return no("银两不足。","gold")
 	return {"ok":true,"message":"确认购蛋后进入本地孵化槽。","price":int(cfg.price_silver),"seconds":int(adjusted.seconds),"species":selected,"binding":evidence.sha256}
 func job()->Dictionary:
@@ -193,9 +242,12 @@ func can_claim()->Dictionary:
 	var j=job()
 	if j.is_empty():return no("没有待领取的蛋。","empty")
 	if not error.is_empty() or ledger==null or index==null or not ledger.inspect(j.pet).ok:return no("原物种或六维资料已变，保留原蛋与出生记录。","source")
-	var binding=index.detail(j.pet.type_id)
-	if binding.is_empty() or binding.state not in ["ready","not_allowed"] or j.fingerprint!=binding.fingerprint or j.pet.avatar!=binding.avatar or j.pet.name!=binding.name or j.pet.birth6.acquired.egg_item_id!=binding.egg:return no("蛋身份/原外观/动作资料已变，保留原蛋。","source")
-	if j.pet.birth6.acquired.has("egg_binding") and j.pet.birth6.acquired.egg_binding!=binding.fingerprint:return no("蛋的保存绑定与当前源资料不一致。","source")
+	if j.has("held"):
+		if native==null or not native.receipt_valid(profile,j):return no("持蛋出生凭据不一致，保留原蛋。","source")
+	else:
+		var binding=index.detail(j.pet.type_id)
+		if binding.is_empty() or binding.state not in ["ready","not_allowed"] or j.fingerprint!=binding.fingerprint or j.pet.avatar!=binding.avatar or j.pet.name!=binding.name or j.pet.birth6.acquired.egg_item_id!=binding.egg:return no("蛋身份/原外观/动作资料已变，保留原蛋。","source")
+		if j.pet.birth6.acquired.has("egg_binding") and j.pet.birth6.acquired.egg_binding!=binding.fingerprint:return no("蛋的保存绑定与当前源资料不一致。","source")
 	if now()<int(j.due):return no("仍在孵化。","wait")
 	var c=Cap.new();var p=profile.duplicate(true)
 	if not c.attach_profile(p).ok:return no("幻兽档异常，未领取。","save")
@@ -209,7 +261,7 @@ func commit(p:Dictionary)->bool:
 func _refresh_after_reject()->void:
 	if deferred_ui:rescan_panel()
 	else:rescan()
-func buy(expected_price:int,expected_seconds:int,expected_species:String="",expected_binding:String="")->Dictionary:
+func buy(expected_price:int,expected_seconds:int,expected_species:String="",expected_binding:String="",expected_payment:String="",expected_count:int=-1,expected_serial:int=-1)->Dictionary:
 	var latest_breeder=Breeder.rules()
 	if latest_breeder!=breeder_cfg:
 		breeder_cfg=latest_breeder
@@ -221,7 +273,11 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="",expe
 	var q=quote()
 	if not q.ok:return q
 	if q.price!=expected_price or q.seconds!=expected_seconds or (not expected_species.is_empty() and q.species!=expected_species) or (not expected_binding.is_empty() and q.binding!=expected_binding):return no("报价变化，请重新确认。")
-	if not index.source_current(selected) or (evidence.skill_mode=="lesson" and index.lessons._policy()!=index.lessons.cfg):
+	var held=q.get("payment","")=="held_egg"
+	if held and (expected_payment!="held_egg" or expected_count!=q.count or expected_serial!=q.serial or expected_binding!=q.binding or expected_species!=q.species or not native.fresh(true)):
+		return no("持蛋数量、序号或原资料变化，请重新确认。","source")
+	if not held and expected_payment=="held_egg":return no("原持蛋确认已失效。")
+	if not held and (not index.source_current(selected) or (evidence.skill_mode=="lesson" and index.lessons._policy()!=index.lessons.cfg)):
 		_refresh_after_reject();return no("原蛋、物种、模型动作或研习资料已改变，请重新核对。","source")
 	# The checked source generation is the same one that produced this exact binding.
 	# Policy and source rechecks occur before any silver, serial or birth is committed.
@@ -230,16 +286,23 @@ func buy(expected_price:int,expected_seconds:int,expected_species:String="",expe
 	if p.pets.has(id):return no("个体编号已经存在。")
 	var pet={"name":evidence.name,"type_id":selected,"avatar":evidence.avatar,"origin":"local_egg_hatch","level":int(cfg.first_level),"loyalty":int(cfg.loyalty),"total_stars":0,"xp":0,"deployed":false}
 	var role=Role.get_role(p);var digest=JSON.stringify([role.name,role.school_id,role.leader,id,selected,evidence.sha256]).sha256_text()
+	if held:
+		# This real shop nonce differs even when someone creates the same name in another slot.
+		digest=JSON.stringify([digest,p.get("local_immortal_pack_purchases",{}).get("last",{}).get("uid","")]).sha256_text()
 	var rng=RandomNumberGenerator.new();rng.seed=digest.left(15).hex_to_int()
 	if not ledger.assign_new(pet,id,rng,"egg-"+digest):return no("未能产生可信出生记录。")
 	pet.birth6.acquired={"route":"local_egg_hatch","egg_item_id":evidence.item,"type_id":selected,"avatar":evidence.avatar,"receipt":"egg:"+id,"egg_binding":evidence.sha256}
+	if held:pet.birth6.acquired.native_held=true
 	var b=pet.birth6.born
 	pet.attrs={"hp":int(cfg.base.hp)+int(b.hp),"atk":int(cfg.base.atk)+int(b.atk),"def":int(cfg.base.def)+int(b.def),"spd":int(cfg.base.agi)+int(b.agi)}
 	pet.contract_mp=mini(500,int(cfg.base.mp)+int(b.mp))
 	var t=now();if t==0 or t+q.seconds>MAX_TIME:return no("时钟异常。")
 	d.serial=n;d.job={"id":id,"started":t,"due":t+q.seconds,"paid":q.price,"fingerprint":evidence.sha256,"pet":pet}
+	if held:
+		if not native.start(p,evidence.item,n,pet.birth6.uid,evidence.sha256):return no("持蛋消费账本不合；未消耗。")
+		d.job.held=true
 	p[KEY]=d;p.gold=int(p.gold)-q.price
-	if not commit(p):return no("保存失败，未扣银或开始孵化。","disk")
+	if not commit(p):return no("保存失败，未扣银、未消耗持蛋或开始孵化。","disk")
 	panel_default=false
 	return {"ok":true,"code":"bought","message":str(pet.name)+"蛋已开始孵化；离线时间也计入。"}
 func claim()->Dictionary:
@@ -249,7 +312,9 @@ func claim()->Dictionary:
 		selected=str(pending.pet.type_id);_refresh_after_reject()
 		if deferred_ui:return no("本机策略已改变；核对后仍可领取原成蛋。","source")
 	var v=can_claim()
-	if not pending.is_empty() and index!=null and (v.get("code","")=="source" or (v.ok and not index.source_current(str(pending.pet.type_id)))):
+	if not pending.is_empty() and pending.has("held"):
+		if native==null or not native.fresh(true):return no("原持蛋资料发生变化，保留成蛋，请重新检查。","source")
+	elif not pending.is_empty() and index!=null and (v.get("code","")=="source" or (v.ok and not index.source_current(str(pending.pet.type_id)))):
 		selected=str(pending.pet.type_id);_refresh_after_reject()
 		if deferred_ui:return no("原件有变化；核对后重试，保留原成蛋。","source")
 		v=can_claim()

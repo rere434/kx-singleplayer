@@ -26,7 +26,7 @@ func choose():
 	var message="本机收服：点亮圈中的野宠。失败只花本回合，不扣物品。"
 	h.tell(message)
 	for id in sys.choices():
-		var u:Dictionary=h.sim.units[id];hud.menu_button("%s  %s%%"%[u.name,str(float(sys.chance(u))/100.0)],aim.bind(id),"键盘备用，与点击场上同一目标相同")
+		var u:Dictionary=h.sim.units[id];hud.menu_button("%s  %s%%"%[u.name,str(float(sys.chance(u))/100.0)]+(" · 辅捕%.1f%%"%(float(sys.assist_bp())/100.) if sys.assist_bp()>0 else ""),aim.bind(id),"键盘备用，与点击场上同一目标相同")
 	hud.layout()
 func aim(id:String)->bool:
 	if not armed or hud.modes!="catch":return false

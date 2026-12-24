@@ -992,7 +992,7 @@ func play_events(events:Array)->void:
 			if SecondarySchool.CONDITIONAL.has(s) and k=="damage" and not SecondarySchool.conditional_result(s,e):continue
 			var n:int=cnts.get(dst,0);cnts[dst]=n+1
 			var label:String={"self_cost":"耗血 %d"%amount,"fatigue":"力竭 · 下次停手","damage":"−%d"%amount,"heal":"+%d"%amount,"mana_recover":"法力 +%d"%amount,"bleed":"流血 −%d"%amount,"buff":("伤害 +%d%% · %d回合"%[int(e.get("percent",0)),amount] if s=="200005" else "剑阵"),"debuff":"输出 −%d%% · %d回合"%[int(e.get("percent",0)),amount],"weaken":"易伤","bind":"束缚","sleep":"睡眠","guard":"守势","resist":"抵抗","skip":"未行动","charge":"蓄力","charge_cancel":"蓄力解除","revive":"复起","cleanse":"祛邪","stone":"石化","confusion":"混乱","sleep_resist_buff":"抗眠 +%d点"%amount,"control_resist_buff":preload("res://game/sleep_draughts.gd").title(str(e.get("group","")))+" +%d点"%amount}[k]
-			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0 or int(e.get("ice_draught_pct",0))>0):label=str(e.get("reason","抗眠"))
+			if k=="resist" and (int(e.get("sleep_draught_pct",0))>0 or int(e.get("poison_draught_pct",0))>0 or int(e.get("ice_draught_pct",0))>0 or int(e.get("office_resist_pct",0))>0):label=str(e.get("reason","抗眠"))
 			if s==CounterCues.ID and k=="damage" and counter_results.has(event_i):label="反击 −%d"%amount
 			if s==InitiativeCue.ID and k=="damage":
 				if not initiative_results.has(event_i):continue

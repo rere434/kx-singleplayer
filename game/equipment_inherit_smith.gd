@@ -58,6 +58,7 @@ func preview(p:Dictionary,main:String,donor:String)->Dictionary:
 			var v=p[k]
 			if not ((v is Dictionary or v is Array) and v.is_empty()):return no("旧绑定或锁定资料未核，不迁移。","lock")
 	var d=a.pieces.get(donor,{});var m=a.pieces.get(main,{})
+	if m.has("soul_offer") or d.has("soul_offer"):return no("原规则：先选完已付费附灵，再做传承。","pending_soul")
 	if d.has("binding"):return no("原规则：绑定（包括待解绑）装备不能做副装备。","bound")
 	var rd=d.get("refine",{});var rm=m.get("refine",{})
 	if rd.is_empty() or not refine.source.piece_ok(donor,rd) or not refine.source.piece_ok(main,rd):return no("副装备无合格原精炼属性。","donor_refine")

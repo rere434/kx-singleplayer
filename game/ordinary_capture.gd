@@ -4,6 +4,7 @@ const Acq=preload("res://game/pet_acquisition.gd")
 const Cap=preload("res://game/capture_system.gd")
 const Role=preload("res://game/role_creation.gd")
 const Field=preload("res://game/field_taming.gd")
+const Civil=preload("res://game/pet_office_civil_effects.gd")
 const P="res://rules/ordinary_capture.json"
 const LOCAL="user://ordinary_capture.local.json"
 const REC="ordinary_catch_receipt"
@@ -93,6 +94,22 @@ func choices()->Array:
 	return a
 func ticket()->String:return battle_id+"/"+str(sim.round_no)+"/"+str(sim.actor)+"/"+str(sim.pos)
 func chance(u:Dictionary)->int:return mini(10000,int(cfg.base_bp)+int(cfg.injury_bonus_bp)*(int(u.max_hp)-int(u.hp))/maxi(1,int(u.max_hp)))
+func assist_bp()->int:
+	if sim==null or not sim.units.has("hero1"):return 0
+	var u=sim.units.hero1
+	if not Civil.owner(u) or u.get("source_appearance") not in Role.AVATARS or int(u.get("hp",0))<=0:return 0
+	var b=u.get("local_pet_office",{})
+	if not b is Dictionary or not b.get("parts",[]) is Array:return 0
+	var bp=b.get("capture_bp",0)
+	if not Role._exact_int(bp,1,10000):return 0
+	for part in b.get("parts",[]):
+		if part is Dictionary and part.get("role")=="100" and Role._exact_int(part.get("stars"),1,1000) and part.get("capture_bp")==bp:return int(bp)
+	return 0
+static func roll_capture(rng_:RandomNumberGenerator,primary_bp:int,aux_bp:int)->Dictionary:
+	var first=rng_.randi_range(0,9999)<clampi(primary_bp,0,10000)
+	var assist_attempted=not first and aux_bp>0
+	var assisted=assist_attempted and rng_.randi_range(0,9999)<clampi(aux_bp,0,10000)
+	return {"success":first or assisted,"primary_success":first,"assist_attempted":assist_attempted,"assisted":assisted}
 func attempt(id:String,mark:String)->Dictionary:
 	var reason=condition()
 	if not reason.is_empty():return no(reason)
@@ -101,7 +118,7 @@ func attempt(id:String,mark:String)->Dictionary:
 	if slot<0 or sim.order[sim.pos]!="hero1":return no("目标不在本轮战场。")
 	var u:Dictionary=sim.units[id];var p=profile.duplicate(true);if not cap.attach_profile(p).ok:return no("牢笼不兼容。")
 	if int(p.capture.serial)>=2147482900:return no("牢笼编号超出范围。")
-	var rr=rng.state;var success=rng.randi_range(0,9999)<chance(u);var e=[];var new_key=""
+	var rr=rng.state;var aux_bp=assist_bp();var outcome=roll_capture(rng,chance(u),aux_bp);var success=bool(outcome.success);var e=[];var new_key=""
 	if success:
 		var spec:Dictionary=allow[id].duplicate(true);var serial=int(p.capture.serial)
 		while true:
@@ -118,7 +135,9 @@ func attempt(id:String,mark:String)->Dictionary:
 		sim.units.erase(id)
 	sim._ev(e,"ordinary_catch" if success else "ordinary_escape","hero1",id,"capture")
 	e[-1].name=u.name;e[-1].source_type=u.source_type
+	if outcome.assist_attempted:e[-1].office_role="100";e[-1].office_capture_bp=aux_bp;e[-1].office_capture_success=outcome.assisted
 	sim.last_message=(str(u.name)+"已入笼，不算击杀。" if success else str(u.name)+"挣脱；没有扣钱或捕捉次数。")
+	if outcome.assist_attempted:sim.last_message="捕兽将军辅助"+("成功；" if outcome.assisted else "也未成功；")+sim.last_message
 	sim._age(sim.units.hero1);sim._check_end()
 	if sim.result=="":sim._advance(e)
 	if sim.result!="":sim._ev(e,"end","","","")

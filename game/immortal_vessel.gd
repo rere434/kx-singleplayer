@@ -11,6 +11,10 @@ const Yuan=preload("res://game/yuan_ying.gd")
 const Breeder=preload("res://game/breeder_policy.gd")
 const Potion=preload("res://game/double_experience_potion.gd")
 const KEY="local_immortal_vessel"
+const PACK_KEY="local_immortal_pack_purchases"
+const PACK_PRICE=10
+const PACKS={"2007985":{"name":"原生蛋宠包（5个）","qty":5},"2007998":{"name":"原生蛋宠包（10个）","qty":10}}
+const PACK_CONSUMER="res://game/egg_package.gd"
 const BASE="res://rules/immortal_vessel.json"
 const LOCAL="user://immortal_vessel.local.json"
 const BOTTLE="2013560"
@@ -33,6 +37,7 @@ var sig=""
 var why=""
 var pot
 var catalog={}
+var pack_sig=""
 static var cache
 static func n(v,lo:int,hi:int)->bool:return Role._exact_int(v,lo,hi)
 static func no(s:String)->Dictionary:return {"ok":false,"message":s}
@@ -61,7 +66,7 @@ func bytes(rel:String,cap:int)->PackedByteArray:
 	if b.is_empty() or b.has(0):return PackedByteArray()
 	files.append({"p":p,"size":b.size(),"mtime":FileAccess.get_modified_time(p),"sha":FileAccess.get_sha256(p)});return b
 func prepare(path:String)->bool:
-	root=path;reader.open(path);sig="";files=[];catalog={};settings=config()
+	root=path;reader.open(path);sig="";files=[];catalog={};pack_sig="";settings=config()
 	if settings.is_empty() or not settings.enabled:return fail("本机仙元规则无效或关闭。")
 	if bytes("version.dat",64).get_string_from_ascii().strip_edges()!="5670":return fail("原5670版本未核。")
 	var codec=DB.new();codec._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
@@ -82,15 +87,26 @@ func prepare(path:String)->bool:
 	for k in FIELDS:
 		if hd.count(k)!=1:return fail("原物品字段异常。")
 		ix[k]=hd.find(k)
-	var rows={}
+	var rows={};var packs_rows={};var bad_packs={}
 	while f.get_position()<f.get_length():
 		var ln=f.get_line();var id=ln.get_slice("\t",ix.uID)
 		var price=ln.get_slice("\t",ix.uGodBillPrice)
 		if price.is_valid_int() and int(price)>0:
 			if catalog.has(id) or not id.is_valid_int() or int(price)>CAP:return fail("原仙元价格重号或异常。")
 			catalog[id]={"name":ln.get_slice("\t",ix.szName),"price":int(price)}
+		if PACKS.has(id):
+			var cols_=ln.split("	",true);var pr={}
+			if cols_.size()!=hd.size() or packs_rows.has(id):
+				bad_packs[id]=true;continue
+			for k in ix:pr[k]=cols_[ix[k]]
+			var facts=PACKS[id]
+			var valid=pr.szName==facts.name and pr.uIDAction=="9200000" and pr.uAmountLimit=="1" and pr.ucPackNumLimit=="99" and pr.unMonopoly=="116" and pr.uGodBillPrice==str(PACK_PRICE) and pr.strDesc.contains("内含%d个原生蛋宠"%facts.qty) and pr.strDesc.contains("罗汉熊、飞天、仙人球、见习死神、雪猿、忍者猫其中一种")
+			for k in ["uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:
+				valid=valid and pr[k]=="0"
+			if valid:packs_rows[id]=pr
+			else:bad_packs[id]=true
 		if not NAMES.has(id):continue
-		var cols=ln.split("\t",true);var r={}
+		var cols=ln.split("	",true);var r={}
 		if rows.has(id) or cols.size()!=hd.size():return fail("原物品重号或异常。")
 		for k in ix:r[k]=cols[ix[k]]
 		if r.szName!=NAMES[id] or r.uAmountLimit!="1" or r.ucPackNumLimit!=("99" if id==LARGE else "5"):return fail("原物品名称/堆叠异常。")
@@ -100,6 +116,7 @@ func prepare(path:String)->bool:
 		if id==LARGE and r.uGodBillPrice!=str(POTION_PRICE):return fail("原同一大药水仙元价格不符。")
 		rows[id]=r
 	if rows.size()!=3:return fail("原三项实物未齐。")
+	if packs_rows.size()==2 and bad_packs.is_empty():pack_sig=JSON.stringify(packs_rows).sha256_text()
 	files.append({"p":item_path,"size":f.get_length(),"mtime":FileAccess.get_modified_time(item_path),"sha":FileAccess.get_sha256(item_path)})
 	pot=Potion.new()
 	if not pot.prepare(root,LARGE):return fail("现有原大双倍消费者未核。")
@@ -115,6 +132,35 @@ static func cached(source:String):
 		if not cache.prepare(source):return null
 	return cache
 static func day(t:int)->int:return floori(float(t+86400/3)/86400.)
+func pack_ledger(p:Dictionary,t:int)->Dictionary:
+	var who=Rest.owner(p)
+	if who=="" or not n(t,1,Rest.MAX_TIME) or not p.get("inventory") is Dictionary:return {}
+	var d=p.get(PACK_KEY,{"schema":1,"owner":who,"source":pack_sig,"counts":{"2007985":0,"2007998":0},"last":{}})
+	if not d is Dictionary or d.size()!=5 or d.get("schema")!=1 or d.get("owner")!=who or d.get("source")!=pack_sig or not d.get("counts") is Dictionary or d.counts.size()!=2 or not d.get("last") is Dictionary:return {}
+	var total=0
+	for id in PACKS:
+		var amount=d.counts.get(id);var owned=p.inventory.get(id,0)
+		if not n(amount,0,CAP/PACK_PRICE) or not n(owned,0,99) or owned>amount:return {}
+		total+=int(amount)
+	if total>CAP/PACK_PRICE:return {}
+	if total==0:
+		if not d.last.is_empty() or p.has(PACK_KEY):return {}
+	else:
+		var r=d.last
+		if pack_sig=="" or r.size()!=4 or not PACKS.has(r.get("id","")) or int(d.counts[r.id])<1 or not n(r.get("serial"),total,total) or not n(r.get("time"),1,t) or not r.get("uid") is String or r.uid.length()!=64 or not r.uid.is_valid_hex_number():return {}
+	return d.duplicate(true)
+static func purchased(p:Dictionary,source:String,id:String)->int:
+	if not PACKS.has(id):return -1
+	var m=cached(source)
+	if m==null or m.pack_sig=="":return -1
+	var t=Rest.now();var a=m.ledger(p,t);var b=m.pack_ledger(p,t)
+	if a.is_empty() or b.is_empty():return -1
+	return int(b.counts[id])
+func pack_ready(p:Dictionary,id:String,growth)->bool:
+	if pack_sig=="" or not PACKS.has(id) or not catalog.has(id) or catalog[id].price!=PACK_PRICE or not ResourceLoader.exists(PACK_CONSUMER) or growth==null:return false
+	var consumer=load(PACK_CONSUMER)
+	if consumer==null or not consumer.get_script_method_list().any(func(r):return r.get("name")=="purchase_ready" and (int(r.get("flags",0)) & METHOD_FLAG_STATIC)!=0):return false
+	return consumer.purchase_ready(root,p,growth,id)==true
 func ledger(p:Dictionary,t:int)->Dictionary:
 	var who=Rest.owner(p)
 	if who=="" or not n(t,1,Rest.MAX_TIME) or sig=="" or not p.get("inventory") is Dictionary:return {}
@@ -122,7 +168,9 @@ func ledger(p:Dictionary,t:int)->Dictionary:
 	if not d is Dictionary or d.size()!=15 or d.get("schema")!=1 or d.get("owner")!=who or d.get("source")!=sig or not d.get("active") is Dictionary or not d.get("last_claim") is Dictionary or not d.get("last_battle") is String or d.last_battle.length()>128:return {}
 	for k in ["balance","earned","spent","bought","potions","used"]:
 		if not n(d.get(k),0,CAP):return {}
-	if not n(d.get("buy_day"),-1,50000) or not n(d.get("buy_count"),0,DAILY_LIMIT) or not n(d.get("last"),0,t) or d.buy_day>day(t) or d.balance!=d.earned-d.spent or d.spent!=int(d.bought)*PRICE+int(d.potions)*POTION_PRICE or d.used>d.bought:return {}
+	if not n(d.get("buy_day"),-1,50000) or not n(d.get("buy_count"),0,DAILY_LIMIT) or not n(d.get("last"),0,t) or d.buy_day>day(t) or d.balance!=d.earned-d.spent or d.used>d.bought:return {}
+	var packs=pack_ledger(p,t)
+	if packs.is_empty() or d.spent!=int(d.bought)*PRICE+int(d.potions)*POTION_PRICE+PACK_PRICE*(int(packs.counts["2007985"])+int(packs.counts["2007998"])) or (not packs.last.is_empty() and int(packs.last.time)>int(d.last)):return {}
 	if not n(p.inventory.get(BOTTLE,0),0,5) or p.inventory.get(BOTTLE,0)!=d.bought-d.used or not n(p.inventory.get(CRYSTAL,0),0,5):return {}
 	var a=d.active
 	if not a.is_empty():
@@ -142,7 +190,7 @@ func exchange(p:Dictionary,t:int,quantity:int)->Dictionary:
 	d.earned+=quantity;d.balance+=quantity;d.last=t
 	var c=p.duplicate(true);c[KEY]=d
 	return {"ok":true,"profile":c,"amount":quantity,"message":"已兑换实际运行积累的仙元 +%d。"%quantity}
-func can_buy(p:Dictionary,t:int,id:String)->Dictionary:
+func can_buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 	if not fresh() or not eligible(p):return no("原仙元等级或资料未核。")
 	var d=ledger(p,t)
 	if d.is_empty():return no("仙元账本不合。")
@@ -151,22 +199,32 @@ func can_buy(p:Dictionary,t:int,id:String)->Dictionary:
 		if d.buy_count>=DAILY_LIMIT and d.buy_day==day(t):return no("今日5个已兑换。")
 		if p.inventory.get(BOTTLE,0)>=5:return no("原瓶堆叠已5个。")
 		if d.balance<PRICE:return no("需3仙元。")
+	elif PACKS.has(id):
+		if d.balance<PACK_PRICE:return no("原包需10仙元。")
+		if not n(p.inventory.get(id,0),0,98):return no("原礼包99堆已满。")
+		if not pack_ready(p,id,growth):return no("原礼包／实际孵化消费者尚未核证，不卖不可用包。")
 	elif id==LARGE:
 		if not pot.fresh() or not n(p.inventory.get(LARGE,0),0,98):return no("原双倍药水原资料变化或99堆已满。")
 		if d.balance<POTION_PRICE:return no("需12仙元。")
 	else:return no("未接原实物。")
-	return {"ok":true,"record":d,"message":"确认兑换原"+NAMES[id]}
-func buy(p:Dictionary,t:int,id:String)->Dictionary:
+	return {"ok":true,"record":d,"message":"确认兑换原"+(PACKS[id].name if PACKS.has(id) else NAMES[id])}
+func buy(p:Dictionary,t:int,id:String,growth=null)->Dictionary:
 	if not fresh(true):return no("原来源或规则变动。")
-	var q=can_buy(p,t,id)
+	var q=can_buy(p,t,id,growth)
 	if not q.ok:return q
-	var d=q.record;var c=p.duplicate(true);var price=PRICE if id==BOTTLE else POTION_PRICE
+	var d=q.record;var c=p.duplicate(true);var price=PRICE if id==BOTTLE else (PACK_PRICE if PACKS.has(id) else POTION_PRICE)
 	if id==BOTTLE:
 		if d.buy_day!=day(t):d.buy_day=day(t);d.buy_count=0
 		d.bought+=1;d.buy_count+=1
+	elif PACKS.has(id):
+		var r=pack_ledger(p,t)
+		if r.is_empty():return no("原包购入账本变化。")
+		r.counts[id]+=1;var total=int(r.counts["2007985"])+int(r.counts["2007998"])
+		if total>CAP/PACK_PRICE:return no("原包累计已满。")
+		r.last={"id":id,"serial":total,"time":t,"uid":Crypto.new().generate_random_bytes(32).hex_encode()};c[PACK_KEY]=r
 	else:d.potions+=1
 	d.balance-=price;d.spent+=price;d.last=t;c.inventory[id]=int(c.inventory.get(id,0))+1;c[KEY]=d
-	return {"ok":true,"profile":c,"message":"已扣%d仙元、取得原%s×1。"%[price,NAMES[id]]}
+	return {"ok":true,"profile":c,"message":"已扣%d仙元、取得原%s×1。"%[price,PACKS[id].name if PACKS.has(id) else NAMES[id]]}
 func open_bottle(p:Dictionary,t:int)->Dictionary:
 	if not fresh(true) or not settings.vessel_enabled or not eligible(p) or int(p.level)<VESSEL_LEVEL:return no("原130级或本机规则未满足。")
 	var d=ledger(p,t)

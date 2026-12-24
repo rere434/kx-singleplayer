@@ -15,7 +15,9 @@ const DEFINITIONS={
 	"10":{"name":"疾风军师","species":{"413600":"飞飞","212700":"蝴蝶小仙"},"gui_hero":20,"gui_pet":25,"hero":25,"pet":25,"side":"Civil","anchors":PERCENT_ANCHORS},
 	"112":{"name":"回春将军","species":{"402600":"仙人球"},"hero":30,"pet":25,"school":2,"side":"Arm","anchors":{0:2,1:5,10:50,20:150,40:500,60:1050,70:1400}},
 	"114":{"name":"斗战将军","species":{"402500":"罗汉熊"},"hero":30,"pet":25,"school":4,"side":"Arm","anchors":PERCENT_ANCHORS},
-	"116":{"name":"督战将军","species":{"312000":"忍者猫"},"hero":30,"pet":25,"school":6,"side":"Arm","anchors":{1:0,10:1,20:2,40:4,50:5,60:5,80:5,90:5}}
+	"116":{"name":"督战将军","species":{"312000":"忍者猫"},"hero":30,"pet":25,"school":6,"side":"Arm","anchors":{1:0,10:1,20:2,40:4,50:5,60:5,80:5,90:5}},
+	"100":{"name":"捕兽将军","species":{"402900":"椰子熊","403100":"蝴蝶宠"},"hero":15,"pet":10,"side":"Arm","anchors":{0:1,1:1,10:1,20:1,70:1}},
+	"102":{"name":"辟邪将军","species":{"101000":"鲶鱼卫","201800":"灯神蓝波"},"hero":30,"pet":25,"side":"Arm","anchors":{0:9,10:9,20:9,40:9,70:9}}
 }
 const POWER_GUIDE={"6":{1:1,6:2,10:3},"7":{5:1,10:2,15:3,20:4,25:5,30:6},"8":{10:1,20:2,30:3,40:4,50:5,60:6,70:7,75:8,80:9,85:10,90:11,95:12,100:13}}
 static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
@@ -26,6 +28,14 @@ static func admitted_rank_table(id:String,ranks:Dictionary)->bool:
 		for n in ranks:
 			if ranks[n].size()!=3:return false
 		if ranks[20]!=[150,100,100] or ranks[70]!=[1400,1100,350]:return false
+	elif id=="100":
+		for n in ranks:
+			if ranks[n].size()!=8:return false
+		if ranks[1][1]!=20 or ranks[10][1]!=110 or ranks[70][1]!=500:return false
+	elif id=="102":
+		for n in ranks:
+			if ranks[n].size()!=4:return false
+		if ranks[0]!=[9,30,9,50] or ranks[20]!=[9,70,9,90] or ranks[70]!=[9,300,9,400]:return false
 	elif id=="116":
 		for n in ranks:
 			if ranks[n].size()!=2:return false
@@ -55,10 +65,10 @@ static func high_bonus(n:int,brackets:Array,mode:String)->int:
 static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)->Dictionary:
 	if r.is_empty() or not DEFINITIONS.has(id) or ranks.is_empty():return {}
 	var stars=int(r.stars)
-	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0}
+	var out={"rank":-1,"stars":stars,"mana_bp":0,"mana_flat":0,"hp_bp":0,"hp_flat":0,"spd_bp":0,"spd_flat":0,"atk":0,"def":0,"xp_bp":0,"damage_out_bp":0,"damage_in_bp":0,"power":0,"heal_flat":0,"revive_flat":0,"opposite_bp":0,"capture_bp":0,"resist_pct":0,"raw_resist_bp":0}
 	var use_stars=stars
 	if id in ["2","3","10"] or (id in ["1","4","5","114"] and not settings.percent_extended_source):use_stars=mini(stars,70)
-	if id=="112" and not settings.general_extended_source:use_stars=mini(stars,70)
+	if id in ["112","102"] and not settings.general_extended_source:use_stars=mini(stars,70)
 	var best=lower_rank(ranks,use_stars)
 	var vals=ranks.get(best,[])
 	out.rank=best
@@ -85,14 +95,22 @@ static func effect(id:String,r:Dictionary,ranks:Dictionary,settings:Dictionary)-
 		"114":out.damage_out_bp=first*10
 		"116":
 			if vals.size()==2:out.damage_out_bp=vals[0]*100;out.opposite_bp=vals[1]*100 if settings.opposite_mode=="closest_lane" else 0
+		"100":
+			# Official guide says one normal-pet auxiliary attempt only after a genuine failure, minimum 1 star.
+			if stars>=1 and vals.size()==8:out.capture_bp=mini(10000,int(vals[1])*10) if settings.general_extended_source else mini(stars,70)*100
+		"102":
+			if vals.size()==4:
+				out.raw_resist_bp=int(vals[3] if int(r.get("school",0))==4 else vals[1])*10
+				out.resist_pct=clampi(rounded(float(out.raw_resist_bp)/100.,settings.resist_rounding),0,100)
 	return out
 static func describe(e:Dictionary)->String:
 	if e.is_empty():return "未核加成"
 	var s=[]
-	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"]]:
+	for a in [["hp_bp","生命"],["mana_bp","法力"],["spd_bp","敏捷"],["damage_out_bp","直伤"],["damage_in_bp","直伤减免"],["xp_bp","人物普通经验"],["opposite_bp","本机正面直伤"],["capture_bp","普通捕兽失败后的辅助概率"],["raw_resist_bp","原不良状态抵抗"]]:
 		if e.get(a[0],0)>0:s.append("%s +%.1f%%"%[a[1],float(e[a[0]])/100.])
 	for a in [["hp_flat","生命"],["mana_flat","法力"],["spd_flat","敏捷"],["atk","攻击"],["def","防御"],["power","本机战斗力"],["heal_flat","直接治疗"],["revive_flat","复活生命"]]:
 		if e.get(a[0],0)>0:s.append("%s +%d"%[a[1],int(e[a[0]])])
+	if e.get("raw_resist_bp",0)>0:s.append("本机联合抵抗%d%%"%int(e.resist_pct))
 	return "、".join(s) if not s.is_empty() else "该星级尚无增益"
 static func direct_damage(u:Dictionary,v:Dictionary,amount:int,units:Dictionary={})->int:
 	if amount<=0 or u.get("side")==v.get("side"):return amount

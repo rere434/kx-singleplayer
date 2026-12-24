@@ -372,6 +372,7 @@ func home()->void:
 		side.add_child(btn("自选演武 · 无奖励",sparring_page))
 	if has_map and saved and not block_save and not xp_source_mismatch and preload("res://game/role_creation.gd").opening_mode(profile)=="adventure":
 		side.add_child(btn("九战预演 · 无奖励",disaster_practice_page))
+		side.add_child(btn("飞升 · 本机九阵晋升",formal_ascension_page))
 	if scan_result.get("ok",false) and not has_map:
 		side.add_child(label("只找到部分本机资料，未发现 map/map/*.dmap。可查图鉴，不能当作原图游玩。",14,JADE))
 	if not has_map and scanning==null and sim!=null and not block_save:
@@ -797,6 +798,64 @@ func journey_action()->void:
 		_:return
 	if r.get("changed",false):_commit_journey_plan(r)
 	else:tell(str(r.get("message","")));sync_journey_ui()
+func formal_ascension_page()->void:
+	if screen not in ["home","yuanying","formal_ascension"] or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
+	if preload("res://game/role_creation.gd").opening_mode(profile)!="adventure":return
+	shell("formal_ascension");header_tag.text="OFFLINE / 本机飞升"
+	var wrap=vbox(margin(panel(body),8),4);var form=preload("res://app/disaster_ascension_page.gd").new();wrap.add_child(form);form.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	form.back_requested.connect(home);form.start_requested.connect(_start_formal_ascension.bind(form));form.ascend_requested.connect(_confirm_formal_ascension.bind(form));form.setup(source,profile)
+func _start_formal_ascension(mode:String,form)->void:
+	if screen!="formal_ascension" or not is_instance_valid(form) or form.is_queued_for_deletion() or training or block_save or xp_source_mismatch or not sparring_backup.is_empty() or not _wild_slot_current() or form.plan.root_path!=source or not _points_valid_for_battle():return
+	var plan=form.plan;var r=plan.begin(book,profile,mode,int(Time.get_unix_time_from_system())%2000000000)
+	if not r.ok:form.status.text=r.message;tell(r.message);return
+	sparring_backup={"sim":sim,"avatars":avatar_ids,"disaster_plan":plan,"formal_ascension":true,"root":source,"slot":SLOT,"slot_sha":_wild_slot_sha()}
+	_show_disaster_wave(r)
+func _confirm_formal_ascension(form)->void:
+	if screen!="formal_ascension" or not is_instance_valid(form) or form.is_queued_for_deletion() or not sparring_backup.is_empty() or not _wild_slot_current():return
+	var result=preload("res://game/local_ascension.gd").ascend(profile,source)
+	if not result.ok:form.status.text=result.message;tell(result.message);return
+	var written=_commit_mode_candidate(result.profile,"formal_ascension",source)
+	if not written.ok:form.status.text="尚未保存；原待飞升保留，可重试。";tell(str(written.message));return
+	profile.clear();profile.merge(result.profile,true);formal_ascension_page();tell(result.message)
+func _settle_formal_ascension()->bool:
+	if screen!="battle" or not sparring_backup.get("formal_ascension",false) or not sparring_backup.has("disaster_plan") or not _wild_slot_current() or training or block_save or xp_source_mismatch:return false
+	if source!=sparring_backup.root or SLOT!=sparring_backup.slot or sparring_backup.slot_sha!=_wild_slot_sha():tell("九阵期间源或档改变，不覆盖。");return false
+	var plan=sparring_backup.disaster_plan
+	if plan.settled:return true
+	var result=plan.candidate(profile)
+	if not result.ok:tell(result.message);return false
+	# Sole durable transaction in this special mode. Do NOT unblock
+	# ordinary _store_slot or any normal reward/medicine path.
+	if not preload("res://game/experience_progression.gd").source_matches(result.profile,book.experience_source):tell("原经验曲线不符，未写晋升。");return false
+	var written=Disk.write_json_if_sha(SLOT,Disk.pack_slot(result.profile,world_record,str(scan_result.get("version",""))),slot_revision)
+	if not written.ok:tell("晋升记录尚未保存；真实九战结果保留，可重试。"+str(written.message));return false
+	slot_revision=str(written.sha256);sparring_backup.slot_sha=_wild_slot_sha()
+	profile.clear();profile.merge(result.profile,true);plan.settled=true;tell(result.message)
+	return true
+func _refresh_formal_ascension(hud)->void:
+	var plan=sparring_backup.disaster_plan;var phase=plan.update_result()
+	header_tag.text="本机晋升 / %d / 9"%(int(plan.index)+1)
+	var next=hud.ftr.get_node_or_null("DisasterNextWave")
+	if next==null:
+		next=btn("下一战",_next_disaster_wave);next.name="DisasterNextWave";hud.ftr.add_child(next)
+	next.visible=phase=="await_next";next.disabled=not next.visible or battle_presentation_blocked();next.text="确认进入第%d战"%(int(plan.index)+2)
+	var save_btn=hud.ftr.get_node_or_null("SaveFormalAscension")
+	if save_btn==null:
+		save_btn=btn("保存待飞升",func():
+			if not battle_presentation_blocked() and _settle_formal_ascension():_refresh_formal_ascension(hud))
+		save_btn.name="SaveFormalAscension";hud.ftr.add_child(save_btn)
+	var failure_lock=phase=="failed" and not bool(plan.asc_cfg.retry_on_defeat)
+	save_btn.visible=(phase=="complete" or failure_lock) and not plan.settled;save_btn.disabled=not save_btn.visible or battle_presentation_blocked()
+	save_btn.text="保存本机失败记录（不晋升）" if failure_lock else "保存待飞升"
+	hud.leave_btn.text="返回资源台" if plan.settled or phase in ["failed","aborted"] else "退出本机九阵"
+	hud.leave_btn.tooltip_text="未获并保存全部九胜则无待飞升；默认失败可重试。实际败战若配置禁重试须保存失败记录。"
+	if phase=="await_next":hud.summary.text="第%d战实际胜利 · 下一战"%(int(plan.index)+1)
+	elif phase=="complete":hud.summary.text="本机待飞升已保存" if plan.settled else "真实九胜 · 保存本机待飞升"
+	elif phase=="failed":hud.summary.text="实际败战 · 无晋升资格"
+	elif phase=="aborted":hud.summary.text="已停止 · 无晋升资格"
+	else:hud.summary.text="第%d战 · 雷击%d%% · 本机晋升"%[int(plan.index)+1,int(plan.wave.get("percent",0))]
+	hud.summary.tooltip_text="本机补充模式，不产生原服天劫/普通或任务结算；先保存待飞升，再返回明确确认本机仙阶11。"
+	hud.layout()
 func disaster_practice_page()->void:
 	if screen!="home" or training or block_save or xp_source_mismatch or scanning!=null or not scan_result.get("ok",false) or not sparring_backup.is_empty() or not hunt_session.is_empty() or not bamboo_trial_session.is_empty() or not field_previous.is_empty() or not local_boss_session.is_empty() or not _wild_slot_current():return
 	if preload("res://game/role_creation.gd").opening_mode(profile)!="adventure":return
@@ -821,8 +880,9 @@ func _show_disaster_wave(r:Dictionary)->void:
 			sparring_backup.disaster_plan.state="aborted";exit_battle();tell("预演停止：实际敌方原模型未能呈现，不借其他身体。");return
 	var total=0
 	for item in r.losses:total+=int(item.loss)
-	tell("%s %d/9：实际本轮雷击扣除%d生命（本机分配，无原雷特效）。%s"%[sparring_backup.disaster_plan.MODES[r.mode],int(r.index)+1,total,"本次失败。" if sparring_backup.disaster_plan.state=="failed" else ""])
+	tell("%s %d/9：实际本轮雷击扣除%d生命（本机分配，无原雷特效）。%s"%[("本机晋升（原候选）" if r.mode=="original" else "本机晋升（原种替代）") if sparring_backup.get("formal_ascension",false) else sparring_backup.disaster_plan.MODES[r.mode],int(r.index)+1,total,"本次失败。" if sparring_backup.disaster_plan.state=="failed" else ""])
 func _refresh_disaster_practice(hud)->void:
+	if sparring_backup.get("formal_ascension",false):_refresh_formal_ascension(hud);return
 	var plan=sparring_backup.disaster_plan;var phase=plan.update_result()
 	header_tag.text="九战预演  /  %d / 9 · 无奖"%(int(plan.index)+1)
 	var next=hud.ftr.get_node_or_null("DisasterNextWave")
@@ -904,6 +964,8 @@ func _points_valid_for_battle()->bool:
 		if not refine_issue.is_empty():tell(refine_issue);return false
 		var dragon_issue=preload("res://game/equipment_dragon_smith.gd").battle_issue(profile,book)
 		if not dragon_issue.is_empty():tell(dragon_issue);return false
+		var attach_issue=preload("res://game/equipment_attach_smith.gd").battle_issue(profile,book)
+		if not attach_issue.is_empty():tell(attach_issue);return false
 		var gear=preload("res://game/accessory_catalog.gd")
 		var equipped_ids=[]
 		for slot in gear.SLOTS:
@@ -1252,6 +1314,8 @@ func refresh_battle()->void:
 		if not sparring_backup.is_empty():
 			if sparring_backup.has("disaster_plan"):
 				var dp=sparring_backup.disaster_plan
+				if sparring_backup.get("formal_ascension",false):
+					tell("本机晋升：完成%d/9战；%s。无普通奖励。"%[dp.completed,"已保存" if dp.settled else "请按本机晋升提示操作"]);return
 				tell("九战预演：完成%d/9战；%s。未发奖励、未写正式档。"%[dp.completed,"确认下一战" if dp.state=="await_next" else "本次结束"]);return
 			tell("自选演武结束："+str(snap.result)+"；未发奖励，未改变存档或任务。");return
 		if snap.result=="win":
@@ -1444,7 +1508,9 @@ func exit_battle()->void:
 		auto_t.stop();automated=false;hunt_session.quest.cancel();sim=hunt_session.previous;avatar_ids=hunt_session.avatars;hunt_session={};enter_world();return
 	if not sparring_backup.is_empty():
 		if sparring_backup.has("disaster_plan"):
-			var dp=sparring_backup.disaster_plan;dp.cancel()
+			var dp=sparring_backup.disaster_plan
+			if sparring_backup.get("formal_ascension",false) and dp.state=="failed" and not dp.asc_cfg.retry_on_defeat and not dp.settled and not _settle_formal_ascension():return
+			dp.cancel()
 		auto_t.stop();automated=false;sim=sparring_backup.sim;avatar_ids=sparring_backup.avatars;sparring_backup={};home();return
 	if not training:journey.abandon_battle()
 	if not field_previous.is_empty():sim.setup(field_previous.book);avatar_ids=field_previous.avatars;field_previous={};field_label=""
@@ -1496,6 +1562,7 @@ func equipment_page(purchased_id:String="")->void:
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备绑定 · 原符",binding_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 精炼",refine_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 传承",inherit_page))
+	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("千锤百炼 · 附灵",attach_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("装备龙魂 · 镶嵌融合",dragon_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石镶嵌 · 首孔",socket_page))
 	if not training and not block_save and scan_result.get("ok",false):actions.add_child(btn("宝石工匠 · 融合",gem_fusion_page))
@@ -1589,7 +1656,7 @@ func yuanying_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("yuanying");header_tag.text="元婴 · 修真"
 	var pg=preload("res://app/yuanying_page.gd").new();body.add_child(pg);pg.size_flags_vertical=Control.SIZE_EXPAND_FILL;pg.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	pg.back_requested.connect(equipment_page);pg.setup(profile,source,_commit_mode_candidate.bind("yuanying",source))
+	pg.back_requested.connect(equipment_page);pg.ascension_requested.connect(formal_ascension_page);pg.setup(profile,source,_commit_mode_candidate.bind("yuanying",source))
 func school_page()->void:
 	if screen not in ["equipment","world"] or training or block_save or book==null or not scan_result.get("ok",false):return
 	var from_world=screen=="world"
@@ -1627,6 +1694,10 @@ func gem_fusion_page()->void:
 	shell("gem_fusion");header_tag.text="宝石工匠"
 	var pg=preload("res://app/gem_fusion_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
 	pg.persist_profile=_commit_mode_candidate.bind("gem_fusion",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book.socket_source)
+func attach_page()->void:
+	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
+	shell("equipment_attach");var pg=preload("res://app/equipment_attach_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)
+	pg.persist_profile=_commit_mode_candidate.bind("equipment_attach",source);pg.back_requested.connect(equipment_page);pg.setup(profile,source,book)
 func dragon_page()->void:
 	if screen!="equipment" or training or block_save or not scan_result.get("ok",false):return
 	shell("equipment_dragon");var pg=preload("res://app/equipment_dragon_page.gd").new();var box=vbox(margin(panel(body),5),4);box.add_child(pg)

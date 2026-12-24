@@ -4,6 +4,8 @@ signal profile_changed
 signal back_requested
 signal breeder_requested
 signal binding_requested(id)
+const EggPacks=preload("res://game/egg_package.gd")
+var egg_popup:Window
 const Medicine=preload("res://game/battle_medicine.gd")
 const Vital=preload("res://game/vital_draughts.gd")
 const Permanent=preload("res://game/permanent_draughts.gd")
@@ -363,6 +365,8 @@ func _name(id:String)->String:
 	if Permanent.FACTS.has(id):return str(Permanent.FACTS[id][0])
 	if ExperienceDraught.FACTS.has(id):return str(ExperienceDraught.FACTS[id][0])
 	if Permanent.PAUSED_PET.has(id):return str(Permanent.PAUSED_PET[id])+"（原暂停）"
+	if EggPacks.PACKS.has(id):return EggPacks.PACKS[id].name
+	if EggPacks.EGGS.has(id):return EggPacks.EGGS[id].name+"蛋"
 	if id in [Immortal.BOTTLE,Immortal.CRYSTAL]:return Immortal.NAMES[id]
 	if Practice.FACTS.has(id):return str(Practice.FACTS[id][0])+"（在线练功）"
 	if id==DoublePotion.ID:return "小瓶双倍经验药水（待源核）"
@@ -374,6 +378,7 @@ func _name(id:String)->String:
 	if care_rows.has(id):return str(care_rows[id].name)
 	if raw_facts.has(id):return str(raw_facts[id].name)
 	if Addition.dragon_rank(id)>0:return str(Addition.dragon_rank(id))+"阶龙魂"
+	if id==Addition.SOUL_BASIC:return "斑斓石"
 	if id==Addition.REFINE_STONE:return "精炼石"
 	if binding_rows.has(id):return str(binding_rows[id].name)
 	if id=="8003003":return "强化斑斓石"
@@ -436,10 +441,17 @@ func _armor_owner()->bool:
 func change_armor(remove:bool)->void:
 	if not _armor_owner():return
 	var result=growth.book.armor.change(profile,selected,remove,iron_save);state_note.text=result.message;refresh()
+func open_egg_package()->void:
+	if not iron_save.is_valid() or is_instance_valid(egg_popup) or not EggPacks.PACKS.has(selected) or not selected in _inventory():return
+	var popup=preload("res://app/egg_package_window.gd").new();egg_popup=popup;add_child(popup)
+	popup.opened.connect(func(msg,id):show_purchase(id);state_note.text=msg)
+	popup.open(profile,source,growth.initials,selected,iron_save)
 func apply_wear()->void:
 	if ExperienceDraught.FACTS.has(selected):open_experience_draughts(selected);return
 	if Permanent.FACTS.has(selected):open_permanent_draughts(selected);return
 	if Permanent.PAUSED_PET.has(selected):return
+	if EggPacks.PACKS.has(selected):open_egg_package();return
+	if EggPacks.EGGS.has(selected):return
 	if selected==Immortal.BOTTLE:
 		if vessel_open.is_valid() and selected in _inventory():vessel_open.call()
 		return
@@ -561,6 +573,11 @@ func refresh()->void:
 		detail.text="%s ×%d · 永久自由属性点+1 · %s\n每种每身体一次；确认后到人物或元婴配点。%s"%[fact[0],int(profile.inventory.get(selected,0)),"限人物" if fact[2]=="hero" else "人物／元婴","" if permanent_model.available_item(selected) else "原表或规则不符，未开放。"]
 	elif Permanent.PAUSED_PET.has(selected):
 		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 原物品写暂停使用。保留实物，不改幻兽出生值或成长。"%[Permanent.PAUSED_PET[selected],int(profile.inventory.get(selected,0))]
+	elif EggPacks.PACKS.has(selected):
+		wear.text="开启";wear.disabled=not iron_save.is_valid();clear_wear.disabled=true;wear.tooltip_text="选择同一种原生蛋，确认开启原包。"
+		detail.text="%s ×%d · 右键打开，选择同种原生蛋×%d。"%[_name(selected),int(profile.inventory.get(selected,0)),EggPacks.PACKS[selected].qty]
+	elif EggPacks.EGGS.has(selected):
+		wear.disabled=true;clear_wear.disabled=true;detail.text="%s ×%d · 到捕兽与出征 → 孵化所。持蛋孵化不再扣银，缺原体只作储备。"%[_name(selected),int(profile.inventory.get(selected,0))]
 	elif selected==Immortal.BOTTLE:
 		wear.disabled=not vessel_open.is_valid();clear_wear.disabled=true;wear.tooltip_text="到地图确认使用原炼妖瓶；不自动消费。"
 		detail.text="炼妖瓶 ×%d · 右键开启，普通实战收集妖晶；再确认炼化。"%int(profile.inventory.get(selected,0))
@@ -627,6 +644,7 @@ func refresh()->void:
 			if not desc.is_empty():detail.text+="\n"+"；".join(desc)+"；仅该标记件正常佩戴时生效。"
 	elif Addition.dragon_rank(selected)>0:
 		var ds=preload("res://game/equipment_dragon_smith.gd");detail.text=_name(selected)+"；独立龙魂槽原物，不可作为普通宝石或出售。"+ds.protection_text(Addition.inspect(profile),Addition.dragon_rank(selected),ds.now())
+	elif selected==Addition.SOUL_BASIC:detail.text=_name(selected)+"；真实原普通斑斓石，本机千锤百炼附灵可消费。不可直接佩戴。"
 	elif selected==Addition.REFINE_STONE:detail.text=_name(selected)+"；千锤百炼精炼原材料，不能佩戴。"
 	elif selected==Addition.GOLD_ORE:detail.text=_name(selected)+"；零耐久饰品或腰带特修材料（单机银两采购），不可佩戴。"
 	elif selected in [Addition.DRILL,Addition.DRILL2,Addition.BLOOD,Addition.BLOOD3,Addition.BLOOD10] or Addition.gem_id(selected):detail.text=_name(selected)+"；用于已核开孔或宝石镶嵌窗口，不能直接佩戴。"

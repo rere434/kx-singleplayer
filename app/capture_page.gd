@@ -161,7 +161,12 @@ func ui_layout():
 		var pane=VBoxContainer.new();pane.add_theme_constant_override("separation",6);page_stack.add_child(pane);panels.append(pane);pane.visible=i==2
 	build_training();build_cages();build_roster();build_journal()
 	hatch_panel=preload("res://app/hatch_panel.gd").new();panels[4].add_child(hatch_panel)
-	hatch_panel.claimed.connect(func(id):picked_pet=id;select_tab(2);status.text="新生幻兽已进入随身名单，选空出征席。")
+	hatch_panel.claimed.connect(func(id):
+		picked_pet=id;select_tab(2)
+		var pet=user_profile.pets.get(id,{})
+		var held=pet.get("birth6",{}).get("acquired",{}).get("native_held",false)
+		status.text="新生原宠已进储备；原身体或动作未齐，暂不能出征。" if held and (egg_catalog==null or egg_catalog.combat_pet(pet).is_empty()) else "新生幻兽已进入随身名单，选空出征席。"
+	)
 	status=prose("选定本地档后开始。",14,JADE);inset.add_child(status)
 func build_training():
 	var p=panels[0]

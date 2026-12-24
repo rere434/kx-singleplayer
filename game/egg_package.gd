@@ -1,0 +1,191 @@
+extends RefCounted
+## Actual paid original native packs and held eggs; no direct silver sale.
+const Role=preload("res://game/role_creation.gd")
+const DB=preload("res://runtime/content_db.gd")
+const Rest=preload("res://game/local_rest.gd")
+const PACKS={"2007985":{"name":"原生蛋宠包（5个）","qty":5},"2007998":{"name":"原生蛋宠包（10个）","qty":10}}
+const EGGS={"10201600":{"type":"201600","name":"飞天"},"10301800":{"type":"301800","name":"见习死神"},"10312000":{"type":"312000","name":"忍者猫"},"10402500":{"type":"402500","name":"罗汉熊"},"10402600":{"type":"402600","name":"仙人球"},"10402700":{"type":"402700","name":"雪猿"}}
+const KEY="local_native_egg_packages"
+const MAX=100000000
+const STOCK_CAP=999999
+const VESSEL="res://game/immortal_vessel.gd"
+static var cache
+var root=""
+var births
+var facts={}
+var files={}
+var pack_rows={}
+static func n(v,lo:int=0,hi:int=MAX)->bool:return Role._exact_int(v,lo,hi)
+static func no(s:String)->Dictionary:return {"ok":false,"message":s}
+static func digest(b:PackedByteArray)->String:
+	var h=HashingContext.new();h.start(HashingContext.HASH_SHA256);h.update(b);return h.finish().hex_encode()
+func read(db,rel:String,cap:int)->PackedByteArray:
+	var b=Role._read(db,rel,cap);var path=db._safe_file(Array(rel.split("/")))
+	files[rel]={"path":path,"size":b.size(),"sha":digest(b),"mtime":FileAccess.get_modified_time(path) if path!="" else 0}
+	return b
+func fresh(deep:bool=false)->bool:
+	for k in files:
+		var r=files[k]
+		if r.path=="":
+			var db=DB.new();db.root_path=root
+			if db._safe_file(Array(k.split("/")))!="":return false
+			continue
+		if deep:
+			var db=DB.new();db.root_path=root
+			if db._safe_file(Array(k.split("/")))!=r.path:return false
+		if not FileAccess.file_exists(r.path) or FileAccess.get_size(r.path)!=r.size or FileAccess.get_modified_time(r.path)!=r.mtime or (deep and FileAccess.get_sha256(r.path)!=r.sha):return false
+	return true
+static func source(path:String,ledger,deep:bool=false):
+	if cache==null or cache.root!=path or cache.births!=ledger or not cache.fresh(deep):
+		cache=load("res://game/egg_package.gd").new();cache.prepare(path,ledger)
+	return cache
+static func egg_for(sid:String)->String:
+	for id in EGGS:
+		if EGGS[id].type==sid:return id
+	return ""
+func prepare(path:String,ledger)->bool:
+	root=path;births=ledger;facts={};files={};pack_rows={}
+	if births==null or births.root_path!=root or births.version!="5670":return false
+	var db=DB.new();db.root_path=root;db._cp=JSON.parse_string(FileAccess.get_file_as_string("res://runtime/gbk_codepage.json"))
+	if read(db,"version.dat",128).get_string_from_ascii().strip_edges()!="5670":return false
+	var b=read(db,"ini/sdb_tsv/ItemType.tsv",24*1024*1024)
+	if b.is_empty() or b.has(0):return false
+	var lines=b.get_string_from_utf8().split("\n",false)
+	var fields=lines[0].trim_suffix("\r").trim_prefix("\ufeff").split("\t",true);var ix={}
+	for k in ["uID","szName","strTypeDesc","strDesc","uIDAction","uAmountLimit","ucPackNumLimit","unMonopoly","uGodBillPrice","uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:
+		if fields.count(k)!=1:return false
+		ix[k]=fields.find(k)
+	if ix.uID!=0:return false
+	var rows={};var bad={}
+	for ln in lines:
+		var id=ln.get_slice("\t",0)
+		if not EGGS.has(id) and not PACKS.has(id):continue
+		var a=ln.trim_suffix("\r").split("\t",true)
+		if rows.has(id) or a.size()!=fields.size():bad[id]=true;continue
+		var r={};for k in ix:r[k]=a[ix[k]]
+		rows[id]=r
+	for id in PACKS:
+		if bad.has(id) or not rows.has(id):continue
+		var r=rows[id]
+		var ok=r.szName==PACKS[id].name and r.strDesc.contains("内含%d个原生蛋宠"%PACKS[id].qty) and r.strDesc.contains("罗汉熊、飞天、仙人球、见习死神、雪猿、忍者猫其中一种") and r.strDesc.contains("右键") and r.uIDAction=="9200000" and r.uGodBillPrice=="10" and r.uAmountLimit=="1" and r.ucPackNumLimit=="99" and r.unMonopoly=="116"
+		for k in ["uPrice","uEmoneyPrice","ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
+		if ok:pack_rows[id]=r
+	var types=read(db,"ini/EudemonType.ini",8*1024*1024);var offset=0;var found={};var dup={}
+	while offset<types.size():
+		var end=types.find(10,offset);if end<0:end=types.size()
+		var first=types.find(9,offset)
+		if first>=offset and first<end:
+			var sid=types.slice(offset,first).get_string_from_ascii()
+			if Role.NATIVE.has(sid):
+				if found.has(sid):dup[sid]=true
+				found[sid]={"sha":digest(types.slice(offset,end)),"row":db._decode(types.slice(offset,end),false).trim_suffix("\r").split("\t",true)}
+		offset=end+1
+	var faces=read(db,"ani/EudemonFace.ani",8*1024*1024).get_string_from_ascii()
+	for id in EGGS:
+		if bad.has(id) or not rows.has(id):continue
+		var r=rows[id];var f=EGGS[id];var sid=f.type;var look=Role.NATIVE[sid];var initial=births.rows.get(sid,{})
+		var ok=r.szName==f.name+"蛋" and r.strTypeDesc=="宠物蛋" and r.strDesc=="无" and r.uIDAction=="0" and r.uGodBillPrice=="0" and r.uPrice=="0" and r.uEmoneyPrice=="2" and r.ucPackNumLimit=="0" and r.unMonopoly=="16" and r.uAmountLimit==("1" if sid=="312000" else "0")
+		for k in ["ucUseRule","usRequiredLevel","ucRequiredProfession","ucRequiredSex","unReqStatus"]:ok=ok and r[k]=="0"
+		if not ok or initial.is_empty() or dup.has(sid) or not found.has(sid):continue
+		var raw=found[sid];var t=raw.row
+		if raw.sha!=initial.base_fingerprint or initial.name!=f.name or t.size()<81 or t[1]!=f.name or t[79]!=look or t[80]!=look:continue
+		var rel=face_path(faces,look);if rel=="":continue
+		var face=read(db,rel,1024*1024);var img=Image.new()
+		if face.size()<128 or face.slice(0,4).get_string_from_ascii()!="DDS " or face.decode_u32(12)>512 or face.decode_u32(16)>512 or img.load_dds_from_buffer(face)!=OK or (img.is_compressed() and img.decompress()!=OK) or not img.get_used_rect().has_area():continue
+		facts[id]={"type_id":sid,"name":f.name,"look":look,"avatar":"monster_"+look,"egg":id,"state":"held_native","bridge":true,"held_native":true,"reason":"实物持蛋；原头像及原种六维已核。原身体/七动作未齐前只作储备。","skill":"","skill_mode":"none","raw_silver":r.uPrice,"raw_emoney":r.uEmoneyPrice,"fingerprint":JSON.stringify([r,raw.sha,initial.fingerprint,look,digest(face)]).sha256_text()}
+	return not facts.is_empty() and pack_rows.size()==2
+static func face_path(text:String,look:String)->String:
+	var active=false;var rel=""
+	for line in text.split("\n",false):
+		var t=line.strip_edges().to_lower()
+		if t.begins_with("["):active=t=="[face"+look+"]";continue
+		if active and t.begins_with("frame0="):
+			if rel!="":return ""
+			rel=t.trim_prefix("frame0=").replace("\\","/")
+	if rel.get_base_dir()!="data/eudemonface" or not rel.get_basename().get_file().is_valid_int() or rel.get_extension()!="dds":return ""
+	return rel
+func bought(p:Dictionary,id:String)->int:
+	if not ResourceLoader.exists(VESSEL):return -1
+	return load(VESSEL).purchased(p,root,id)
+func ledger(p:Dictionary)->Dictionary:
+	var owner=Rest.owner(p)
+	if owner=="" or not p.get("inventory") is Dictionary:return {}
+	var d=p.get(KEY,{"schema":1,"owner":owner,"opened":{},"started":{},"serial":0,"receipts":{}})
+	if not d is Dictionary or d.size()!=6 or d.get("schema")!=1 or d.get("owner")!=owner or not d.get("opened") is Dictionary or not d.get("started") is Dictionary or not n(d.get("serial")) or not d.get("receipts") is Dictionary or d.receipts.size()>100000:return {}
+	var total=0;var earned={}
+	for id in d.opened:
+		if not PACKS.has(id) or not d.opened[id] is Dictionary or d.opened[id].is_empty():return {}
+		for e in d.opened[id]:
+			var count=d.opened[id][e]
+			if not EGGS.has(e) or not n(count,1):return {}
+			total+=int(count);earned[e]=int(earned.get(e,0))+int(count)*PACKS[id].qty
+	if total!=int(d.serial):return {}
+	for id in PACKS:
+		var q=bought(p,id);if q<0:return {}
+		var opened=0;for c in d.opened.get(id,{}).values():opened+=int(c)
+		if opened>q or not n(p.inventory.get(id,0),0,99) or int(p.inventory.get(id,0))!=q-opened:return {}
+	var used={}
+	for serial in d.receipts:
+		var r=d.receipts[serial]
+		if not serial is String or not serial.is_valid_int() or str(int(serial))!=serial or not n(int(serial),1) or not r is Dictionary or r.size()!=3 or not EGGS.has(r.get("egg","")) or not r.get("uid") is String or r.uid.length()!=68 or not r.uid.begins_with("egg-") or not r.uid.substr(4).is_valid_hex_number() or not r.get("binding") is String or r.binding.length()!=64 or not r.binding.is_valid_hex_number():return {}
+		used[r.egg]=int(used.get(r.egg,0))+1
+	# JSON persists whole integers as numeric variants. Validate integer meaning,
+	# not Dictionary variant equality (int vs float), on cold restart.
+	if used.size()!=d.started.size():return {}
+	for e in used:
+		if not n(d.started.get(e),int(used[e]),int(used[e])):return {}
+	for e in d.started:
+		if not EGGS.has(e) or not n(d.started[e],1,int(earned.get(e,0))):return {}
+	for e in EGGS:
+		var held=int(earned.get(e,0))-int(d.started.get(e,0))
+		if not n(p.inventory.get(e,0),0,STOCK_CAP) or held!=int(p.inventory.get(e,0)):return {}
+	return d.duplicate(true)
+static func purchase_ready(path:String,p:Dictionary,growth,id:String)->bool:
+	if growth==null or not PACKS.has(id):return false
+	var cfg=load("res://game/egg_hatch.gd").rules()
+	if cfg.is_empty() or not cfg.enabled:return false
+	var s=source(path,growth.initials)
+	if not s.pack_rows.has(id) or s.facts.is_empty():return false
+	var d=s.ledger(p);if d.is_empty() or int(p.inventory.get(id,0))>=99:return false
+	for e in s.facts:
+		if int(p.inventory.get(e,0))+PACKS[id].qty<=STOCK_CAP:return true
+	return false
+func quote(p:Dictionary,id:String,egg:String)->Dictionary:
+	if not pack_rows.has(id) or not facts.has(egg):return no("该原礼包或原蛋资料未核，不消耗。")
+	var d=ledger(p);if d.is_empty() or int(p.inventory.get(id,0))<1:return no("未持有可信已付仙元原礼包，或实物账异常。")
+	var qty=PACKS[id].qty
+	if int(p.inventory.get(egg,0))+qty>STOCK_CAP or int(d.serial)>=MAX:return no("蛋库存或礼包序号已满。")
+	return {"ok":true,"pack":id,"egg":egg,"qty":qty,"serial":int(d.serial),"binding":facts[egg].fingerprint,"message":"确认开启一包，获得%s蛋×%d。"%[facts[egg].name,qty]}
+func opened(p:Dictionary,q:Dictionary)->Dictionary:
+	if not fresh(true):return no("原资料发生变化，请重新打开。")
+	var current=quote(p,str(q.get("pack","")),str(q.get("egg","")))
+	if not current.ok:return current
+	for k in ["qty","serial","binding"]:
+		if q.get(k)!=current[k]:return no("礼包确认已使用或过期。")
+	var c=p.duplicate(true);var d=ledger(c);var id=current.pack;var e=current.egg
+	take(c,id);c.inventory[e]=int(c.inventory.get(e,0))+int(current.qty)
+	if not d.opened.has(id):d.opened[id]={}
+	d.opened[id][e]=int(d.opened[id].get(e,0))+1;d.serial=int(d.serial)+1;c[KEY]=d
+	if ledger(c).is_empty():return no("礼包数量校验失败。")
+	return {"ok":true,"profile":c,"message":"已开启原礼包，取得%s蛋×%d；到孵化所逐颗领取。"%[facts[e].name,current.qty]}
+static func take(p:Dictionary,id:String)->void:
+	var left=int(p.inventory[id])-1
+	if left==0:p.inventory.erase(id)
+	else:p.inventory[id]=left
+func start(p:Dictionary,e:String,serial:int,uid:String,binding:String)->bool:
+	var d=ledger(p)
+	if d.is_empty() or not facts.has(e) or int(p.inventory.get(e,0))<1 or not n(serial,1) or d.receipts.has(str(serial)) or d.receipts.size()>=100000 or binding!=facts[e].fingerprint:return false
+	take(p,e);d.started[e]=int(d.started.get(e,0))+1;d.receipts[str(serial)]={"egg":e,"uid":uid,"binding":binding};p[KEY]=d
+	return not ledger(p).is_empty()
+func held(p:Dictionary)->Array:
+	if not p.has(KEY) or ledger(p).is_empty():return []
+	var out=[]
+	for e in facts:
+		if int(p.inventory.get(e,0))>0:out.append(facts[e].duplicate(true))
+	return out
+func receipt_valid(p:Dictionary,j:Dictionary)->bool:
+	var d=ledger(p);if d.is_empty():return false
+	var serial=str(j.id).trim_prefix("hatched_")
+	var a=j.pet.birth6.acquired;var r=d.receipts.get(serial,{})
+	var f=facts.get(str(a.get("egg_item_id","")),{})
+	return not f.is_empty() and j.pet.name==f.name and j.pet.avatar==f.avatar and j.pet.type_id==f.type_id and j.fingerprint==f.fingerprint and r=={"egg":a.get("egg_item_id"),"uid":j.pet.birth6.uid,"binding":a.get("egg_binding")} and f.fingerprint==a.get("egg_binding")

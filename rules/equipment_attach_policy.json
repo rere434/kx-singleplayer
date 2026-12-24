@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "basic_silver": 12,
+  "double_bp": {"8003000": 2500, "8003003": 2500, "8003010": 5000},
+  "min_values": {"hp": 100, "mp": 20, "atk": 10, "def": 10, "spd": 5},
+  "max_values": {"hp": 450, "mp": 100, "atk": 120, "def": 100, "spd": 80}
+}

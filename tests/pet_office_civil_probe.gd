@@ -11,13 +11,13 @@ func _initialize():
 	var root_path=OS.get_cmdline_user_args()[0];var b=Birth.new();b.open(root_path)
 	var m=Office.new();ck(m.load_original(root_path,b) and m.fresh(),"actual original three files")
 	var cfg=Office.cfg()
-	ck(not cfg.is_empty() and m.admitted.size()==13,"all ten civil gates with real names and exact table anchors")
+	ck(not cfg.is_empty() and m.admitted.size()==15,"all ten civil and five general gates with real names and exact table anchors")
 	var count=0
 	for id in m.admitted:
 		for species in m.admitted[id]:
 			count+=1;var facts=Civil.DEFINITIONS[id]
 			ck(b.rows[species].name==facts.species[species] and Civil.admitted_rank_table(id,m.rows[id][species]),"native body and table "+species)
-	ck(count==24,"24 actual species links")
+	ck(count==28,"28 actual species links")
 	var hp=m.effect("2",{"type":"100700","stars":97},cfg)
 	ck(hp.hp_bp==1500 and hp.hp_flat==3000,"official progressive high star HP bands")
 	var mp=m.effect("3",{"type":"200110","stars":91},cfg)
