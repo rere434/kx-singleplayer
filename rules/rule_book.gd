@@ -30,6 +30,7 @@ var encounter: Dictionary = {}
 var schema: Dictionary = {}
 ## Private battle variants customize only encounter slots; readonly source-backed training services
 ## keep their actual loaded tables, while mutable encounter and item/weapon facts stay local.
+var lower_window_source=null # Only parsed source data for a shop, never a player or payment. Not copied to battles.
 var egg_catalog
 func attach_egg_source(source:String,births)->void:
 	egg_catalog=load("res://game/egg_catalog.gd").new()

@@ -46,7 +46,7 @@ func setup(p:Dictionary,source:String,book=null)->Dictionary:
 	system.ordinary.setup(book,source)
 	profile=p;name="EquipmentForge";size_flags_horizontal=SIZE_EXPAND_FILL;size_flags_vertical=SIZE_EXPAND_FILL
 	art=Art.new();art.resolver.root_path=source;art.art_text=art._file(["ani","Control.Ani"],4194304,true);art.item_text=art._file(["ani","ItemMinIcon.Ani"],8388608,true)
-	var loaded=system.load_local(source)
+	var loaded=system.load_local(source,book)
 	var head=HBoxContainer.new();add_child(head)
 	label(head,"等级锻造大师 · 本机",24,Color("#f6e4bd")).size_flags_horizontal=SIZE_EXPAND_FILL
 	button(head,"返回人物背包",close)
@@ -98,7 +98,7 @@ func toggle_material()->void:
 	regular=not regular;refresh()
 func begin()->void:
 	if token!=0:return
-	var r=system.quote(profile,chosen,regular and system.advanced_routes.has(chosen));if r.ok:token=r.token
+	var r=system.quote(profile,chosen,regular and system.needs_stone(chosen));if r.ok:token=r.token
 	status.text=str(r.message);refresh()
 func begin_stone()->void:
 	if token!=0:return
@@ -128,7 +128,7 @@ func refresh():
 		b.tooltip_text=("原料 "+system.label(id)+" · "+system.stats(id) if system.target(id)!="" else system.label(id)+" · 本阶段无可升级谱") if id!="" else "空位"
 		badges[i].text=str(int(profile.inventory[id])) if id!="" else ""
 	wallet.text=str(int(profile.get("gold",0)));prior.disabled=page==0;next.disabled=(page+1)*40>=ids.size();pager.text="背包 %d/%d"%[page+1,maxi(1,ceili(ids.size()/40.))]
-	var dest=system.target(chosen);var advanced=system.advanced_routes.has(chosen)
+	var dest=system.target(chosen);var advanced=system.needs_stone(chosen)
 	equipment_icon(source_item,chosen);source_item.disabled=chosen=="";equipment_icon(dest_item,dest)
 	var use_regular=regular and advanced
 	regular_button.visible=advanced and system.ordinary.ready();regular_button.disabled=token!=0

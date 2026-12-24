@@ -1,6 +1,7 @@
 extends RefCounted
 ## Source proves six materials, five possible types, double chance categories,
 ## first direct / later explicit choice, not the random numerical value pool.
+const Quick=preload("res://game/forge_source_sections.gd")
 const DB=preload("res://runtime/content_db.gd")
 const Parser=preload("res://game/equipment_refine_source.gd")
 const PATHS=[["version.dat"],["ini","EquipOperator.ini"],["ini","StrRes.ini"],["ini","MapDestination.ini"],["ini","skin","default","GUI.ini"],["ani","Control.Ani"],["ini","sdb_tsv","ItemType.tsv"]]
@@ -30,7 +31,14 @@ func load_local(path:String)->bool:
 		var p=d._safe_file(PATHS[i]);var f=FileAccess.open(p,FileAccess.READ) if p!="" else null
 		if f==null or f.get_length()<1 or f.get_length()>[128,2097152,16777216,4194304,8388608,8388608,67108864][i]:return fail("原附灵资料缺失："+"/".join(PATHS[i]))
 		files.append({"path":p,"size":f.get_length(),"mtime":FileAccess.get_modified_time(p),"sha":FileAccess.get_sha256(p)})
-		if i<6:text.append(d._decode(f.get_buffer(f.get_length()),false))
+		if i<6:
+			var raw=f.get_buffer(f.get_length())
+			match i:
+				0:text.append(raw.get_string_from_ascii())
+				1:text.append(Quick.subset(raw,["AttachSoulItem"],true,d))
+				4:text.append(Quick.subset(raw,LAYOUT.keys(),true,d))
+				5:text.append(Quick.subset(raw,["KiloSmelt_AddSoul2Btn","KiloSmelt_AttributeRim","KiloSmelt_NAttributeRim","KiloSmel_SelectBtn"],true,d))
+				_:text.append(d._decode(raw,false))
 	if text[0].strip_edges()!="5670":return fail("仅核5670。")
 	var parse=Parser.new();var known={}
 	for ln in parse.section(text[1],"AttachSoulItem").split("\n",false):
@@ -55,16 +63,18 @@ func load_local(path:String)->bool:
 		layout[k]=box
 	for key in ["KiloSmelt_AddSoul2Btn","KiloSmelt_AttributeRim","KiloSmelt_NAttributeRim","KiloSmel_SelectBtn"]:
 		if not parse.section(text[5],key).contains("Frame0=data/interface/KiloSmelt/"):return fail("原附灵皮肤登记缺失。")
-	var f=FileAccess.open(files[6].path,FileAccess.READ);var header=f.get_line().strip_edges().trim_prefix("\uFEFF").split("\t");var cols={}
+	var rows_raw=FileAccess.get_file_as_bytes(files[6].path)
+	var lines=rows_raw.get_string_from_utf8().split("\n",false);if lines.is_empty():return fail("原附灵道具表缺失。")
+	var header=lines[0].strip_edges().trim_prefix("\uFEFF").split("\t");var cols={}
 	var wanted=["uID","szName","uPrice","uEmoneyPrice","uAmountLimit","ucPackNumLimit","unMonopoly","strDesc"]
 	for k in wanted:
 		if header.count(k)!=1:return fail("原附灵道具表缺列。")
 		cols[k]=header.find(k)
-	while f.get_position()<f.get_length():
-		var line=f.get_line();var a=line.split("\t")
-		if a.size()!=header.size():continue
-		var id=a[cols.uID]
+	for line_no in range(1,lines.size()):
+		var line=lines[line_no].trim_suffix("\r");var id=line.get_slice("\t",cols.uID)
 		if not MATERIALS.has(id):continue
+		var a=line.split("\t")
+		if a.size()!=header.size():return fail("原附灵材质行缺损。")
 		if rows.has(id):return fail("原附灵道具ID重复。")
 		var r={}
 		for k in wanted:r[k]=a[cols[k]]

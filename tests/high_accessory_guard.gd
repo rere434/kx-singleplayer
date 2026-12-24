@@ -13,7 +13,7 @@ func run():
 	var b=Book.new();b.setup();b.load_accessories(src);b.load_quality(src);b.load_sockets(src);b.load_durability(src);b.load_additions(src);b.armor.load_local(src)
 	var facts=b.quality_source
 	print("HIGH_ACCESSORY_COUNTS ",facts.items.size(),"/",facts.advanced_items.size(),"/",facts.advanced_edges.size(),"/",facts.advanced_levels.size()," stone ",facts.level_stone)
-	if not ck(facts.items.size()==85 and facts.edges.size()==68 and facts.advanced_items.size()==120 and facts.advanced_edges.size()==96 and facts.advanced_levels.size()==120 and facts.level_stone.get("id")==Forge.STONE and b.catalog.items.size()==205,"17 original +24 actual high families, 120 rows and 96 quality / 120 level edges"):finish();return
+	if not ck(facts.items.size()==85 and facts.edges.size()==68 and facts.advanced_items.size()==120 and facts.advanced_edges.size()==96 and facts.advanced_levels.size()==120 and facts.level_stone.get("id")==Forge.STONE and b.catalog.items.size()==205+facts.converted.size() and facts.converted.has("141034") and facts.converted.has("151024"),"17 original +24 actual high families, 120 rows and 96 quality / 120 level edges"):finish();return
 	for id in facts.advanced_levels:
 		var dest=facts.advanced_levels[id];var a=facts.entry(id);var d=facts.entry(dest)
 		ck(int(dest)==int(id)+10 and int(d.usRequiredLevel)>=70 and int(d.usRequiredLevel)<=130 and int(d.usRequiredLevel)>int(a.usRequiredLevel) and a.slot==d.slot and a.quality_rank==d.quality_rank and Gear.slot_for(dest)==d.slot,"true original same grade accessory "+id)

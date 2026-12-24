@@ -270,5 +270,6 @@ func read_alternate(db,rows:Dictionary,reg:Dictionary,counts:Dictionary,pairs:Di
 	for id in [white,dst]:
 		var result=rows[id].duplicate();result.erase("strDesc");result.erase("strTypeDesc");result.slot=slot;result.quality_rank=int(id.right(1))
 		if slot=="ring":result.paired_secondary="spd"
-		if id==dst:converted[id]=result
+		if id==dst:
+			result.paired_original=src;converted[id]=result
 		else:conversion_bases[id]=result

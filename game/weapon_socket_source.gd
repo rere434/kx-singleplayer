@@ -103,12 +103,15 @@ func equipped(p:Dictionary,id:String,deep:=false)->bool:
 	return not fact.is_empty() and Iron.mode(p,fact)==id and State.wear_cap(fact)==State.wear_cap(row(id))
 func upgrade_issue(p:Dictionary,src:String,dest:String)->String:return transition_issue(p,src,dest,false)
 func quality_issue(p:Dictionary,src:String,dest:String)->String:return transition_issue(p,src,dest,true)
-func transition_issue(p:Dictionary,src:String,dest:String,mend:bool)->String:
+func transition_issue(p:Dictionary,src:String,dest:String,mend:bool,lower:=false)->String:
 	if not equipped(p,src,true) or not item_current(dest,true):return "仅本人当前实际已核主手武器可升级。"
 	var a=row(src);var b=row(dest)
 	if a.class!=b.class or a.school!=b.school:return "原兵种不一致。"
 	if mend:
 		if grade_source.next_grade(src)!=dest or int(b.required_skill)!=int(a.required_skill) or b.level!=a.level:return "原同级、同熟练品质边不一致。"
+	elif lower:
+		if a.get("advanced",false) and grade_source.advanced_levels.get(dest)!=src:return "原高段反向熟练边不符。"
+		if int(a.required_skill)!=int(b.required_skill)+1 or int(a.get("quality_rank",0))!=int(b.get("quality_rank",0)) or int(b.level)>=int(a.level):return "原同品反向熟练阶未核。"
 	else:
 		if b.get("advanced",false) and grade_source.advanced_levels.get(src)!=dest:return "原高阶段相邻武器证据不符。"
 		if int(b.required_skill)!=int(a.required_skill)+1 or int(b.get("quality_rank",0))!=int(a.get("quality_rank",0)) or int(b.level)<=int(a.level):return "原熟练阶或同品等级不一致。"

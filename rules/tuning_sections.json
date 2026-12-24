@@ -1,6 +1,7 @@
 {
   "format": "kx.tuning-index/1",
   "groups": {
+    "equipment_downgrade": {"base":"equipment_downgrade_policy.json","file":"equipment_downgrade.local.json","fields":{"enabled":{"type":"bool","label":"启用五彩石装备降级","source":"原规则证实降一级、须全耐久；本机独立开关。"},"local_counter":{"type":"bool","label":"启用童小灵本机代办柜台","source":"原VIP资格未复现；柜台只收游戏内已赚灵石，非竞技积分。"}}},
     "egg_family_binding": {"base":"local_egg_family.json","file":"egg_family_binding.local.json","fields":{"mode":{"type":"enum","choices":["local_and_reviewed","reviewed_only"],"label":"允许本机新发现的来源完备蛋自动分系，或仅使用历史已审项","source":"原孵化四系与本机宝典多来源对应；不是原PID外键，不影响原价及其他付款条件。"}}},
     "wangyue_office_assist": {"base":"wangyue_office_assist.json","file":"wangyue_office_assist.local.json","fields":{"damage_mode":{"type":"enum","choices":["relative","additive","off"],"label":"御战：暗影噬魂协攻加伤计算","source":"原表第五列确认20星起；对原30%伤害相对乘算或百分比点相加的服务端顺序未证，单机可配。"}}},
     "ordinary_level_forge": {"base":"ordinary_forge_policy.json","file":"ordinary_forge.local.json","fields":{"enabled":{"type":"bool","label":"普通斑斓石锻造"},"weapon_bp":{"type":"int","min":1,"max":9999,"label":"主手成功率万分","source":"原官网40%，本机可改"},"other_bp":{"type":"int","min":1,"max":9999,"label":"防具与饰品成功率万分","source":"原官网45%，本机可改"},"ball_fraction_bp":{"type":"int","min":0,"max":10000,"label":"失败补偿经验球的万分比","source":"历史操作图0.05个，仅个例；相对本机人物球当量向下取整"}}},
