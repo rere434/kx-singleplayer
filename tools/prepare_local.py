@@ -107,7 +107,7 @@ def verify_recipes(root,expected):
 def fingerprint(catalog,extra,skills):
     h=hashlib.sha256(b'kx.prepare/3\0'); h.update(str(catalog['root_id']).encode())
     h.update(json.dumps(recipe_catalog(catalog),sort_keys=True,ensure_ascii=True).encode())
-    for src in [HERE/'fx_prepare.py',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
+    for src in [HERE/'fx_prepare.py',HERE/'fx_group_cache.py',HERE/'fx_admitted_rows.json',HERE/'plain_config.py',*sorted((HERE/'fx_baker').glob('*.py')),*sorted((HERE/'fx_baker').glob('*.cpp'))]:
         h.update(filehash(src).encode())
     for k,v in sorted(catalog['entries'].items()):
         lower=k.casefold()
@@ -147,11 +147,12 @@ def valid_manifest(cache,full_hashes=None):
         atlases[name]=digest
     return m,atlases
 
-def bake(root,extra,cache,signature,skills,portable,recipes):
+def bake(root,extra,cache,signature,skills,portable,recipes,incremental=False,admitted_only=False,allow_inferred_materials=False):
     verify_recipes(root,recipes)
     cache.mkdir(parents=True,exist_ok=True)
     marker=cache/'prepare_receipt.json'
-    if skills and (cache/'effects.json').is_file():
+    selection=sorted(skills or []) if not admitted_only else ['admitted-verified-source']
+    if selection and (cache/'effects.json').is_file():
         try:old=js(marker)
         except (ValueError,OSError):old={}
         if not old.get('selection') and old.get('signature')!=signature:
@@ -164,28 +165,32 @@ def bake(root,extra,cache,signature,skills,portable,recipes):
                 m,a=valid_manifest(cache,old['atlases'])
                 if a:reusable=m
         except (TypeError,KeyError,ValueError,OSError):pass
-    if reusable is not None:
+    if reusable is not None and not incremental:
         verify_recipes(root,recipes)
         return 'reused_verified',reusable
     # NumPy/Pillow are for generating new atlases, not for playing an existing cache.
     missing=[pkg for mod,pkg in [('numpy','numpy'),('PIL','Pillow')] if importlib.util.find_spec(mod) is None]
     if missing:raise ImportError('缺少 '+', '.join(missing)+'；可自行运行 py -3 -m pip install numpy Pillow。工具不会安装，也不会联网。')
-    lk=cache/'.prepare.lock'
-    try:f=lk.open('x')
-    except FileExistsError:raise ValueError('此缓存正在准备或上次异常退出；确认没有同名任务后才手动移除 '+str(lk))
-    try:
-        with f:f.write(str(os.getpid()))
+    from fx_group_cache import guard
+    with guard(cache):
         with tempfile.TemporaryDirectory(prefix='.kx-stage-',dir=cache) as d:
             stage=Path(d)
             cmd=[sys.executable,'-B',str(HERE/'fx_prepare.py'),'--root',str(root),'--cache',str(stage)]
             if extra:cmd.extend(['--extra-fx',str(extra)])
             if skills:cmd.extend(['--skills',*skills])
+            if incremental:cmd.extend(['--resume-root',str(cache)])
+            if admitted_only:cmd.append('--admitted-only')
+            if allow_inferred_materials:cmd.append('--allow-inferred-materials')
             if portable or os.name=='nt':cmd.append('--portable')
             # No shell; source files are never executed.
             result=subprocess.run(cmd,check=False)
             if result.returncode:raise ValueError('特效预处理退出码 '+str(result.returncode)+'；原缓存未替换')
             m,a=valid_manifest(stage)
-            if not a:raise ValueError('没有生成可播放图集；原缓存未替换。可先用 --check-only 盘点。')
+            if not a:
+                # A complete incremental audit can legitimately find none. A
+                # previous ready cache must NOT keep advertising assets now absent.
+                # Old legacy fake-child / unknown formats remain fail closed.
+                if not incremental or not isinstance(m.get('incremental'),dict):raise ValueError('没有生成可播放图集；原缓存未替换。可先用 --check-only 盘点。')
             verify_recipes(root,recipes)
             out=cache/'atlases'
             if out.is_symlink():raise ValueError('图集输出不可为链接')
@@ -201,11 +206,9 @@ def bake(root,extra,cache,signature,skills,portable,recipes):
                 unique[target]=digest;g['src']=target
             verify_recipes(root,recipes)
             import_assets.dump(cache/'effects.json',m)
-            import_assets.dump(marker,{'signature':signature,'selection':sorted(skills or []),'recipe_tables':recipes,'atlases':unique,'manifest_sha256':filehash(cache/'effects.json')})
-            return 'prepared',m
-    finally:
-        try:lk.unlink()
-        except FileNotFoundError:pass
+            import_assets.dump(marker,{'signature':signature,'selection':selection,'recipe_tables':recipes,'atlases':unique,'manifest_sha256':filehash(cache/'effects.json'),'incremental':m.get('incremental',{})})
+            same=reusable is not None and m.get('incremental',{}).get('groups_baked',-1)==0
+            return 'reused_verified' if same else 'prepared',m
 
 def prepare_scene_effects(root,cache,maps,portable=False):
     # Independent optional scene art: a missing map group cannot prevent
@@ -257,6 +260,8 @@ def main(argv=None):
     ap.add_argument('--data-dir',help='独立测试数据目录；正式使用勿设')
     ap.add_argument('--fx-cache','--cache',dest='fx_cache',help='自定义本地独立特效缓存；默认 KX_FX_CACHE 或 user://kx_fx')
     ap.add_argument('--skills',nargs='+',help='只生成列出的技能ID（必须选独立 --fx-cache）')
+    ap.add_argument('--admitted-only',action='store_true',help='只构建当前实际已核准入阶的准确演出（需单独 --fx-cache）')
+    ap.add_argument('--allow-inferred-materials',action='store_true',help='显式允许旧同编号猜测材质预览，仍标部分/推断，不标原绑定')
     ap.add_argument('--portable',action='store_true',help='使用纯 NumPy 光栅器；Windows 默认')
     ap.add_argument('--scene-effects',action='store_true',help='同时准备可确切绑定的原DMAP景物组，独立于战斗特效')
     ap.add_argument('--scene-cache',help='独立地图景物缓存目录，默认 KX_SCENE_FX_CACHE 或 user://kx_scene_fx')
@@ -268,7 +273,7 @@ def main(argv=None):
         name=a.root or a.source or (select_folder() if a.pick else '')
         if not name:raise ValueError('未选资源目录。用法：Prepare-Local.cmd "D:\\KXClient" ["D:\\补充目录"]')
         if a.doctor:
-            if a.check_only or a.extra or a.supplement or a.codex or a.reviewed_bridges or a.skills or a.data_dir or a.portable or a.force_index or a.scene_effects or a.scene_cache or a.scene_maps:
+            if a.check_only or a.extra or a.supplement or a.codex or a.reviewed_bridges or a.skills or a.data_dir or a.portable or a.force_index or a.scene_effects or a.scene_cache or a.scene_maps or a.admitted_only or a.allow_inferred_materials:
                 raise ValueError('--doctor 只接受资源根和可选 --fx-cache；它不写索引、补充素材或设置。')
             report=preflight_local.examine(name,preflight_local.DEFAULT_MAPS,a.fx_cache)
             for f in report['player_start']:say(f['feature']+'：'+f['state']+'。'+f['action'])
@@ -276,6 +281,7 @@ def main(argv=None):
             emit(report)
             return report['exit_code']
         if a.skills and (not a.fx_cache or not all(s.isdecimal() for s in a.skills)):raise ValueError('--skills 需数字ID和单独的 --fx-cache，避免覆盖默认全量。')
+        if a.admitted_only and (a.skills or not a.fx_cache):raise ValueError('--admitted-only 需独立 --fx-cache，不和 --skills 同用；全量默认已按已准入优先。')
         if (a.scene_cache or a.scene_maps) and not a.scene_effects:raise ValueError('--scene-cache / --scene-maps 需 --scene-effects')
         if a.scene_effects and a.check_only:raise ValueError('--scene-effects 会写独立本地缓存，不能与 --check-only 同时使用')
         root=ab(name)
@@ -315,6 +321,7 @@ def main(argv=None):
         high['fx_recipe_files']={k:v[0] if v else None for k,v in recipes.items()}
         verify_recipes(root,recipes)
         sig=fingerprint(catalog,ef,a.skills)
+        sig=hashlib.sha256((sig+'|'+str(a.admitted_only)+'|'+str(a.allow_inferred_materials)).encode()).hexdigest()
         if books:
             # Importer validates the input first and atomically replaces catalog.json only on success.
             bcmd=[sys.executable,'-B',str(HERE/'import_codex.py'),'--output',str(data/'kx_codex'),'--local-root',str(root)]
@@ -323,7 +330,7 @@ def main(argv=None):
             cr=subprocess.run(bcmd,check=False)
             if cr.returncode:raise ValueError('宝典导入失败（'+str(cr.returncode)+'）；原宝典不被替换。')
             high['codex_cache']=str(data/'kx_codex')
-        mode,m=bake(root,ef,cache,sig,a.skills,a.portable,recipes)
+        mode,m=bake(root,ef,cache,sig,a.skills,a.portable,recipes,incremental=True,admitted_only=a.admitted_only,allow_inferred_materials=a.allow_inferred_materials)
         if scene_cache is not None:
             say('准备独立的原地图景物缓存；不足组保持不显示。')
             high['scene_effects']=prepare_scene_effects(root,scene_cache,a.scene_maps,a.portable)
@@ -332,7 +339,7 @@ def main(argv=None):
         prior=js(cfg) if cfg.is_file() else {}
         if not isinstance(prior,dict):raise ValueError('原 connection.json 无法安全更新，请先检查')
         prior['root']=str(root);prior['supplement']=str(sm or '');import_assets.dump(cfg,prior)
-        high.update(mode=mode,coverage=m['coverage'],missing_audio=len(m.get('missingAudio',[])),group_status=dict(collections.Counter(g.get('status','unknown') for g in m['groups'].values())))
+        high.update(mode=mode,coverage=m['coverage'],admission=m.get('admission',{}),incremental=m.get('incremental',{}),material_policy=m.get('materialPolicy',''),missing_audio=len(m.get('missingAudio',[])),group_status=dict(collections.Counter(g.get('status','unknown') for g in m['groups'].values())))
         import_assets.dump(data/'prepare.local.json',high)
         emit(high);return 0
     except ImportError as e:say(str(e),True);emit({'ok':False,'status':'dependency_missing'});return 3

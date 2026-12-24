@@ -42,10 +42,10 @@ def part_batch(dst,xy,size,tex):
  n=len(xy)
  if not n:return
  xy2=xy[:,None,:]+size[:,None,None]*quad[None,:,:];uv=np.broadcast_to(quv,(n,4,2)).reshape(-1,2);tri=qtri+np.arange(n)[:,None,None]*4;mesh(dst,xy2.reshape(-1,2),uv,tri.reshape(-1,3),tex,.88)
-def bake(n):
- data=json.loads((I/(n+'.json')).read_text());opts=[x for x in data['layers'] if x['type'] in ('mesh','particles')];ls=[x for x in opts if x.get('texture') and (SRC/x['texture']).exists()]
+def bake(n,strict_materials=False):
+ data=json.loads((I/(n+'.json')).read_text());opts=[x for x in data['layers'] if x['type'] in ('mesh','particles')];ls=[x for x in opts if x.get('texture') and (SRC/x['texture']).exists() and (not strict_materials or x.get('binding')=='embedded basename + same effect directory')]
  miss=[x['key']+':'+str(x.get('textureSourceName')) for x in opts if x not in ls]
- infer=[x['key'] for x in ls if 'inferred' in x['binding']];report={'sourceFrames':data['frames'],'meshes':sum(x['type']=='mesh' for x in ls),'particles':sum(x['type']=='particles' for x in ls),'missing':miss,'extra':{'sourceC3':data['sourceC3'],'inferMaterialLayers':infer,'sourceMeshes':sum(x['type']=='mesh' for x in opts),'sourceParticleLayers':sum(x['type']=='particles' for x in opts),'sourceShapes':sum(x['type']=='shape' for x in data['layers']),'samplingFPS':'30 fps playback convention, not measured on original client'}}
+ infer=[x['key'] for x in ls if 'inferred' in x['binding']];skipped=[x['key'] for x in opts if x.get('texture') and x not in ls and 'inferred' in x.get('binding','')];report={'sourceFrames':data['frames'],'meshes':sum(x['type']=='mesh' for x in ls),'particles':sum(x['type']=='particles' for x in ls),'missing':miss,'extra':{'sourceC3':data['sourceC3'],'inferMaterialLayers':infer,'inferredMaterialLayersSkipped':skipped,'sourceMeshes':sum(x['type']=='mesh' for x in opts),'sourceParticleLayers':sum(x['type']=='particles' for x in opts),'sourceShapes':sum(x['type']=='shape' for x in data['layers']),'samplingFPS':'30 fps playback convention, not measured on original client'}}
  if not ls:return n,report
  a=np.load(I/(n+'.npz'));arr={k:a[k] for k in a.files};a.close()
  points=[];meshData={}
